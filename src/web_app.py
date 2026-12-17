@@ -14914,7 +14914,14 @@ def _workbench_context(request: Request):
                             owner_key(user), admin, config_manager.derived_fernet("workbench-v1"))
 
 
-app.include_router(workbench_routes(_workbench_context))
+def _workbench_assets(directory):
+    state = capability_manager.get_capability_state("rag_chromadb", discovery_dir=directory)
+    if not state.get("installed") or not state.get("enabled") or state.get("restart_required"):
+        return None
+    return _knowledge_library_kb_assets(directory)
+
+
+app.include_router(workbench_routes(_workbench_context, _workbench_assets))
 
 
 def _freshness_context(request: Request):

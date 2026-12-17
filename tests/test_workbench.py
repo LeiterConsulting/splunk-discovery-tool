@@ -93,3 +93,37 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(result.json()["objects"]), 4)
         self.path.rename(Path("output") / NAME)
         self.assertFalse(self.client.get(URL, headers=self.headers).json()["history"])
+
+    def test_private_history_and_concurrent_update(self):
+        payload = {"index": "billing", "report": NAME, "note": "private evidence"}
+        url = URL + "/cases"
+        def post(body, suffix=""):
+            return self.client.post(url + suffix, json=body, headers=self.headers)
+        self.assertEqual(post(dict(payload, report="stale")).status_code, 409)
+        item = post(payload).json()["cases"][0]
+        self.assertEqual(item["timeline"][0]["activity"]["state"], "quiet")
+        self.assertNotIn(b"private evidence", next(Path("output/workbench").glob("*.enc")).read_bytes())
+        self.assertEqual(self.client.get(url, headers=self.headers).json()["cases"], [item])
+        with patch.object(web_app, "owner_key", return_value="different"):
+            self.assertFalse(self.client.get(url, headers=self.headers).json()["cases"])
+        record = dict(payload, id=item["id"], revision=1)
+        self.assertEqual(post(record).status_code, 200)
+        self.assertEqual(post(record).status_code, 409)
+        self.assertTrue(post({"revision": 2}, "/" + item["id"] + "/close").json()["cases"][0]["closed"])
+        self.assertEqual(post(dict(record, revision=3)).status_code, 409)
+        self.assertFalse(post({"revision": 3}, "/" + item["id"] + "/remove").json()["cases"])
+
+    def test_suggestions_and_knowledge_provenance(self):
+        suggestion = self.client.get(URL, headers=self.headers).json()["suggestions"][0]
+        self.assertEqual(suggestion, {"index": "billing", "reason": "Quiet", "impact": 2})
+        enabled = {"installed": True, "enabled": True}
+        rows = [{"title": "billing guide", "library_status": "checked_in", "text": "secret body"},
+                {"title": "billing guide II", "library_status": "checked_out"},
+                {"title": "prebilling", "library_status": "checked_in"}]
+        with patch.object(web_app.capability_manager, "get_capability_state", return_value=enabled), \
+                patch.object(web_app, "_knowledge_library_kb_assets", return_value=rows) as lookup:
+            result = self.client.get(URL + "/knowledge?topic=billing", headers=self.headers).json()
+            lookup.assert_called_once_with(self.path.parent)
+            self.assertEqual(len(result["hits"]), 1)
+            self.assertEqual(result["hits"][0]["matched"], "title")
+            self.assertNotIn("secret body", str(result))

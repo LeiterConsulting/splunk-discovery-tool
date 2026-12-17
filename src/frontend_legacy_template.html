@@ -3396,7 +3396,7 @@
 
         /* WORKBENCH_COMPONENTS */
 
-        function IndexFreshness({ request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
+        function IndexFreshness({ initialIndex, request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
             const [view, setView] = useState(null);
             const [index, setIndex] = useState('');
             const [hours, setHours] = useState(1);
@@ -3431,7 +3431,10 @@
                     const data = await api();
                     if (id !== sequence.current) return;
                     setView(data);
-                    setIndex(data.indexes?.[0] || '');
+                    setIndex(initialIndex ? (data.indexes?.includes(initialIndex) ? initialIndex : '') : data.indexes?.[0] || '');
+                    if (initialIndex && data.indexes && !data.indexes.includes(initialIndex)) {
+                        setError('The selected index is unavailable on this connection. Choose an approved index.');
+                    }
                     setHours(data.hours?.[0] || 1);
                     const lastId = freshnessNavigation(resumeKey);
                     const prior = data.recent?.find(row => row.request_id === lastId);
@@ -4174,6 +4177,8 @@
                 ? m2614Profile.live_validation.recommended_pack_ids
                 : [];
             const m2614RecommendedPacks = m2614ValidationPacks.filter((pack) => m2614RecommendedPackIds.includes(pack?.id));
+            const [reviewIndex, setReviewIndex] = useState('');
+            useEffect(() => { if (workspaceTab !== 'index-freshness') setReviewIndex(''); }, [workspaceTab]);
             const canRunLiveModules = !authAccountsEnabled || ['admin', 'analyst'].includes(String(currentAuthUser?.role || '').trim().toLowerCase());
             const canRunM2614Validation = canRunLiveModules;
             const m2614ValidationSummary = m2614ValidationResult?.result?.summary && typeof m2614ValidationResult.result.summary === 'object'
@@ -19718,10 +19723,16 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 {workspaceTab === 'investigate' && canRunLiveModules && (
                                     <Workbench formatMissionDateTime={formatMissionDateTime} request={fetch} workspaceLabel={workspaceLabel} panel={panelClass}
                                         heading={headingClass} muted={mutedTextClass} button={secondaryButtonClass}
-                                        dark={isDarkTheme} openDiscovery={openDiscoveryWorkspace} />
+                                        dark={isDarkTheme} openDiscovery={openDiscoveryWorkspace}
+                                        draftChat={question => {
+                                            openChatSurface();
+                                            setChatInput(prev => prev?.trim() ? prev + '\n\n' + question : question);
+                                        }}
+                                        openFreshness={capabilitiesData.capabilities?.index_freshness?.enabled
+                                            ? index => {setReviewIndex(index); setWorkspaceTab('index-freshness');} : null} />
                                 )}
                                 {workspaceTab === 'index-freshness' && (
-                                    <IndexFreshness request={fetch} storageScope={storageScope} workspaceLabel={workspaceLabel} dark={isDarkTheme}
+                                    <IndexFreshness initialIndex={reviewIndex} request={fetch} storageScope={storageScope} workspaceLabel={workspaceLabel} dark={isDarkTheme}
                                         panelClass={panelClass} headingClass={headingClass} mutedTextClass={mutedTextClass}
                                         secondaryButtonClass={secondaryButtonClass} />
                                 )}
