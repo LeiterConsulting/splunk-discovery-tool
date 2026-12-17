@@ -1341,7 +1341,7 @@
                             return;
                         }
                         if (response.ok && data?.profile) {
-                            setResult({ ...current, profile: data.profile });
+                            setResult({ ...current, profile: data.profile, fit: data.fit });
                             if (isSearch && data.profile.status === 'observed' && data.scope?.source?.kind === 'spl') {
                                 onInspectedSearch(data.scope);
                             }
@@ -1423,6 +1423,16 @@
                                 <span role="status" data-testid={`${testIdPrefix}-coverage`}>{coverage}</span>
                                 {activeProfile && <button type="button" className={buttonClass} onClick={() => setRun((current) => current + 1)}>Refresh inspection</button>}
                             </div>
+                            {activeProfile?.fit && <div data-testid={`${testIdPrefix}-fit`} className="space-y-2">
+                                <p>{activeProfile.fit.message}</p>
+                                {activeProfile.fit.pages?.length > 0 && <details>
+                                    <summary className="cursor-pointer font-semibold">Review four panels from inspected fields</summary>
+                                    <ol className="list-decimal pl-5 my-2 space-y-1">
+                                        {activeProfile.fit.pages[0].panels.map(panel => <li key={panel}>{panel}</li>)}
+                                    </ol>
+                                    <button type="button" className={buttonClass} onClick={() => onApply(activeProfile.fit.pages)}>Replace outline with these four panels</button>
+                                </details>}
+                            </div>}
                             {fields.length > 0 && (
                                 <details>
                                     <summary className="cursor-pointer">{fields.length} observed {fields.length === 1 ? 'field' : 'fields'}</summary>
@@ -4142,6 +4152,7 @@
             const ragCapability = capabilitiesData?.capabilities?.rag_chromadb || null;
             const dashboardCapability = capabilitiesData?.capabilities?.splunk_dashboards || null;
             const dashboardsCapabilityOn = !!(dashboardCapability?.installed && dashboardCapability?.enabled && !dashboardCapability?.restart_required);
+            const offerDashboard = dashboardsCapabilityOn && !dashboardPrivacyBlock && dashboardStatus.data?.can_create === true;
             const selectedCapabilityDetail = selectedCapabilityDetailName
                 ? capabilitiesData?.capabilities?.[selectedCapabilityDetailName] || null
                 : null;
@@ -6552,6 +6563,14 @@
                     setDashboardStatus((prev) => ({ ...prev, status: 'error', error: error.message || 'Could not check Splunk Dashboards.' }));
                 }
             };
+
+            const hasDashboardLead = dashboardsCapabilityOn && !dashboardPrivacyBlock && (
+                ((isChatOpen || isChatFullscreen) && chatMessages.some(dashboardOpportunity)) ||
+                (isArtifactsTab && !reportDashboardPlans[selectedReport] && reportOpportunity(reportContent))
+            );
+            useEffect(() => {
+                if (hasDashboardLead && dashboardStatus.status === 'idle') loadDashboardStatus();
+            }, [hasDashboardLead, dashboardStatus.status]);
 
             const loadDashboardOperations = async () => {
                 try {
@@ -16575,7 +16594,7 @@
                 });
             };
 
-            const proposeDashboardFromReport = async (reportName) => {
+            const proposeDashboardFromReport = async (reportName, focus = '') => {
                 if (!reportName || reportDashboardPlans[reportName]?.status === 'loading') {
                     return;
                 }
@@ -16584,7 +16603,7 @@
                     const response = await fetch('/api/dashboards/propose', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ report_name: reportName }),
+                        body: JSON.stringify({ report_name: reportName, ...(focus ? {focus} : {}) }),
                     });
                     const data = await response.json().catch(() => ({}));
                     const proposal = response.ok ? sanitizeDashboardProposal(data.proposal) : null;
@@ -19190,6 +19209,11 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 </div>
                             </div>
                         </div>
+                        {offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) &&
+                            <div className="px-6 py-3 text-sm" data-testid="report-dashboard-opportunity">
+                                <p>This report includes a grouped search. Inspect its output before choosing the final measures.</p>
+                                <button type="button" className={secondaryButtonClass} onClick={() => proposeDashboardFromReport(selectedReport, compareRequest)}>Plan four panels in Constellation</button>
+                            </div>}
                         {reportDashboardEntry && (
                             <div className={`px-6 pt-4 pb-2 border-b ${isDarkTheme ? 'border-gray-700' : 'border-gray-200'}`} data-testid="report-dashboard-area">
                                 {reportDashboardEntry.status === 'loading' && (
@@ -21350,6 +21374,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                         {renderMarkdownDocument(msg.content, { compact: true })}
                                                     </div>
 
+                                                    {offerDashboard && !msg.dashboard_proposal && dashboardOpportunity(msg) &&
+                                                        <div className="my-3 text-sm" data-testid="chat-dashboard-opportunity">
+                                                            <p>{msg.visualization_spec.y_field} is plotted across the displayed groups or time buckets. Review the source for a four-panel dashboard.</p>
+                                                            <button type="button" className={secondaryButtonClass} onClick={() => {
+                                                                setChatInput(compareRequest + '\n\n```spl\n' + msg.spl_query.trim() + '\n```');
+                                                                chatInputRef.current?.focus();
+                                                            }} disabled={!!chatInput.trim()}>Draft dashboard request</button>
+                                                        </div>}
                                                     {msg.dashboard_proposal && (
                                                         <DashboardPlanCard
                                                             proposal={msg.dashboard_proposal}

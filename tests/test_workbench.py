@@ -127,3 +127,41 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(len(result["hits"]), 1)
             self.assertEqual(result["hits"][0]["matched"], "title")
             self.assertNotIn("secret body", str(result))
+
+
+class DashboardFitTests(unittest.TestCase):
+    def profile(self):
+        return {"sample": {"completion": "complete", "rows": 10},
+                "fields": [{"name": name, "present": 10, "numeric": n, "multivalue": 0}
+                           for name, n in [("status_code", 10), ("latency", 10), ("service", 0)]]}
+
+    def test_explicit_outline_and_changed_bindings(self):
+        from capabilities.tools.dashboard_fit import assessment, binding_problem
+        profile = self.profile()
+        brief = assessment(profile)
+        panels = brief["pages"][0]["panels"]
+        self.assertEqual(len(set(panels)), 4)
+        self.assertNotIn("status_code", str(panels))
+        self.assertFalse(binding_problem(brief, profile))
+        self.assertTrue(binding_problem(brief, None))
+        profile["fields"][1]["numeric"] = 0
+        self.assertTrue(binding_problem(brief, profile))
+
+    def test_reject_single_total_missing_and_partial(self):
+        from capabilities.tools.dashboard_fit import assessment
+        for condition in ["single", "identifier", "missing", "partial", "multivalue", "empty"]:
+            with self.subTest(condition=condition):
+                p = self.profile()
+                if condition == "single":
+                    p["sample"]["rows"] = 1
+                elif condition == "identifier":
+                    p["fields"][1]["name"] = "user_id"
+                elif condition == "missing":
+                    p["fields"][2]["present"] = 2
+                elif condition == "multivalue":
+                    p["fields"][1]["multivalue"] = 5
+                elif condition == "empty":
+                    p = {"status": "empty"}
+                else:
+                    p["sample"]["completion"] = "partial"
+                self.assertFalse(assessment(p)["pages"])

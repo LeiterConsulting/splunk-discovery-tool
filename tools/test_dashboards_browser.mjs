@@ -224,8 +224,11 @@ function startFakeSplunkMcp(port) {
                     status: empty ? 'empty' : 'observed',
                     sample: { rows: empty ? 0 : 3, row_limit: 200,
                         grain: source.kind === 'spl' ? 'existing_search_output' : 'indexed_observations',
-                        completion: empty ? 'complete' : 'partial', reasons: empty ? [] : ['resource_limit'] },
-                    fields: empty ? [] : [{ name: field, present: 3, missing: 0, numeric: 3, multivalue: 0 }],
+                        completion: empty || source.kind === 'spl' ? 'complete' : 'partial', reasons: empty || source.kind === 'spl' ? [] : ['resource_limit'] },
+                    fields: empty ? [] : source.kind === 'spl' ? [
+                        { name: 'label', present: 3, missing: 0, numeric: 0, multivalue: 0 },
+                        { name: 'count', present: 3, missing: 0, numeric: 3, multivalue: 0 },
+                    ] : [{ name: field, present: 3, missing: 0, numeric: 3, multivalue: 0 }],
                 }));
                 if (isOlderScope) {
                     setTimeout(sendProfile, 1800);
@@ -694,7 +697,7 @@ async function main() {
 
         // A plan keeps the exact inspected search through edits to its panel outline.
         await page.getByRole('button', { name: 'Open chat', exact: true }).click();
-        const source = '| makeresults count=4  | eval label="a  b" | stats count BY label';
+        const source = '| makeresults count=3  | streamstats count AS label | eval label="a  b".label | stats count BY label';
         await sendChat(page, `Create a dashboard from this search\n\n\`\`\`spl\n${source}\n\`\`\``);
         const splPlan = page.getByTestId('chat-dashboard').last();
         const splCreate = splPlan.getByTestId('chat-dashboard-create');
@@ -710,9 +713,13 @@ async function main() {
         assert(await splCreate.isDisabled(), 'Changing the inspected range requires a new inspection.');
         await splPlan.getByRole('button', { name: 'Inspect search', exact: true }).click();
         await splPlan.getByTestId('chat-dashboard-coverage').filter({ hasText: 'search output' }).waitFor();
+        await splPlan.getByText('Review four panels from inspected fields').click();
+        await splPlan.getByRole('button', { name: 'Replace outline with these four panels' }).click();
+        await splOutline.getByText(/Detail table of dimension/).waitFor();
         const submissionRequest = page.waitForRequest((request) => request.url().endsWith('/api/dashboards/create'));
         await splCreate.click();
         const splSubmission = (await submissionRequest).postDataJSON();
+        assert(splSubmission.brief.pages[0].panels.length === 4, 'Inspected fields should yield four reviewed panels.');
         assert(splSubmission.inspected_scope?.source.query === source && splSubmission.brief.source.query === source
             && splSubmission.inspected_scope?.time_range.earliest === '-1h', 'Create should reuse the reviewed SPL and latest inspected range.');
         await page.getByTestId('chat-dashboard-receipt').last().getByText('Dashboard created', { exact: true }).waitFor();

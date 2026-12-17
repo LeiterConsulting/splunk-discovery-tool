@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
+## [3.4.0] - Local review
+
+Suggest dashboard plans from grouped reports and plotted chat results. Review a four-panel outline derived from inspected metadata and recheck explicit field bindings before Create.
+
 ## [3.3.0] - Local review
 
 Save private evidence timelines, follow changes in quiet indexes, review scoped Knowledge Base references and prepare an unsent chat question.
@@ -760,6 +764,7 @@ Required configuration:
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.1.0...HEAD
 [3.2.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.2.0
 [3.3.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.3.0
+[3.4.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.4.0
 [3.1.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0
 [3.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.0.0
 [2.3.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v2.3.0

@@ -3,6 +3,7 @@
   "baseline": [
     "Lead with the audience's decision. Put the smallest set of measures needed to answer it on the overview, then use a breakdown or detail table for investigation.",
     "Use concise titles that name the measure. Keep related panels together, align comparable panels, and share the same time range and population for comparisons.",
+    "For a one-page four-panel comparison, pair decision metrics with a trend or ranked comparison and supporting detail. If the source only yields one value, ask for a dimension or time breakdown. Do not invent fields or repeat a total in multiple panels.",
     "Specify the unit, aggregation, and denominator when known. A count of sampled rows is not an event total, and an identifier is not a measure."
   ],
   "patterns": [

@@ -79,6 +79,7 @@ from capabilities.tools.dashboards import (
     normalize_inspection_scope,
     supports_source_inspection,
 )
+from capabilities.tools import dashboard_fit
 from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
 from discovery.m26_14_advisor import (
@@ -14714,7 +14715,10 @@ async def inspect_dashboard_source(request: Request, selection: DashboardInspect
         return {"profile": {"status": "unavailable", "sample": None, "fields": []}}
     profile = await dashboard_service.inspect_source(owner, binding, scope, refresh=selection.refresh)
     await _require_dashboard_plan_binding(request, selection.binding_key)
-    return {"profile": profile, "scope": scope} if profile["status"] == "observed" else {"profile": profile}
+    result = {"profile": profile, "fit": dashboard_fit.assessment(profile)}
+    if profile["status"] == "observed":
+        result["scope"] = scope
+    return result
 
 
 @app.post("/api/dashboards/suggest-panels")
@@ -14847,6 +14851,12 @@ async def create_dashboard(request: Request, create_request: DashboardCreateRequ
             })
             if scope != create_request.inspected_scope:
                 raise HTTPException(status_code=409, detail="The source or time range changed. Inspect the search again before creating the dashboard.")
+        reviewed = normalize_brief(create_request.brief)
+        scope = {key: reviewed[key] for key in ("source", "time_range")}
+        profile = dashboard_service.cached_source_profile(dashboard_owner(auth_user), binding, scope)
+        problem = dashboard_fit.binding_problem(reviewed, profile)
+        if problem:
+            raise HTTPException(status_code=409, detail=problem)
         operation = dashboard_service.start_create(
             dashboard_owner(auth_user), create_request.proposal_id, create_request.brief, binding
         )

@@ -203,3 +203,22 @@ function InvestigationLog({request, app, index, data, select, draftChat, ui, ope
         {info && <p role="status" className="mt-2">{info}</p>}
     </div>;
 }
+
+// An invitation to plan. The existing Constellation checks still gate all interaction.
+function dashboardOpportunity(message) {
+    const chart = message?.visualization_spec;
+    const search = message?.spl_query?.trim();
+    if (!search || search.length > 1800 || search.includes('```') || !chart?.x_field || !chart.y_field ||
+        chart.x_field === chart.y_field || !['bar','line'].includes(chart.chart_type) ||
+        /(^|[_. ])(id|uuid|key|status|code|port|time|timestamp)($|[_. ])|(?:Id|ID|Code)$/i.test(chart.y_field)) return false;
+    const points = (chart.points || []).filter(p => p.label && Number.isFinite(p.value));
+    return new Set(points.map(p => p.full_label || p.label)).size >= 3;
+}
+
+function reportOpportunity(report) {
+    if (typeof report?.content !== 'string') return false;
+    const blocks = [...report.content.slice(0, 12000).matchAll(/^```spl\s*\n([\s\S]*?)^```\s*$/gmi)];
+    return blocks.length === 1 && /\|\s*(?:timechart\s+|(?:stats|chart)\s+[^|\n]+\s+by\s+\w+)/i.test(blocks[0][1]);
+}
+
+const compareRequest = 'Create a one-page dashboard with four panels from this search. Use two complementary indicators, a trend or ranked comparison and a detail table. Preserve the source and avoid summing pre-aggregated rows.';
