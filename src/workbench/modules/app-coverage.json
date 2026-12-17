@@ -1,0 +1,72 @@
+{
+  "apiVersion": "discovery.tool/v1",
+  "kind": "Module",
+  "metadata": {
+    "id": "app-coverage",
+    "version": "1.0.0",
+    "name": "Application coverage",
+    "description": "Review application references and definitions that still need investigation."
+  },
+  "inputs": {
+    "scope": {
+      "type": "app",
+      "label": "Application"
+    }
+  },
+  "workflow": [
+    {
+      "id": "objects",
+      "block": "coverage",
+      "version": 1,
+      "inputs": {
+        "app": "$inputs.scope"
+      }
+    },
+    {
+      "id": "totals",
+      "block": "summarize",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.objects"
+      }
+    },
+    {
+      "id": "review",
+      "block": "unresolved",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.objects"
+      }
+    }
+  ],
+  "interface": [
+    {
+      "component": "summary",
+      "version": 1,
+      "title": "Coverage",
+      "bind": "$steps.totals"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Unresolved references",
+      "bind": "$steps.review"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Potential consumers",
+      "bind": "$steps.objects"
+    }
+  ],
+  "policies": {
+    "mode": "read_only",
+    "max_rows": 50,
+    "timeout_ms": 1000
+  },
+  "agent": {
+    "guidance": "dependency_scope",
+    "action": "draft_question",
+    "recommend": "unresolved"
+  }
+}

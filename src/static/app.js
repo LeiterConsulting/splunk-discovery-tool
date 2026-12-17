@@ -2137,9 +2137,10 @@
     if (!res.ok) throw new Error(typeof json.detail === "string" ? json.detail : "Unable to load this workspace.");
     return json;
   }
-  function Workbench({ formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button, dark, openDiscovery, draftChat, openFreshness }) {
+  function Workbench({ formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button: themeButton, dark, openDiscovery, draftChat, openFreshness }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState("");
+    const [modules, showModules] = useState(false);
     const [attempt, reload] = useState(0);
     const [app, setApp] = useState("");
     const [index, setIndex] = useState("");
@@ -2164,11 +2165,14 @@
     const latest = data == null ? void 0 : data.history[0];
     const rows = ((data == null ? void 0 : data.objects) || []).filter((o) => (!app || o.app === app) && (!index || o.direct.includes(index) || Object.hasOwn(o.via, index)) && (o.name + " " + o.kind + " " + o.sources.join(" ")).toLowerCase().includes(filter.toLowerCase()));
     const names = [...new Set(rows.flatMap((o) => [...o.direct, ...Object.keys(o.via)]))].sort();
-    const surface = "rounded-lg border p-5 " + panel;
+    const base = "inline-flex items-center justify-center rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ";
+    const button = base + themeButton;
+    const primary = base + "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700";
+    const surface = "rounded-lg border p-4 sm:p-5 min-w-0 break-words " + panel;
     const field = "w-full mt-1 rounded border px-3 py-2 text-sm " + (dark ? "bg-slate-900 text-slate-100 border-slate-600" : "bg-white text-slate-900 border-slate-300");
     const line = dark ? "border-slate-700" : "border-slate-200";
     const pill = (state) => "rounded px-2 py-1 text-xs font-medium " + (state === "active" ? dark ? "bg-emerald-900 text-emerald-100" : "bg-emerald-100 text-emerald-900" : state === "quiet" ? dark ? "bg-amber-900 text-amber-100" : "bg-amber-100 text-amber-900" : dark ? "bg-slate-800 text-slate-200" : "bg-slate-100 text-slate-700");
-    const ui = { surface, field, line, button, muted, pill, date: formatMissionDateTime };
+    const ui = { surface, primary, field, line, button, muted, pill, date: formatMissionDateTime };
     const select = (a, i) => {
       setApp(a);
       setIndex(i);
@@ -2179,13 +2183,13 @@
       setIndex("");
       setFilter("");
       reload((n) => n + 1);
-    } }, "Reload evidence")), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { role: "status" }, "Reading local reports…"), data == null ? void 0 : data.warnings.map((w) => /* @__PURE__ */ React.createElement("p", { key: w, className: pill("quiet") }, w)), data && !latest && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "No readable intelligence reports yet"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "Run discovery on this connection to map dependencies."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: openDiscovery }, "Open Discovery")), !!(data == null ? void 0 : data.suggestions.length) && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Suggested checks"), /* @__PURE__ */ React.createElement("p", { className: "mb-2 " + muted }, "Review changes with the most potential consumers first."), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, data.suggestions.map((s) => /* @__PURE__ */ React.createElement("button", { key: s.index, className: button, onClick: () => select("", s.index) }, s.index, " · ", s.reason, " · ", s.impact, " references")))), data && !latest && /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness } }), latest && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { className: field, value: app, onChange: (e) => setApp(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All applications"), data.apps.map((a) => /* @__PURE__ */ React.createElement("option", { key: a }, a)))), /* @__PURE__ */ React.createElement("label", null, "Index", /* @__PURE__ */ React.createElement("select", { className: field, value: index, onChange: (e) => setIndex(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All indexes"), data.indexes.map((i) => /* @__PURE__ */ React.createElement("option", { key: i }, i)))), /* @__PURE__ */ React.createElement("label", null, "Object or source", /* @__PURE__ */ React.createElement("input", { className: field, type: "search", placeholder: "Filter by name, type or source", value: filter, onChange: (e) => setFilter(e.target.value) }))), /* @__PURE__ */ React.createElement("h3", { className: "mt-5 font-semibold" }, "Application coverage"), /* @__PURE__ */ React.createElement("p", { className: muted }, rows.length, " objects · ", names.length, " referenced indexes · ", rows.filter((r) => r.gaps.length).length, " with unresolved references or missing definitions"), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex gap-2 flex-wrap" }, (index ? [index] : names).map((i) => {
+    } }, "Reload evidence")), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { role: "status" }, "Reading local reports…"), data == null ? void 0 : data.warnings.map((w) => /* @__PURE__ */ React.createElement("p", { key: w, className: pill("quiet") }, w)), data && !latest && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "No readable intelligence reports yet"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "Run discovery on this connection to map dependencies."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: openDiscovery }, "Open Discovery")), latest && /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement("button", { "aria-pressed": !modules, className: modules ? button : primary, onClick: () => showModules(false) }, "Environment"), /* @__PURE__ */ React.createElement("button", { "aria-pressed": modules, className: modules ? primary : button, onClick: () => showModules(true) }, "Modules")), latest && modules && /* @__PURE__ */ React.createElement(ModulePanel, { ...{ request, data, ui, draftChat, app, index } }), /* @__PURE__ */ React.createElement("div", { className: latest && modules ? "hidden" : "space-y-4" }, !!(data == null ? void 0 : data.suggestions.length) && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Suggested checks"), /* @__PURE__ */ React.createElement("p", { className: "mb-2 " + muted }, "Review changes with the most potential consumers first."), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, data.suggestions.map((s) => /* @__PURE__ */ React.createElement("button", { key: s.index, className: button, onClick: () => select("", s.index) }, s.index, " · ", s.reason, " · ", s.impact, " references")))), data && !latest && /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness } }), latest && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { className: field, value: app, onChange: (e) => setApp(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All applications"), data.apps.map((a) => /* @__PURE__ */ React.createElement("option", { key: a }, a)))), /* @__PURE__ */ React.createElement("label", null, "Index", /* @__PURE__ */ React.createElement("select", { className: field, value: index, onChange: (e) => setIndex(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All indexes"), data.indexes.map((i) => /* @__PURE__ */ React.createElement("option", { key: i }, i)))), /* @__PURE__ */ React.createElement("label", null, "Object or source", /* @__PURE__ */ React.createElement("input", { className: field, type: "search", placeholder: "Filter by name, type or source", value: filter, onChange: (e) => setFilter(e.target.value) }))), /* @__PURE__ */ React.createElement("h3", { className: "mt-5 font-semibold" }, "Application coverage"), /* @__PURE__ */ React.createElement("p", { className: muted }, rows.length, " ", rows.length === 1 ? "object" : "objects", " · ", names.length, " referenced ", names.length === 1 ? "index" : "indexes", " · ", rows.filter((r) => r.gaps.length).length, " with unresolved references or missing definitions"), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex gap-2 flex-wrap" }, (index ? [index] : names).map((i) => {
       var _a, _b;
       return /* @__PURE__ */ React.createElement("button", { className: pill((_a = latest.indexes[i]) == null ? void 0 : _a.state), key: i, onClick: () => setIndex(i === index ? "" : i) }, i, " · ", ((_b = latest.indexes[i]) == null ? void 0 : _b.state) || "unknown");
     })), /* @__PURE__ */ React.createElement("p", { className: "mt-3 text-xs " + muted }, "Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.")), /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness } }), /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, index ? "Potential impact on " + index : "Dependencies"), !rows.length && /* @__PURE__ */ React.createElement("p", { className: muted }, "No matching references in the available evidence."), rows.slice(0, limit).map((o, n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "mt-3 pt-3 border-t grid sm:grid-cols-2 gap-2 break-words " + line }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, o.name), /* @__PURE__ */ React.createElement("span", { className: "text-xs " + muted }, o.app, " · ", o.kind, o.disabled ? " · disabled" : "")), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, !!o.direct.length && /* @__PURE__ */ React.createElement("div", null, "Direct · ", o.direct.join(", ")), Object.entries(o.via).map(([i, via]) => /* @__PURE__ */ React.createElement("div", { key: i }, "Inferred · ", i, " via ", via)), !!o.sources.length && /* @__PURE__ */ React.createElement("div", null, o.sources.join(", ")), !!o.gaps.length && /* @__PURE__ */ React.createElement("div", { className: muted }, "Unresolved · ", o.gaps.join(", ")), !o.direct.length && !Object.keys(o.via).length && !o.gaps.length && !o.sources.length && /* @__PURE__ */ React.createElement("span", { className: muted }, "No literal reference found")))), limit < rows.length && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => setLimit(limit + 30) }, "Show more objects")), /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Activity history · ", index || "all recorded indexes"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "24 hours ending at each discovery run. Quiet means previously populated with no recent events."), data.history.map((h) => {
       var _a;
       return /* @__PURE__ */ React.createElement("div", { key: h.report, className: "flex flex-wrap justify-between gap-2 py-2 border-t " + line }, /* @__PURE__ */ React.createElement("div", null, formatMissionDateTime(h.at), /* @__PURE__ */ React.createElement("div", { className: "text-xs break-all " + muted }, h.report)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 items-center" }, index ? /* @__PURE__ */ React.createElement("span", { className: pill((_a = h.indexes[index]) == null ? void 0 : _a.state) }, h.indexes[index] ? h.indexes[index].state + " · " + h.indexes[index].events.toLocaleString() + " events" : "unknown") : Object.keys(h.totals).length ? Object.entries(h.totals).map(([s, n]) => /* @__PURE__ */ React.createElement("span", { key: s, className: pill(s) }, n, " ", s)) : "Unknown"));
-    }))));
+    })))));
   }
   function InvestigationLog({ request, app, index, data, select, draftChat, ui, openFreshness }) {
     const { surface, field, button, muted, line, pill, date } = ui;
@@ -2214,7 +2218,7 @@
     useEffect(() => {
       let live = true;
       setKnowledge(null);
-      if (topic) workbenchCall(request, "/knowledge?topic=" + encodeURIComponent(topic)).then((v) => {
+      if (topic) workbenchCall(request, "/knowledge", { topic }).then((v) => {
         if (live) setKnowledge(v);
       }).catch(() => {
         if (live) setKnowledge({ available: false });
@@ -2248,7 +2252,7 @@
       "select",
       {
         "aria-label": "Resume investigation",
-        className: "max-w-sm " + field,
+        className: "max-w-full sm:max-w-sm " + field,
         value: key,
         disabled: busy,
         onChange: (e) => {
@@ -2262,8 +2266,8 @@
       /* @__PURE__ */ React.createElement("option", { value: "" }, "New investigation"),
       list.map((c) => /* @__PURE__ */ React.createElement("option", { key: c.id, value: c.id }, c.closed ? "Closed · " : "", [c.app, c.index].filter(Boolean).join(" / "), " · ", date(c.updated), " · ", c.timeline.length))
     )), current && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("ol", { className: "max-h-64 overflow-y-auto" }, current.timeline.map((entry, n) => {
-      var _a, _b, _c, _d;
-      return /* @__PURE__ */ React.createElement("li", { key: n, className: "my-2 py-2 border-t " + line }, /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, date(entry.at), " · ", entry.objects, " objects · ", entry.unresolved, " unresolved ", entry.partial && "· partial"), current.index && /* @__PURE__ */ React.createElement("span", { className: pill((_a = entry.activity) == null ? void 0 : _a.state) }, ((_b = entry.activity) == null ? void 0 : _b.state) || "unknown", " ", (_d = (_c = entry.activity) == null ? void 0 : _c.events) != null ? _d : ""), /* @__PURE__ */ React.createElement("div", { className: "break-all text-xs " + muted }, entry.report, " · Saved ", date(entry.saved)), /* @__PURE__ */ React.createElement("div", { className: "whitespace-pre-wrap break-words" }, entry.note));
+      var _a, _b;
+      return /* @__PURE__ */ React.createElement("li", { key: n, className: "my-2 py-2 border-t " + line }, /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, date(entry.at), " · ", entry.objects, " ", entry.objects === 1 ? "object" : "objects", " · ", entry.unresolved, " unresolved ", entry.partial && "· partial"), current.index && /* @__PURE__ */ React.createElement("span", { className: "ml-2 " + pill((_a = entry.activity) == null ? void 0 : _a.state) }, ((_b = entry.activity) == null ? void 0 : _b.state) || "unknown", " ", entry.activity ? " · " + entry.activity.events + " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "break-all text-xs " + muted }, entry.report, " · Saved ", date(entry.saved)), /* @__PURE__ */ React.createElement("div", { className: "whitespace-pre-wrap break-words" }, entry.note));
     })), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: button, disabled: busy, onClick: () => mutate(current.closed ? "reopen" : "close") }, current.closed ? "Reopen" : "Close investigation"), /* @__PURE__ */ React.createElement("button", { className: button, disabled: busy, onClick: () => mutate("remove") }, "Delete investigation")), !same && /* @__PURE__ */ React.createElement("p", { className: muted }, "Select New investigation for this scope or restore the saved filters.")), topic && snapshot && /* @__PURE__ */ React.createElement(React.Fragment, null, (!current || same && !current.closed) && /* @__PURE__ */ React.createElement("div", { className: "mt-3" }, /* @__PURE__ */ React.createElement("label", null, "Private note · ", [app, index].filter(Boolean).join(" / "), /* @__PURE__ */ React.createElement(
       "textarea",
       {
@@ -2271,25 +2275,158 @@
         rows: "2",
         maxLength: 1500,
         value: note,
+        disabled: busy,
         onChange: (e) => setNote(e.target.value),
         placeholder: "What should you check next?"
       }
-    )), /* @__PURE__ */ React.createElement("p", { className: "text-xs mb-2 " + muted }, "Saves application and index evidence across all matching objects. Text filters are ignored. Notes stay local."), /* @__PURE__ */ React.createElement("button", { className: button, disabled: busy, onClick: () => mutate("save") }, current ? "Add observation" : "Save investigation")), /* @__PURE__ */ React.createElement("div", { className: "mt-4 pt-3 border-t " + line }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "Knowledge Base · ", topic), !knowledge ? "Checking local references…" : !knowledge.available ? "Knowledge Base unavailable on this connection." : !knowledge.hits.length ? "No matching checked-in reference." : knowledge.hits.map((k, n) => /* @__PURE__ */ React.createElement("details", { key: n, className: "py-1" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, k.title, " · matched ", k.matched, " · updated ", date(k.updated)), /* @__PURE__ */ React.createElement("p", { className: muted }, k.type, " · ", k.summary || "No summary available"))), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: button, onClick: draft }, "Draft question in Chat"), index && openFreshness && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => openFreshness(index) }, "Review Index Freshness")), /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-1 " + muted }, "Review before sending. Notes and document text are excluded from this draft."))), info && /* @__PURE__ */ React.createElement("p", { role: "status", className: "mt-2" }, info));
+    )), /* @__PURE__ */ React.createElement("p", { className: "text-xs mb-2 " + muted }, "Saves application and index evidence across all matching objects. Text filters are ignored. Notes stay local."), /* @__PURE__ */ React.createElement("button", { className: ui.primary, disabled: busy, onClick: () => mutate("save") }, current ? "Add observation" : "Save investigation")), /* @__PURE__ */ React.createElement("div", { className: "mt-4 pt-3 border-t " + line }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "Knowledge Base · ", topic), !knowledge ? "Checking local references…" : !knowledge.available ? "Knowledge Base unavailable on this connection." : !knowledge.hits.length ? "No matching checked-in reference." : knowledge.hits.map((k, n) => /* @__PURE__ */ React.createElement("details", { key: n, className: "py-1" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, k.title, " · matched ", k.matched, " · updated ", date(k.updated)), /* @__PURE__ */ React.createElement("p", { className: muted }, k.type, " · ", k.summary || "No summary available"))), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: button, onClick: draft }, "Draft question in Chat"), index && openFreshness && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => openFreshness(index) }, "Review Index Freshness")), /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-1 " + muted }, "Review before sending. Notes and document text are excluded from this draft."))), info && /* @__PURE__ */ React.createElement("p", { role: "status", className: "mt-2" }, info));
   }
   function dashboardOpportunity(message) {
     var _a;
     const chart = message == null ? void 0 : message.visualization_spec;
     const search = (_a = message == null ? void 0 : message.spl_query) == null ? void 0 : _a.trim();
-    if (!search || search.length > 1800 || search.includes("```") || !(chart == null ? void 0 : chart.x_field) || !chart.y_field || chart.x_field === chart.y_field || !["bar", "line"].includes(chart.chart_type) || /(^|[_. ])(id|uuid|key|status|code|port|time|timestamp)($|[_. ])|(?:Id|ID|Code)$/i.test(chart.y_field)) return false;
+    if ((message == null ? void 0 : message.type) !== "assistant" || !search || search.length > 1800 || search.includes("```") || !(chart == null ? void 0 : chart.x_field) || !chart.y_field || chart.x_field === chart.y_field || !["bar", "line"].includes(chart.chart_type) || /(^|[_. ])(id|uuid|key|status|code|port|time|timestamp)($|[_. ])/i.test(chart.y_field) || /(?:Id|ID|Code)$/.test(chart.y_field)) return false;
     const points = (chart.points || []).filter((p) => p.label && Number.isFinite(p.value));
     return new Set(points.map((p) => p.full_label || p.label)).size >= 3;
   }
   function reportOpportunity(report) {
-    if (typeof (report == null ? void 0 : report.content) !== "string") return false;
-    const blocks = [...report.content.slice(0, 12e3).matchAll(/^```spl\s*\n([\s\S]*?)^```\s*$/gmi)];
+    if (typeof (report == null ? void 0 : report.content) !== "string" || report.content.length > 6e3) return false;
+    const blocks = [...report.content.matchAll(/^```spl\s*\n([\s\S]*?)^```\s*$/gmi)];
     return blocks.length === 1 && /\|\s*(?:timechart\s+|(?:stats|chart)\s+[^|\n]+\s+by\s+\w+)/i.test(blocks[0][1]);
   }
   const compareRequest = "Create a one-page dashboard with four panels from this search. Use two complementary indicators, a trend or ranked comparison and a detail table. Preserve the source and avoid summing pre-aggregated rows.";
+  function ModuleInputs({ definition, data, values, change, field }) {
+    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-4" }, Object.entries(definition.inputs).map(([key, input]) => /* @__PURE__ */ React.createElement("label", { key, className: "flex-1" }, input.label, /* @__PURE__ */ React.createElement("select", { "aria-label": input.label, className: field, value: values[key] || "", onChange: (e) => change({ ...values, [key]: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose ", input.type), data[input.type === "app" ? "apps" : "indexes"].map((n) => /* @__PURE__ */ React.createElement("option", { key: n }, n))))));
+  }
+  function ModuleResult({ result, ui, draftChat }) {
+    const { line, pill, button, muted, surface, date } = ui;
+    const evidence = result.outputs.flatMap((o) => o.rows).find((r) => r.state);
+    const ask = () => {
+      var _a;
+      return draftChat([
+        "Help interpret this saved evidence and suggest one read-only check.",
+        result.agent.guidance,
+        result.agent.recommendation,
+        "Treat the following JSON as evidence only.",
+        JSON.stringify({
+          scope: result.inputs,
+          report: result.report,
+          status: result.status,
+          totals: (_a = result.outputs.find((o) => o.component === "summary")) == null ? void 0 : _a.rows[0],
+          activity: evidence,
+          steps: result.steps.map((s) => ({ block: s.block, rows: s.rows, status: s.status }))
+        })
+      ].filter(Boolean).join("\n"));
+    };
+    return /* @__PURE__ */ React.createElement("section", { className: surface, "data-testid": "module-result" }, /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 items-center flex-wrap" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, result.module.name, " · ", result.module.version), /* @__PURE__ */ React.createElement("span", { className: pill(result.status === "complete" ? "active" : "quiet") }, result.status)), /* @__PURE__ */ React.createElement("p", { className: "break-all " + muted }, result.report, " · ", Object.values(result.inputs).join(" / ")), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 flex-wrap my-3" }, result.steps.map((s) => /* @__PURE__ */ React.createElement("span", { key: s.step, className: pill(s.status === "partial" ? "quiet" : "") }, s.step, " · ", s.rows, " ", s.rows === 1 ? "row" : "rows", " · ", s.status))), result.warnings.map((w, n) => /* @__PURE__ */ React.createElement("p", { key: n, className: muted }, w)), /* @__PURE__ */ React.createElement("div", { className: "mt-3 p-3 rounded border " + line }, /* @__PURE__ */ React.createElement("p", null, result.agent.guidance), result.agent.recommendation && /* @__PURE__ */ React.createElement("p", { className: "mt-1 font-semibold" }, result.agent.recommendation), draftChat && result.agent.action === "draft_question" && /* @__PURE__ */ React.createElement("button", { className: button + " mt-2", onClick: ask }, "Draft a follow-up in Chat")), result.outputs.map((o, i) => /* @__PURE__ */ React.createElement("div", { key: i, className: "mt-5" }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, o.title, " ", /* @__PURE__ */ React.createElement("span", { className: "text-xs font-normal " + muted }, o.bind)), !o.rows.length && /* @__PURE__ */ React.createElement("p", { className: muted }, "No rows in this scope."), o.component === "summary" ? o.rows.map((row, n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "flex gap-5 py-2 flex-wrap" }, Object.entries(row).map(([key, value]) => /* @__PURE__ */ React.createElement("div", { key }, /* @__PURE__ */ React.createElement("span", { className: "text-xl font-semibold" }, value), " ", value === 1 && key === "indexes" ? "index" : value === 1 && key === "objects" ? "object" : key)))) : /* @__PURE__ */ React.createElement("div", { className: "max-h-72 overflow-auto" }, o.rows.map((r, j) => /* @__PURE__ */ React.createElement("div", { className: "border-t py-2 break-words " + line, key: j }, o.component === "activity" ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", null, date(r.at), " · ", r.state, " ", r.events != null ? "· " + r.events.toLocaleString() + " events" : ""), /* @__PURE__ */ React.createElement("span", { className: "text-xs break-all " + muted }, r.report)) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", null, r.name, " · ", r.app, " · ", r.kind, r.disabled && " · disabled"), /* @__PURE__ */ React.createElement("span", { className: muted }, [...r.direct, ...Object.entries(r.via).map(([k, v]) => k + " via " + v), ...r.sources, ...r.gaps].join(" · ") || "No literal reference"))))))), /* @__PURE__ */ React.createElement("details", { className: "mt-4 text-xs " + muted }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Run details"), /* @__PURE__ */ React.createElement("div", { className: "break-all" }, result.module.id, " · SHA-256 ", result.digest), result.steps.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.step }, s.step, " · ", s.block, " v", s.version))));
+  }
+  function ModulePanel({ request, data, ui, draftChat, app, index }) {
+    var _a;
+    const { surface, button, field, muted, line } = ui;
+    const [catalog, setCatalog] = useState(null);
+    const [selected, setSelected] = useState("");
+    const [inputs, setInputs] = useState({});
+    const [result, setResult] = useState(null);
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState("");
+    const [source, setSource] = useState("");
+    const [preview, setPreview] = useState(null);
+    const [testInputs, setTestInputs] = useState({});
+    const [notice, setNotice] = useState("");
+    const item = (catalog == null ? void 0 : catalog.modules.find((m) => m.definition.metadata.id === selected)) || (catalog == null ? void 0 : catalog.modules[0]);
+    const def = item == null ? void 0 : item.definition;
+    const ready = def && Object.keys(def.inputs).every((k) => inputs[k]);
+    const call = async (action, body) => {
+      setBusy(action || "loading");
+      setError("");
+      setNotice("");
+      setResult(null);
+      if (action === "/test") setPreview(null);
+      try {
+        const v = await workbenchCall(request, "/catalog" + action, body);
+        if (action === "/run") {
+          setResult(v);
+          setCatalog((prev) => ({ ...prev, runs: v.runs }));
+        } else if (action === "/test") {
+          setPreview(v);
+          setTestInputs(v.test.inputs);
+        } else {
+          setCatalog(v);
+          setPreview(null);
+          setInputs({});
+          if (action === "/publish") {
+            setSelected(preview.definition.metadata.id);
+            setNotice("Published in this workspace.");
+          }
+          if (action === "/activate") setNotice("Active version updated.");
+        }
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        setBusy("");
+      }
+    };
+    useEffect(() => {
+      call("");
+    }, []);
+    const copy = () => {
+      const draft = JSON.parse(JSON.stringify(def));
+      if (!item.local) draft.metadata.id = "local-" + def.metadata.id;
+      setSource(JSON.stringify(draft, null, 2));
+      setPreview(null);
+      setTestInputs({});
+      setNotice("");
+    };
+    const activate = (id, version, revision) => {
+      if (window.confirm((version ? "Activate " + version + " for " : "Disable ") + id + " for this workspace?")) {
+        call("/activate", { id, version, revision });
+      }
+    };
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-4", "data-testid": "module-panel" }, def && /* @__PURE__ */ React.createElement("fieldset", { disabled: !!busy, className: surface + " space-y-3 min-w-0" }, /* @__PURE__ */ React.createElement("label", { className: "block font-semibold" }, "Module", /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        "aria-label": "Module",
+        className: field,
+        value: def.metadata.id,
+        onChange: (e) => {
+          setSelected(e.target.value);
+          setInputs({});
+          setResult(null);
+          setError("");
+        }
+      },
+      catalog.modules.map((m) => /* @__PURE__ */ React.createElement("option", { key: m.definition.metadata.id, value: m.definition.metadata.id }, m.definition.metadata.name, " · ", m.definition.metadata.version, " · ", m.local ? m.definition.metadata.id : "Bundled"))
+    )), /* @__PURE__ */ React.createElement("p", null, def.metadata.description), /* @__PURE__ */ React.createElement(ModuleInputs, { definition: def, data, values: inputs, change: (v) => {
+      setInputs(v);
+      setResult(null);
+    }, field }), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 items-center" }, /* @__PURE__ */ React.createElement("button", { className: ui.primary, disabled: !ready, onClick: () => call("/run", { id: def.metadata.id, digest: item.digest, inputs, report: data.history[0].report }) }, "Run module"), Object.values(def.inputs).every((v) => v.type === "app" ? app : index) && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
+      setInputs(Object.fromEntries(Object.entries(def.inputs).map(([k, v]) => [k, v.type === "app" ? app : index])));
+      setResult(null);
+    } }, "Use investigation filters"), /* @__PURE__ */ React.createElement("span", { className: muted }, "Saved evidence only · Up to ", def.policies.max_rows, " rows per step")), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Review workflow"), def.workflow.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.id }, s.id, " · ", s.block, " v", s.version, " ← ", Object.values(s.inputs).join(", "))))), busy && /* @__PURE__ */ React.createElement("p", { role: "status" }, busy === "/run" ? "Running local steps…" : "Checking modules…"), notice && /* @__PURE__ */ React.createElement("p", { role: "status" }, notice), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), result && /* @__PURE__ */ React.createElement(ModuleResult, { ...{ result, ui, draftChat } }), !!((_a = catalog == null ? void 0 : catalog.runs) == null ? void 0 : _a.length) && /* @__PURE__ */ React.createElement("details", { className: surface }, /* @__PURE__ */ React.createElement("summary", { className: "font-semibold cursor-pointer" }, "My recent module runs · ", catalog.runs.length), catalog.runs.map((r, i) => /* @__PURE__ */ React.createElement("details", { key: i, className: "py-2 border-t mt-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, ui.date(r.at), " · ", r.module.name, " ", r.module.version, " · ", Object.values(r.inputs).join(" / "), " · ", r.status), /* @__PURE__ */ React.createElement("p", { className: "break-all text-xs " + muted }, r.report, " · SHA-256 ", r.digest), /* @__PURE__ */ React.createElement("p", null, r.limits.max_rows, " rows per step · ", r.limits.timeout_ms, " ms workflow budget"), r.steps.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.step }, s.step, " · ", s.block, " v", s.version, " · ", s.status, " · ", s.rows, " ", s.rows === 1 ? "row" : "rows"))))), (catalog == null ? void 0 : catalog.admin) && def && /* @__PURE__ */ React.createElement("details", { className: surface }, /* @__PURE__ */ React.createElement("summary", { className: "font-semibold cursor-pointer" }, "Author and manage local modules"), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!busy, className: "space-y-3 mt-3 min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: muted }, "Copy the selection or paste a JSON definition. Give each change a new version. A test runs locally against this workspace."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: copy }, "Copy selection into editor"), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Approved blocks · v1"), Object.entries(catalog.blocks).map(([name, b]) => /* @__PURE__ */ React.createElement("p", { key: name }, /* @__PURE__ */ React.createElement("code", null, name), " · ", Object.entries(b.inputs).map(([k, v]) => k + " (" + v + ")").join(", "), " → ", b.output))), /* @__PURE__ */ React.createElement("label", { className: "block" }, "Module JSON", /* @__PURE__ */ React.createElement(
+      "textarea",
+      {
+        value: source,
+        onChange: (e) => {
+          setSource(e.target.value);
+          setPreview(null);
+          setTestInputs({});
+          setNotice("");
+        },
+        rows: "10",
+        maxLength: 16384,
+        spellCheck: "false",
+        className: field + " font-mono text-xs"
+      }
+    )), /* @__PURE__ */ React.createElement("button", { className: button, disabled: !source, onClick: () => call("/test", { source, inputs: testInputs }) }, "Validate and test"), preview && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ModuleInputs, { definition: preview.definition, data, values: testInputs, field, change: setTestInputs }), /* @__PURE__ */ React.createElement(ModuleResult, { result: preview.test, ui }), /* @__PURE__ */ React.createElement("p", null, "Publish this exact version to all analysts in this workspace?"), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        className: ui.primary,
+        disabled: JSON.stringify(testInputs) !== JSON.stringify(preview.test.inputs),
+        onClick: () => call("/publish", { source, inputs: testInputs, review: preview.review })
+      },
+      "Publish reviewed version"
+    )), Object.entries(catalog.versions).map(([id, entry]) => /* @__PURE__ */ React.createElement("div", { key: id, className: "border-t pt-3 " + line }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, id, " · ", entry.active || "Disabled"), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 flex-wrap" }, Object.keys(entry.versions).filter((v) => v !== entry.active).map((v) => /* @__PURE__ */ React.createElement("button", { className: button, key: v, onClick: () => activate(id, v, entry.revision) }, "Activate ", v)), entry.active && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => activate(id, null, entry.revision) }, "Disable module")))))));
+  }
   function IndexFreshness({ initialIndex, request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
     var _a, _b;
     const [view, setView] = useState(null);
@@ -13260,7 +13397,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: `fas ${(reportDashboardEntry == null ? void 0 : reportDashboardEntry.status) === "loading" ? "fa-spinner fa-spin" : "fa-chart-pie"} mr-1`, "aria-hidden": "true" }),
         "Create Dashboard"
-      )))), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
+      )))), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
         DashboardPlanCard,
         {
           key: reportDashboardEntry.dashboard_proposal.proposal_id,
@@ -13505,6 +13642,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         "data-testid": "workspace-tab-investigate",
         role: "tab",
         "aria-selected": workspaceTab === "investigate",
+        tabIndex: workspaceTab === "investigate" ? 0 : -1,
         className: getWorkspaceTabClass(workspaceTab === "investigate"),
         onClick: () => setWorkspaceTab("investigate")
       },
@@ -14444,7 +14582,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           const openReplyPanel = replyPanels.some((panel) => panel.key === chatReplyPanels[msg.id]) ? chatReplyPanels[msg.id] : null;
           const replyPanelId = (key) => `chat-reply-${msg.id}-${key}`;
           const nextActions = msg.has_follow_on ? visibleFollowOnActions(msg) : [];
-          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true })), offerDashboard && !msg.dashboard_proposal && dashboardOpportunity(msg) && /* @__PURE__ */ React.createElement("div", { className: "my-3 text-sm", "data-testid": "chat-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, msg.visualization_spec.y_field, " is plotted across the displayed groups or time buckets. Review the source for a four-panel dashboard."), /* @__PURE__ */ React.createElement("button", { type: "button", className: secondaryButtonClass, onClick: () => {
+          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true })), offerDashboard && !msg.dashboard_proposal && dashboardOpportunity(msg) && /* @__PURE__ */ React.createElement("div", { className: "my-3 text-sm", "data-testid": "chat-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, msg.visualization_spec.y_field, " is plotted across the displayed groups or time buckets. Review the source for a four-panel dashboard."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => {
             var _a2;
             setChatInput(compareRequest + "\n\n```spl\n" + msg.spl_query.trim() + "\n```");
             (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();

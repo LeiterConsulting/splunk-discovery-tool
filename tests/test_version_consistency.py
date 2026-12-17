@@ -37,7 +37,16 @@ class VersionConsistencyTests(unittest.TestCase):
     def test_latest_changelog_release_matches(self):
         changelog = _read("CHANGELOG.md")
         self.assertEqual(_first_match(r"^## \[(\d+\.\d+\.\d+)\]", changelog), APP_VERSION)
-        self.assertIn(f"[{APP_VERSION}]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v{APP_VERSION}", changelog)
+        if f"## [{APP_VERSION}] - Local review" in changelog:
+            self.assertIn(f"Local review build {APP_VERSION}", _read("README.md"))
+            self.assertIn(f"[{APP_VERSION}]: docs/INVESTIGATE.md", changelog)
+            self.assertTrue((ROOT / "docs/INVESTIGATE.md").is_file())
+        released = _first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", changelog)
+        self.assertTrue(released)
+        if released != APP_VERSION:
+            self.assertIn(f"## [{APP_VERSION}] - Local review", changelog)
+            self.assertIn(f"Current release [{released}]", _read("README.md"))
+        self.assertIn(f"[{released}]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v{released}", changelog)
 
     def test_new_configs_record_the_app_version(self):
         from config_manager import AppConfig

@@ -81,6 +81,20 @@ def inventory_from_blueprint(blueprint: Any) -> Dict[str, List[str]]:
         elif kind == "kv_collection":
             add("kv", data.get("collection") or data.get("name") or data.get("title"))
 
+    # Dependencies can include objects omitted from the sampled ledger.
+    graph = blueprint.get("object_dependencies")
+    if isinstance(graph, Mapping) and isinstance(graph.get("objects"), list):
+        for obj in graph["objects"]:
+            if not isinstance(obj, Mapping):
+                continue
+            app = str(obj.get("app") or "")
+            if app and app != "(unassigned)" and not is_shipped_content_app(app):
+                add("app", app)
+                add("search" if obj.get("kind") in SAVED_SEARCH_TYPES else "object", obj.get("name"))
+            for ref in obj.get("refs") or ():
+                if isinstance(ref, (tuple, list)) and len(ref) == 2 and ref[0] in ("index", "host"):
+                    add(ref[0], ref[1])
+
     profile = blueprint.get("environment_profile")
     installed = profile.get("installed_apps") if isinstance(profile, Mapping) else None
     for app in (installed.get("items") if isinstance(installed, Mapping) else None) or ():

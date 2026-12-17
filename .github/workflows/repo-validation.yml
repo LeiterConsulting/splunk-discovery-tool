@@ -97,6 +97,9 @@ jobs:
       - name: Run dashboards browser regression
         run: npm run test:dashboards-browser
 
+      - name: Run investigation and module browser regression
+        run: npm run test:workbench-browser
+
       - name: Run UI contrast browser check
         run: npm run test:ui-contrast-browser
 

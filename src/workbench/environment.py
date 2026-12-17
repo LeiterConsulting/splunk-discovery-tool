@@ -25,7 +25,7 @@ KINDS = {"savedsearch": "saved_searches", "inputlookup": "lookups", "lookup": "l
 
 
 def _searches(data):
-    for key in ("search", "definition", "query"):
+    for key in ("search", "qualifiedSearch", "definition", "query"):
         text = data.get(key)
         if isinstance(text, str):
             yield text
@@ -82,7 +82,7 @@ def capture(results):
                     break
                 refs.add(ref)
         budget -= len(refs)
-        objects.append({"app": str(data.get("app") or "(unassigned)")[:160],
+        objects.append({"app": str(data.get("app") or data.get("eai:acl.app") or data.get("eai:appName") or "(unassigned)")[:160],
                         "name": str(data.get("name") or data.get("title") or "(unnamed)")[:200],
                         "kind": str(data.get("ko_type") or "object")[:60],
                         "disabled": str(data.get("disabled")).lower() in ("1", "true"),
@@ -126,7 +126,7 @@ def relationships(graph):
                     gaps.add(target)
                 else:
                     candidates = lookup[obj["app"], kind, target]
-                    if len(candidates) != 1 or len(via) >= 5 or candidates[0] is obj:
+                    if obj["app"] == "(unassigned)" or len(candidates) != 1 or len(via) >= 5 or candidates[0] is obj:
                         gaps.add(f"{kind} · {target}")
                     elif kind != "lookups":
                         stack.append((candidates[0], via + [target]))
@@ -182,10 +182,15 @@ def environment(directory: Path):
     if not directory.is_dir() or directory.is_symlink():
         return view
     files = sorted((p for p in directory.iterdir() if SNAPSHOT.fullmatch(p.name)), reverse=True)
+    remaining = 64 * 1024 * 1024
     for path in files[:12]:
         try:
             if path.is_symlink() or not path.is_file() or path.stat().st_size > 24 * 1024 * 1024:
                 raise ValueError
+            remaining -= path.stat().st_size
+            if remaining < 0:
+                view["warnings"].append("History reached the 64 MiB reading limit.")
+                break
             report = json.loads(path.read_bytes())
             item = {"report": path.name, "at": report["generated_at"], **activity(report)}
             if not view["history"]:

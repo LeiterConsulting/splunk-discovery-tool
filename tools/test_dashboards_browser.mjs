@@ -725,6 +725,42 @@ async function main() {
         await page.getByTestId('chat-dashboard-receipt').last().getByText('Dashboard created', { exact: true }).waitFor();
         await page.getByRole('button', { name: 'Close chat' }).first().click();
 
+        // Only grouped executed searches qualify. A single tile and a suggested query do not.
+        const createsBeforeLeads = fakeMcp.state.calls.filter(c => c.name === 'constellation_create_dashboard').length;
+        await page.evaluate(query => {
+            const key = Object.keys(localStorage).find(k => k.startsWith('dt4sms_chat_state_v1'));
+            const state = JSON.parse(localStorage.getItem(key));
+            state.chatMessages = [1,2,3].map(n => ({
+                type:'assistant', id:'sample-'+n, content:'Grouped operational results '+n,
+                ...(n===2 ? {spl_in_text:query} : {spl_query:query}),
+                visualization_spec:{chart_type:'bar',x_field:'label',y_field:'count',point_count:n,
+                    points:['a','b','c'].slice(0,n).map((label,i)=>({label,value:i+1}))}
+            }));
+            localStorage.setItem(key,JSON.stringify(state));
+        }, source);
+        const reportDir = path.join(tempDir,'output','scopes',Buffer.from(connection.data.workspace.scope_key).toString('base64url'));
+        await writeFile(path.join(reportDir,REPORT_NAME),'# Grouped counts\n\n```spl\n'+source+'\n```\n');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await dismissSplash(page);
+        await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+        const invite = page.getByTestId('chat-dashboard-opportunity');
+        await invite.waitFor();
+        assert(await invite.count()===1,'Offer one comparison with at least three plotted labels.');
+        await invite.getByRole('button',{name:'Draft dashboard request'}).click();
+        const draftInput = page.getByLabel('Chat message input');
+        assert((await draftInput.inputValue()).includes(source),'The unsent draft should preserve the executed source.');
+        await draftInput.fill('');
+        await page.getByRole('button', { name: 'Close chat' }).first().click();
+        await page.locator('#workspace-tab-discovery').click({ force: true });
+        await page.getByTestId('discovery-report-row').filter({hasText:REPORT_NAME}).first().click({force:true});
+        await page.getByTestId('report-dashboard-opportunity').getByRole('button').click();
+        const opportunityPlan = page.getByTestId('report-dashboard');
+        await opportunityPlan.waitFor();
+        assert(await opportunityPlan.getByTestId('report-dashboard-source-query').textContent()===source,
+            'The review should preserve the grouped report source.');
+        assert(fakeMcp.state.calls.filter(c=>c.name==='constellation_create_dashboard').length===createsBeforeLeads,'Recommendations must not create dashboards.');
+        await opportunityPlan.getByTestId('report-dashboard-cancel').click();
+
         // Turned off: chat answers as usual and Create Dashboard leaves the report viewer.
         card = await openCapabilities(page);
         await runCapabilityAction(page, card, 'disable');

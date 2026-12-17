@@ -19212,7 +19212,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         {offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) &&
                             <div className="px-6 py-3 text-sm" data-testid="report-dashboard-opportunity">
                                 <p>This report includes a grouped search. Inspect its output before choosing the final measures.</p>
-                                <button type="button" className={secondaryButtonClass} onClick={() => proposeDashboardFromReport(selectedReport, compareRequest)}>Plan four panels in Constellation</button>
+                                <button type="button" className={"mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass} onClick={() => proposeDashboardFromReport(selectedReport, compareRequest)}>Plan four panels in Constellation</button>
                             </div>}
                         {reportDashboardEntry && (
                             <div className={`px-6 pt-4 pb-2 border-b ${isDarkTheme ? 'border-gray-700' : 'border-gray-200'}`} data-testid="report-dashboard-area">
@@ -19632,7 +19632,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         Findings
                                     </button>
                                     {canRunLiveModules && <button type="button" id="workspace-tab-investigate" data-testid="workspace-tab-investigate"
-                                        role="tab" aria-selected={workspaceTab === 'investigate'}
+                                        role="tab" aria-selected={workspaceTab === 'investigate'} tabIndex={workspaceTab === 'investigate' ? 0 : -1}
                                         className={getWorkspaceTabClass(workspaceTab === 'investigate')}
                                         onClick={() => setWorkspaceTab('investigate')}>Investigate</button>}
                                     <button
@@ -21377,7 +21377,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     {offerDashboard && !msg.dashboard_proposal && dashboardOpportunity(msg) &&
                                                         <div className="my-3 text-sm" data-testid="chat-dashboard-opportunity">
                                                             <p>{msg.visualization_spec.y_field} is plotted across the displayed groups or time buckets. Review the source for a four-panel dashboard.</p>
-                                                            <button type="button" className={secondaryButtonClass} onClick={() => {
+                                                            <button type="button" className={"mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass} onClick={() => {
                                                                 setChatInput(compareRequest + '\n\n```spl\n' + msg.spl_query.trim() + '\n```');
                                                                 chatInputRef.current?.focus();
                                                             }} disabled={!!chatInput.trim()}>Draft dashboard request</button>

@@ -1,14 +1,18 @@
 """All workbench reads and writes use Discovery's resolved workspace."""
 from dataclasses import dataclass
 from pathlib import Path
-
-from fastapi import APIRouter, Request, Query
 from typing import Literal
 
-from . import investigations as cases
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
+from . import catalog, investigations as cases
 from .environment import environment
+
+
+class KnowledgeQuery(BaseModel, extra="forbid"):
+    topic: str = Field(min_length=1, max_length=160)
 
 
 @dataclass(frozen=True)
@@ -33,11 +37,11 @@ def routes(resolve, assets):
         view = environment(context.directory)
         return response({**view, "suggestions": cases.suggestions(view)})
 
-    @router.get("/knowledge")
-    def knowledge(request: Request, topic: str = Query(min_length=1, max_length=160)):
+    @router.post("/knowledge")
+    def knowledge(request: Request, query: KnowledgeQuery):
         context = resolve(request)
         available = assets(context.directory)
-        return response({"available": available is not None, "hits": cases.references(available, topic)})
+        return response({"available": available is not None, "hits": cases.references(available, query.topic)})
 
     @router.get("/cases")
     def investigations(request: Request):
@@ -59,4 +63,5 @@ def routes(resolve, assets):
                 case["revision"] += 1
         return response({"cases": cases.ordered(cases.edit(resolve(request), "cases", apply))})
 
+    catalog.register(router, resolve, response)
     return router

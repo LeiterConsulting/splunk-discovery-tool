@@ -2,11 +2,11 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-3.4.0-green.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0)
+[![Local review version](https://img.shields.io/badge/version-3.5.0-blue.svg)](docs/INVESTIGATE.md)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Local review build 3.4.0** · See [Investigate](docs/INVESTIGATE.md) for scope, limitations and verification.
+**Local review build 3.5.0** · See [Investigate](docs/INVESTIGATE.md) for scope, limitations and verification.
 
 **Current release [3.1.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0)** (December 17, 2026) adds optional [Index Freshness](docs/INDEX_FRESHNESS.md), reload recovery, per-connection MCP diagnostics and [Incognito improvements](docs/INCOGNITO_MODE.md#phase-4-review). See the [upgrade notes](CHANGELOG.md#310---2026-12-17).
 

@@ -122,7 +122,7 @@ class WorkspaceTests(unittest.TestCase):
                 {"title": "prebilling", "library_status": "checked_in"}]
         with patch.object(web_app.capability_manager, "get_capability_state", return_value=enabled), \
                 patch.object(web_app, "_knowledge_library_kb_assets", return_value=rows) as lookup:
-            result = self.client.get(URL + "/knowledge?topic=billing", headers=self.headers).json()
+            result = self.client.post(URL + "/knowledge", json={"topic":"billing"}, headers=self.headers).json()
             lookup.assert_called_once_with(self.path.parent)
             self.assertEqual(len(result["hits"]), 1)
             self.assertEqual(result["hits"][0]["matched"], "title")
