@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
+## [3.2.0] - Local review
+
+Investigate shows static dependencies, application data coverage and index activity across the last twelve saved discovery runs on the selected connection.
+
 ## [3.1.0] - 2026-12-17
 
 ### Added
@@ -750,6 +754,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.1.0...HEAD
+[3.2.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.2.0
 [3.1.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0
 [3.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.0.0
 [2.3.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v2.3.0

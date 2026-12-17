@@ -79,6 +79,7 @@ from capabilities.tools.dashboards import (
     normalize_inspection_scope,
     supports_source_inspection,
 )
+from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
 from discovery.m26_14_advisor import (
     build_profile_from_blueprint as build_m26_14_profile_from_blueprint,
@@ -14897,6 +14898,23 @@ async def check_dashboard_operation(request: Request, request_id: str):
     if operation is None:
         raise HTTPException(status_code=404, detail="That dashboard request is not available.")
     return {"status": "success", "operation": operation}
+
+
+def _workbench_context(request: Request):
+    user = require_analyst_or_admin_user(request)
+    config = resolve_effective_runtime_config(request=request)
+    scope = _build_discovery_scope_metadata(request=request, runtime_config=config)
+    if request.headers.get("X-Discovery-Workspace") != scope["scope_key"]:
+        raise HTTPException(409, "Reopen Investigate in the selected workspace.")
+    admin = user is None or user.get("role") == "admin"
+    if not admin and (not user.get("mcp_config_name") or
+                      user["mcp_config_name"] != scope.get("active_mcp_config_name")):
+        raise HTTPException(403, "An assigned MCP connection is required.")
+    return WorkbenchContext(request_discovery_dir(request, config), scope["scope_key"],
+                            owner_key(user), admin, config_manager.derived_fernet("workbench-v1"))
+
+
+app.include_router(workbench_routes(_workbench_context))
 
 
 def _freshness_context(request: Request):

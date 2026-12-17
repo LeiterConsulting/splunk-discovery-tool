@@ -2125,6 +2125,61 @@
     } catch {
     }
   }
+  const workbenchPath = "/api/modules/workbench";
+  async function workbenchCall(request, path = "", body) {
+    const res = await request(workbenchPath + path, body === void 0 ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(typeof json.detail === "string" ? json.detail : "Unable to load this workspace.");
+    return json;
+  }
+  function Workbench({ formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button, dark, openDiscovery }) {
+    const [data, setData] = useState(null);
+    const [error, setError] = useState("");
+    const [attempt, reload] = useState(0);
+    const [app, setApp] = useState("");
+    const [index, setIndex] = useState("");
+    const [filter, setFilter] = useState("");
+    const [limit, setLimit] = useState(30);
+    useEffect(() => {
+      let live = true;
+      setError("");
+      setData(null);
+      workbenchCall(request).then((v) => {
+        if (live) setData(v);
+      }).catch((e) => {
+        if (live) setError(e.message);
+      });
+      return () => {
+        live = false;
+      };
+    }, [attempt]);
+    useEffect(() => {
+      setLimit(30);
+    }, [index, app, filter]);
+    const latest = data == null ? void 0 : data.history[0];
+    const rows = ((data == null ? void 0 : data.objects) || []).filter((o) => (!app || o.app === app) && (!index || o.direct.includes(index) || Object.hasOwn(o.via, index)) && (o.name + " " + o.kind + " " + o.sources.join(" ")).toLowerCase().includes(filter.toLowerCase()));
+    const names = [...new Set(rows.flatMap((o) => [...o.direct, ...Object.keys(o.via)]))].sort();
+    const surface = "rounded-lg border p-5 " + panel;
+    const field = "w-full mt-1 rounded border px-3 py-2 text-sm " + (dark ? "bg-slate-900 text-slate-100 border-slate-600" : "bg-white text-slate-900 border-slate-300");
+    const line = dark ? "border-slate-700" : "border-slate-200";
+    const pill = (state) => "rounded px-2 py-1 text-xs font-medium " + (state === "active" ? dark ? "bg-emerald-900 text-emerald-100" : "bg-emerald-100 text-emerald-900" : state === "quiet" ? dark ? "bg-amber-900 text-amber-100" : "bg-amber-100 text-amber-900" : dark ? "bg-slate-800 text-slate-200" : "bg-slate-100 text-slate-700");
+    return /* @__PURE__ */ React.createElement("section", { "data-testid": "workbench", className: "space-y-4 text-sm " + heading }, /* @__PURE__ */ React.createElement("header", { className: surface + " flex flex-wrap justify-between items-center gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-semibold " + muted }, workspaceLabel), /* @__PURE__ */ React.createElement("h2", { className: "text-xl font-semibold" }, "Investigate"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Saved discovery evidence", latest ? " · " + formatMissionDateTime(latest.at) : "")), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
+      setApp("");
+      setIndex("");
+      setFilter("");
+      reload((n) => n + 1);
+    } }, "Reload evidence")), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { role: "status" }, "Reading local reports…"), data == null ? void 0 : data.warnings.map((w) => /* @__PURE__ */ React.createElement("p", { key: w, className: pill("quiet") }, w)), data && !latest && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "No readable intelligence reports yet"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "Run discovery on this connection to map dependencies."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: openDiscovery }, "Open Discovery")), latest && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { className: field, value: app, onChange: (e) => setApp(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All applications"), data.apps.map((a) => /* @__PURE__ */ React.createElement("option", { key: a }, a)))), /* @__PURE__ */ React.createElement("label", null, "Index", /* @__PURE__ */ React.createElement("select", { className: field, value: index, onChange: (e) => setIndex(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All indexes"), data.indexes.map((i) => /* @__PURE__ */ React.createElement("option", { key: i }, i)))), /* @__PURE__ */ React.createElement("label", null, "Object or source", /* @__PURE__ */ React.createElement("input", { className: field, type: "search", placeholder: "Filter by name, type or source", value: filter, onChange: (e) => setFilter(e.target.value) }))), /* @__PURE__ */ React.createElement("h3", { className: "mt-5 font-semibold" }, "Application coverage"), /* @__PURE__ */ React.createElement("p", { className: muted }, rows.length, " objects · ", names.length, " referenced indexes · ", rows.filter((r) => r.gaps.length).length, " with unresolved references or missing definitions"), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex gap-2 flex-wrap" }, (index ? [index] : names).map((i) => {
+      var _a, _b;
+      return /* @__PURE__ */ React.createElement("button", { className: pill((_a = latest.indexes[i]) == null ? void 0 : _a.state), key: i, onClick: () => setIndex(i === index ? "" : i) }, i, " · ", ((_b = latest.indexes[i]) == null ? void 0 : _b.state) || "unknown");
+    })), /* @__PURE__ */ React.createElement("p", { className: "mt-3 text-xs " + muted }, "Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.")), /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, index ? "Potential impact on " + index : "Dependencies"), !rows.length && /* @__PURE__ */ React.createElement("p", { className: muted }, "No matching references in the available evidence."), rows.slice(0, limit).map((o, n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "mt-3 pt-3 border-t grid sm:grid-cols-2 gap-2 break-words " + line }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, o.name), /* @__PURE__ */ React.createElement("span", { className: "text-xs " + muted }, o.app, " · ", o.kind, o.disabled ? " · disabled" : "")), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, !!o.direct.length && /* @__PURE__ */ React.createElement("div", null, "Direct · ", o.direct.join(", ")), Object.entries(o.via).map(([i, via]) => /* @__PURE__ */ React.createElement("div", { key: i }, "Inferred · ", i, " via ", via)), !!o.sources.length && /* @__PURE__ */ React.createElement("div", null, o.sources.join(", ")), !!o.gaps.length && /* @__PURE__ */ React.createElement("div", { className: muted }, "Unresolved · ", o.gaps.join(", ")), !o.direct.length && !Object.keys(o.via).length && !o.gaps.length && !o.sources.length && /* @__PURE__ */ React.createElement("span", { className: muted }, "No literal reference found")))), limit < rows.length && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => setLimit(limit + 30) }, "Show more objects")), /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Activity history · ", index || "all recorded indexes"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "24 hours ending at each discovery run. Quiet means previously populated with no recent events."), data.history.map((h) => {
+      var _a;
+      return /* @__PURE__ */ React.createElement("div", { key: h.report, className: "flex flex-wrap justify-between gap-2 py-2 border-t " + line }, /* @__PURE__ */ React.createElement("div", null, formatMissionDateTime(h.at), /* @__PURE__ */ React.createElement("div", { className: "text-xs break-all " + muted }, h.report)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 items-center" }, index ? /* @__PURE__ */ React.createElement("span", { className: pill((_a = h.indexes[index]) == null ? void 0 : _a.state) }, h.indexes[index] ? h.indexes[index].state + " · " + h.indexes[index].events.toLocaleString() + " events" : "unknown") : Object.keys(h.totals).length ? Object.entries(h.totals).map(([s, n]) => /* @__PURE__ */ React.createElement("span", { key: s, className: pill(s) }, n, " ", s)) : "Unknown"));
+    }))));
+  }
   function IndexFreshness({ request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
     var _a, _b;
     const [view, setView] = useState(null);
@@ -13320,6 +13375,18 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         title: "Coverage gaps, investigations, and evidence from the latest run"
       },
       "Findings"
+    ), canRunLiveModules && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        id: "workspace-tab-investigate",
+        "data-testid": "workspace-tab-investigate",
+        role: "tab",
+        "aria-selected": workspaceTab === "investigate",
+        className: getWorkspaceTabClass(workspaceTab === "investigate"),
+        onClick: () => setWorkspaceTab("investigate")
+      },
+      "Investigate"
     ), /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -13413,7 +13480,20 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       },
       /* @__PURE__ */ React.createElement("i", { className: "fas fa-puzzle-piece text-xs", "aria-hidden": "true" }),
       moduleTab.label
-    )))))), /* @__PURE__ */ React.createElement("div", { className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6` }, /* @__PURE__ */ React.createElement("div", { className: workspaceShellClass }, /* @__PURE__ */ React.createElement("div", { className: workspaceMainClass }, workspaceTab === "index-freshness" && /* @__PURE__ */ React.createElement(
+    )))))), /* @__PURE__ */ React.createElement("div", { className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6` }, /* @__PURE__ */ React.createElement("div", { className: workspaceShellClass }, /* @__PURE__ */ React.createElement("div", { className: workspaceMainClass }, workspaceTab === "investigate" && canRunLiveModules && /* @__PURE__ */ React.createElement(
+      Workbench,
+      {
+        formatMissionDateTime,
+        request: fetch2,
+        workspaceLabel,
+        panel: panelClass,
+        heading: headingClass,
+        muted: mutedTextClass,
+        button: secondaryButtonClass,
+        dark: isDarkTheme,
+        openDiscovery: openDiscoveryWorkspace
+      }
+    ), workspaceTab === "index-freshness" && /* @__PURE__ */ React.createElement(
       IndexFreshness,
       {
         request: fetch2,

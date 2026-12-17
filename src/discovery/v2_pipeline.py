@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from workbench.environment import capture
 from discovery.local_analyzer import (
     KIND_HOST,
     KIND_INDEX,
@@ -518,6 +519,7 @@ class DiscoveryV2Pipeline:
             "overview": dict(overview.__dict__) if hasattr(overview, "__dict__") else overview,
             "capability_graph": capability_graph,
             "finding_ledger": finding_ledger,
+            "object_dependencies": capture(discovery_results),
             "finding_ledger_summary": ledger_bundle["summary"],
             "discovered_inventory": self._build_inventory(discovery_results),
             "environment_profile": self._engine_dict(self.discovery_engine, "get_environment_profile"),

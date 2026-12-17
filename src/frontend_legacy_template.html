@@ -3394,6 +3394,8 @@
             } catch { /* Recent runs remain available without browser storage. */ }
         }
 
+        /* WORKBENCH_COMPONENTS */
+
         function IndexFreshness({ request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
             const [view, setView] = useState(null);
             const [index, setIndex] = useState('');
@@ -19600,6 +19602,10 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     >
                                         Findings
                                     </button>
+                                    {canRunLiveModules && <button type="button" id="workspace-tab-investigate" data-testid="workspace-tab-investigate"
+                                        role="tab" aria-selected={workspaceTab === 'investigate'}
+                                        className={getWorkspaceTabClass(workspaceTab === 'investigate')}
+                                        onClick={() => setWorkspaceTab('investigate')}>Investigate</button>}
                                     <button
                                         type="button"
                                         id="workspace-tab-discovery"
@@ -19709,6 +19715,11 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         <div className={workspaceShellClass}>
                             {/* Main Content Area */}
                             <div className={workspaceMainClass}>
+                                {workspaceTab === 'investigate' && canRunLiveModules && (
+                                    <Workbench formatMissionDateTime={formatMissionDateTime} request={fetch} workspaceLabel={workspaceLabel} panel={panelClass}
+                                        heading={headingClass} muted={mutedTextClass} button={secondaryButtonClass}
+                                        dark={isDarkTheme} openDiscovery={openDiscoveryWorkspace} />
+                                )}
                                 {workspaceTab === 'index-freshness' && (
                                     <IndexFreshness request={fetch} storageScope={storageScope} workspaceLabel={workspaceLabel} dark={isDarkTheme}
                                         panelClass={panelClass} headingClass={headingClass} mutedTextClass={mutedTextClass}
