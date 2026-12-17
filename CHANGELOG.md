@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
+## [3.1.0] - 2026-12-17
+
+### Added
+- Optional [Index Freshness](docs/INDEX_FRESHNESS.md) checks one approved local event index over 1, 6 or 24 hours. Review the native job, owner, bounds and verified aggregate. A completed empty window leaves freshness unknown.
+- [Discovery Companion 0.4.0](discovery-companion/README.md) provides five caller-bound MCP tools, a read-only operator page, an installation check and explicit setup commands. The portable archive ships with access off. Constellation remains independent.
+- Encrypted recovery handles allow checking the original request after reloading or restarting Discovery. The ten-minute recovery window depends on the native job remaining available. No automatic resubmission.
+- **Settings → Connections → Check capabilities** checks one saved MCP profile without loading it. Inspect verified TLS, the token user, available Discovery tools, Companion access and Constellation support. No job or dashboard is created.
+
+### Fixed
+- Incognito now rejects unsafe model inputs, omits structured raw event fields, redacts credentials and limits reply restoration to authorized substitutions. Preview and export follow the selected workspace. Administrator locks update across tabs and unreadable policies block protected calls. [Coverage and limits](docs/INCOGNITO_MODE.md#phase-4-review).
+- Troubleshoot recognizes the additional SSL record layer error spelling.
+
+### Upgrading from 3.0.0
+- Back up the encrypted configuration, key and output folder, update Discovery and restart the installer. Existing settings are preserved. Both external Splunk apps are optional.
+- For Index Freshness, follow the [operator guide](discovery-companion/README.md) to install the archive and configure verified local management TLS. An older lab install needs this step too. Install and enable Index Freshness under Capabilities in Discovery.
+
 ## [3.0.0] - 2026-11-23
 
 Splunk Discovery Tool 3.0.0 ties the workspace to the active Splunk MCP connection and adds optional dashboard authoring from chat and reports through Constellation.
@@ -733,7 +749,8 @@ Required configuration:
 
 ---
 
-[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0
 [3.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.0.0
 [2.3.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v2.3.0
 [2.2.3]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v2.2.3

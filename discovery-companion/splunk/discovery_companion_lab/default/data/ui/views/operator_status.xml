@@ -1,0 +1,59 @@
+<dashboard version="1.1" script="operator_status.js" stylesheet="operator_status.css" hideEdit="true" hideExport="true">
+  <label>Discovery Companion Status</label>
+  <row>
+    <panel>
+      <html>
+        <div id="companion-operator">
+          <div class="companion-status-header">
+            <div>
+              <h2>Index Freshness</h2>
+              <p id="companion-status-message" role="status" aria-live="polite">Checking companion status…</p>
+            </div>
+            <button id="companion-refresh" class="btn" type="button">Refresh status</button>
+          </div>
+          <div id="companion-readout" hidden="hidden">
+            <div class="companion-status-grid">
+              <div>
+                <h3>Installation</h3>
+                <dl>
+                  <dt>App version</dt><dd id="companion-version"></dd>
+                  <dt>Contract version</dt><dd id="companion-contract"></dd>
+                  <dt>Local management TLS</dt><dd id="companion-tls"></dd>
+                  <dt>Checked at</dt><dd id="companion-checked"></dd>
+                </dl>
+              </div>
+              <div>
+                <h3>Pilot policy</h3>
+                <dl>
+                  <dt>Mode</dt><dd id="companion-mode"></dd>
+                  <dt>Allowed users</dt><dd id="companion-callers"></dd>
+                  <dt>Approved indexes</dt><dd id="companion-indexes"></dd>
+                  <dt>Maximum search time</dt><dd id="companion-runtime"></dd>
+                  <dt>Maximum event window</dt><dd id="companion-window"></dd>
+                </dl>
+              </div>
+              <div>
+                <h3>Request ledger</h3>
+                <dl>
+                  <dt>Read check</dt><dd id="companion-store"></dd>
+                  <dt>Retained requests</dt><dd id="companion-retained"></dd>
+                  <dt>Capacity per caller</dt><dd id="companion-owner-limit"></dd>
+                  <dt>Total capacity</dt><dd id="companion-total-limit"></dd>
+                  <dt>Retention</dt><dd id="companion-retention"></dd>
+                </dl>
+              </div>
+            </div>
+            <h3>MCP tool catalog</h3>
+            <p id="companion-catalog-summary"></p>
+            <div class="companion-table-scroll">
+              <table class="table table-striped" aria-label="MCP tool registration and enablement">
+                <thead><tr><th scope="col">Tool</th><th scope="col">Registration</th><th scope="col">Enablement</th></tr></thead>
+                <tbody id="companion-tools"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </html>
+    </panel>
+  </row>
+</dashboard>

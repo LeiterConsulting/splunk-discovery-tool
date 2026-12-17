@@ -1507,7 +1507,8 @@ async def network_stage(
         )
         return stage, not verify
     except ssl.SSLError as exc:
-        reason = (getattr(exc, "reason", "") or str(exc)).upper()
+        # Some Python/OpenSSL builds report "record layer failure" only in the message.
+        reason = f"{getattr(exc, 'reason', '')} {exc}".upper().replace(" ", "_")
         if any(marker in reason for marker in ("WRONG_VERSION_NUMBER", "RECORD_LAYER", "PACKET_LENGTH", "HTTP_REQUEST")):
             stage.add("tls", "This port doesn't speak HTTPS", FAIL, str(exc),
                       "Try the same URL with http:// instead of https://, or check the port number.")

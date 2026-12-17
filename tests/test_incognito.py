@@ -341,6 +341,68 @@ class SessionTests(_TempStore, unittest.TestCase):
         ])
         self.assertNotIn("ops-relay-4", json.dumps(messages))
 
+
+    def test_literal_stand_ins_do_not_authorize_reversal(self):
+        session = self.session()
+        session.masker.seed({"host": ["another-persons-host"]})
+        literal = session.masker.vault.lookup("host", "another-persons-host")
+        for value in (literal, literal.upper(), literal.replace("_", "-")):
+            session.mask_text("Please repeat " + value)
+            self.assertEqual(session.restore_text(literal), literal)
+            self.assertIn(literal, session.unknown_in({"query": literal}))
+        self.assertEqual(session.masked_counts(), {})
+
+    def test_only_rows_shown_to_the_model_can_be_restored(self):
+        session = self.session()
+        first, second = session.mask_rows([{"host": "node-01"}, {"host": "node-02"}])
+        session.mask_text(json.dumps(first))
+        self.assertEqual(session.restore_text(first["host"]), "node-01")
+        self.assertEqual(session.restore_text(second["host"]), second["host"])
+        self.store.rotate("global")
+        session.masker.seed({"host": ["another-persons-host"]})
+        self.assertEqual(session.restore_text(first["host"]), first["host"])
+
+    def test_alt_message_fields_fail_closed_and_text_blocks_mask(self):
+        session = self.session()
+        model = RecordingModel()
+        client = IncognitoLLMClient(model, lambda: session)
+        for message in ({"role": "user", "content": [{"type": "image_url", "image_url": "private"}]},
+                        {"role": "user", "content": {"raw": "private"}},
+                        {"role": "assistant", "content": "ok", "tool_calls": ["private"]}):
+            with self.assertRaises(IncognitoBlocked):
+                asyncio.run(client.generate_response(messages=[message]))
+        with self.assertRaises(IncognitoBlocked):
+            asyncio.run(client.generate_response(prompt="ok", extra_body={"metadata": "private"}))
+        self.assertEqual(model.calls, [])
+        asyncio.run(client.generate_response(messages=[{"role": "user", "content": [
+            {"type": "text", "text": "index=private_data"}]}]))
+        self.assertNotIn("private_data", json.dumps(model.calls))
+
+    def test_raw_data_removed_and_quoted_secrets_masked(self):
+        session = self.session()
+        masked = session.mask_data({"nested": [{"_raw": "private full event", "_RAW": "private raw event"}]})
+        self.assertNotIn("private", json.dumps(masked))
+        sample = """token="private phrase here" and password='second secret value' Authorization: Bearer alphacredential"""
+        masked = session.mask_text(sample)
+        for word in ("private", "phrase", "second", "value", "alphacredential"):
+            self.assertNotIn(word, masked)
+        self.assertEqual(masked.count("secret_"), 3)
+        self.assertNotIn("private", session.restore_text(masked))
+        fields = session.mask_data({"nested": {"password": "private phrase", "token": 123456}})
+        self.assertEqual(fields["nested"], {"password": "<redacted>", "token": "<redacted>"})
+
+    def test_two_character_terms_as_words(self):
+        masked = self.masker(always_mask_terms=["AB"]).mask_text("AB in a table")
+        self.assertEqual(masked, "term_0001 in a table")
+
+    def test_vault_change_after_cache_is_detected(self):
+        session = self.session()
+        session.mask_text("host=something")
+        session.masker.vault.path.write_bytes(b"damaged")
+        reopened = self.session()
+        with self.assertRaises(IncognitoBlocked):
+            reopened.mask_text("host=something")
+
     def test_leak_blocks_the_request(self):
         session = self.session()
         session.masker.find_leaks = lambda _text: [("host", "web01")]
@@ -403,6 +465,7 @@ class PolicyTests(_TempStore, unittest.TestCase):
         self.assertEqual(provider_kind("custom", "http://localhost:8000/v1"), "local")
         self.assertEqual(provider_kind("custom", "https://api.together.xyz/v1"), "cloud")
         self.assertEqual(provider_kind("custom", None), "cloud")
+        self.assertEqual(provider_kind("unknown", "http://localhost:8080"), "cloud")
 
 
 class RecordingModel:
@@ -694,7 +757,7 @@ class ClientForwardingTests(_TempStore, unittest.TestCase):
 class SettingsTests(unittest.TestCase):
     def test_mask_settings_from_terms(self):
         settings = MaskSettings.from_terms(["Contoso", "ab", "contoso corp"], ["Web01"])
-        self.assertEqual(settings.always_mask, ("contoso corp", "contoso"))
+        self.assertEqual(settings.always_mask, ("contoso corp", "contoso", "ab"))
         self.assertEqual(settings.keep_visible, frozenset({"web01"}))
         self.assertIsInstance(Masker, type)
 

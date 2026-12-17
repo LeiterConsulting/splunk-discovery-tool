@@ -212,6 +212,20 @@ class IncognitoChatTests(IncognitoAppCase):
         self.assertNotIn("incognito", result)
         self.assertFalse((self.store.root / "ledger").exists())
 
+    def test_debug_channel_and_terminal_exclude_incognito_payload(self):
+        self.store.set_preference("local", True)
+        session = web_app.open_incognito_session("local", "chat")
+        with web_app.incognito_session_scope(session), mock.patch("builtins.print") as log, \
+                mock.patch.object(web_app, "debug_log_queue") as queue:
+            web_app.debug_log("Private data", "query", {"query": "private search"})
+            log.assert_not_called()
+            queue.put_nowait.assert_not_called()
+        session.record(prompt="masked")
+        with mock.patch.object(self.store, "_write", side_effect=OSError()):
+            summary = web_app.finish_incognito_session(session)
+            self.assertTrue(summary["record_unavailable"])
+            self.assertIsNone(summary["ledger_id"])
+
     def test_earlier_turns_are_masked_too(self):
         self.store.set_preference("local", True)
         llm = ScriptedModel(["tstats reads indexed fields, so it is faster."])
@@ -360,6 +374,69 @@ class IncognitoApiTests(IncognitoAppCase):
         self.assertIn(host, shared_md.json()["content"])
         self.assertEqual(shared_picture.status_code, 400)
         self.assertEqual(missing.status_code, 404)
+
+
+    def test_unreadable_personal_choice_locks_on_without_overwriting_other_choices(self):
+        self.store.set_preference("local", True)
+        path = self.store.root / "preferences.enc"
+        path.write_bytes(b"damaged")
+        state = self.client.get("/api/incognito/status").json()["state"]
+        self.assertTrue(state["active"] and state["locked"])
+        self.assertEqual(state["reason"], "preferences_unreadable")
+        self.assertEqual(self.client.post("/api/incognito/preference", json={"enabled": False}).status_code, 409)
+        self.assertEqual(path.read_bytes(), b"damaged")
+        session = web_app.open_incognito_session("local", "chat")
+        self.assertNotIn("branch-fw-02", session.mask_text("Check branch-fw-02"))
+
+    def test_unreadable_policy_blocks_ai_and_exports_even_with_local_opt_out(self):
+        self.store.set_preference("local", False)
+        (self.store.root / "policy.enc").write_bytes(b"damaged")
+        session = web_app.open_incognito_session("local", "chat")
+        self.assertTrue(session.active and session.state.locked)
+        self.assertEqual(session.state.reason, "policy_unreadable")
+        model = ScriptedModel(["never sent"])
+        with self.assertRaises(web_app.IncognitoBlocked):
+            asyncio.run(IncognitoLLMClient(model, lambda: session).generate_response(prompt="sensitive"))
+        self.assertEqual(model.calls, [])
+        self.assertEqual(self.client.post("/api/incognito/export", json={"text": "sensitive"}).status_code, 409)
+        self.assertEqual(self.client.post("/api/incognito/policy", json={"default_on": False}).status_code, 400)
+        self.assertEqual(self.client.post("/api/incognito/policy", json={
+            "force_for_cloud": True, "default_on": True, "always_mask_terms": ["sensitive"], "keep_visible_terms": [],
+        }).status_code, 200)
+
+    def test_invalid_input_cannot_clear_saved_choice(self):
+        self.store.set_preference("local", True)
+        for data in ({}, {"choice": False}, {"enabled": 0}, []):
+            self.assertEqual(self.client.post("/api/incognito/preference", json=data).status_code, 400)
+            self.assertTrue(self.store.get_preference("local"))
+        self.assertEqual(self.client.post("/api/incognito/preference", content=b"bad json").status_code, 400)
+        self.assertTrue(self.store.get_preference("local"))
+        status = self.client.post("/api/incognito/preference", json={"enabled": False}).json()
+        self.assertFalse(status["state"]["active"])
+        self.assertIn("off", status["state"]["explanation"])
+
+    def test_workspace_preview_export_and_bad_blueprint_recovery(self):
+        self.assertTrue(self.config_manager.update_mcp(url="https://lab.example.test/services/mcp", token="fixture-token"))
+        scope = web_app._mcp_workspace(self.config_manager.get())["scope_key"]
+        folder = web_app._discovery_scope_output_dir(scope)
+        original = folder / "v2_intelligence_blueprint_20260605_000000.json"
+        original.write_text("{")
+        self.store.set_preference("local", True)
+        for _ in range(2):
+            with self.assertRaises(web_app.IncognitoBlocked):
+                web_app.open_incognito_session("local", "chat").mask_text("fleetops01")
+            self.assertEqual(self.client.post("/api/incognito/export", json={"text": "fleetops01"}).status_code, 409)
+        original.write_text(json.dumps({"discovered_inventory": {"hosts": ["fleetops01"]}}))
+        headers = {"X-Discovery-Workspace": scope}
+        data = {"text": "fleetops01", "filename": "fleetops01.md"}
+        for route in ("preview", "export"):
+            url = "/api/incognito/" + route
+            self.assertEqual(self.client.post(url, headers={"X-Discovery-Workspace": "old"}, json=data).status_code, 409)
+            response = self.client.post(url, headers=headers, json=data)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("fleetops01", response.text)
+            self.assertIn("host_", response.text)
+        self.assertIsNone(self.store.vault(web_app.INCOGNITO_VAULT_SCOPE).lookup("host", "branch-fw-02"))
 
     def test_ledger_is_only_shown_to_its_owner(self):
         session = IncognitoSession(IncognitoState(True, owner="local"), self.store.masker("installation"))

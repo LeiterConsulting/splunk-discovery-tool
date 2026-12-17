@@ -104,49 +104,47 @@ BLUEPRINT_GLOB = "v2_intelligence_blueprint_*.json"
 BLUEPRINTS_PER_FOLDER = 20
 
 
-def blueprint_files(output_root: Path) -> List[Path]:
+def blueprint_files(output_root: Path, *, include_scopes: bool = True) -> List[Path]:
     """Recent discovery blueprints in the output folder and each scoped subfolder, newest first."""
     root = Path(output_root)
     folders = [root]
     scopes = root / "scopes"
-    if scopes.is_dir():
+    if include_scopes and scopes.is_dir():
         folders.extend(sorted(path for path in scopes.iterdir() if path.is_dir()))
     found: List[Tuple[float, Path]] = []
     for folder in folders:
         dated: List[Tuple[float, Path]] = []
-        for path in folder.glob(BLUEPRINT_GLOB):
-            try:
+        try:
+            files = list(folder.iterdir())
+        except FileNotFoundError:
+            continue
+        for path in files:
+            if path.match(BLUEPRINT_GLOB):
                 dated.append((path.stat().st_mtime, path))
-            except OSError:
-                continue
         dated.sort(reverse=True)
         found.extend(dated[:BLUEPRINTS_PER_FOLDER])
     return [path for _mtime, path in sorted(found, reverse=True)]
 
 
-def seed_from_outputs(masker: Any, output_root: Path) -> int:
+def seed_from_outputs(masker: Any, output_root: Path, *, include_scopes: bool = True) -> int:
     """Register names from discovery blueprints with a masker's vault, once per set of files.
 
     The set of files already used is kept in the vault, so other processes sharing it (and a
     fresh mapping after stand-ins are rotated) know whether seeding is still needed.
     """
-    files = blueprint_files(output_root)
+    files = blueprint_files(output_root, include_scopes=include_scopes)
     signature = []
     for path in files:
-        try:
-            stat = path.stat()
-        except OSError:
-            continue
+        stat = path.stat()
         signature.append([path.name, path.parent.name, stat.st_mtime_ns, stat.st_size])
     vault = masker.vault
     if vault.get_meta("seeded_from") == signature:
         return 0
     total = 0
     for path in files:
-        try:
-            blueprint = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+        blueprint = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(blueprint, dict):
+            raise ValueError("Unexpected discovery report format")
         total += masker.seed(inventory_from_blueprint(blueprint))
     vault.set_meta("seeded_from", signature)
     return total

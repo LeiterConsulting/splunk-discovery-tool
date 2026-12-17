@@ -63,10 +63,15 @@ DOMAIN_USER_RE = re.compile(
 
 SECRET_PATTERNS = (
     re.compile(r"(?<![\w-])(?P<value>eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})"),
-    re.compile(r"(?i)\b(?:bearer|splunk|basic|token)\s+(?P<value>[A-Za-z0-9._~+/=-]{20,})"),
+    re.compile(r"(?i)\b(?:bearer|basic(?=\s+\S{12})|splunk(?=\s+\S{20})|token(?=\s+\S{20}))\s+(?P<value>[A-Za-z0-9._~+/=-]{4,})"),
+    re.compile(
+        r"""(?i)(?<![\w])(?:password|passwd|pwd|secret|client_secret|api[_-]?key|access[_-]?key|secret[_-]?key|"""
+        r"""token|auth[_-]?token|access[_-]?token|refresh[_-]?token|private[_-]?key|session[_-]?key)"""
+        r"""["']?\s*[:=]\s*(?P<quote>["'])(?P<value>(?:\\.|(?!(?P=quote))[^\\\r\n])+)(?P=quote)"""
+    ),
     re.compile(
         r"(?i)(?<![\w])(?:password|passwd|pwd|secret|client_secret|api_?key|access_?key|secret_?key|"
-        r"auth_?token|access_?token|refresh_?token|private_?key|session_?key)"
+        r"token|auth_?token|access_?token|refresh_?token|private_?key|session_?key)"
         r"(?P<sep>\"?\s*[:=]\s*\"?)(?P<value>[^\s\"',;&)}\]]{4,})"
     ),
     re.compile(r"(?<![A-Za-z0-9])(?P<value>(?:AKIA|ASIA)[0-9A-Z]{16})(?![A-Za-z0-9])"),
@@ -77,7 +82,7 @@ SECRET_PATTERNS = (
 # left alone because they are usually file hashes, which analysts need to see.
 _TOKEN_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])(?P<value>[A-Za-z0-9+/_-]{32,}={0,2})(?![A-Za-z0-9+/=_-])")
 
-_SECRET_PLACEHOLDERS = {"*", "****", "*****", "******", "********", "<redacted>", "redacted", "masked", "none", "null"}
+_SECRET_PLACEHOLDERS = {"*", "****", "*****", "******", "********", "[redacted]", "<redacted>", "redacted", "masked", "none", "null"}
 
 _WELL_KNOWN_IPV4 = {
     "0.0.0.0", "255.255.255.255", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9",

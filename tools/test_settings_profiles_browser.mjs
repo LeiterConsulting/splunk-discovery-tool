@@ -400,9 +400,15 @@ async function main() {
             await saveProfileFromForm(page, 'Personal Beta', { expectPreviewUrl: secondUrl, expectPreviewToken: 'Use current token' });
             await workspaceBadge.filter({ hasText: 'Personal Beta' }).waitFor();
             await page.getByTestId('settings-effective-mcp').filter({ hasText: 'Personal Beta' }).waitFor();
-            const savedConfig = await (await page.request.get(new URL('/api/config', baseUrl).href)).json();
+            const savedConfig = await (await page.request.get(new URL('/api/config', baseUrl).href, { maxRetries: 2 })).json();
             assert(savedConfig.active_mcp_config_name === 'Workspace Alpha', 'Selecting a personal connection should preserve the shared default.');
             assert(savedConfig.effective_mcp.url === secondUrl, 'The selected connection must point to the second MCP endpoint.');
+
+            // The fixture is deliberately HTTP. Diagnostics must decline it without changing selection.
+            const inactive = profileCard(page, 'Workspace Alpha');
+            await inactive.getByTestId('check-mcp-capabilities').click();
+            await inactive.getByTestId('mcp-capabilities').filter({ hasText: 'No credentials were sent' }).waitFor();
+            await page.getByTestId('settings-effective-mcp').filter({ hasText: 'Personal Beta' }).waitFor();
 
             // The footer Save updates the form's active profile, not the shared MCP default.
             const revisedUrl = secondUrl.replace('127.0.0.1', 'localhost');
@@ -412,13 +418,57 @@ async function main() {
             const notice = alerts.indexOf('Settings saved successfully!');
             assert(notice >= 0, 'The footer should confirm the save.');
             alerts.splice(notice, 1);
-            const afterSave = await (await page.request.get(new URL('/api/config', baseUrl).href)).json();
+            const afterSave = await (await page.request.get(new URL('/api/config', baseUrl).href, { maxRetries: 2 })).json();
             assert(afterSave.effective_mcp.url === revisedUrl && afterSave.mcp.url === mcpUrl,
                 'The edit must apply to the selected profile and preserve the default endpoint.');
             await page.getByRole('button', { name: 'Open settings' }).click();
             await profileCard(page, 'Workspace Alpha').locator('button', { hasText: /^\s*Load\s*$/ }).click();
             await workspaceBadge.filter({ hasText: alpha.scope_label }).waitFor();
             await profileCard(page, 'Workspace Alpha').getByTestId('active-mcp-profile').waitFor();
+            // Simulate losing the HTTP reply after the server accepted Start. Reload must issue Status only.
+            for (const action of ['install', 'enable']) {
+                const result = await page.request.post(new URL('/api/capabilities/index_freshness/' + action, baseUrl).href);
+                assert(result.ok(), 'Could not set up the Index Freshness fixture.');
+            }
+            const id = '1797456000-' + 'a'.repeat(32);
+            const modulePath = '/api/modules/index-freshness';
+            let starts = 0;
+            let statuses = 0;
+            await page.route('**' + modulePath + '**', async route => {
+                const action = new URL(route.request().url()).pathname.slice(modulePath.length);
+                let json;
+                if (!action) {
+                    json = { state: 'ready', revision: 'one', principal: 'tester', indexes: ['sample'], hours: [1], runtime: 45,
+                        recent: starts ? [{ request_id: id, index: 'sample', hours: 1, threshold_minutes: 15 }] : [],
+                        manifest: { steps: ['Prepare', 'Search', 'Verify'], limits: { wait_seconds: 60 },
+                            inputs: { index: { label: 'Event index' }, hours: { label: 'Window' }, threshold_minutes: { label: 'Age threshold' } } } };
+                } else if (action === '/prepare') {
+                    json = { request_id: id, ticket: 'test-only-encrypted-ticket' };
+                } else if (action === '/start') {
+                    starts++;
+                    json = { status: 'accepted' };
+                } else if (action === '/status') {
+                    const data = route.request().postDataJSON();
+                    if (data.ticket) return route.abort();
+                    assert(data.request_id === id, 'Reload must use the original ID.');
+                    statuses++;
+                    json = { request_id: id, status: 'complete', finding: 'empty', result: { event_count: 0 },
+                        age_seconds: null, evidence: { scope: { index: 'sample' }, bounds: {}, request_id: id } };
+                } else return route.abort();
+                return route.fulfill({ json });
+            });
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
+            await page.getByTestId('workspace-tab-index-freshness').click();
+            await page.getByTestId('freshness-workspace').getByLabel('Age threshold').fill('15');
+            await buttonWithText(page, 'Run check').click();
+            await buttonWithText(page, 'Check original request').waitFor();
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
+            await page.getByTestId('freshness-result').filter({ hasText: 'Recovered through Status' }).waitFor();
+            assert(starts === 1 && statuses === 1, 'Recovery must not repeat Start.');
+            assert(await page.getByTestId('freshness-workspace').getByLabel('Age threshold').inputValue() === '15',
+                'Reload must restore the original threshold.');
         } finally {
             await new Promise((resolve) => secondMcp.server.close(() => resolve()));
         }

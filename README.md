@@ -2,11 +2,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-3.0.0-green.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.0.0)
+[![Version](https://img.shields.io/badge/version-3.1.0-green.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Current release [3.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.0.0)** (November 23, 2026) uses the active Splunk MCP connection to select the reports, Knowledge Base, and chat workspace. It adds optional dashboard creation from chat and reports through Constellation. See the [release and upgrade notes](CHANGELOG.md#300---2026-11-23) and the [Splunk Dashboards guide](docs/SPLUNK_DASHBOARDS.md).
+**Current release [3.1.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0)** (December 17, 2026) adds optional [Index Freshness](docs/INDEX_FRESHNESS.md), reload recovery, per-connection MCP diagnostics and [Incognito improvements](docs/INCOGNITO_MODE.md#phase-4-review). See the [upgrade notes](CHANGELOG.md#310---2026-12-17).
+
+The [Discovery Companion for Splunk](discovery-companion/README.md) runs one bounded local search for the authenticated Splunk user. The [Constellation integration](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards. Install either, both or neither. Existing installations can continue using their current MCP servers.
 
 ## ✨ What's Included
 
@@ -19,8 +21,10 @@
 - **Knowledge library**: the environment profile from discovery, Splunk Security Content, Splunkbase records, and help.splunk.com documentation for your Splunk version and installed apps, downloaded for offline search, with a coverage scorecard and library packs for servers without internet access
 - **Splunk Dashboards** (optional capability): ask in chat or select Create Dashboard on a report, inspect the source, and review the panel outline. Constellation creates a private Splunk Dashboard Studio dashboard and an editable draft as your Splunk user. Connections without the dashboard tools show setup links. [Setup and verified compatibility](docs/SPLUNK_DASHBOARDS.md)
 - **Knowledge Base** (optional capability): managed knowledge assets, the SPL Library, and context previews. Discovery and AI summaries update its index after saving, and a Reindex needed notice shows when other sources change
+- **Index Freshness** shows event counts, age, and verified job evidence for an approved local index. Reloading a pending check looks up the original job. No AI model is involved.
+- **Check capabilities** on a saved MCP server in Settings checks the catalog, token identity and Companion readiness without switching servers or running a search.
 - **Troubleshooting**: Settings > Troubleshoot explains why an MCP server or AI model connection or save fails, without saving anything
-- **Incognito mode**: the AI model sees stand-ins such as `host_0012` instead of your host names, IP addresses, users, custom indexes, apps, and saved searches, while you still see the real names. Admins can require it for cloud AI models, and you can download chats and reports with stand-ins to share
+- **Incognito mode** replaces recognized names and addresses with stand-ins such as `host_0012` before sending text to an AI model. Admins can require it for cloud AI models, and you can download chats and reports with stand-ins to share
 - **Security**: optional local sign-in and OIDC, per-user MCP assignment, scoped tokens for a read-only external RAG API and an inbound MCP surface (HTTP plus a stdio bridge), and Fernet-encrypted settings with no plaintext secrets
 - **Themes and accessibility**: Light, Dark, Neo, and System themes that meet WCAG AA contrast, checked by a browser test in CI
 - **Installers** for Windows (`install.ps1`) and macOS or Linux (`install.sh`)
@@ -143,12 +147,12 @@ Overview lists what changed in your Splunk data. The app remembers the indexes, 
 Select **Ask in Chat** on a change to start a focused question about it. Chat also knows what the app has seen, so it can suggest real indexes and mention what went quiet. Admins can select **Check Now**, and can turn on the scheduled check (off by default, every 6 hours when on), turn off learning from chat, change the quiet threshold, or clear the record under **Settings > Connections > Environment Memory**. Everyone who uses a connection shares its record. It keeps only names that Splunk returned, never your questions, and it is not added to the Knowledge Base.
 ## 🕶️ Incognito Mode
 
-Incognito mode keeps your own names away from the AI model. When it is on, host names, IP addresses, users, custom indexes, apps, saved searches, and similar values are replaced with stand-ins such as `host_0012` before anything is sent, and the real names are put back in the reply. Splunk's own indexes, sourcetypes, fields, and apps stay visible.
+Incognito masks recognized names and addresses in requests to the AI model. Discovery can restore the names it replaced in the reply. Detected credentials stay hidden. Splunk still receives the real query, and Discovery can retain local history. Unrecognized names in free text can reach the model. Preview the masking rules before sharing sensitive material.
 
 - **Turn it on** with **Incognito** in the top bar. Each user has their own choice when sign-in is on
 - **Admins** can turn it on by default, require it while a cloud AI model is in use (the server enforces the lock), add terms to always or never replace, preview the result, and reset the stand-ins, on the Settings **Security** tab
-- **What the AI saw** under each answer shows the exact masked text that was sent. Only the person who asked can open it
-- **Nothing leaks silently**: if a known name would still be sent, the request stops and nothing goes to the AI model
+- **What the AI saw** lets the person who asked review the masked requests. Very long records are shortened
+- Discovery stops the request if the final check still detects a name that should be masked
 - **Share with stand-ins**: download a chat or a text report with stand-ins in place of real names, even when incognito mode is off
 - Chat, chat goals, discovery analysis, AI summaries, task verification, remediation, the M-26-14 AI Review, and infographics all use it. The stand-in mapping is encrypted and never leaves the server
 
@@ -230,7 +234,7 @@ The SPL Library keeps reusable SPL in the managed context workspace so operators
 - Configurable SSL verification and CA bundle support
 - Host/CORS protections available via server settings
 - Knowledge library downloads are off until an admin turns them on, and reach only four allowed HTTPS hosts
-- Incognito mode replaces your names with stand-ins before anything reaches the AI model; admins can require it while a cloud AI model is in use
+- Incognito mode replaces recognized names with stand-ins before model calls. Admins can require it while a cloud AI model is in use
 - With sign-in on, only admins install, turn on, turn off, remove, test, or configure capabilities, and Splunk dashboards are created only through the user's own assigned connection
 
 ## 📁 Key Paths

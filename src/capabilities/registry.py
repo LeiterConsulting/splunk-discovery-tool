@@ -3,10 +3,31 @@
 from typing import Dict, List, Optional
 
 from capabilities.models import CapabilityDefinition, CapabilityRequirement, CapabilityWorkspace
+from capabilities.tools import index_freshness as freshness
 from capabilities.tools.dashboards import CREATE_TOOL, STATUS_TOOL
 
 
 KNOWN_CAPABILITIES: Dict[str, CapabilityDefinition] = {
+    freshness.NAME: CapabilityDefinition(
+        name=freshness.NAME,
+        title=freshness.MANIFEST["label"],
+        category="discovery",
+        description=freshness.MANIFEST["description"],
+        purpose="Verify event activity through Discovery Companion on the selected Splunk connection.",
+        intent="Check a quiet index without sending any data to an AI model.",
+        capability_set=["One read-only search with a 1, 6 or 24 hour window.",
+                        "Optional event age threshold and verified job evidence."],
+        priority=26,
+        maturity="pilot",
+        workspace=CapabilityWorkspace(id=freshness.MANIFEST["id"], label=freshness.MANIFEST["label"],
+                                      description=freshness.MANIFEST["description"]),
+        required_mcp_tools=list(freshness.TOOLS),
+        splunk_requirements=[CapabilityRequirement(
+            name="Discovery Companion for Splunk",
+            description="Register and enable the five pilot tools and allow the signed-in Splunk user and index.",
+            url="",
+        )],
+    ),
     "m26_14_advisor": CapabilityDefinition(
         name="m26_14_advisor",
         title="M-26-14 Readiness Advisor",

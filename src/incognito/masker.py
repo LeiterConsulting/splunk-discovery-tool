@@ -65,6 +65,10 @@ for _namespace, _words in (
     for _word in _words.split():
         FIELD_NAMESPACES[field_key(_word)] = _namespace
 
+SECRET_FIELDS = frozenset({
+    "password", "passwd", "pwd", "secret", "clientsecret", "apikey", "accesskey", "secretkey",
+    "token", "authtoken", "accesstoken", "refreshtoken", "privatekey", "sessionkey", "authorization",
+})
 NAME_FIELDS = frozenset({"name", "title", "label", "displayname"})
 
 # Event fields dropped from rows before they reach the model in incognito mode. The raw event
@@ -180,7 +184,7 @@ class MaskSettings:
 
     @classmethod
     def from_terms(cls, always_mask: Iterable[str] = (), keep_visible: Iterable[str] = ()) -> "MaskSettings":
-        always = sorted({str(term).strip().lower() for term in always_mask if len(str(term).strip()) >= 3},
+        always = sorted({str(term).strip().lower() for term in always_mask if len(str(term).strip()) >= 2},
                         key=lambda term: (-len(term), term))
         keep = frozenset(str(term).strip().lower() for term in keep_visible if str(term).strip())
         return cls(tuple(always), keep)
@@ -302,7 +306,8 @@ class Masker:
         self._cache: "OrderedDict[Tuple[int, str], str]" = OrderedDict()
         always = self.settings.always_mask
         self._always_regex = (
-            re.compile("|".join(re.escape(term) for term in always), re.IGNORECASE) if always else None
+            re.compile("|".join(re.escape(term) if len(term) > 2 else rf"(?<!\w){re.escape(term)}(?!\w)"
+                                for term in always), re.IGNORECASE) if always else None
         )
 
     # ----- shared checks ---------------------------------------------------------------------
@@ -373,8 +378,10 @@ class Masker:
                 value = match.group("value")
                 if P.is_secret_placeholder(value) or not self._should_mask("secret", value):
                     continue
-                if number == 1 and not (re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
-                    continue
+                if number == 1:
+                    scheme = match.group(0).split()[0].lower()
+                    if scheme in {"splunk", "token"} and not re.search(r"\d", value):
+                        continue
                 found.append(Candidate(match.start("value"), match.end("value"), "secret", value))
         for match in P.token_candidates(text):
             value = match.group("value")
@@ -684,8 +691,10 @@ class Masker:
         if not isinstance(value, str):
             return value
         stripped = value.strip()
-        if not stripped or self._keep(stripped):
+        if not stripped:
             return value
+        if self._keep(stripped):
+            return self.mask_text(value)
         if namespace is None or len(stripped) > 300 or "\n" in stripped:
             return self.mask_text(value)
         address = P.parse_ipv4(stripped) or P.parse_ipv6(stripped)
@@ -733,7 +742,7 @@ class Masker:
             )
             masked: Dict[Any, Any] = {}
             for key, value in data.items():
-                if str(key) in drop:
+                if str(key).strip().lower() in drop:
                     continue
                 normalized = field_key(key)
                 namespace = FIELD_NAMESPACES.get(normalized)
@@ -742,7 +751,12 @@ class Masker:
                 if namespace is None and hint and normalized in NAME_FIELDS and not names_visible:
                     namespace = hint
                 new_key = self.mask_text(key) if isinstance(key, str) else key
-                if isinstance(value, str):
+                if normalized in SECRET_FIELDS and value is not None:
+                    if isinstance(value, str) and self.vault.is_stand_in(value):
+                        masked[new_key] = value
+                    else:
+                        masked[new_key] = "<redacted>"
+                elif isinstance(value, str):
                     masked[new_key] = self.mask_value(value, namespace)
                 else:
                     masked[new_key] = self._walk(value, namespace, splunk_apps, drop, depth + 1)

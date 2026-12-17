@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from .masker import Masker
+from .masker import RAW_EVENT_FIELDS, Masker
 from .vault import VaultError
 
 # The examples use NNNN rather than real numbers so the note never matches a stand-in in use.
@@ -37,6 +37,8 @@ MAX_LEDGER_ERROR = 500
 
 REASON_LABELS = {
     "off": "Incognito mode is off.",
+    "policy_unreadable": "AI requests are blocked until an administrator restores the Incognito policy.",
+    "preferences_unreadable": "Masking stays on until the saved Incognito choices can be read.",
     "job_started_incognito": "Incognito mode stays on because this job started in incognito mode.",
     "user_choice": "Incognito mode is on because you turned it on.",
     "default": "Incognito mode is on by default for this server.",
@@ -114,7 +116,8 @@ class IncognitoSession:
         self.calls: List[Dict[str, Any]] = []
         self.trimmed_calls = 0
         self.used: Dict[str, set] = {}
-        self._shown: set = set()
+        self._shown: Dict[str, Tuple[str, str]] = {}
+        self._prepared: Dict[str, Tuple[str, str]] = {}
         self.unknown: List[str] = []
         self.blocked: Optional[str] = None
         self.ledger_id: Optional[str] = None
@@ -130,8 +133,8 @@ class IncognitoSession:
     def _vault_guard(self) -> Iterator[None]:
         try:
             yield
-        except VaultError as exc:
-            message = f"{exc} Nothing was sent to the AI model."
+        except (VaultError, OSError) as exc:
+            message = "Incognito mode could not access its encrypted mapping. Nothing was sent to the AI model."
             self.blocked = message
             raise IncognitoBlocked(message, reason="unavailable") from exc
 
@@ -151,18 +154,31 @@ class IncognitoSession:
         self.blocked = message
         raise IncognitoBlocked(message, reason="leak", namespaces=kinds)
 
-    def _note_used(self, masked: str) -> None:
-        if self.masker is None:
-            return
-        found = self.masker.stand_ins_in(masked)
-        with self._lock:
-            for namespace, stand_ins in found.items():
-                self.used.setdefault(namespace, set()).update(stand_ins)
-                self._shown.update(stand_ins)
+    def _note_used(self, masked: str, original: str, *, preparing_rows: bool = False) -> None:
+        """A literal placeholder in user text must never authorize a lookup in the shared vault."""
+        masker = self._require_masker()
+        with self._vault_guard():
+            found = masker.stand_ins_in(masked)
+            if not found:
+                return
+            literals = masker.stand_ins_in(original)
+            with self._lock:
+                for namespace, keys in found.items():
+                    generated = keys - literals.get(namespace, set())
+                    if preparing_rows:
+                        for key in generated:
+                            self._prepared[key] = masker.vault.real_for(key)
+                        continue
+                    for key in generated | (keys & self._prepared.keys()):
+                        real = masker.vault.real_for(key)
+                        if real is not None and (key in generated or self._prepared[key] == real):
+                            self.used.setdefault(namespace, set()).add(key)
+                            if namespace != "secret":
+                                self._shown.setdefault(key, real)
 
     def _was_shown(self, key: str) -> bool:
         with self._lock:
-            return key in self._shown
+            return key in self._shown and self._shown[key] == self.masker.vault.real_for(key)
 
     def mask_text(self, text: Any) -> Any:
         """Mask text and confirm nothing identifying is left, or raise IncognitoBlocked."""
@@ -177,7 +193,7 @@ class IncognitoSession:
                 leaks = masker.find_leaks(masked)
         if leaks:
             self._block_for(leaks)
-        self._note_used(masked)
+        self._note_used(masked, text)
         return masked
 
     def mask_messages(self, messages: Sequence[Any]) -> List[Any]:
@@ -189,32 +205,46 @@ class IncognitoSession:
             masked = self._mask_messages_once(messages)
         return masked
 
+    def unsupported(self, message: str) -> None:
+        self.blocked = message
+        raise IncognitoBlocked(message, reason="unsupported")
+
     def _mask_messages_once(self, messages: Sequence[Any]) -> List[Any]:
         masked: List[Any] = []
         for message in messages:
-            if not isinstance(message, dict):
-                masked.append(self.mask_text(message) if isinstance(message, str) else message)
+            if isinstance(message, str):
+                masked.append(self.mask_text(message))
                 continue
-            copy = dict(message)
-            content = copy.get("content")
-            if isinstance(content, str):
-                copy["content"] = self.mask_text(content)
-            elif isinstance(content, list):
-                parts = []
+            if not isinstance(message, dict) or message.get("role") not in ("system", "user", "assistant", "tool", "developer"):
+                self.unsupported("Incognito mode requires a supported text message.")
+            # Current providers only need text. Refuse remote images and opaque payloads.
+            content = message.get("content")
+            if isinstance(content, list):
                 for part in content:
-                    if isinstance(part, dict) and isinstance(part.get("text"), str):
-                        part = dict(part)
-                        part["text"] = self.mask_text(part["text"])
-                    elif isinstance(part, str):
-                        part = self.mask_text(part)
-                    parts.append(part)
-                copy["content"] = parts
-            masked.append(copy)
+                    if not isinstance(part, str) and not (
+                        isinstance(part, dict) and set(part) <= {"type", "text"} and isinstance(part.get("text"), str)
+                        and part.get("type", "text") in ("text", "input_text", "output_text")
+                    ):
+                        self.unsupported("Incognito mode supports text only.")
+            elif not isinstance(content, str):
+                self.unsupported("Incognito mode requires text content.")
+            if set(message) - {"role", "content"}:
+                self.unsupported("Incognito mode cannot verify these message fields.")
+            if isinstance(content, list):
+                content = [self.mask_text(part) if isinstance(part, str) else
+                           dict(part, text=self.mask_text(part["text"])) for part in content]
+            else:
+                content = self.mask_text(content)
+            masked.append({"role": message["role"], "content": content})
         return masked
 
     def mask_request(self, *, prompt: Optional[str] = None, messages: Optional[Sequence[Any]] = None
                      ) -> Tuple[Optional[str], Optional[List[Any]]]:
         """Mask a model request and add the stand-in note. Returns ``(prompt, messages)``."""
+        self._require_masker()
+        if ((prompt is not None and not isinstance(prompt, str)) or
+                (messages is not None and not isinstance(messages, (list, tuple)))):
+            self.unsupported("Incognito mode requires text input.")
         masked_messages = None
         masked_prompt = None
         if messages is not None:
@@ -228,14 +258,14 @@ class IncognitoSession:
     def _mask_structure_checked(self, data: Any, hint: Optional[str] = None) -> Any:
         masker = self._require_masker()
         with self._vault_guard():
-            masked = masker.mask_structure(data, hint=hint)
+            masked = masker.mask_structure(data, hint=hint, drop=RAW_EVENT_FIELDS)
             leaks = masker.find_leaks(json.dumps(masked, default=str))
             if leaks:
                 masked = masker.mask_structure(masked, hint=hint)
                 leaks = masker.find_leaks(json.dumps(masked, default=str))
         if leaks:
             self._block_for(leaks)
-        self._note_used(json.dumps(masked, default=str))
+        self._note_used(json.dumps(masked, default=str), json.dumps(data, default=str))
         return masked
 
     def mask_data(self, data: Any, *, hint: Optional[str] = None) -> Any:
@@ -261,14 +291,16 @@ class IncognitoSession:
         try:
             return masker.seed(inventory)
         except Exception as exc:  # noqa: BLE001 - any failure here must stop later calls
-            self.error = f"Incognito mode could not record the names discovery found ({exc}), so nothing more was sent to the AI model."
+            self.error = "Incognito mode could not record the names discovery found, so nothing more was sent to the AI model."
             self.blocked = self.error
             raise IncognitoBlocked(self.error, reason="unavailable") from exc
 
     def mask_rows(self, rows: Sequence[Any], *, hint: Optional[str] = None, splunk_apps: bool = False) -> List[Any]:
         masker = self._require_masker()
         with self._vault_guard():
-            return masker.mask_rows(rows, hint=hint, splunk_apps=splunk_apps)
+            masked = masker.mask_rows(rows, hint=hint, splunk_apps=splunk_apps)
+            self._note_used(json.dumps(masked, default=str), json.dumps(rows, default=str), preparing_rows=True)
+            return masked
 
     # ----- restoring -----------------------------------------------------------------------
 

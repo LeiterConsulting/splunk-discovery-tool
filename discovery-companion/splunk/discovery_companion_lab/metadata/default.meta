@@ -1,0 +1,3 @@
+[views/operator_status]
+access = read : [ admin ], write : [ admin ]
+export = none

@@ -1,0 +1,43 @@
+#companion-operator {
+    padding: 8px 16px 16px;
+}
+#companion-operator [hidden] {
+    display: none;
+}
+#companion-operator .companion-status-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px 20px;
+    margin-bottom: 12px;
+}
+#companion-operator .companion-status-header h2 {
+    margin-top: 0;
+}
+#companion-operator .companion-status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 12px 24px;
+    margin-bottom: 20px;
+}
+#companion-operator dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 12px;
+    margin: 8px 0;
+}
+#companion-operator dt,
+#companion-operator dd {
+    line-height: 1.5;
+}
+#companion-operator dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+#companion-operator .companion-table-scroll {
+    overflow-x: auto;
+}
+#companion-operator table {
+    margin-bottom: 0;
+}

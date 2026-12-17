@@ -47,6 +47,7 @@ from config_manager import MASKED_SECRET, ConfigManager, clean_secret, is_unset_
 from troubleshooting import capture_startup_state, run_llm_diagnostics, run_mcp_diagnostics, server_code_status
 from capabilities import CapabilityManager, CapabilityRegistry
 from capabilities.connection_support import evaluate_connection_support
+from capabilities.tools import connection_diagnostics, index_freshness as freshness
 from capabilities.tools.dashboard_service import (
     DashboardBinding,
     DashboardBindingChanged,
@@ -62,6 +63,7 @@ from capabilities.tools.dashboard_service import (
     plan_problems,
     requested_dashboard_panel_count,
 )
+from capabilities.tools.freshness_store import RecoveryStore
 from capabilities.tools.dashboard_store import DashboardOperationStore
 from capabilities.tools.dashboards import (
     DASHBOARD_TOOLS,
@@ -194,6 +196,7 @@ from incognito import (
     IncognitoSession,
     IncognitoState,
     IncognitoStore,
+    VaultError,
     clean_terms as clean_incognito_terms,
     current_session as current_incognito_session,
     provider_kind as incognito_provider_kind,
@@ -2913,7 +2916,8 @@ def open_incognito_session(
     )
     if session.active and session.masker is not None:
         try:
-            seed_incognito_names(session.masker, discovery_dir or request_discovery_dir(None, runtime_config=config))
+            seed_incognito_names(session.masker, discovery_dir or request_discovery_dir(None, runtime_config=config),
+                                 include_scopes=False)
         except Exception as exc:  # noqa: BLE001 - without discovery names, masking would miss short host names
             print(f"⚠️ [INCOGNITO] Could not load discovery names: {exc}")
             return IncognitoSession(
@@ -2955,8 +2959,9 @@ def finish_incognito_session(session: Optional[IncognitoSession]) -> Optional[Di
         return None
     try:
         incognito_store.save_ledger(session)
-    except Exception as exc:  # noqa: BLE001 - losing the record must not lose the answer
-        print(f"⚠️ [INCOGNITO] Could not save the record of what the AI saw: {exc}")
+    except Exception:  # noqa: BLE001 - losing the record must not lose the answer
+        print("⚠️ [INCOGNITO] Could not save the record of what the AI saw.")
+        return {**session.describe(), "record_unavailable": True}
     return session.describe()
 
 
@@ -10884,7 +10889,10 @@ def debug_log(message: str, category: str = "info", data: Any = None):
     """
     config = config_manager.get()
     
-    # Always print to terminal
+    # Debug subscribers are not necessarily the owner of this Incognito session.
+    session = current_incognito_session()
+    if session is not None and session.active:
+        return
     print(message)
     
     # If debug mode enabled, also send to WebSocket clients
@@ -10967,7 +10975,7 @@ def _workspace_precondition(request: Request) -> Optional[JSONResponse]:
         or path.startswith((
             "/reports/", "/report/", "/download/", "/api/reports/", "/api/discovery/", "/api/v2/",
             "/api/environment-memory", "/api/knowledge-library/", "/api/capabilities/rag/", "/api/dashboards/",
-            "/api/summary/", "/api/incognito/export/report/", "/verification-history/",
+            "/api/modules/", "/api/summary/", "/api/incognito/export", "/api/incognito/preview", "/api/chat/goals", "/verification-history/",
             "/api/capabilities/exports/",
             "/api/capabilities/rag_chromadb/reindex",
         ))
@@ -11508,7 +11516,7 @@ async def run_discovery(
         debug_log(f"API key present: {bool(config.llm.api_key)}, length: {len(config.llm.api_key) if config.llm.api_key else 0}", "info")
 
         discovered_mcp_tools = await discover_mcp_tools(config)
-        available_mcp_tools = set(discovered_mcp_tools or ()) - DASHBOARD_TOOLS or {
+        available_mcp_tools = set(discovered_mcp_tools or ()) - DASHBOARD_TOOLS - freshness.TOOL_NAMES or {
             "splunk_run_query",
             "splunk_get_info",
             "splunk_get_indexes",
@@ -11533,7 +11541,7 @@ async def run_discovery(
             llm_client=llm_client,
             verify_ssl=config.mcp.verify_ssl,
             ca_bundle_path=config.mcp.ca_bundle_path,
-            available_tools=discovered_mcp_tools or None,
+            available_tools=available_mcp_tools if discovered_mcp_tools else None,
             tool_schemas=get_cached_mcp_tool_metadata(config).get("schemas") if discovered_mcp_tools else None,
         )
         display.success("✅ Discovery engine initialized")
@@ -14173,7 +14181,8 @@ async def capability_connection_support(
             "state": "checking",
             "message": "Still reading the tool list from this Splunk connection. Check again in a moment.",
         }
-    support = evaluate_connection_support(required, catalog, check_tool_schema)
+    checker = freshness.check_schema if state.get("name") == freshness.NAME else check_tool_schema
+    support = evaluate_connection_support(required, catalog, checker)
     if state.get("name") == DASHBOARD_CAPABILITY and support["state"] in {"potential", "incompatible"}:
         support["message"] = _dashboard_support_problem(support)
     return support
@@ -14201,6 +14210,8 @@ def dashboard_incognito_block(owner: str, config: Any) -> str:
     """
     policy = incognito_store.load_policy()
     state = incognito_store.resolve_state(owner, llm_provider_kind(config), policy)
+    if state.locked:
+        return "Dashboard creation is unavailable. " + state.to_dict()["explanation"]
     if state.active:
         return (
             "Dashboards cannot be created while incognito mode is on, because Constellation sends the plan to its own "
@@ -14888,6 +14899,62 @@ async def check_dashboard_operation(request: Request, request_id: str):
     return {"status": "success", "operation": operation}
 
 
+def _freshness_context(request: Request):
+    user = require_analyst_or_admin_user(request)
+    if not request.headers.get("X-Discovery-Workspace"):
+        raise HTTPException(409, "Select the current Splunk workspace first.")
+    state = capability_manager.get_capability_state(freshness.NAME)
+    if not state.get("installed") or not state.get("enabled") or state.get("restart_required"):
+        raise HTTPException(409, "Enable Index Freshness in Capabilities first.")
+    config = resolve_effective_runtime_config(request=request, auth_user=user)
+    workspace = _mcp_workspace(config)
+    if not workspace or (is_auth_enabled() and (
+        not user.get("mcp_config_name") or user["mcp_config_name"] != workspace["active_mcp_config_name"]
+    )):
+        raise HTTPException(409, "Assign a saved Splunk connection to your account before running Index Freshness.")
+    binding = [owner_key(user), workspace["scope_key"], identity_digest(_build_mcp_runtime_identity(config))]
+    if not str(config.mcp.url).startswith("https://") or not config.mcp.verify_ssl:
+        raise HTTPException(409, freshness.ERRORS["tls"])
+    service = freshness.Freshness(config.mcp, binding, config_manager.derived_fernet("index-freshness-v1"),
+                                  store=RecoveryStore())
+    return config, service
+
+
+@app.get("/api/modules/index-freshness")
+async def index_freshness_availability(request: Request):
+    """Recheck this workspace on entry, including after Load in Settings."""
+    config, service = _freshness_context(request)
+    try:
+        catalog = await get_connection_tool_catalog(config, force_refresh=True)
+        view = await service.availability(catalog)
+        if view["state"] in ("ready", "probe"):
+            view["recent"] = service.recent(view)
+    except freshness.FreshnessError as exc:
+        view = {"state": exc.code, "message": str(exc)}
+    return JSONResponse({"manifest": freshness.MANIFEST, **view}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/modules/index-freshness/{action}")
+async def index_freshness_action(action: Literal["prepare", "start", "status", "cancel"], request: Request):
+    config, service = _freshness_context(request)
+    data = await _goal_payload(request)
+    try:
+        if action == "prepare":
+            catalog = await get_connection_tool_catalog(config, force_refresh=True)
+            view = await service.availability(catalog)
+            result = service.prepare(data, view)
+        elif set(data) == {"request_id"}:
+            result = await service.resume(action, data["request_id"])
+        else:
+            if set(data) != {"ticket"}:
+                raise HTTPException(400, "An Index Freshness run is required.")
+            result = await service.run(action, data["ticket"])
+    except freshness.FreshnessError as exc:
+        return JSONResponse({"code": exc.code, "detail": str(exc)}, status_code=409,
+                            headers={"Cache-Control": "no-store"})
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/capabilities/{name}/connections")
 async def get_capability_connection_support(name: str, request: Request, refresh: bool = False):
     """Admin view: whether each saved Splunk connection offers the MCP tools a capability needs."""
@@ -15422,6 +15489,28 @@ async def test_mcp_connection(request: Request, request_payload: dict):
             "message": f"Connection test failed: {str(e)}"
         }
 
+@app.post("/api/mcp-configs/{name:path}/capabilities")
+async def check_saved_mcp_capabilities(request: Request, name: str):
+    """Explicit administrator check of one saved profile. Never activate or edit that profile."""
+    require_admin_user(request)
+    saved = config_manager.get_mcp_config(name)
+    if not saved:
+        raise HTTPException(404, "Unknown saved MCP connection.")
+    local = {}
+    for key in (freshness.NAME, DASHBOARD_CAPABILITY):
+        state = capability_manager.get_capability_state(key)
+        local[key] = bool(state.get("installed") and state.get("enabled") and not state.get("restart_required"))
+
+    async def load_catalog():
+        return await get_connection_tool_catalog(SimpleNamespace(mcp=saved), force_refresh=True)
+
+    try:
+        result = await asyncio.wait_for(connection_diagnostics.diagnose(saved, load_catalog, local), timeout=25)
+    except asyncio.TimeoutError:
+        result = {"state": "timeout", "message": "The capability check timed out. Use Troubleshoot to check this server."}
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/mcp-configs/{name:path}/test")
 async def test_saved_mcp_connection(request: Request, name: str):
     """Test a saved MCP configuration"""
@@ -15489,7 +15578,12 @@ def _is_admin_or_open(user: Optional[Dict[str, Any]]) -> bool:
 
 def _incognito_policy_view(policy: IncognitoPolicy) -> Dict[str, Any]:
     view = policy.to_dict()
-    view["stand_in_counts"] = incognito_store.vault(INCOGNITO_VAULT_SCOPE).counts()
+    try:
+        vault = incognito_store.vault(INCOGNITO_VAULT_SCOPE)
+        vault.refresh()
+        view["stand_in_counts"] = vault.counts()
+    except (VaultError, OSError):
+        view.update(stand_in_counts={}, vault_unreadable=True)
     return view
 
 
@@ -15521,11 +15615,13 @@ async def set_incognito_preference(request: Request):
     owner = incognito_owner(request, user)
     payload = await _goal_payload(request)
     enabled = payload.get("enabled")
-    if enabled is not None and not isinstance(enabled, bool):
+    if set(payload) != {"enabled"} or (enabled is not None and not isinstance(enabled, bool)):
         raise HTTPException(status_code=400, detail="enabled must be true, false, or null")
     policy = incognito_store.load_policy()
     kind = llm_provider_kind(resolve_effective_runtime_config(request=request))
     current = incognito_store.resolve_state(owner, kind, policy)
+    if current.reason in {"policy_unreadable", "preferences_unreadable"}:
+        raise HTTPException(status_code=409, detail=current.to_dict()["explanation"])
     if current.locked and enabled is False:
         raise HTTPException(
             status_code=409,
@@ -15533,8 +15629,8 @@ async def set_incognito_preference(request: Request):
         )
     try:
         incognito_store.set_preference(owner, enabled)
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Could not save your choice: {exc}") from None
+    except (VaultError, OSError):
+        raise HTTPException(status_code=500, detail="Could not save your Incognito choice.") from None
     return await get_incognito_status(request)
 
 
@@ -15550,6 +15646,9 @@ async def update_incognito_policy(request: Request):
     user = require_admin_user(request)
     payload = await _goal_payload(request)
     current = incognito_store.load_policy()
+    fields = {"default_on", "force_for_cloud", "always_mask_terms", "keep_visible_terms"}
+    if not payload or not set(payload) <= fields or (current.unreadable and set(payload) != fields):
+        raise HTTPException(400, "Supply valid Incognito settings. Restoring an unreadable policy requires all four fields.")
     updated = IncognitoPolicy(
         force_for_cloud=current.force_for_cloud,
         default_on=current.default_on,
@@ -15568,6 +15667,8 @@ async def update_incognito_policy(request: Request):
                 values = values.splitlines()
             if not isinstance(values, list):
                 raise HTTPException(status_code=400, detail=f"{key} must be a list of terms")
+            if len(values) > 500 or any(not isinstance(v, str) or len(v.strip()) > 200 for v in values):
+                raise HTTPException(400, "Use up to 500 text terms of at most 200 characters each.")
             setattr(updated, key, clean_incognito_terms(values))
     try:
         saved = incognito_store.save_policy(updated, updated_by=str((user or {}).get("username") or "local"))
@@ -15592,10 +15693,10 @@ def _incognito_masking_session(request: Request, feature: str) -> IncognitoSessi
     state = IncognitoState(True, False, "user_choice", llm_provider_kind(), incognito_owner(request))
     try:
         masker = incognito_store.masker(INCOGNITO_VAULT_SCOPE)
-        seed_incognito_names(masker, Path("output"))
+        seed_incognito_names(masker, request_discovery_dir(request), include_scopes=False)
         return IncognitoSession(state, masker, feature=feature)
-    except Exception as exc:  # noqa: BLE001 - report the failure instead of returning unmasked text
-        return IncognitoSession(state, None, feature=feature, error=f"Incognito mode could not start: {exc}")
+    except Exception:  # noqa: BLE001 - do not share raw errors, paths or unmasked text
+        return IncognitoSession(state, None, feature=feature, error="Incognito mode could not read the policy, mapping or discovery reports.")
 
 
 @app.post("/api/incognito/preview")
@@ -15661,6 +15762,7 @@ async def export_text_with_stand_ins(request: Request):
     session = _incognito_masking_session(request, "shareable export")
     try:
         masked = await asyncio.to_thread(_mask_for_export, session, text, as_json=filename.lower().endswith(".json"))
+        filename = session.mask_text(filename)
     except IncognitoBlocked as blocked:
         raise _shareable_export_blocked(blocked) from None
     return {"content": masked, "filename": filename, "masked_counts": session.masked_counts()}
@@ -15688,11 +15790,12 @@ async def export_report_with_stand_ins(filename: str, request: Request):
         masked = await asyncio.to_thread(
             _mask_for_export, session, content, as_json=file_path.suffix.lower() == ".json"
         )
+        share_name = session.mask_text(_shareable_export_filename(file_path.name, "report.txt"))
     except IncognitoBlocked as blocked:
         raise _shareable_export_blocked(blocked) from None
     return {
         "content": masked,
-        "filename": _shareable_export_filename(file_path.name, "report.txt"),
+        "filename": share_name,
         "masked_counts": session.masked_counts(),
     }
 
@@ -15830,7 +15933,7 @@ async def create_chat_goal(request: Request):
     goal_text = clean_goal_text(payload.get("goal"), MAX_GOAL_CHARS)
     if not goal_text:
         raise HTTPException(status_code=400, detail="Describe the goal first.")
-    incognito = open_incognito_session(owner, "goal planning")
+    incognito = incognito_session_for_request(request, "goal planning")
     with incognito_session_scope(incognito):
         plan, planned_by, message = await _plan_chat_goal(goal_text, request_discovery_dir(request))
     try:
@@ -15886,7 +15989,7 @@ async def replan_chat_goal(goal_id: str, request: Request):
         goal = chat_goal_store.get_raw_goal(owner, goal_id)
     except (GoalNotFoundError, OSError) as exc:
         raise _goal_http_error(exc) from None
-    incognito = open_incognito_session(owner, "goal planning")
+    incognito = incognito_session_for_request(request, "goal planning")
     with incognito_session_scope(incognito):
         plan, planned_by, message = await _plan_chat_goal(str(goal.get("goal") or ""), request_discovery_dir(request))
     try:
@@ -15937,7 +16040,7 @@ async def check_chat_goal_progress(goal_id: str, request: Request):
     turns = pending_goal_turns(goal)
     if not turns:
         return {"goal": goal_detail(goal), "updated": False, "message": ""}
-    incognito = open_incognito_session(owner, "goal progress check")
+    incognito = incognito_session_for_request(request, "goal progress check")
     with incognito_session_scope(incognito):
         data, reason = await _ask_llm_for_goal_json(build_progress_messages(goal, turns), fraction=0.25, ceiling=1500)
     evaluation = parse_progress(data, goal) if data else None
@@ -18146,8 +18249,6 @@ Return ONLY the JSON array of 8 queries, nothing else."""
         )
         
         print(f"DEBUG: LLM response length: {len(queries_response)}")
-        print(f"DEBUG: Response starts with: {queries_response[:100]}")
-        print(f"DEBUG: Response ends with: {queries_response[-100:]}")
         
         # Truncated arrays are salvaged into their complete elements.
         parsed_queries = extract_json_payload(queries_response, expect="list", list_keys=("queries", "spl_queries", "items"))
@@ -18381,7 +18482,6 @@ Return ONLY the JSON array, no other text."""
         
     except Exception as e:
         print(f"Error generating admin tasks: {e}")
-        print(f"Raw response: {tasks_response[:500] if 'tasks_response' in locals() else 'No response'}")
         # Create default tasks based on common findings
         admin_tasks = []
 
@@ -20752,7 +20852,7 @@ async def chat_with_splunk_logic(
         workspace_id = hashlib.sha256(f"{goal_owner}:{report_dir.name}".encode("utf-8")).hexdigest()
         memory_owner = f"workspace_{workspace_id}"
     try:
-        print(f"🔵 [CHAT] Request received: {request.get('message', '')[:50]}")
+        print("🔵 [CHAT] Request received")
         user_message = request.get('message', '')
         history = request.get('history', [])
         chat_session_id = sanitize_chat_session_id(request.get('chat_session_id', 'default'))
@@ -20918,7 +21018,7 @@ async def chat_with_splunk_logic(
             }
 
         # Dashboard tools write to Splunk, so they run only from the Create button, never from a model's tool call.
-        available_mcp_tools = set(await discover_mcp_tools(config) or ()) - DASHBOARD_TOOLS
+        available_mcp_tools = set(await discover_mcp_tools(config) or ()) - DASHBOARD_TOOLS - freshness.TOOL_NAMES
         if not available_mcp_tools:
             available_mcp_tools = {
                 "splunk_run_query",
@@ -22183,14 +22283,16 @@ async def chat_with_splunk_logic(
                     except Exception as context_error:
                         debug_log(f"Error getting post-tool context: {context_error}", "error")
 
+                    model_outcome = incognito_outcome_for_llm(outcome, tool_name, tool_args)
+                    model_summary = result_summary if model_outcome is outcome else summarize_tool_outcome(tool_name, model_outcome)
                     feedback = build_tool_feedback(
                         step=iteration,
                         tool_name=tool_name,
                         args=tool_args,
-                        outcome=incognito_outcome_for_llm(outcome, tool_name, tool_args),
+                        outcome=model_outcome,
                         evidence_rows=evidence_rows,
                         evidence_chars=evidence_chars,
-                        analysis_brief=format_result_summary_for_llm(result_summary) if outcome["status"] == "data" else "",
+                        analysis_brief=format_result_summary_for_llm(model_summary) if outcome["status"] == "data" else "",
                         extra_context=str(post_tool_context or ""),
                         explanation_requirement=spl_explanation_requirement,
                         remaining_steps=remaining_steps,
@@ -22368,7 +22470,10 @@ async def chat_with_splunk_logic(
         print(f"🔒 [CHAT] Incognito mode stopped a model call ({blocked.reason})")
         return {"error": incognito_blocked_message(blocked), "incognito_blocked": True}
     except Exception as e:
-        # Log the full error to terminal for debugging
+        session = current_incognito_session()
+        if session is not None and session.active:
+            print(f"Incognito chat failed ({type(e).__name__})")
+            return {"error": "Chat could not finish this request. Check the connection and try again."}
         print(f"ERROR in chat_with_splunk_logic: {str(e)}")
         import traceback
         traceback.print_exc()
@@ -22434,7 +22539,10 @@ async def execute_mcp_tool_call(tool_call, config):
         params = tool_call.get("params", {}) if isinstance(tool_call, dict) else {}
         requested_tool_name = str(params.get("name") or "unknown")
         requested_args = params.get("arguments", {}) if isinstance(params.get("arguments"), dict) else {}
-        available_tools = set(await discover_mcp_tools(config) or ()) - DASHBOARD_TOOLS
+        available_tools = set(await discover_mcp_tools(config) or ()) - DASHBOARD_TOOLS - freshness.TOOL_NAMES
+        if requested_tool_name in freshness.TOOLS:
+            return {"error": "Use the Index Freshness workspace for Companion tools.",
+                    "detail": "Review the index and window there.", "status_code": 403, "fatal": False}
         if requested_tool_name in DASHBOARD_TOOLS:
             debug_log("Rejected a dashboard tool call outside the dashboard Create flow", "warning")
             return {
@@ -22531,7 +22639,7 @@ async def execute_mcp_tool_call(tool_call, config):
 
         if unknown_tool_text:
             debug_log(f"Refreshing MCP tools after unknown-tool signal: {unknown_tool_text}", "warning")
-            refreshed_tools = set(await discover_mcp_tools(config, force_refresh=True) or ()) - DASHBOARD_TOOLS
+            refreshed_tools = set(await discover_mcp_tools(config, force_refresh=True) or ()) - DASHBOARD_TOOLS - freshness.TOOL_NAMES
             retried_tool_name = resolve_tool_name(requested_tool_name, refreshed_tools)
             if retried_tool_name != executed_tool_name and retried_tool_name in refreshed_tools:
                 executed_tool_name = retried_tool_name

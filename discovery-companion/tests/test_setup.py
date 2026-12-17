@@ -1,0 +1,85 @@
+import io
+import json
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import discovery_submit
+import package_lab
+import setup_companion as setup
+
+
+class CompanionSetupTests(TestCase):
+    def test_package_is_reproducible_and_excludes_local_files_and_certificates(self):
+        with tempfile.TemporaryDirectory() as output:
+            with patch.object(sys, "argv", ["package_lab", output]), patch("sys.stdout", io.StringIO()):
+                package_lab.main()
+                path = next(Path(output).glob("*.tgz"))
+                first = path.read_bytes()
+                package_lab.main()
+                self.assertEqual(path.read_bytes(), first)
+            with tarfile.open(path) as archive:
+                self.assertTrue(all(i.isfile() and i.uid == i.gid == 0 and i.mtime == 0 for i in archive))
+                self.assertFalse(any("/local/" in name or ".pem" in name for name in archive.getnames()))
+                conf = archive.extractfile(package_lab.APP + "/default/discovery_companion_lab.conf").read()
+                self.assertIn(b"mode = off", conf)
+            payload = json.loads(next(Path(output).glob("*.json")).read_text())
+            self.assertEqual(len(payload["tools"]), 5)
+
+    def test_local_transport_requires_identity_and_connects_only_to_loopback(self):
+        self.assertEqual(discovery_submit.transport_state(), "unverified")
+        with patch("discovery_submit.transport_settings", return_value=("server.example", 9089, "")), \
+                patch("discovery_submit.socket.create_connection") as connect, \
+                patch("discovery_submit.ssl.create_default_context") as context:
+            self.assertEqual(discovery_submit.transport_state(), "verified")
+            connect.assert_called_once_with(("127.0.0.1", 9089), 3)
+            context.return_value.wrap_socket.assert_called_once_with(connect.return_value, server_hostname="server.example")
+            context.return_value.wrap_socket.side_effect = OSError()
+            self.assertEqual(discovery_submit.transport_state(), "unverified")
+
+    def test_setup_never_overwrites_conflicting_tools(self):
+        spec = next(package_lab.definitions())
+        spec["tool_id"] = f"{setup.APP}:{spec['name']}"
+        spec["_meta"]["execution"]["endpoint"] = "/different"
+        with patch.object(setup, "read", side_effect=[{"tools": [spec]}, {"enabled_tools": []}]):
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                setup.check_catalog(None)
+
+    def test_register_only_missing_and_preserve_existing_enabled(self):
+        specs = list(package_lab.definitions())
+        for spec in specs:
+            spec["tool_id"] = f"{setup.APP}:{spec['name']}"
+        specs[0]["inputSchema"].pop("required")
+        status = {"handler_build": 11, "app": {"version": setup.VERSION, "build": 11}, "pilot": {"mode": "off"}}
+        client = Mock()
+        enabled = {"enabled_tools": specs[:1]}
+        reads = [status, {"tools": specs[:-1]}, enabled, {"tools": specs}, enabled, status]
+        with patch.object(setup, "read", side_effect=reads):
+            self.assertEqual(setup.setup(client, "register", None, None, None), status)
+        client.post.assert_called_once_with(setup.CATALOG, json=list(package_lab.definitions())[-1])
+
+    def test_empty_provider_setting_on_102_only_and_index_restrictions_still_apply(self):
+        from discovery_access import IndexAccess
+        native = Mock()
+        access = IndexAccess(native, ["reader"], ["main"])
+        policy = {"srchFederatedProvidersAllowed": [], "srchIndexesAllowed": ["main"]}
+        access.policies = Mock(return_value={"reader": policy})
+        server = {"version": "10.2.8"}
+        native.request.side_effect = lambda path: {"entry": [
+            {"name": "main", "content": server if path.endswith("/info") else {"datatype": "event", "disabled": False}}
+        ]}
+        self.assertEqual(access.resolve(["main"])[0], ["main"])
+        for version in ("10.4.4", "10.20.0", "unknown"):
+            server["version"] = version
+            self.assertEqual(access.resolve(["main"])[0], [])
+        server["version"] = "10.2.8"
+        for field, value in (("srchIndexesDisallowed", ["main"]), ("srchFederatedProvidersDisallowed", ["local"]),
+                             ("srchFederatedProvidersAllowed", ["another"]), ("srchIndexesAllowed", [])):
+            with patch.dict(policy, {field: value}):
+                self.assertEqual(access.resolve(["main"])[0], [])
+        del policy["srchFederatedProvidersAllowed"]
+        self.assertEqual(access.resolve(["main"])[0], [])

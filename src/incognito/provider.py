@@ -29,7 +29,7 @@ def provider_kind(provider: Optional[str], endpoint_url: Optional[str]) -> str:
     name = " ".join(str(provider or "").strip().lower().replace("_", " ").split())
     name = _ALIASES.get(name, name)
     endpoint = str(endpoint_url or "").strip()
-    if name in _ALWAYS_CLOUD:
+    if name in _ALWAYS_CLOUD or name not in {"openai", "ollama", "custom"}:
         return "cloud"
     if endpoint:
         return "local" if is_local_endpoint(endpoint) else "cloud"

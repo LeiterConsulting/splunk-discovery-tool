@@ -245,7 +245,12 @@ class StandInVault:
 
     def _save(self) -> None:
         payload = json.dumps(self._state, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        write_private_file(self.path, self._fernet.encrypt(payload))
+        try:
+            write_private_file(self.path, self._fernet.encrypt(payload))
+        except OSError as exc:
+            # Do not reuse assignments that never reached the shared encrypted mapping.
+            self._load()
+            raise VaultError("Could not save the Incognito mapping.") from exc
         self._signature = self._disk_signature()
 
     def refresh(self) -> bool:

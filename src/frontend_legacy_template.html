@@ -2002,7 +2002,7 @@
                     )}
                     {incognitoActive && (
                         <p className={`mt-3 rounded-md border px-3 py-2 text-sm ${toneClasses.warning}`} data-testid={`${testIdPrefix}-incognito`}>
-                            Turn incognito mode off to create this dashboard. Constellation sends the plan to its own AI model with the real names.
+                            Dashboard creation is paused by Incognito protection. Constellation would send real names to its own AI model.
                         </p>
                     )}
                     {requestError && <p role="alert" className={`mt-3 text-sm ${isDarkTheme ? 'text-red-300' : 'text-red-700'}`}>{requestError}</p>}
@@ -3326,9 +3326,299 @@
         };
 
 
+        function McpCapabilityCheck({ profile, request, dark, formatMissionDateTime }) {
+            const [report, setReport] = useState(null);
+            const check = async () => {
+                setReport({ state: 'checking' });
+                try {
+                    const response = await request('/api/mcp-configs/' + encodeURIComponent(profile.name) + '/capabilities',
+                        { method: 'POST', cache: 'no-store' });
+                    if (!response.ok) throw new Error();
+                    setReport(await response.json());
+                } catch {
+                    setReport({ state: 'error', message: 'Could not verify this connection. Refresh the saved profiles and try again.' });
+                }
+            };
+            const group = (title, item, detail) => {
+                const summary = { listed: 'Tools listed', missing: 'Tools missing', incompatible: 'Schema mismatch',
+                    ready: 'Ready on Splunk', probe: 'Probe only', off: 'Access off', no_indexes: 'No eligible indexes' };
+                return (
+                    <div className="border-t py-2">
+                        <div className="flex flex-wrap items-baseline justify-between gap-1">
+                            <strong>{title}</strong><span>{summary[item.state] || 'Check required'}</span>
+                        </div>
+                        {detail && <p>{detail}</p>}
+                        {item.message && <p>{item.message}</p>}
+                        {item.missing.length > 0 && <p className="break-all">Missing · {item.missing.join(', ')}</p>}
+                        {item.incompatible.length > 0 && <p className="break-all">Incompatible · {item.incompatible.join(', ')}</p>}
+                    </div>
+                );
+            };
+            return (
+                <div className="mt-2 text-sm">
+                    <button type="button" onClick={check} disabled={report?.state === 'checking'}
+                        className="font-semibold underline underline-offset-2 disabled:opacity-60" data-testid="check-mcp-capabilities">
+                        {report?.state === 'checking' ? 'Checking capabilities…' : report ? 'Recheck capabilities' : 'Check capabilities'}
+                    </button>
+                    {report && report.state !== 'checking' && <button type="button" className="ml-4 underline" onClick={() => setReport(null)}>Hide</button>}
+                    {report && report.state !== 'checking' && <div role="status" data-testid="mcp-capabilities"
+                        className={'mt-2 rounded-lg border p-3 ' + (dark ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-800')}>
+                        {report.message && <p>{report.message}</p>}
+                        {report.state === 'checked' && <>
+                            <p className="mb-2 break-words">TLS verified · {report.principal ? 'Splunk user ' + report.principal : 'Identity unverified'} · {countLabel(report.tool_count, 'tool')}</p>
+                            {group('Discovery and chat', report.core)}
+                            {group('Index Freshness', report.companion, [
+                                report.companion.version && 'Companion ' + report.companion.version,
+                                report.companion.native_tls && 'Local TLS verified',
+                                report.companion.index_count != null && countLabel(report.companion.index_count, 'eligible index', 'eligible indexes'),
+                                report.companion.runtime && report.companion.runtime + 's limit',
+                                report.companion.enabled ? 'Enabled in Discovery' : 'Off in Discovery',
+                            ].filter(Boolean).join(' · '))}
+                            {group('Constellation', report.constellation,
+                                (report.constellation.inspect ? 'Inspect available' : 'Inspect unavailable') +
+                                (report.constellation.enabled ? ' · Enabled in Discovery' : ' · Off in Discovery'))}
+                            <p className="text-xs">Read-only checks. Search execution and dashboard creation were not tested.</p>
+                        </>}
+                        {report.checked_at && <p className="mt-1 text-xs">Checked {formatMissionDateTime(report.checked_at)}</p>}
+                    </div>}
+                </div>
+            );
+        }
+
+        // Session storage carries just UI navigation and an opaque request ID. Recovery needs server authorization.
+        function freshnessNavigation(key, value) {
+            try {
+                if (value === undefined) return sessionStorage.getItem(key);
+                if (value) sessionStorage.setItem(key, value);
+                else sessionStorage.removeItem(key);
+            } catch { /* Recent runs remain available without browser storage. */ }
+        }
+
+        function IndexFreshness({ request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
+            const [view, setView] = useState(null);
+            const [index, setIndex] = useState('');
+            const [hours, setHours] = useState(1);
+            const [threshold, setThreshold] = useState('');
+            const [progress, setProgress] = useState('');
+            const [result, setResult] = useState(null);
+            const [error, setError] = useState('');
+            const [pending, setPending] = useState(null);
+            const sequence = useRef(0);
+            const resumeKey = 'dt-freshness-id:' + storageScope;
+            const base = '/api/modules/index-freshness';
+            const api = async (action = '', data) => {
+                const response = await request(base + action, {
+                    cache: 'no-store',
+                    ...(data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+                });
+                const payload = await response.json();
+                if (!response.ok) {
+                    const problem = new Error(typeof payload.detail === 'string' ? payload.detail : 'Check the current workspace.');
+                    problem.code = payload.code || (response.status >= 500 ? 'unavailable' : 'blocked');
+                    throw problem;
+                }
+                return payload;
+            };
+            const check = async () => {
+                const id = ++sequence.current;
+                setView(null);
+                setResult(null);
+                setError('');
+                setThreshold('');
+                try {
+                    const data = await api();
+                    if (id !== sequence.current) return;
+                    setView(data);
+                    setIndex(data.indexes?.[0] || '');
+                    setHours(data.hours?.[0] || 1);
+                    const lastId = freshnessNavigation(resumeKey);
+                    const prior = data.recent?.find(row => row.request_id === lastId);
+                    if (prior) resume(prior, data);
+                    else if (lastId && data.recent) {
+                        setError('The previous request is no longer available here. Check its outcome in Splunk before starting a new run.');
+                    }
+                } catch (e) {
+                    if (id === sequence.current) setView({ state: 'unavailable', message: e.message });
+                }
+            };
+            useEffect(() => {
+                check();
+                return () => { sequence.current += 1; };
+            }, []);
+
+            const resume = (row, snapshot) => {
+                setIndex(row.index);
+                setHours(row.hours);
+                setThreshold(row.threshold_minutes ?? '');
+                const handle = { request_id: row.request_id };
+                setPending(handle);
+                freshnessNavigation(resumeKey, row.request_id);
+                run('status', handle, snapshot);
+            };
+            const run = async (action, original = pending, snapshot = view) => {
+                const id = ++sequence.current;
+                const current = () => id === sequence.current;
+                let handle = original;
+                let recovered = action === 'status';
+                const { steps, limits } = snapshot.manifest;
+                const finish = () => {
+                    setPending(null);
+                    freshnessNavigation(resumeKey, null);
+                };
+                const deadline = Date.now() + limits.wait_seconds * 1000;
+                setResult(null);
+                setError('');
+                try {
+                    if (action === 'start') {
+                        setProgress(steps[0]);
+                        handle = await api('/prepare', { revision: view.revision, index, hours,
+                            threshold_minutes: threshold === '' ? null : Number(threshold) });
+                        if (!current()) return;
+                        setPending(handle);
+                        freshnessNavigation(resumeKey, handle.request_id);
+                    }
+                    while (current() && Date.now() < deadline) {
+                        setProgress(action === 'cancel' ? 'Requesting cancellation' : action === 'start' ? steps[1] :
+                            recovered ? 'Checking the original request in Splunk' : steps[2]);
+                        let reply;
+                        try {
+                            reply = await api('/' + action, handle.ticket ? { ticket: handle.ticket } : { request_id: handle.request_id });
+                        } catch (e) {
+                            if (action !== 'start' || (e.code && e.code !== 'unavailable')) throw e;
+                            // Lost HTTP reply between the browser and Discovery. Never repeat Start.
+                            recovered = true;
+                            action = 'status';
+                            continue;
+                        }
+                        if (!current()) return;
+                        recovered = recovered || reply.recovered;
+                        if (reply.status === 'complete') {
+                            if (handle.ticket) {
+                                const row = { request_id: reply.request_id, index: reply.evidence.scope.index,
+                                    hours, latest_utc: reply.evidence.bounds.latest_utc, threshold_minutes: reply.threshold_minutes };
+                                setView(previous => ({ ...previous, recent: [row, ...(previous.recent || [])].slice(0, 32) }));
+                            }
+                            setResult({ ...reply, recovered });
+                            finish();
+                            return;
+                        }
+                        if (reply.status === 'incomplete' || reply.status === 'cancel_confirmed') {
+                            setError(reply.message || 'Splunk confirmed cancellation. No results are shown.');
+                            finish();
+                            return;
+                        }
+                        if (reply.status === 'cancel_unconfirmed' || (action === 'cancel' && reply.status === 'not_found')) {
+                            setError('Splunk could not confirm cancellation. Check the original request.');
+                            return;
+                        }
+                        if (['not_found', 'dispatch_unconfirmed'].includes(reply.status)) recovered = true;
+                        action = 'status';
+                        await new Promise(resolve => setTimeout(resolve, 1200));
+                    }
+                    if (current()) setError('No verified result after one minute. Check the original request without starting another search.');
+                } catch (e) {
+                    if (!current()) return;
+                    setError(e.message || 'Could not confirm the search outcome.');
+                    if (e.code && !['unavailable', 'invalid_receipt', 'identity'].includes(e.code)) finish();
+                } finally {
+                    if (current()) setProgress('');
+                }
+            };
+            const ready = view?.state === 'ready';
+            const busy = !!progress;
+            const inputs = view?.manifest?.inputs;
+            const button = 'rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-60 ' + secondaryButtonClass;
+            const field = 'mt-1.5 block w-full rounded-md border px-3 py-2 text-sm ' +
+                (dark ? 'bg-gray-900 border-gray-600 text-gray-100' : 'bg-white border-gray-300 text-gray-900');
+            const findings = {
+                empty: 'No events in this window',
+                observed: 'Events observed',
+                within_threshold: 'Within the age threshold',
+                over_threshold: 'Older than the age threshold',
+            };
+            const evidence = result?.evidence;
+            return (
+                <section role="tabpanel" aria-labelledby="workspace-tab-index-freshness" data-testid="freshness-workspace"
+                    data-state={view?.state || 'checking'} className={`dt4sms-neo-workspace rounded-lg border p-5 shadow-sm ${panelClass}`}>
+                    <div className="flex flex-wrap gap-3 items-start justify-between">
+                        <div>
+                            <h2 className={`text-xl font-semibold ${headingClass}`}>Index Freshness</h2>
+                            <p className={`mt-1 text-sm break-all ${mutedTextClass}`}>{workspaceLabel}{view?.principal && ' · ' + view.principal}</p>
+                        </div>
+                        <button type="button" className={button} onClick={check} disabled={!view || busy || !!pending}>Check availability</button>
+                    </div>
+                    <p className={`mt-4 text-sm ${mutedTextClass}`}>One read-only search uses event time on this Splunk server. Index names go to Splunk. No AI model is involved.</p>
+                    {!ready && <p role="status" className={`mt-5 rounded-lg border p-4 text-sm ${panelClass}`}>{view?.message || 'Checking Companion tools and index access…'}</p>}
+                    {view?.recent?.length > 0 && <details className="mt-4 rounded-lg border p-3 text-sm" data-testid="freshness-recent">
+                        <summary className="cursor-pointer font-semibold">Recent requests ({view.recent.length})</summary>
+                        <p className="my-2">Check the original job for up to ten minutes. This never starts another search.</p>
+                        {view.recent.map(row => <div key={row.request_id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2">
+                            <div><p className="break-all">{row.index} · {row.hours}h ending {row.latest_utc}</p>
+                                <p className="break-all text-xs">{row.request_id}</p></div>
+                            <button type="button" className={button} disabled={busy || !!pending} onClick={() => resume(row, view)}>Check status</button>
+                        </div>)}
+                    </details>}
+                    {(ready || view?.state === 'probe') && <>
+                        <form className="mt-5" onSubmit={e => { e.preventDefault(); if (!busy && !pending) run('start'); }}>
+                            <fieldset className="grid gap-4 md:grid-cols-3 text-sm font-medium" disabled={!ready || busy || !!pending} onChange={() => { setResult(null); setError(''); }}>
+                                <label>{inputs.index.label}
+                                    <select className={field} value={index} onChange={e => setIndex(e.target.value)} required>
+                                        {view.indexes.map(name => <option key={name}>{name}</option>)}
+                                    </select>
+                                </label>
+                                <label>{inputs.hours.label}
+                                    <select className={field} value={hours} onChange={e => setHours(Number(e.target.value))}>
+                                        {view.hours.map(h => <option key={h} value={h}>Last {h} {h === 1 ? 'hour' : 'hours'}</option>)}
+                                    </select>
+                                </label>
+                                <label>{inputs.threshold_minutes.label}
+                                    <input type="number" className={field} min="1" step="1" max={hours * 60} placeholder="Optional" value={threshold} onChange={e => setThreshold(e.target.value)} />
+                                </label>
+                            </fieldset>
+                            <div className="mt-4 flex flex-wrap items-center gap-3">
+                                {ready && !pending && <button type="submit" disabled={busy} className="rounded-md px-4 py-2 bg-blue-700 hover:bg-blue-800 text-sm text-white font-semibold disabled:opacity-60">Run check</button>}
+                                <span role="status" className={`text-sm ${mutedTextClass}`}>{progress || (pending ? 'Outcome unconfirmed' : ready ? 'Ready · ' + view.runtime + 's search limit' : 'Probe only')}</span>
+                                {pending && !busy && <button className={button} type="button" onClick={() => run('status')}>Check original request</button>}
+                                {pending && <button className={button} type="button" disabled={progress === 'Requesting cancellation'} onClick={() => run('cancel')}>Cancel search</button>}
+                                {pending && !busy && <button className={button} type="button" onClick={() => { freshnessNavigation(resumeKey, null); setPending(null); check(); }}>Leave this run</button>}
+                            </div>
+                        </form>
+                        {pending && <p className={`mt-2 text-xs break-all ${mutedTextClass}`}>Request {pending.request_id} · Reload to check the same job.</p>}
+                        {error && <p role="alert" className="mt-4 text-sm">{error}</p>}
+                        {result && <div data-testid="freshness-result" className={`rounded-lg border mt-5 p-4 ${panelClass}`}>
+                            <h3 role="status" className={`font-semibold text-lg ${headingClass}`}>{findings[result.finding]}</h3>
+                            {result.recovered && <p className="mt-1 text-sm">Recovered through Status using the original request.</p>}
+                            {result.finding === 'empty' && <p className="mt-1 text-sm">The search completed with zero events. Freshness is unknown.</p>}
+                            <dl className="grid gap-4 md:grid-cols-3 mt-4">
+                                {[
+                                    ['Events in window', result.result.event_count.toLocaleString()],
+                                    ['Latest event (UTC)', result.result.latest_event_at || 'None'],
+                                    ['Age at window end', result.age_seconds === null ? 'Unknown' : Math.floor(result.age_seconds / 60) + 'm ' + result.age_seconds % 60 + 's'],
+                                ].map(([name, value]) => <div key={name}><dt className={`text-xs ${mutedTextClass}`}>{name}</dt><dd className="mt-1 font-medium break-words">{value}</dd></div>)}
+                            </dl>
+                            <details className="mt-5 text-sm">
+                                <summary className="cursor-pointer font-medium">Verified search evidence</summary>
+                                <div className={`mt-2 space-y-1 break-words ${mutedTextClass}`}>
+                                    <p>{evidence.scope.index} · {evidence.scope.job_owner} · {evidence.scope.template}</p>
+                                    <p>{evidence.bounds.earliest_utc} to {evidence.bounds.latest_utc} (exclusive)</p>
+                                    <p>Complete · {evidence.bounds.server_max_runtime_seconds}s native limit · No sampling or partial results</p>
+                                    <p className="break-all">Job {evidence.job_ref}</p>
+                                    <p className="break-all">Request {evidence.request_id}</p>
+                                </div>
+                            </details>
+                        </div>}
+                    </>}
+                </section>
+            );
+        }
+
         function WorkspaceApp() {
             const [connectionInfo, setConnectionInfo] = useState(null);
-            const [workspaceTab, setWorkspaceTab] = useState('mission');
+            const [workspaceTab, setWorkspaceTab] = useState(() =>
+                freshnessNavigation('dt-freshness-open') ? 'index-freshness' : 'mission');
+            useEffect(() => {
+                freshnessNavigation('dt-freshness-open', workspaceTab === 'index-freshness' ? '1' : null);
+            }, [workspaceTab]);
             const [capabilitiesView, setCapabilitiesView] = useState('overview');
             const [isSettingsOpen, setIsSettingsOpen] = useState(false);
             const [activeSettingsTab, setActiveSettingsTab] = useState('connections');
@@ -3564,6 +3854,9 @@
             const [config, setConfig] = useState(null);
             const [authStatus, setAuthStatus] = useState(null);
             const [incognitoStatus, setIncognitoStatus] = useState(null);
+            const incognitoRequest = useRef(0);
+            const incognitoSaving = useRef(false);
+            const [incognitoUnavailable, setIncognitoUnavailable] = useState(false);
             const [incognitoToggleState, setIncognitoToggleState] = useState({ saving: false, error: '' });
             const [isIncognitoPopoverOpen, setIsIncognitoPopoverOpen] = useState(false);
             const [incognitoPopoverPosition, setIncognitoPopoverPosition] = useState({ top: 64, left: 12, pointerLeft: 24 });
@@ -3754,6 +4047,8 @@
             const incognitoState = incognitoStatus?.state || null;
             const incognitoActive = !!incognitoState?.active;
             const incognitoLocked = !!incognitoState?.locked;
+            const incognitoAdminLock = incognitoState?.reason === 'required_for_cloud';
+            const dashboardPrivacyBlock = incognitoActive || !!incognitoStatus?.policy?.force_for_cloud || incognitoUnavailable;
             const canManageIncognito = !!incognitoStatus?.can_manage;
 
             const isMissionTab = workspaceTab === 'mission';
@@ -3877,7 +4172,8 @@
                 ? m2614Profile.live_validation.recommended_pack_ids
                 : [];
             const m2614RecommendedPacks = m2614ValidationPacks.filter((pack) => m2614RecommendedPackIds.includes(pack?.id));
-            const canRunM2614Validation = !authAccountsEnabled || ['admin', 'analyst'].includes(String(currentAuthUser?.role || '').trim().toLowerCase());
+            const canRunLiveModules = !authAccountsEnabled || ['admin', 'analyst'].includes(String(currentAuthUser?.role || '').trim().toLowerCase());
+            const canRunM2614Validation = canRunLiveModules;
             const m2614ValidationSummary = m2614ValidationResult?.result?.summary && typeof m2614ValidationResult.result.summary === 'object'
                 ? m2614ValidationResult.result.summary
                 : null;
@@ -5537,10 +5833,13 @@
             }, [isCapabilitiesRagView, knowledgeLibrary.data]);
 
             useEffect(() => {
+                if (workspaceTab === 'index-freshness' && capabilitiesData.status === 'success' && (
+                    !capabilitiesData.capabilities.index_freshness?.enabled || !canRunLiveModules
+                )) setWorkspaceTab('mission');
                 if (!showM2614WorkspaceTab && workspaceTab === 'm26-14') {
                     setWorkspaceTab('mission');
                 }
-            }, [showM2614WorkspaceTab, workspaceTab]);
+            }, [showM2614WorkspaceTab, workspaceTab, capabilitiesData, canRunLiveModules]);
 
             useEffect(() => {
                 if (m2614ValidationPacks.length === 0) {
@@ -6024,6 +6323,7 @@
             // A capability lists its tab in its "workspace" metadata; this map says which page renders it.
             const MODULE_WORKSPACE_OPENERS = {
                 'm26-14': openM2614Workspace,
+                'index-freshness': canRunLiveModules ? () => setWorkspaceTab('index-freshness') : null,
             };
             const moduleWorkspaceTabs = Object.values(capabilitiesData?.capabilities || {})
                 .filter((capability) => capability?.installed && capability?.enabled && capability?.workspace?.id)
@@ -8645,6 +8945,7 @@
                             {Number(incognito.calls) > 0 ? `${countLabel(incognito.calls, 'request')} to the AI model. ` : ''}
                             This is the text after masking, exactly as it was sent. Only you can see this record.
                         </p>
+                        {incognito.record_unavailable && <p role="alert" className="mt-2 text-xs">The masked request record could not be saved.</p>}
                         {incognito.blocked && (
                             <p className={`mt-2 text-xs ${isDarkTheme ? 'text-red-300' : 'text-red-700'}`}>{incognito.blocked}</p>
                         )}
@@ -9108,7 +9409,7 @@
             const renderIncognitoSettingsCard = () => {
                 const draft = incognitoPolicyDraft || buildIncognitoPolicyDraft(incognitoPolicy);
                 const savedDraft = buildIncognitoPolicyDraft(incognitoPolicy);
-                const isDirty = !!incognitoPolicy && JSON.stringify(draft) !== JSON.stringify(savedDraft);
+                const isDirty = !!incognitoPolicy && (incognitoPolicy.unreadable || JSON.stringify(draft) !== JSON.stringify(savedDraft));
                 const standInParts = describeIncognitoCounts(incognitoPolicy?.stand_in_counts);
                 const innerClass = isDarkTheme ? 'bg-gray-950 border-gray-700' : 'bg-gray-50 border-gray-200';
                 const textareaClass = `mt-2 w-full rounded-md border px-3 py-2 text-sm font-mono ${isDarkTheme ? 'border-gray-600 bg-gray-900 text-gray-100' : 'border-gray-300 bg-white text-gray-900'}`;
@@ -9128,9 +9429,10 @@
                             </div>
                         </div>
 
+                        {incognitoPolicy?.vault_unreadable && <p role="alert" className="mb-2 text-sm">The saved mapping is unreadable. Restore its key or reset stand-ins before using AI.</p>}
                         {incognitoPolicy?.unreadable && (
                             <div role="alert" className={`mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? 'border-amber-800 bg-amber-950 text-amber-100' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
-                                The saved incognito settings could not be read, so incognito mode is on by default and required while a cloud AI model is in use. Save the settings again to replace them.
+                                AI requests are blocked because the Incognito policy cannot be read. Restore the policy or re-enter all settings, including private terms.
                             </div>
                         )}
                         {incognitoPolicyState.loading && !incognitoPolicy && (
@@ -9969,7 +10271,7 @@
                                 Works only on Splunk connections whose Splunk MCP Server offers {requiredTools.map((tool, index) => (
                                     <React.Fragment key={tool}>
                                         {index > 0 ? (index === requiredTools.length - 1 ? ' and ' : ', ') : ''}
-                                        <code>{tool}</code>
+                                        <code className="break-all">{tool}</code>
                                     </React.Fragment>
                                 ))}. Install these in each Splunk environment where you want to use it:
                             </p>
@@ -12403,23 +12705,43 @@
             };
 
             const loadIncognitoStatus = async () => {
+                if (incognitoSaving.current) return null;
+                const id = ++incognitoRequest.current;
                 try {
-                    const response = await fetch('/api/incognito/status');
-                    if (!response.ok) {
-                        setIncognitoStatus(null);
-                        return null;
-                    }
+                    const response = await fetch('/api/incognito/status', { cache: 'no-store' });
                     const data = await response.json();
-                    setIncognitoStatus(data);
+                    if (!response.ok || typeof data?.state?.active !== 'boolean') throw new Error();
+                    if (id === incognitoRequest.current) {
+                        setIncognitoStatus(data);
+                        setIncognitoUnavailable(false);
+                    }
                     return data;
-                } catch (error) {
-                    console.error('Failed to load incognito status:', error);
-                    setIncognitoStatus(null);
+                } catch {
+                    if (id === incognitoRequest.current) {
+                        setIncognitoUnavailable(true);
+                        setIncognitoStatus(null);
+                    }
                     return null;
                 }
             };
 
+            useEffect(() => {
+                const refresh = () => { if (!document.hidden) loadIncognitoStatus(); };
+                window.addEventListener('focus', refresh);
+                const timer = window.setInterval(refresh, 15000);
+                return () => {
+                    window.removeEventListener('focus', refresh);
+                    window.clearInterval(timer);
+                };
+            }, []);
+            useEffect(() => {
+                if (isCapabilitiesTab && incognitoStatus) loadDashboardStatus();
+            }, [dashboardPrivacyBlock]);
+
             const saveIncognitoPreference = async (enabled) => {
+                if (incognitoSaving.current) return;
+                incognitoRequest.current += 1;
+                incognitoSaving.current = true;
                 setIncognitoToggleState({ saving: true, error: '' });
                 try {
                     const response = await fetch('/api/incognito/preference', {
@@ -12431,9 +12753,12 @@
                     if (!response.ok) {
                         throw new Error(data.detail || 'Could not change incognito mode.');
                     }
+                    incognitoSaving.current = false;
                     setIncognitoStatus(data);
+                    setIncognitoUnavailable(false);
                     setIncognitoToggleState({ saving: false, error: '' });
                 } catch (error) {
+                    incognitoSaving.current = false;
                     setIncognitoToggleState({ saving: false, error: error.message || 'Could not change incognito mode.' });
                     loadIncognitoStatus();
                 }
@@ -18886,7 +19211,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         headingClass={headingClass}
                                         subtextClass={subtextClass}
                                         mutedTextClass={mutedTextClass}
-                                        incognitoActive={incognitoActive}
+                                        incognitoActive={dashboardPrivacyBlock}
                                         connectionRevision={config}
                                         testIdPrefix="report-dashboard"
                                         onChange={(patch) => updateReportDashboardPlan(selectedReport, patch)}
@@ -19162,6 +19487,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 </div>
 
                                 <div className="dt4sms-shell-status-actions flex flex-shrink-0 items-center justify-end gap-2">
+                                    {incognitoUnavailable && <button type="button" onClick={loadIncognitoStatus} className={`rounded-md border p-2 text-xs ${secondaryButtonClass}`}>Incognito unknown · Retry</button>}
                                     {incognitoStatus && (
                                         <button
                                             type="button"
@@ -19171,9 +19497,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 : headerButtonClass}`}
                                             onClick={openIncognitoPopover}
                                             title={incognitoActive
-                                                ? 'Incognito mode is on. The AI model sees stand-ins instead of your names.'
+                                                ? 'Incognito mode is on. The AI model sees stand-ins for known names.'
                                                 : 'Incognito mode is off. The AI model sees your real names.'}
-                                            aria-label={`Incognito ${incognitoActive ? 'on' : 'off'}${incognitoLocked ? ', required by your administrator' : ''}`}
+                                            aria-label={`Incognito ${incognitoActive ? 'on' : 'off'}${incognitoAdminLock ? ', required by your administrator' : ''}`}
                                             aria-haspopup="dialog"
                                             aria-expanded={isIncognitoPopoverOpen}
                                             aria-controls="incognito-popover"
@@ -19383,6 +19709,11 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         <div className={workspaceShellClass}>
                             {/* Main Content Area */}
                             <div className={workspaceMainClass}>
+                                {workspaceTab === 'index-freshness' && (
+                                    <IndexFreshness request={fetch} storageScope={storageScope} workspaceLabel={workspaceLabel} dark={isDarkTheme}
+                                        panelClass={panelClass} headingClass={headingClass} mutedTextClass={mutedTextClass}
+                                        secondaryButtonClass={secondaryButtonClass} />
+                                )}
                                 {/* Discovery Intelligence Hub */}
                                 {isMissionTab && (
                                 <div className={`dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}`}>
@@ -20676,7 +21007,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         <h2 id="incognito-popover-title" className={`text-base font-semibold ${headingClass}`}>Incognito Mode</h2>
                                         <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${labelClass}`}>
                                             <span aria-hidden="true" className={`h-2 w-2 flex-shrink-0 rounded-full ${incognitoActive ? 'bg-emerald-500' : 'bg-gray-400'}`}></span>
-                                            {incognitoActive ? 'On' : 'Off'}{incognitoLocked ? ', required by your administrator' : ''}
+                                            {incognitoActive ? 'On' : 'Off'}{incognitoAdminLock ? ', required by your administrator' : ''}
                                         </p>
                                     </div>
                                     <button
@@ -20692,7 +21023,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
                                 <div className="space-y-3 px-4 py-3 text-sm">
                                     <p className={subtextClass}>
-                                        When incognito mode is on, the AI model sees stand-ins such as host_0012 instead of your host names, IP addresses, users, custom indexes, apps, and saved searches. Splunk's own names stay visible. You still see the real names in this app.
+                                        Incognito replaces known names and addresses before sending text to AI. Unrecognized names may remain. Splunk still receives real search terms, and Discovery still saves history.
                                     </p>
                                     <div className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${isDarkTheme ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'}`}>
                                         <span id="incognito-switch-label" className={`font-medium ${headingClass}`}>Hide my names from the AI model</span>
@@ -20734,7 +21065,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     )}
                                     {policyUnreadable && (
                                         <p role="alert" className={`rounded-md border px-3 py-2 text-xs ${isDarkTheme ? 'border-amber-800 bg-amber-950 text-amber-100' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
-                                            The incognito settings could not be read, so incognito mode is on by default and required for cloud AI models until an administrator saves them again.
+                                            The saved terms are unavailable. Contact your administrator to restore the policy.
                                         </p>
                                     )}
                                     {incognitoToggleState.saving && (
@@ -21006,7 +21337,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                             headingClass={headingClass}
                                                             subtextClass={subtextClass}
                                                             mutedTextClass={mutedTextClass}
-                                                            incognitoActive={incognitoActive}
+                                                            incognitoActive={dashboardPrivacyBlock}
                                                             connectionRevision={config}
                                                             testIdPrefix="chat-dashboard"
                                                             onChange={(patch) => updateChatMessageFields(msg.id, patch)}
@@ -21263,10 +21594,11 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         </div>
                                     )}
 
+                                    {incognitoUnavailable && <p role="alert" className="mb-2 text-xs">Incognito status unavailable. Check it before sending sensitive text.</p>}
                                     {incognitoActive && (
                                         <p data-testid="chat-incognito-note" className={`mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? 'text-emerald-200' : 'text-emerald-800'}`}>
                                             <i className="fas fa-user-secret mt-0.5" aria-hidden="true"></i>
-                                            <span>Incognito mode is on. The AI model sees stand-ins instead of your names, and answers here show the real names.</span>
+                                            <span>{incognitoState.reason === 'policy_unreadable' ? incognitoState.explanation : 'Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.'}</span>
                                         </p>
                                     )}
                                     <div className="flex items-end gap-2">
@@ -23994,6 +24326,7 @@ ${querySpl}`,
                                                                     <button type="button" disabled={!!switchingMCPProfile} onClick={() => deleteMCPConfig(profile.name)} className={`${profileButton} bg-red-600 hover:bg-red-700`}>Delete</button>
                                                                 </div>
                                                             </div>
+                                                            {isCapabilityAdmin && <McpCapabilityCheck formatMissionDateTime={formatMissionDateTime} profile={profile} request={fetch} dark={isDarkTheme} />}
                                                         </div>
                                                     );
                                                 })}

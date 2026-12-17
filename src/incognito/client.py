@@ -58,6 +58,9 @@ class IncognitoLLMClient:
         session = self._session()
         if session is None:
             return await self._forward(prompt, messages, args, kwargs)
+        if (set(kwargs) - {"max_tokens", "temperature"} or len(args) > 2
+                or any(v is not None and type(v) not in (int, float) for v in (*args, *kwargs.values()))):
+            session.unsupported("Incognito mode cannot verify extra model inputs.")
         masked_prompt, masked_messages = session.mask_request(prompt=prompt, messages=messages)
         recorded_prompt = masked_prompt if masked_messages is None else None
         try:

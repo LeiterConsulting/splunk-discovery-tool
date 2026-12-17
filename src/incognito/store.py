@@ -78,10 +78,12 @@ class IncognitoPolicy:
 
 
 def resolve_state(policy: IncognitoPolicy, preference: Optional[bool], provider_kind: str, owner: str = "") -> IncognitoState:
-    if policy.force_for_cloud and provider_kind == "cloud":
+    if policy.unreadable:
+        return IncognitoState(True, True, "policy_unreadable", provider_kind, owner)
+    if policy.force_for_cloud and provider_kind != "local":
         return IncognitoState(True, True, "required_for_cloud", provider_kind, owner)
     if preference is not None:
-        return IncognitoState(bool(preference), False, "user_choice", provider_kind, owner)
+        return IncognitoState(preference, False, "user_choice" if preference else "off", provider_kind, owner)
     if policy.default_on:
         return IncognitoState(True, False, "default", provider_kind, owner)
     return IncognitoState(False, False, "off", provider_kind, owner)
@@ -123,9 +125,16 @@ class IncognitoStore:
     def load_policy(self) -> IncognitoPolicy:
         try:
             data = self._read(self._policy_path)
+            if data is not None:
+                if (not isinstance(data, dict)
+                        or any(type(data.get(k)) is not bool for k in ("force_for_cloud", "default_on"))
+                        or any(not isinstance(data.get(k), list) or not all(isinstance(t, str) for t in data[k])
+                               for k in ("always_mask_terms", "keep_visible_terms"))):
+                    raise ValueError("Invalid policy")
+                return IncognitoPolicy.from_dict(data)
         except Exception:  # noqa: BLE001 - an unreadable policy must not silently turn masking off
             return IncognitoPolicy(force_for_cloud=True, default_on=True, unreadable=True)
-        return IncognitoPolicy.from_dict(data) if data is not None else IncognitoPolicy()
+        return IncognitoPolicy()
 
     def save_policy(self, policy: IncognitoPolicy, *, updated_by: str = "") -> IncognitoPolicy:
         cleaned = IncognitoPolicy.from_dict(policy.to_dict())
@@ -140,13 +149,22 @@ class IncognitoStore:
     def _load_preferences(self) -> Dict[str, Any]:
         try:
             data = self._read(self._preferences_path)
-        except Exception:  # noqa: BLE001 - lost choices fall back to the policy default
-            return {}
-        owners = data.get("owners") if isinstance(data, dict) else None
-        return owners if isinstance(owners, dict) else {}
+            if data is None:
+                return {}
+            owners = data.get("owners") if isinstance(data, dict) else None
+            if not isinstance(owners, dict) or any(
+                not isinstance(entry, dict) or type(entry.get("enabled")) is not bool for entry in owners.values()
+            ):
+                raise ValueError("Invalid preferences")
+            return owners
+        except Exception as exc:
+            raise VaultError("The saved Incognito choices are unreadable. Restore the preferences file or key.") from exc
 
     def get_preference(self, owner: str) -> Optional[bool]:
-        entry = self._load_preferences().get(str(owner))
+        try:
+            entry = self._load_preferences().get(str(owner))
+        except VaultError:
+            return None
         if isinstance(entry, dict) and isinstance(entry.get("enabled"), bool):
             return entry["enabled"]
         return None
@@ -162,7 +180,13 @@ class IncognitoStore:
 
     def resolve_state(self, owner: str, provider_kind: str, policy: Optional[IncognitoPolicy] = None) -> IncognitoState:
         policy = policy or self.load_policy()
-        return resolve_state(policy, self.get_preference(owner), provider_kind, owner)
+        if policy.unreadable:
+            return resolve_state(policy, None, provider_kind, owner)
+        try:
+            entry = self._load_preferences().get(str(owner), {})
+        except VaultError:
+            return IncognitoState(True, True, "preferences_unreadable", provider_kind, owner)
+        return resolve_state(policy, entry.get("enabled"), provider_kind, owner)
 
     # ----- vaults ----------------------------------------------------------------------------
 
@@ -181,6 +205,8 @@ class IncognitoStore:
 
     def masker(self, scope: str, policy: Optional[IncognitoPolicy] = None) -> Masker:
         policy = policy or self.load_policy()
+        if policy.unreadable:
+            raise VaultError("The saved Incognito policy is unreadable. Restore it before masking data.")
         settings = policy.mask_settings()
         key = (self.scope_id(scope), settings)
         with self._lock:
@@ -189,6 +215,7 @@ class IncognitoStore:
                 masker = Masker(self.vault(scope), settings)
                 self._maskers = {k: v for k, v in self._maskers.items() if k[0] != key[0]}
                 self._maskers[key] = masker
+            masker.vault.refresh()
             return masker
 
     def rotate(self, scope: str) -> None:
@@ -209,16 +236,18 @@ class IncognitoStore:
     def open_session(self, *, owner: str, provider_kind: str, scope: str, feature: str = "chat",
                      state: Optional[IncognitoState] = None) -> IncognitoSession:
         policy = self.load_policy()
-        if state is None:
-            state = resolve_state(policy, self.get_preference(owner), provider_kind, owner)
+        current = self.resolve_state(owner, provider_kind, policy)
+        if state is None or current.locked or (current.active and not state.active):
+            state = current
         elif not state.owner:
             state = replace(state, owner=str(owner))
         if not state.active:
             return IncognitoSession(state, None, feature=feature)
         try:
             masker = self.masker(scope, policy)
-        except VaultError as exc:
-            return IncognitoSession(state, None, feature=feature, error=f"{exc} Nothing was sent to the AI model.")
+        except (VaultError, OSError) as exc:
+            error = str(exc) if isinstance(exc, VaultError) else "The Incognito mapping is unavailable."
+            return IncognitoSession(state, None, feature=feature, error=f"{error} Nothing was sent to the AI model.")
         return IncognitoSession(state, masker, feature=feature)
 
     # ----- records of what the AI saw --------------------------------------------------------
@@ -227,12 +256,12 @@ class IncognitoStore:
         if not session.calls and not session.blocked:
             return None
         ledger_id = secrets.token_urlsafe(12)
-        session.ledger_id = ledger_id
         payload = session.ledger_payload()
         payload["owner"] = session.state.owner
         payload["ledger_id"] = ledger_id
         folder = self.root / "ledger"
         self._write(folder / f"{ledger_id}.rec", payload)
+        session.ledger_id = ledger_id
         self._prune_ledger(folder)
         return ledger_id
 

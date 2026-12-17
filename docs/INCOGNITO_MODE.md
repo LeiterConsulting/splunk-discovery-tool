@@ -1,8 +1,24 @@
 # Incognito Mode
 
-Incognito mode hides your own names from the AI model. When it is on, the app replaces host names, IP addresses, users, custom indexes, apps, saved searches, and similar values with stand-ins such as `host_0012` before anything is sent to the AI model. When the reply comes back, the app puts the real names back, so you still see real names on screen. Splunk's own names (built-in indexes, sourcetypes, fields, and Splunk apps) stay visible because the AI model needs them to write correct SPL.
+Incognito masks recognized names and patterns in text sent to AI. When it is on, the app replaces host names, IP addresses, users, custom indexes, apps, saved searches, and similar values with stand-ins such as `host_0012` before anything is sent to the AI model. When the reply comes back, the app puts the real names back, so you still see real names on screen. Splunk's own names (built-in indexes, sourcetypes, fields, and Splunk apps) stay visible because the AI model needs them to write correct SPL.
 
 Incognito mode first shipped in release 2.2.0.
+
+## Phase 4 review
+
+Incognito protects the model boundary. Splunk still receives the real query under the selected MCP identity. Discovery can still retain reports, chat history, local results and an encrypted record of masked requests. Existing files and older logs keep their original contents. An administrator with the application key and files can decrypt stored mappings.
+
+| Area reviewed | Current behavior |
+| --- | --- |
+| Chat, Knowledge Base and earlier messages | Mask text before model calls. Reject unsupported attachments and extra payload fields. Recompute the model’s analysis brief from masked rows. Omit Incognito debug events and routine chat text and response excerpts from terminal output. |
+| Discovery and summary jobs | Carry the caller and initial masking choice into the worker. A later opt-out cannot switch off masking for a job that began protected. |
+| Goals, previews and exports | Seed from the selected workspace’s discovery folder. The encrypted dictionary remains installation-wide so existing substitutions stay stable. Only newly substituted names are eligible for restoration in a request. Mask export filenames too. |
+| Stand-ins and settings | Refresh a cached vault when another process changes it. Reject malformed preference updates. Re-read status on focus and every 15 seconds while visible. Show an unknown status on a failed read. |
+| Index Freshness | Uses no AI model. A run sends the actual index and time bounds only to the selected Splunk connection. No module result is automatically added to chat, reports or the Knowledge Base. |
+| Constellation | Creation and planning are blocked while Incognito is active or cloud masking is required. Constellation uses its own model. Reading operation status remains available. |
+| Personal records | The requesting user can open the masked call record. A failed ledger write is reported and cannot produce a dangling record ID. A corrupt or inaccessible report selected for seeding stops the protected request. An empty workspace can still use pattern and administrator rules. |
+
+**Limits.** Unknown free-text names can pass through. Stand-ins preserve some relationships such as subnets. Raw data copied into prose, renamed fields and content in images cannot be reliably recognized. Review exports before sharing. Incognito is unsuitable for sending arbitrary secrets to a model. The local test suite uses a recording provider with invented names. It verifies the application’s outgoing payloads and restoration behavior and makes no claim about an external provider’s retention.
 
 ## Who it is for
 
@@ -34,9 +50,9 @@ Admins find **Incognito Mode** on the Settings **Security** tab. These settings 
 | Reset Stand-ins | Forgets every stand-in, so the AI model sees new numbers from the next request on. Records already saved keep the old stand-ins |
 | Preview | Paste text to see exactly what the AI model would get with the saved settings |
 
-The AI model counts as local when its endpoint is on this machine or a private network address, or when it is Ollama without an endpoint. Azure OpenAI, Anthropic, Gemini, Cohere, Bedrock, and Vertex always count as cloud, even through a private link. Anything the app cannot confirm as local counts as cloud, so a required policy errs toward masking.
+Discovery treats a configured OpenAI-compatible, custom or Ollama endpoint on this machine or private network as local. Ollama with no endpoint also counts as local. The classification uses the configured address. It cannot determine whether a local proxy forwards traffic to a hosted model. Azure OpenAI, Anthropic, Gemini, Cohere, Bedrock, and Vertex always count as cloud, even through a private link. Anything the app cannot confirm as local counts as cloud, so a required policy errs toward masking.
 
-If the saved settings cannot be read (for example, after the key file changes), incognito mode turns on by default and is required for cloud AI models until an admin saves the settings again.
+Unreadable personal choices lock masking on. Restore the preferences file and its key before changing choices. If the policy is unreadable, the app cannot know which terms the administrator required. It blocks AI requests, preview and stand-in exports until the policy is restored or the administrator replaces all four settings. Keep backups of the encrypted files and the matching key.
 
 ## What is replaced and what stays
 
@@ -77,13 +93,13 @@ Some names are also ordinary words or very short, such as an index named `firewa
 1. The app builds the request as usual, then replaces every known name and pattern with its stand-in
 2. It checks the masked text again for any known real name. If one is still there, it stops the request and sends nothing (see Blocked requests)
 3. It adds a short note to the instructions that explains the stand-in format, so the AI model uses stand-ins exactly as written, including inside SPL
-4. The AI model replies with stand-ins. The app puts the real names back before it shows the reply or runs a search the reply asks for
-5. Splunk search results go back to the AI model masked field by field. Raw event text (`_raw`) is left out in incognito mode
+4. The AI model replies with stand-ins. The app restores names it substituted for this request before showing the reply or running an approved search. Credentials stay hidden
+5. Splunk search results go back to the AI model masked field by field. Structured raw event fields such as `_raw` are omitted from rows and their analysis brief
 6. The app saves a record of the masked text it sent, which only the person who asked can open
 
 A name gets the same stand-in in every feature until an admin resets the stand-ins, so a follow-up question, a summary, and a shared export all use the same `host_0012`.
 
-If the AI model writes a stand-in it was never shown, the app does not guess. Chat skips a search that uses one and asks the AI model to correct it. In a reply, the stand-in stays as written and **What the AI saw** lists it.
+Typing a placeholder into a prompt grants no permission to restore its saved value. If the AI model writes a stand-in it was never shown, the app does not guess. Chat skips a search that uses one and asks the AI model to correct it. In a reply, the stand-in stays as written and **What the AI saw** lists it.
 
 ### Features covered
 
@@ -108,7 +124,7 @@ Not covered:
 Each answer made in incognito mode has a **What the AI saw** button (a reply toggle in chat, and a note on summaries, verification, remediation, and the M-26-14 AI Review). It shows:
 
 - how many stand-ins of each kind the AI model saw
-- each request: the instructions, the messages or data, and the reply, exactly as sent after masking. A request that was sent but got no reply shows the error instead
+- each request: the instructions, the masked messages or analysis data and the model reply as seen by the client wrapper. A request that was sent but got no reply shows the error instead
 - any stand-ins the AI model wrote that it was never shown
 
 Records are kept per person: with sign-in on, only the user who asked can open a record. The app keeps the newest 300 records. Each record keeps up to 24 requests, and very long texts are shortened in the middle.
@@ -130,7 +146,7 @@ You can download a copy with stand-ins in place of real names, whether or not in
 - **Chat**: the button with the incognito icon in the chat header downloads the conversation as Markdown, named `chat-...-stand-ins.md`
 - **Reports**: **Export with Stand-ins** in the report viewer downloads the report. JSON reports keep their structure. Pictures cannot be exported this way, because names in an image cannot be replaced
 
-Shared copies use the same stand-ins as the AI model. If a known name would remain, the app refuses to create the copy (HTTP 409) instead of producing a copy that leaks it. Exports are limited to 5,000,000 characters and are not added to What the AI saw.
+Shared copies use the same stand-ins as the AI model. If leak checking still detects a name, the app refuses to create the copy (HTTP 409) instead of producing a copy that leaks it. Exports are limited to 5,000,000 characters and are not added to What the AI saw.
 
 ## Storage and keys
 
