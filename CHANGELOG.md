@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Run declarative modules on saved evidence. Administrators can validate, test, review and publish local JSON definitions, disable modules and restore earlier versions.
 
+3.5 qualification fixed the knowledge object row limit and overview counts, surfaced gaps in dependency evidence and added the optional [Quiet index consumers](docs/examples/quiet-index-consumers.json) module. Chat recognizes one-page dashboard requests. Plan review filters unsupported findings and offers a conditional comparison for service error flags. See the [lab results](docs/QUALIFICATION_3_5.md).
+
 ## [3.4.0] - Local review
 
 Suggest dashboard plans from grouped reports and plotted chat results. Review a four-panel outline derived from inspected metadata and recheck explicit field bindings before Create.

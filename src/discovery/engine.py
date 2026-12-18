@@ -627,6 +627,16 @@ class DiscoveryEngine:
                 "parse_error": "MCP tool returned non-JSON text content",
             }
 
+        # Some gateways return an HTTP-style error inside JSON text with no isError flag.
+        # The status_code of an actual search row is data, never a transport status.
+        for part in parsed:
+            if isinstance(part, dict) and "results" not in part and any(
+                key in part for key in ("content", "error", "message")
+            ):
+                status = safe_int(part.get("status_code", part.get("statusCode")), 0)
+                if 400 <= status <= 599:
+                    raise MCPToolError(f"MCP tool reported status {status}. Check tool access and arguments.")
+
         if len(parsed) == 1:
             single = parsed[0]
             if isinstance(single, dict):
@@ -941,9 +951,18 @@ class DiscoveryEngine:
             "row_limit": ROW_LIMITS[metadata_type],
         }
 
-    @staticmethod
-    def _knowledge_object_params(ko_type: str) -> Dict[str, Any]:
-        return {"type": ko_type, "row_limit": ROW_LIMITS["knowledge_objects"]}
+    def _knowledge_limit(self, surface: str = "knowledge_objects") -> int:
+        """Honor the server's per-call bound. Keep the legacy limit for unadvertised schemas."""
+        schema = self._schema_for("splunk_get_knowledge_objects") or {}
+        props = schema.get("properties")
+        spec = props.get("row_limit") if isinstance(props, dict) else None
+        limit = spec.get("maximum") if isinstance(spec, dict) else None
+        if type(limit) is int and limit > 0:
+            return min(1000, limit)
+        return ROW_LIMITS[surface]
+
+    def _knowledge_object_params(self, ko_type: str) -> Dict[str, Any]:
+        return {"type": ko_type, "row_limit": self._knowledge_limit()}
 
     def _overview_call_specs(self) -> List[Tuple[str, str, Dict[str, Any], Optional[int], str]]:
         """(step name, tool, params, row_limit, rows_mode) for every overview call; discovery reuses them."""
@@ -957,7 +976,7 @@ class DiscoveryEngine:
                 "knowledge_objects:saved_searches",
                 "splunk_get_knowledge_objects",
                 self._knowledge_object_params("saved_searches"),
-                ROW_LIMITS["knowledge_objects"],
+                self._knowledge_limit(),
                 "results",
             ),
             ("users", "splunk_get_user_info", {}, None, "record"),
@@ -978,8 +997,8 @@ class DiscoveryEngine:
             (
                 "installed_apps",
                 "splunk_get_knowledge_objects",
-                {"type": "apps", "row_limit": ROW_LIMITS["apps"]},
-                ROW_LIMITS["apps"],
+                {"type": "apps", "row_limit": self._knowledge_limit("apps")},
+                self._knowledge_limit("apps"),
                 "results",
             ),
         ]
@@ -1013,7 +1032,7 @@ class DiscoveryEngine:
             "mcp_phase_elapsed_seconds": round(time.monotonic() - started, 2) if started is not None else None,
             "freshness": dict(getattr(self, "_freshness", {}) or {}),
             "truncated": dict(getattr(overview, "truncated", {}) or {}) if overview is not None else {},
-            "row_limits": dict(ROW_LIMITS),
+            "row_limits": {**ROW_LIMITS, **(getattr(overview, "row_limits", None) or {})},
         }
 
     def _set_llm_status(self, stage: str, status: str, detail: Any = "", fallback_used: bool = False, **extra: Any) -> None:
@@ -1062,9 +1081,9 @@ class DiscoveryEngine:
             Exception: If the index inventory cannot be retrieved from Splunk
         """
         self._start_mcp_phase()
-        specs = self._overview_call_specs()
         async with self._mcp_session_scope():
             await self._refresh_available_tools()
+            specs = self._overview_call_specs()
             outcomes = await asyncio.gather(*(
                 self._fetch(name, tool, params, optional=(name != "indexes"), row_limit=row_limit, rows_mode=rows_mode)
                 for name, tool, params, row_limit, rows_mode in specs
@@ -1183,7 +1202,8 @@ class DiscoveryEngine:
             data_volume_24h_source=volume_source,
             total_index_size_mb=total_index_size_mb,
             truncated=truncated,
-            row_limits={surface: ROW_LIMITS[surface] for surface in counts},
+            row_limits={**{surface: by_name[SURFACE_STEPS[surface]].row_limit for surface in counts},
+                        "apps": by_name["installed_apps"].row_limit},
             count_display=count_display,
             knowledge_object_counts={"saved_searches": counts["knowledge_objects"]},
             authenticated_user=authenticated_user,
@@ -2452,7 +2472,7 @@ class DiscoveryEngine:
             f"knowledge_objects:{ko_type}",
             "splunk_get_knowledge_objects",
             self._knowledge_object_params(ko_type),
-            row_limit=ROW_LIMITS["knowledge_objects"],
+            row_limit=self._knowledge_limit(),
         )
         results = self._rows_or_raise(outcome)
         for row in results:

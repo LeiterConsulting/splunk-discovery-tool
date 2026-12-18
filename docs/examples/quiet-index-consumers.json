@@ -1,0 +1,72 @@
+{
+  "apiVersion": "discovery.tool/v1",
+  "kind": "Module",
+  "metadata": {
+    "id": "quiet-index-consumers",
+    "version": "1.0.0",
+    "name": "Quiet index consumers",
+    "description": "Which enabled saved searches reference an index that went quiet in the latest report?"
+  },
+  "inputs": {
+    "scope": {
+      "type": "index",
+      "label": "Index"
+    }
+  },
+  "workflow": [
+    {
+      "id": "review",
+      "block": "activity",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    },
+    {
+      "id": "objects",
+      "block": "quiet_consumers",
+      "version": 1,
+      "inputs": {
+        "history": "$steps.review"
+      }
+    },
+    {
+      "id": "totals",
+      "block": "summarize",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.objects"
+      }
+    }
+  ],
+  "interface": [
+    {
+      "component": "summary",
+      "version": 1,
+      "title": "Potential impact",
+      "bind": "$steps.totals"
+    },
+    {
+      "component": "activity",
+      "version": 1,
+      "title": "Activity by report",
+      "bind": "$steps.review"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Enabled saved searches for the latest quiet window",
+      "bind": "$steps.objects"
+    }
+  ],
+  "policies": {
+    "mode": "read_only",
+    "max_rows": 50,
+    "timeout_ms": 1000
+  },
+  "agent": {
+    "guidance": "activity_limits",
+    "action": "draft_question",
+    "recommend": "quiet"
+  }
+}

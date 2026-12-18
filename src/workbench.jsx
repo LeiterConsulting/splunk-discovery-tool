@@ -80,6 +80,18 @@ function Workbench({formatMissionDateTime, request, workspaceLabel, panel, headi
                 </div>
                 <h3 className="mt-5 font-semibold">Application coverage</h3>
                 <p className={muted}>{rows.length} {rows.length === 1 ? 'object' : 'objects'} · {names.length} referenced {names.length === 1 ? 'index' : 'indexes'} · {rows.filter(r => r.gaps.length).length} with unresolved references or missing definitions</p>
+                <details className="mt-3">
+                    <summary className="cursor-pointer">Evidence by object type · entire report</summary>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left my-2">
+                            <thead><tr><th>Type</th><th>Listed</th><th>App known</th><th>Search inspected</th></tr></thead>
+                            <tbody>{Object.entries(data.coverage || {}).map(([kind,c]) =>
+                                <tr key={kind} className={'border-t ' + line}><td>{kind.replaceAll('_',' ')}</td>
+                                    <td>{c.listed}</td><td>{c.scoped}</td><td>{c.inspected}</td></tr>)}</tbody>
+                        </table>
+                    </div>
+                    <p className={muted}>Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.</p>
+                </details>
                 <div className="mt-3 flex gap-2 flex-wrap">{(index ? [index] : names).map(i =>
                     <button className={pill(latest.indexes[i]?.state)} key={i} onClick={() => setIndex(i === index ? '' : i)}>
                         {i} · {latest.indexes[i]?.state || 'unknown'}</button>)}</div>

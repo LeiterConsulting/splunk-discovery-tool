@@ -1,7 +1,7 @@
 // Full app with an isolated local workspace. No MCP server or AI provider is required.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -36,6 +36,7 @@ try {
             {kind:'knowledge_object',data:{name:'Payments overview',app:'Commerce',ko_type:'views','eai:data':'<query>`payments`</query>'}},
             {kind:'knowledge_object',data:{name:'payments',app:'Commerce',ko_type:'macros',definition:'index=billing'}},
             {kind:'knowledge_object',data:{name:'Login rate',app:'Security',ko_type:'saved_searches',search:'index=auth'}},
+            {kind:'knowledge_object',data:{name:'Payment alerts',app:'Commerce',ko_type:'saved_searches',disabled:'0',search:'index=billing'}},
             {kind:'analytics',data:{analytics_id:'recent_index_activity',data:{recent_event_counts:{auth:352}}}},
         ]
     };
@@ -64,7 +65,7 @@ try {
         await work.getByText('Inferred · billing via payments').waitFor();
     };
     await open();
-    await work.getByRole('button',{name:/billing · Quiet · 2 references/}).click();
+    await work.getByRole('button',{name:/billing · Quiet · 3 references/}).click();
     await work.getByLabel(/Private note/).fill('Ask the billing team about the gap');
     await button('Save investigation').click();
     await work.getByText('Observation saved.').waitFor();
@@ -101,6 +102,15 @@ try {
     await modules.getByText('local-index-impact · 1.0.0',{exact:true}).waitFor();
     await button('Disable module').click();
     await modules.getByText('local-index-impact · Disabled').waitFor();
+    await source.fill(await readFile(path.join(root,'docs/examples/quiet-index-consumers.json'),'utf8'));
+    await button('Validate and test').click();
+    await button('Publish reviewed version').click();
+    await modules.getByText('quiet-index-consumers · 1.0.0',{exact:true}).waitFor();
+    await modules.getByLabel('Module',{exact:true}).selectOption('quiet-index-consumers');
+    await button('Use investigation filters').click();
+    await button('Run module').click();
+    await result.getByText(/Payment alerts/).waitFor();
+    assert.equal(await result.getByText(/Payments overview/).count(),0);
     await modules.getByText('Author and manage local modules').click();
     await page.setViewportSize({width:390,height:844});
     await button('Environment').click();

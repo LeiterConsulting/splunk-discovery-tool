@@ -24,6 +24,7 @@ from capabilities.tools.dashboard_service import (  # noqa: E402
     detect_dashboard_create_intent,
     fallback_brief_draft,
     plan_problems,
+    supported_findings,
 )
 from capabilities.tools.dashboard_store import DashboardOperationStore  # noqa: E402
 from capabilities.tools.dashboards import (  # noqa: E402
@@ -313,9 +314,18 @@ class ConnectionSupportTests(unittest.TestCase):
 
 
 class DashboardIntentTests(unittest.TestCase):
+    def test_findings_cannot_reassign_failures_or_drop_negation(self):
+        evidence = ["Checkout had two failures. Catalog had one. It is false that search failed."]
+        claims = ["Checkout had two failures", "Search had two failures.", "search failed.", "Catalog had one."]
+        self.assertEqual(supported_findings(claims, evidence), [claims[0], claims[3]])
+        goals = ["Identify when failures occur.", "Which service failed?"]
+        self.assertEqual(supported_findings(goals, goals), [])
+
     def test_requests_to_create_a_dashboard_now(self):
         for message in (
             "Create a dashboard of web errors",
+            "Create a one-page dashboard with exactly four panels",
+            "Build a single page four-panel dashboard",
             "Can you build me a Splunk dashboard for failed logins?",
             "ok, please make a dashboard showing firewall denies",
             "I want a dashboard of license usage",

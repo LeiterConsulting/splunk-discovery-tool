@@ -1,6 +1,7 @@
 from copy import deepcopy
 from dataclasses import replace
 import json
+from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
@@ -98,6 +99,33 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(result["outputs"][0]["rows"][0]["objects"], 3 if request["id"] == "app-coverage" else 1)
             self.assertEqual(self.post("run", **dict(request, report="stale")).status_code, 409)
             self.assertEqual(self.post("run", **dict(request, digest="0"*64)).status_code, 409)
+
+    def test_quiet_index_example_review_publish_and_latest_activity(self):
+        source = (Path(modules.__file__).resolve().parents[2] / "docs/examples/quiet-index-consumers.json").read_text()
+        data = base.fixture()
+        data["object_dependencies"] = base.capture([
+            base.ko("enabled", search="index=billing", disabled="0"),
+            base.ko("disabled", search="index=billing", disabled="1"),
+            base.ko("unknown", search="index=billing"),
+            base.ko("active", search="index=orders", disabled=False),
+        ])
+        self.path.write_text(json.dumps(data))
+        inputs = {"scope": "billing"}
+        preview = self.post("test", source=source, inputs=inputs).json()
+        published = self.post("publish", source=source, inputs=inputs, review=preview["review"]).json()
+        self.assertEqual(len(published["modules"]), 3)
+        request = {"id": "quiet-index-consumers", "digest": preview["test"]["digest"], "report": base.NAME}
+        result = self.post("run", **request, inputs=inputs).json()
+        self.assertEqual([r["name"] for r in result["outputs"][2]["rows"]], ["enabled"])
+        self.assertEqual(result["steps"][1]["status"], "partial")
+        self.assertIn("unknown enablement", str(result["warnings"]))
+        self.assertFalse(self.post("run", **request, inputs={"scope": "orders"}).json()["outputs"][2]["rows"])
+        data["discovery_step_status"]["analytics:recent_index_activity"]["truncated"] = True
+        self.path.write_text(json.dumps(data))
+        missing = self.post("run", **request, inputs=inputs).json()
+        self.assertFalse(missing["outputs"][2]["rows"])
+        self.assertFalse(missing["agent"]["recommendation"])
+        self.assertEqual(missing["status"], "partial")
 
     def test_publish_and_activate(self):
         key = "local-impact"

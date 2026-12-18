@@ -40,6 +40,19 @@ def assessment(profile):
     else:
         measures, groups = eligible(profile)
         if measures and groups:
+            # Inspect describes numeric coverage, not the domain. Only offer this
+            # template for a fully populated flag and ask for semantic review.
+            if ("is_error" in measures and "_time" in groups and "service" in groups
+                    and all(f["present"] == rows for f in profile["fields"]
+                            if f["name"] in ("is_error", "_time", "service"))):
+                panels = [
+                    "Single value for total requests. Count the source rows.",
+                    "Single value for total failures. Sum measure [is_error].",
+                    "Line chart of the sum of measure [is_error] over dimension [_time].",
+                    "Grouped bars by dimension [service] comparing row count to the sum of measure [is_error].",
+                ]
+                return {"message": "Confirm each row represents one request and is_error is 1 for failure and 0 for success.",
+                        "pages": [{"name": "Service comparison", "panels": panels}]}
             m, g = measures[0], groups[0]
             temporal = g.lower() in TIME or any(
                 f["name"] == g and f.get("role") in ("time", "timestamp") for f in profile["fields"])

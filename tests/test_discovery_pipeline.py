@@ -317,6 +317,23 @@ class ToolResponseParsingTests(unittest.TestCase):
         parsed = self.engine._parse_tool_response(body)
         self.assertEqual(parsed["results"], [{"a": 1}, {"a": 2}])
 
+    def test_nested_gateway_error_is_not_an_empty_inventory_or_event(self):
+        error = {"status_code": 400, "content": "private upstream message"}
+        with self.assertRaises(MCPToolError) as ctx:
+            self.engine._parse_tool_response({"result": text_content(error)})
+        self.assertIn("400", str(ctx.exception))
+        self.assertNotIn("private", str(ctx.exception))
+        reply = self.engine._parse_tool_response({"result": text_content({"results": [error]})})
+        self.assertEqual(reply["results"], [error])
+
+    def test_inventory_limit_matches_schema_and_truncation_check(self):
+        for maximum, expected in [(None, 500), (True, 500), (20, 20), (1000, 1000), (5000, 1000)]:
+            props = {"row_limit": {"maximum": maximum}}
+            self.engine._tool_schemas = {"splunk_get_knowledge_objects": {"properties": props}}
+            spec = next(s for s in self.engine._overview_call_specs() if s[0] == "knowledge_objects:saved_searches")
+            self.assertEqual((spec[2]["row_limit"], spec[3]), (expected, expected))
+            self.assertEqual(self.engine._knowledge_object_params("views")["row_limit"], expected)
+
     def test_multi_part_content_is_merged(self):
         body = {"jsonrpc": "2.0", "id": 1, "result": {"content": [
             {"type": "text", "text": json.dumps([{"host": "a"}])},
@@ -414,6 +431,29 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
 
 class OverviewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_first_inventory_uses_advertised_schema_for_overview_and_details(self):
+        fake = FakeSplunkMCP()
+        engine = make_engine(fake)
+
+        async def with_catalog(payload, timeout):
+            status, body = await fake.post(payload, timeout)
+            if payload.get("method") == "tools/list":
+                reply = json.loads(body)
+                tool = next(t for t in reply["result"]["tools"] if t["name"] == "splunk_get_knowledge_objects")
+                tool["inputSchema"] = {"properties": {"row_limit": {"maximum": 900}, "type": {}}}
+                body = json.dumps(reply)
+            return status, body
+
+        engine._post_json = with_catalog
+        overview = await engine.get_quick_overview()
+        await engine._discover_knowledge_objects_by_type("saved_searches")
+        await engine.aclose()
+        args = [json.loads(params) for name, params in fake.calls if name == "splunk_get_knowledge_objects"]
+        self.assertCountEqual([(p["type"], p["row_limit"]) for p in args], [("saved_searches", 900), ("apps", 900)])
+        self.assertEqual(overview.row_limits["knowledge_objects"], 900)
+        self.assertEqual(engine.get_discovery_metrics()["row_limits"]["knowledge_objects"], 900)
+        self.assertEqual(engine.get_step_status()["knowledge_objects:saved_searches"]["row_limit"], 900)
+
     async def test_overview_counts_and_license_volume(self):
         fake = FakeSplunkMCP()
         engine = make_engine(fake)

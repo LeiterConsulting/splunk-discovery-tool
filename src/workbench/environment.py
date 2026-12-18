@@ -10,7 +10,7 @@ from pathlib import Path
 from discovery.local_analyzer import KIND_KNOWLEDGE_OBJECT, result_kind
 
 SNAPSHOT = re.compile(r"v2_intelligence_blueprint_\d{8}_\d{6}\.json")
-MAX_OBJECTS = 3000
+MAX_OBJECTS = 6000
 MAX_REFERENCES = 12000
 # Skip quoted prose, comments and negated or derived values. Deliberately
 # narrower than SPL, including when embedded in dashboard definitions.
@@ -82,10 +82,11 @@ def capture(results):
                     break
                 refs.add(ref)
         budget -= len(refs)
+        disabled = str(data.get("disabled")).lower()
         objects.append({"app": str(data.get("app") or data.get("eai:acl.app") or data.get("eai:appName") or "(unassigned)")[:160],
                         "name": str(data.get("name") or data.get("title") or "(unnamed)")[:200],
                         "kind": str(data.get("ko_type") or "object")[:60],
-                        "disabled": str(data.get("disabled")).lower() in ("1", "true"),
+                        "disabled": {"1": True, "true": True, "0": False, "false": False}.get(disabled),
                         "inspected": inspected, "refs": sorted(refs)})
     return {"objects": objects, "limited": limited}
 
@@ -155,6 +156,31 @@ def activity(report):
     return {"measured": complete, "indexes": values, "totals": dict(Counter(v["state"] for v in values.values()))}
 
 
+def inventory_coverage(graph):
+    # A successful inventory response can still omit app attribution and definitions.
+    warnings = []
+    coverage = {}
+    if not isinstance(graph, dict) or not isinstance(graph.get("objects"), list):
+        return coverage, warnings
+    for obj in graph["objects"]:
+        if not isinstance(obj, dict) or not isinstance(obj.get("kind"), str):
+            warnings.append("Some dependency metadata could not be read.")
+            break
+        counts = coverage.setdefault(obj["kind"], {"listed": 0, "scoped": 0, "inspected": 0})
+        counts["listed"] += 1
+        counts["scoped"] += bool(obj.get("app")) and obj["app"] != "(unassigned)"
+        counts["inspected"] += obj.get("inspected") is True
+    unscoped = sum(c["listed"] - c["scoped"] for c in coverage.values())
+    missing = sum(c["listed"] - c["inspected"] for k, c in coverage.items()
+                  if k in {"saved_searches", "alerts", "views", "macros", "data_models"})
+    if unscoped:
+        warnings.append(f"{unscoped} {'object lacks' if unscoped == 1 else 'objects lack'} an app name. App filters and inferred links may miss consumers.")
+    if missing:
+        warnings.append(f"{missing} search or dashboard {'definition' if missing == 1 else 'definitions'} could not be inspected. "
+                        "Other consumers may be missing.")
+    return coverage, warnings
+
+
 def inspect_report(report):
     graph = report.get("object_dependencies")
     warnings = []
@@ -169,10 +195,12 @@ def inspect_report(report):
     steps = [k for k in status if k.startswith("knowledge_objects:")]
     if not steps or any(status[k].get("status") != "ok" or status[k].get("truncated") for k in steps):
         warnings.append("Knowledge object discovery was incomplete or unverified.")
+    coverage, notes = inventory_coverage(graph)
+    warnings.extend(notes)
     apps = {a["name"] for a in report.get("environment_profile", {}).get("installed_apps", {}).get("items", [])
             if isinstance(a, dict) and a.get("name")}
     sources = {i for row in rows for i in [*row["direct"], *row["via"]]}
-    return {"objects": rows, "apps": sorted(apps | {r["app"] for r in rows}),
+    return {"objects": rows, "coverage": coverage, "apps": sorted(apps | {r["app"] for r in rows}),
             "indexes": sorted(sources | set(report.get("discovered_inventory", {}).get("indexes", []))),
             "warnings": warnings}
 

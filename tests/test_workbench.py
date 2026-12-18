@@ -34,6 +34,25 @@ def fixture():
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_inventory_success_does_not_imply_definition_coverage(self):
+        report = fixture()
+        report["object_dependencies"] = capture([ko("view", "views", app=""),
+                                                 ko("base", "macros", app="", definition="index=a"),
+                                                 ko("search", search="index=a")])
+        result = inspect_report(report)
+        self.assertEqual(result["coverage"]["views"], {"listed": 1, "scoped": 0, "inspected": 0})
+        self.assertEqual(result["coverage"]["macros"]["inspected"], 1)
+        self.assertEqual(result["coverage"]["saved_searches"]["scoped"], 1)
+        self.assertIn("2 objects lack", str(result["warnings"]))
+        self.assertIn("1 search or dashboard", str(result["warnings"]))
+        self.assertFalse(inspect_report(fixture())["warnings"])
+        quality = web_app.build_discovery_quality({}, [], report)
+        self.assertEqual(quality["dependency_warnings"], result["warnings"])
+        knowledge = web_app._build_report_knowledge({"blueprint": report}, {})
+        self.assertIn("2 objects lack", knowledge["prompt_context_compact"])
+        report["discovery_step_status"]["knowledge_objects:saved_searches"]["truncated"] = True
+        self.assertEqual(web_app.build_discovery_quality({}, [], report)["status"], "partial")
+
     def test_only_literal_evidence_and_scoped_traversal(self):
         self.assertEqual(list(references('NOT index=a index!=b | eval note="index=c"')), [])
         self.assertEqual(list(references('index="orders"')), [("index", "orders")])
@@ -130,6 +149,18 @@ class WorkspaceTests(unittest.TestCase):
 
 
 class DashboardFitTests(unittest.TestCase):
+    def test_request_flag_comparison_requires_confirmation_and_complete_fields(self):
+        from capabilities.tools.dashboard_fit import assessment, binding_problem
+        profile = self.profile()
+        profile["fields"][1]["name"] = "is_error"
+        profile["fields"].append({"name": "_time", "present": 10, "numeric": 10, "multivalue": 0})
+        brief = assessment(profile)
+        self.assertIn("Confirm", brief["message"])
+        self.assertIn("Sum measure [is_error]", brief["pages"][0]["panels"][1])
+        self.assertFalse(binding_problem(brief, profile))
+        profile["fields"][1].update(present=9, numeric=9)
+        self.assertNotIn("total failures", str(assessment(profile)))
+
     def profile(self):
         return {"sample": {"completion": "complete", "rows": 10},
                 "fields": [{"name": name, "present": 10, "numeric": n, "multivalue": 0}

@@ -62,6 +62,7 @@ from capabilities.tools.dashboard_service import (
     new_proposal_id,
     plan_problems,
     requested_dashboard_panel_count,
+    supported_findings,
 )
 from capabilities.tools.freshness_store import RecoveryStore
 from capabilities.tools.dashboard_store import DashboardOperationStore
@@ -80,6 +81,7 @@ from capabilities.tools.dashboards import (
     supports_source_inspection,
 )
 from capabilities.tools import dashboard_fit
+from workbench.environment import inventory_coverage
 from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
 from discovery.m26_14_advisor import (
@@ -9478,7 +9480,9 @@ def build_discovery_quality(
     )
     errors = [item for item in (pipeline_errors or []) if isinstance(item, (dict, str))] if isinstance(pipeline_errors, list) else []
     score_basis = payload.get("score_basis") if isinstance(payload.get("score_basis"), dict) else {}
-    if errors or failed_steps:
+    truncated_steps = sorted(name for name, step in step_status.items() if isinstance(step, dict) and step.get("truncated"))
+    _, dependency_warnings = inventory_coverage(payload.get("object_dependencies"))
+    if errors or failed_steps or truncated_steps:
         status = "partial"
     elif degraded_stages:
         status = "deterministic_fallback"
@@ -9488,6 +9492,8 @@ def build_discovery_quality(
         "status": status,
         "llm_degraded_stages": degraded_stages,
         "failed_steps": failed_steps,
+        "truncated_steps": truncated_steps,
+        "dependency_warnings": dependency_warnings,
         "unsupported_steps": unsupported_steps,
         "pipeline_errors": errors[:10],
         "score_method": score_basis.get("method") or ("evidence_weighted_v1" if payload.get("readiness_score") is not None else "legacy_heuristic"),
@@ -11618,10 +11624,12 @@ async def run_discovery(
             )
             if indexing_warning:
                 display.warning(indexing_warning)
+            for warning in discovery_quality["dependency_warnings"]:
+                display.warning("Dependency coverage · " + warning)
             if discovery_quality["status"] == "partial":
                 display.warning(
                     "⚠️ Discovery finished with gaps: "
-                    + ", ".join((discovery_quality["failed_steps"] + [str(item.get("stage", item)) if isinstance(item, dict) else str(item) for item in discovery_quality["pipeline_errors"]])[:8])
+                    + ", ".join((discovery_quality["failed_steps"] + discovery_quality["truncated_steps"] + [str(item.get("stage", item)) if isinstance(item, dict) else str(item) for item in discovery_quality["pipeline_errors"]])[:8])
                     + ". The readiness score reflects the missing evidence."
                 )
             display.success("✅ Discovery reports saved")
@@ -14446,6 +14454,17 @@ async def build_dashboard_proposal(
     if source:
         draft = {**draft, "source": source}
     notes = ([authoring_notice] if authoring_notice else []) + _dashboard_plan_notes(draft, known)
+    if drafted_by == "ai" and draft.get("findings"):
+        # Other reports and retrieved passages can guide planning, but do not
+        # attribute their claims to the user's chosen report or conversation.
+        evidence = [re.sub(r"^(?:User|Assistant): ", "", text, flags=re.M) if label == "Conversation so far" else text
+                    for label, text in context_sections if label == "Conversation so far" or label.startswith("Report ")]
+        if provenance.get("kind") == "conversation":
+            evidence.append(request_text)
+        verified = supported_findings(draft["findings"], evidence)
+        if len(verified) != len(draft["findings"]):
+            notes.append("Some suggested findings were omitted because they did not match the selected evidence.")
+            draft = {**draft, "findings": verified}
     if drafted_by == "starter" and panel_count is not None:
         notes.append(f"The planner could not draft all {panel_count} requested panels. Enter the panels in Edit Plan or ask again.")
     if drafted_by == "ai" and knowledge_passages:
@@ -19798,8 +19817,10 @@ def _build_report_knowledge(bundle: Dict[str, Any], viability: Dict[str, Any]) -
     top_recommendation_titles = [rec.get('title') for rec in recommendations[:4] if isinstance(rec, dict) and rec.get('title')]
     top_risk_titles = [risk.get('risk') for risk in risk_register[:4] if isinstance(risk, dict) and risk.get('risk')]
 
+    _, dependency_warnings = inventory_coverage(blueprint.get("object_dependencies"))
     prompt_context_compact = "\n".join([
         '🔍 DISCOVERY KNOWLEDGE SNAPSHOT:',
+        *[f"- Dependency coverage: {warning}" for warning in dependency_warnings],
         f"- Report viability: {viability.get('status', 'unknown')} (score {viability.get('score', 0)}/100, {viability.get('age_days', 0)} days old)",
         f"- Readiness score: {_safe_int(blueprint.get('readiness_score') or ai_summary_payload.get('readiness_score'))}/100",
         f"- Surface area: {overview.get('total_indexes', 0)} indexes, {overview.get('total_sourcetypes', 0)} sourcetypes, {overview.get('total_hosts', 0)} hosts, {overview.get('total_sources', 0)} sources; 24h ingest {_format_data_volume(overview.get('data_volume_24h'))}",

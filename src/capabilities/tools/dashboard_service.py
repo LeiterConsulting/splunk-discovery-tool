@@ -88,7 +88,7 @@ def identity_digest(runtime_identity: Optional[str]) -> str:
 
 _CREATE_VERBS = r"(?:create|build|make|generate|set\s+up|put\s+together|spin\s+up|draft|produce)"
 _PANEL_QUANTITY = r"[1-6]|one|two|three|four|five|six"
-_DASHBOARD = rf"(?:(?:splunk|dashboard\s+studio|studio|constellation)\s+)?(?:(?:{_PANEL_QUANTITY})-panel\s+)?dashboard\b(?!s)"
+_DASHBOARD = rf"(?:(?:one|single|1)[ -]page\s+)?(?:(?:splunk|dashboard\s+studio|studio|constellation)\s+)?(?:(?:{_PANEL_QUANTITY})-panel\s+)?dashboard\b(?!s)"
 _LEAD_INS = r"(?:(?:ok(?:ay)?|yes|great|thanks|perfect|please|now|so|then|and|alright)[,!.]?\s+)*"
 _ASKS = (
     r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|please\s+|go\s+ahead\s+and\s+"
@@ -116,7 +116,7 @@ _PANEL_COUNT = re.compile(
     rf"|\b(?P<compound>{_PANEL_QUANTITY})-panel\s+dashboard\b",
     re.IGNORECASE,
 )
-_SINGLE_PAGE = re.compile(r"\b(?i:one|1|single)\s+(?:[A-Z][\w-]*[ \t]+){0,4}(?i:page)\b")
+_SINGLE_PAGE = re.compile(r"\b(?i:one|1|single)(?:-|\s+)(?:[A-Z][\w-]*[ \t]+){0,4}(?i:page)\b")
 _DASHBOARD_CODE = re.compile(r"```.*?```|`[^`\n]+`", re.S)
 
 
@@ -168,8 +168,20 @@ Rules:
 - source: either {"kind": "index", "index": "<one index>", "sourcetype": "<optional sourcetype>"} or {"kind": "spl", "query": "<one read-only search>"}. Use only indexes, sourcetypes, and searches named in the context. When "Selected SPL source" is supplied, omit source and use the search's output to plan panels. If no source fits, use an index source with an empty index.
 - time_range earliest is one of -15m, -1h, -24h, -7d, and latest is always now.
 - pages: one or two pages with different names (up to 60 characters). Each page has a "panels" array of one to four strings, six panels at most in total. Keep every explicitly requested panel in its requested order. Include its chart type and field bindings, and quote any supplied panel aggregation in the string (up to 240 characters).
-- findings: optional, up to four short statements (up to 300 characters each) taken from the conversation or report. Use only facts stated there.
+- findings: optional. Copy up to four complete sentences verbatim from the selected report or conversation (up to 300 characters each). Omit if uncertain.
 - Leave out raw events, user names, passwords, tokens, and web addresses."""
+
+
+def supported_findings(findings: List[str], sources: List[str]) -> List[str]:
+    """Keep whole sentences from the selected evidence. A substring can invert a negation."""
+    def normalize(sentence):
+        return " ".join(sentence.split()).rstrip(".")
+
+    evidence = {normalize(line) for text in sources
+                for line in re.split(r"(?<=[.!?])\s+|\n+", _DASHBOARD_CODE.sub(" ", text))}
+    instructions = re.compile(r"^(?:please\s+)?(?:identify|use|create|build|show|append|bind|put|give|compare|expect)\b", re.I)
+    return [item for item in findings if normalize(item) and normalize(item) in evidence
+            and not instructions.match(item.strip()) and not item.rstrip().endswith("?")]
 
 
 def build_plan_messages(request_text: str, context_sections: List[Tuple[str, str]]) -> List[Dict[str, str]]:

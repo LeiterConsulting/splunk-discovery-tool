@@ -79,6 +79,12 @@ class Block:
     method: object
 
 
+@dataclass(frozen=True)
+class PartialRows:
+    rows: list
+    warning: str
+
+
 def impact(view, index):
     return [r for r in view["objects"] if index in r["direct"] or index in r["via"]]
 
@@ -90,6 +96,17 @@ def coverage(view, app):
 def activity(view, index):
     return [{"report": h["report"], "at": h["at"], "index": index,
              **h["indexes"].get(index, {"state": "unknown", "events": None})} for h in view["history"]]
+
+
+def quiet_consumers(view, history):
+    """Join the latest measured quiet window to potentially affected saved searches."""
+    if not history or history[0]["state"] != "quiet":
+        return []
+    searches = [r for r in impact(view, history[0]["index"]) if r["kind"] == "saved_searches"]
+    enabled = [r for r in searches if r["disabled"] is False]
+    if any(r["disabled"] is None for r in searches):
+        return PartialRows(enabled, "Excluded searches with unknown enablement.")
+    return enabled
 
 
 def unresolved(view, objects):
@@ -105,6 +122,7 @@ BLOCKS = {
     "impact": Block({"index": "index"}, "dependencies", impact),
     "coverage": Block({"app": "app"}, "dependencies", coverage),
     "activity": Block({"index": "index"}, "activity", activity),
+    "quiet_consumers": Block({"history": "activity"}, "dependencies", quiet_consumers),
     "unresolved": Block({"objects": "dependencies"}, "dependencies", unresolved),
     "summarize": Block({"objects": "dependencies"}, "summary", summarize),
 }
@@ -201,6 +219,10 @@ def execute(module, order, digest, inputs, view, clock=time.monotonic):
             raise HTTPException(408, f"{step.id} · module time budget exhausted.")
         args = {k: values[ref] for k, ref in step.inputs.items()}
         rows = BLOCKS[step.block].method(view, **args)
+        partial = isinstance(rows, PartialRows)
+        if partial:
+            warnings.append(f"{step.id} · {rows.warning}")
+            rows = rows.rows
         limited = len(rows) > module.policies.max_rows
         if limited:
             warnings.append(f"{step.id} reached its row limit. Later steps use only the retained rows.")
@@ -212,7 +234,7 @@ def execute(module, order, digest, inputs, view, clock=time.monotonic):
             raise HTTPException(408, f"{step.id} · module time budget exhausted.")
         values["$steps." + step.id] = rows
         receipts.append({"step": step.id, "block": step.block, "version": step.version, "rows": len(rows),
-                         "status": "partial" if limited or incomplete else "complete" if rows else "empty"})
+                         "status": "partial" if partial or limited or incomplete else "complete" if rows else "empty"})
     agent = module.agent
     outputs = [{"title": c.title, "component": c.component, "bind": c.bind, "rows": values[c.bind]}
                for c in module.interface]
