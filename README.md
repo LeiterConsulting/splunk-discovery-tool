@@ -115,7 +115,15 @@ The header holds the connection status, Chat, sign-in, and Settings. Each tab ke
 
 ## 💬 Chat, Goals, and Chat Settings
 
-Chat answers questions about your Splunk environment with live searches through the MCP server, using what discovery found to pick indexes, sourcetypes, and hosts.
+Chat helps you understand what Splunk collected, who uses the data, where coverage is uncertain, and what to check next. Choose a **Source** above the message box when saved runs are available.
+
+- **Latest + live** uses current workspace context, the latest discovery, optional Knowledge Base evidence and authorized MCP searches. Use this mode for current conditions, goals and dashboard planning.
+- **Saved discovery** lets you pick a date and time, or choose **Ask in Chat** beside a run in the Report Library. Ask “What was the readiness score and how many indexes were recorded?” Open **Report evidence** to check the numbered excerpts and **Open report** to read the original blueprint. A missing report requires a new selection.
+- **Compare with** appears after you select a saved run on a connection with at least two reports. Pick a second run and select **Compare runs**, or ask “Which indexes changed activity?” Chat labels the earlier report **[1]** and the later report **[2]** in either selection order. Use **Open earlier** and **Open later** to inspect the originals. **No comparison** keeps the first selection.
+
+Two-report answers use the selected files directly, without a live search or model call. They separate overall rates from activity on indexes checked in both 24-hour windows. An index seen in just one window has no comparable activity in the other. Ask about a specific index, event counts, object definitions or saved recommendations for more detail. Missing identities or incomplete measurements limit what can be inferred.
+
+A saved run stays selected after a reload in the same workspace. Switching sources starts separate model context and keeps the visible transcript. In report-only mode Chat reads the registered intelligence blueprint for that run. It can quote recorded facts directly and send selected excerpts to the configured model for interpretation under the existing Incognito policy. It skips live tools, other reports and the general Knowledge Base. Return to **Latest + live** to check whether a finding still applies.
 
 - **Layout**: chat opens as a Chat tab. On wide screens, a side column next to the conversation holds the goal and **In this chat**. The window button in the chat header shows chat in a window instead, and the app remembers your choice
 - **Answers**: replies are formatted with headings, lists, tables, and code. The search that ran, the steps taken, charts, and evidence sit behind buttons under each reply, and a suggested next action runs as soon as you select it. Each reply has **Copy**, the download button in the chat header saves the whole chat as Markdown, and **Stop** ends an answer early
@@ -185,6 +193,9 @@ Library health on the Knowledge Base tab scores how well reference sources cover
 - **Online sources are off by default**. An admin turns on **Download sources from the internet** under Sources. Requests go only to `api.github.com`, `raw.githubusercontent.com`, `splunkbase.splunk.com`, and `help.splunk.com` over HTTPS
 - **Servers without internet access**: **Export library pack** on a connected server and **Import library pack** on the offline one (up to 100 MB, checked before anything is saved)
 - The documentation has its own index, so it never needs a Knowledge Base reindex. When the Knowledge Base is installed and turned on, discovery updates its index after saving reports and the report catalog; AI summaries update it again after saving. Documents you import are indexed when you import them. **Reindex needed** can still appear before the first index, after other file changes, after an automatic update fails, or when the index uses an older format. Select **Reindex** to rebuild or retry. An indexing failure does not discard saved discovery results; the discovery log or summary progress explains that the update needs attention
+
+- **Report Library coverage** in the Chroma Knowledge Base shows how many eligible files contributed passages at the last index for the selected connection. New reports and AI summaries no longer displace older ones. By default, eligible files are Markdown, text and JSON reports. Images are excluded. Empty or very short files may yield no passages.
+- **Indexing limits** still bound how much of each file is read and how much context reaches chat. `max_files` and `max_documents` apply to other sources, including managed imports. You can leave those settings unchanged as the Report Library grows. Reindexing builds a replacement in batches and switches over after verification. Allow space for both indexes during the rebuild.
 
 ## 📸 Current Workspace Snapshots
 

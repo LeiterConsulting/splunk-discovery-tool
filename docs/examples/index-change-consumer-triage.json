@@ -1,0 +1,86 @@
+{
+  "apiVersion": "discovery.tool/v1",
+  "kind": "Module",
+  "metadata": {
+    "id": "index-change-consumer-triage",
+    "version": "1.0.0",
+    "name": "Index change review",
+    "description": "Check recent activity and investigate gaps in potential consumer evidence before changing an index."
+  },
+  "inputs": {
+    "scope": {
+      "type": "index",
+      "label": "Index"
+    }
+  },
+  "workflow": [
+    {
+      "id": "objects",
+      "block": "impact",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    },
+    {
+      "id": "totals",
+      "block": "summarize",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.objects"
+      }
+    },
+    {
+      "id": "review",
+      "block": "activity",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    },
+    {
+      "id": "unresolved",
+      "block": "unresolved",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.objects"
+      }
+    }
+  ],
+  "interface": [
+    {
+      "component": "summary",
+      "version": 1,
+      "title": "Potential consumer counts",
+      "bind": "$steps.totals"
+    },
+    {
+      "component": "activity",
+      "version": 1,
+      "title": "Activity by report",
+      "bind": "$steps.review"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Evidence gaps for manual review",
+      "bind": "$steps.unresolved"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Potential consumers",
+      "bind": "$steps.objects"
+    }
+  ],
+  "policies": {
+    "mode": "read_only",
+    "max_rows": 50,
+    "timeout_ms": 1000
+  },
+  "agent": {
+    "guidance": "activity_limits",
+    "action": "none",
+    "recommend": "unresolved"
+  }
+}

@@ -23,6 +23,26 @@ FIELDS = {
 config = ConfigParser(interpolation=None)
 config.read(SOURCE / "default" / "app.conf", encoding="utf-8")
 VERSION = config["launcher"]["version"]
+RULES = ROOT.parent / "src" / "discovery_dependencies.py"
+
+
+def dependency_definition():
+    """Opt in separately from the five Index Freshness registrations."""
+    name = "get_object_dependencies"
+    fields = ["schema_version", "kind", "offset"]
+    return {
+        "name": name, "title": name,
+        "description": "Read a caller-scoped page of static dependency references for views, macros or data_models.",
+        "inputSchema": {
+            "type": "object", "required": fields,
+            "properties": {key: {"type": "string"} for key in fields},
+        },
+        "_meta": {"external_app_id": APP, "tags": ["discovery", "dependencies"], "execution": {
+            "type": "api", "method": "GET", "headers": {"Accept": "application/json"},
+            "endpoint": f"/services/{APP}/v1/dependencies",
+            "params": {"output_mode": "json", **{key: f"${key}$" for key in fields}},
+        }},
+    }
 
 
 def definitions():
@@ -65,8 +85,8 @@ def main():
     archive = options.output / f"{APP}-{VERSION}.tgz"
     with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz, \
             tarfile.open(fileobj=gz, mode="w", format=tarfile.USTAR_FORMAT) as bundle:
-        for source in sorted(SOURCE.rglob("*")):
-            relative = source.relative_to(SOURCE)
+        for source in [RULES, *sorted(SOURCE.rglob("*"))]:
+            relative = Path("bin") / RULES.name if source == RULES else source.relative_to(SOURCE)
             if relative.parts[0] not in {"default", "metadata", "appserver", "bin"}:
                 continue
             if source.is_symlink():
@@ -79,11 +99,14 @@ def main():
                 bundle.addfile(entry, io.BytesIO(data))
     registration = options.output / f"{APP}-{VERSION}-registration.json"
     registration.write_text(json.dumps({"external_app_id": APP, "tools": list(definitions())}, indent=2) + "\n")
+    dependency = options.output / f"{APP}-{VERSION}-dependencies.json"
+    dependency.write_text(json.dumps({"external_app_id": APP, "tools": [dependency_definition()]}, indent=2) + "\n")
     checksums = options.output / "SHA256SUMS"
     checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                                 for p in (archive, registration)), encoding="utf-8")
+                                 for p in (archive, registration, dependency)), encoding="utf-8")
     print(archive)
     print(registration)
+    print(dependency)
 
 
 if __name__ == "__main__":

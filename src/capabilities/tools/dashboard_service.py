@@ -732,11 +732,31 @@ class DashboardService:
                     )
                     return _Outcome(status="unconfirmed")
                 return _Outcome(status="not_found", receipt=receipt)
+            # Status can omit resources that are no longer accessible. Remember
+            # their original IDs even when the new receipt has no link for them.
+            known_ids = dict(record.get("artifact_ids") or {})
+            previous = record.get("receipt") or {}
+            for key in ("dashboard_id", "draft_id"):
+                if previous.get(key):
+                    known_ids.setdefault(key, previous[key])
+            if kind == "status" and current in {"created", "draft_only"} and (
+                receipt["status"] != current
+                or any(receipt.get(key) and receipt[key] != value for key, value in known_ids.items())
+            ):
+                self.store.update(
+                    owner, request_id,
+                    check_note="Constellation returned a different result for this request. The original receipt was kept.",
+                )
+                return _Outcome(status=current)
+            for key in ("dashboard_id", "draft_id"):
+                if receipt.get(key):
+                    known_ids[key] = receipt[key]
             self.store.update(
                 owner,
                 request_id,
                 status=receipt["status"],
                 receipt=receipt,
+                artifact_ids=known_ids,
                 error=None,
                 check_note="",
                 wait_stopped=False,
@@ -782,19 +802,13 @@ class DashboardService:
             )
         if self.is_polling(owner, request_id):
             return self.public_operation(owner, record)
-        stored_binding = DashboardBinding(
-            connection_name=binding.connection_name,
-            connection_label=binding.connection_label,
-            mcp=binding.mcp,
-            identity=binding.identity,
-            web_base=bound.get("web_base") or binding.web_base,
-            web_base_source=binding.web_base_source,
-            splunk_user=binding.splunk_user,
-        )
-        outcome = await self._status(owner, request_id, stored_binding)
+        # The MCP connection and principal above are pinned. An administrator
+        # may have corrected the separate Web address since Create. Validate
+        # fresh links against today's configuration, never rewrite stored URLs.
+        outcome = await self._status(owner, request_id, binding)
         if outcome.status == "not_found":
-            await self._handle_not_found(owner, request_id, stored_binding, False)
+            await self._handle_not_found(owner, request_id, binding, False)
         elif outcome.status == "running":
             self.store.update(owner, request_id, wait_stopped=False)
-            self._launch(owner, request_id, self._poll(owner, request_id, stored_binding, outcome))
+            self._launch(owner, request_id, self._poll(owner, request_id, binding, outcome))
         return self.get_operation(owner, request_id)

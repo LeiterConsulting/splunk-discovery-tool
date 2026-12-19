@@ -1,0 +1,110 @@
+"""Fixed-scope projection must use caller ACLs and never transport native definitions."""
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import Mock, patch
+from types import ModuleType
+from configparser import ConfigParser
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from discovery_lab import LabError
+from discovery_objects import dependency_page
+
+
+class DependencyTests(unittest.TestCase):
+    def setUp(self):
+        self.args = {"kind": "views", "offset": "0", "schema_version": "1"}
+        self.user = {"entry": [{"content": {"username": "alex", "capabilities": ["search"]}}]}
+        self.obj = {
+            "name": "view1", "acl": {"owner": "private-owner", "app": "ops"},
+            "content": {"eai:data": "<dashboard><search><query>index=ops | stats count</query></search></dashboard>",
+                        "description": "secret description", "author": "private-owner"},
+        }
+        self.page = {"paging": {"total": 1, "offset": 0}, "entry": [self.obj]}
+
+    def test_large_form_and_shell_do_not_forward_source(self):
+        for xml, state, refs in [
+            ("<form><label>" + "z"*90000 + "</label><search><query>index=ops | stats count</query></search></form>",
+             "inspected", [("index", "ops")]),
+            ("<view><label>index=ops</label></view>", "unavailable", []),
+            ("<view><module name='custom'/></view>", "partial", []),
+        ]:
+            self.obj["content"]["eai:data"] = xml
+            get = Mock(side_effect=[self.user, self.page])
+            result = dependency_page(get, "alex", {"alex"}, self.args)["results"][0]
+            self.assertEqual((result["state"], result["refs"]), (state, refs))
+            self.assertNotIn("stats count", json.dumps(result))
+
+    def test_no_system_reads_or_raw_data(self):
+        get = Mock(side_effect=[self.user, self.page])
+        answer = dependency_page(get, "alex", {"alex"}, self.args)
+        self.assertEqual(get.call_count, 2)
+        get.assert_called_with("/servicesNS/-/-/data/ui/views", count="100", offset="0", sort_key="name", sort_dir="asc")
+        self.assertEqual(answer["results"][0]["refs"], [("index", "ops")])
+        self.assertEqual(answer["results"][0]["app"], "ops")
+        for text in ("private-owner", "stats count", "secret description", "<dashboard>", "eai:data"):
+            self.assertNotIn(text, json.dumps(answer))
+
+    def test_unsupported_inputs_or_disabled_users_make_no_reads(self):
+        get = Mock()
+        for allowed, args in [([], {}), (["*"], {}), (["alex"], {"kind": "saved/searches"}),
+                              (["alex"], {"kind": "other"}), (["alex"], {"offset": "1"}),
+                              (["alex"], {"offset": "-100"}), (["alex"], {"offset": "1000"})]:
+            with self.subTest(args=args), self.assertRaises(LabError):
+                dependency_page(get, "alex", allowed, {**self.args, **args})
+        get.assert_not_called()
+
+    def test_wrong_identity_or_capability_does_not_open_inventory(self):
+        for update in [{"username":"someone"}, {"capabilities":[]}]:
+            self.user["entry"][0]["content"].update(update)
+            get = Mock(return_value=self.user)
+            with self.assertRaises(LabError):
+                dependency_page(get, "alex", {"alex"}, self.args)
+            get.assert_called_once_with("/services/authentication/current-context")
+
+    def test_short_page_or_native_warning_cannot_count_as_success(self):
+        for patch in [{"entry":[]}, {"paging":{"total":1,"offset":100}}, {"messages":[{"type":"WARN"}]}]:
+            get = Mock(side_effect=[self.user, {**self.page, **patch}])
+            with self.assertRaises(LabError):
+                dependency_page(get, "alex", {"alex"}, self.args)
+
+    def test_duplicates_keep_distinct_ids(self):
+        self.page["entry"].append(dict(self.obj, acl={"app":"ops", "owner":"other"}))
+        self.page["paging"]["total"] = 2
+        answer = dependency_page(Mock(side_effect=[self.user, self.page]), "alex", {"alex"}, self.args)
+        self.assertEqual(len({r["key"] for r in answer["results"]}), 2)
+
+    def test_handler_get_only_with_exact_caller_and_explicit_policy(self):
+        fake = {name: ModuleType(name) for name in (
+            "splunk", "splunk.rest", "splunk.persistconn", "splunk.persistconn.application")}
+        fake["splunk.persistconn.application"].PersistentServerConnectionApplication = type("Persistent", (), {})
+        fake["splunk"].rest = fake["splunk.rest"]
+        read = fake["splunk.rest"].simpleRequest = Mock(
+            side_effect=[(None, json.dumps(value)) for value in (self.user, self.page)])
+        config = ConfigParser()
+        config["dependencies"] = {"allowed_users":"*"}
+        config["pilot"] = {"allowed_users":"alex", "mode":"run"}
+        request = {"query":list(self.args.items()), "method":"GET",
+                   "session":{"user":"alex", "authtoken":"caller-session"}, "system_authtoken":"unused"}
+        with patch.dict(sys.modules, fake), patch("discovery_objects_handler.configuration", return_value=config):
+            from discovery_objects_handler import ObjectHandler
+            handler = ObjectHandler()
+            def send(**kwargs):
+                return handler.handle(json.dumps({**request, **kwargs}))
+            self.assertEqual(send()["status"], 403)
+            config["dependencies"]["allowed_users"] = "alex"
+            self.assertEqual(send(method="POST")["status"], 405)
+            self.assertEqual(send(session={"user":"alex"})["status"], 403)
+            self.assertEqual(send(query=request["query"] + [["extra","path"]])["status"], 400)
+            self.assertEqual(send(query=request["query"] + [["offset","0"]])["status"], 400)
+            self.assertEqual(send(query=list(dict(self.args,schema_version="2").items()))["status"], 400)
+            read.assert_not_called()
+            response = send()
+            self.assertEqual(response["status"], 200)
+            self.assertEqual(response["headers"]["Cache-Control"], "no-store")
+            self.assertEqual(read.call_count, 2)
+            for call in read.call_args_list:
+                self.assertEqual(call.kwargs["sessionKey"], "caller-session")
+                self.assertEqual(call.kwargs["method"], "GET")
+            self.assertNotIn("caller-session", json.dumps(response))

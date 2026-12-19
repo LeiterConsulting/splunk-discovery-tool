@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from collections import Counter
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
@@ -12,10 +13,15 @@ from typing import Annotated, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, StrictInt
 
+from .environment import MAX_OBJECTS
+
 ID = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")]
-LABEL = Annotated[str, Field(pattern=r"^[^<>\x00-\x1f]{1,100}$")]
-VERSION = Annotated[str, Field(pattern=r"^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$")]
-REF = Annotated[str, Field(pattern=r"^\$(inputs|steps)\.[a-z][a-z0-9_-]{0,39}$")]
+LABEL_PATTERN = r"^[^<>\x00-\x1f]{1,100}$"
+LABEL = Annotated[str, Field(pattern=LABEL_PATTERN)]
+VERSION_PATTERN = r"^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$"
+VERSION = Annotated[str, Field(pattern=VERSION_PATTERN)]
+REF_PATTERN = r"^\$(inputs|steps)\.[a-z][a-z0-9_-]{0,39}$"
+REF = Annotated[str, Field(pattern=REF_PATTERN)]
 MAX_DEFINITION = 16384
 
 
@@ -77,6 +83,8 @@ class Block:
     inputs: dict
     output: str
     method: object
+    title: str
+    help: str
 
 
 @dataclass(frozen=True)
@@ -109,6 +117,19 @@ def quiet_consumers(view, history):
     return enabled
 
 
+def quiet_assessment(latest, rows):
+    """Keep eligibility separate from match counts, even for a summary-only interface."""
+    state = latest["state"]
+    reason = {
+        "active": "The latest window has events. This check only lists consumers of a quiet index.",
+        "empty": "This index has no recorded history of events, so it does not qualify as quiet.",
+        "quiet": ("Review the matching definitions. A reference alone cannot establish execution or impact."
+                  if rows else "No enabled saved search matched in the available evidence. Other consumers may exist."),
+        "unknown": "The latest activity is unknown. Check the report coverage before assessing consumers.",
+    }[state]
+    return {**latest, "matches": len(rows) if state == "quiet" else None, "limited": False, "reason": reason}
+
+
 def unresolved(view, objects):
     return [r for r in objects if r["gaps"]]
 
@@ -119,16 +140,27 @@ def summarize(view, objects):
 
 
 BLOCKS = {
-    "impact": Block({"index": "index"}, "dependencies", impact),
-    "coverage": Block({"app": "app"}, "dependencies", coverage),
-    "activity": Block({"index": "index"}, "activity", activity),
-    "quiet_consumers": Block({"history": "activity"}, "dependencies", quiet_consumers),
-    "unresolved": Block({"objects": "dependencies"}, "dependencies", unresolved),
-    "summarize": Block({"objects": "dependencies"}, "summary", summarize),
+    "impact": Block({"index": "index"}, "dependencies", impact, "Potential index consumers",
+                    "Find direct and inferred references to an index, including disabled objects."),
+    "coverage": Block({"app": "app"}, "dependencies", coverage, "Application objects",
+                      "List objects attributed to the selected app."),
+    "activity": Block({"index": "index"}, "activity", activity, "Recent index activity",
+                      "Read up to 12 saved 24-hour windows, newest first. Windows can overlap."),
+    "quiet_consumers": Block({"history": "activity"}, "dependencies", quiet_consumers,
+                             "Enabled saved searches for a quiet index",
+                             "Keep enabled saved searches only when the latest measured window is quiet."),
+    "unresolved": Block({"objects": "dependencies"}, "dependencies", unresolved, "Evidence gaps for manual review",
+                        "Keep matches with missing definitions or unresolved references across the full input."),
+    "summarize": Block({"objects": "dependencies"}, "summary", summarize, "Dependency summary",
+                       "Count all input objects, objects with gaps and distinct referenced indexes before paging."),
 }
 GUIDANCE = {
     "dependency_scope": "These references are static. Verify object definitions and permissions before concluding impact.",
     "activity_limits": "Windows cover the 24 hours before each report and can overlap. Missing evidence means unknown.",
+}
+RECOMMENDATIONS = {
+    "quiet": "Review the latest quiet window and check whether collection is expected.",
+    "unresolved": "Inspect unresolved object definitions and check their application scope.",
 }
 
 
@@ -152,7 +184,17 @@ def parse(source):
         module = Manifest.model_validate(raw)
     except ValidationError as exc:
         issue = exc.errors()[0]
-        invalid(".".join(map(str, issue["loc"])) + " · " + issue["msg"])
+        message = issue["msg"]
+        if issue["type"] == "string_pattern_mismatch":
+            pattern = issue["ctx"]["pattern"]
+            message = {
+                LABEL_PATTERN: "Use 1–100 characters without angle brackets or control characters.",
+                VERSION_PATTERN: "Use a version such as 1.0.0 with three numeric parts.",
+                REF_PATTERN: "Use $inputs.name or $steps.name.",
+            }.get(pattern, "Start with a lowercase letter. Use up to 40 lowercase letters, digits, hyphens or underscores.")
+        invalid(".".join(map(str, issue["loc"])) + " · " + message)
+    except json.JSONDecodeError as exc:
+        invalid(f"Line {exc.lineno}, column {exc.colno} · {exc.msg}")
     except (ValueError, RecursionError):
         invalid("Invalid module JSON. Check the syntax and nesting.")
     order = compile_module(module)
@@ -160,17 +202,55 @@ def parse(source):
     return module, order, digest
 
 
-def compile_module(module):
+def binding_types(module):
     types = {"$inputs." + key: spec.type for key, spec in module.inputs.items()}
+    for step in module.workflow:
+        if step.block not in BLOCKS:
+            invalid(f"{step.id} · unregistered block.")
+        types["$steps." + step.id] = BLOCKS[step.block].output
+    return types
+
+
+def binding_choices(module):
+    """Suggest sources for new steps and legal single edits of a validated draft."""
+    sources = {}
+    for ref, kind in binding_types(module).items():
+        sources.setdefault(kind, []).append(ref)
+
+    def choices(position, name, kind, current):
+        options = [current]
+        for ref in sources[kind]:
+            if ref == current:
+                continue
+            # Type alone cannot rule out cycles or disconnecting the only consumer.
+            candidate = module.model_copy(deep=True)
+            if name is None:
+                candidate.interface[position].bind = ref
+            else:
+                candidate.workflow[position].inputs[name] = ref
+            try:
+                compile_module(candidate)
+            except HTTPException as exc:
+                if exc.status_code != 400:
+                    raise
+                continue
+            options.append(ref)
+        return options
+
+    steps = {s.id: {name: choices(i, name, kind, s.inputs[name])
+                    for name, kind in BLOCKS[s.block].inputs.items()}
+             for i, s in enumerate(module.workflow)}
+    outputs = [choices(i, None, c.component, c.bind) for i, c in enumerate(module.interface)]
+    return {"sources": sources, "steps": steps, "outputs": outputs}
+
+
+def compile_module(module):
+    types = binding_types(module)
     steps = {s.id: s for s in module.workflow}
     if len(steps) != len(module.workflow):
         invalid("Step IDs must be unique.")
     if len({i.type for i in module.inputs.values()}) != len(module.inputs):
         invalid("Each input type can be declared once.")
-    for step in module.workflow:
-        if step.block not in BLOCKS:
-            invalid(f"{step.id} · unregistered block.")
-        types["$steps." + step.id] = BLOCKS[step.block].output
     graph = {}
     used = set()
     for step in module.workflow:
@@ -199,7 +279,46 @@ def compile_module(module):
     return [steps[k] for k in order]
 
 
-def execute(module, order, digest, inputs, view, clock=time.monotonic):
+def priority(row):
+    # Preserve the stable report order for otherwise identical objects.
+    enabled_search = row["kind"] == "saved_searches" and row["disabled"] is False
+    return (not enabled_search, row["disabled"] is True, not row["gaps"],
+            row["app"].casefold(), row["name"].casefold(), row["kind"])
+
+
+def output_page(component, rows, limit, request=None):
+    """Slice a single result only after the entire workflow has been evaluated."""
+    size = request.size if request else min(25, limit)
+    number = request.page if request else 1
+    selected = request.filter if request else "all"
+    if size > limit:
+        invalid(f"Choose at most {limit} rows per page for this module.")
+    predicates = {}
+    counts = {"all": len(rows)}
+    if component == "dependencies":
+        counts.update(Counter("kind:" + row["kind"] for row in rows))
+        predicates = {
+            "enabled": lambda row: row["kind"] == "saved_searches" and row["disabled"] is False,
+            "gaps": lambda row: bool(row["gaps"]),
+            "disabled": lambda row: row["disabled"] is True,
+        }
+        counts.update({key: sum(test(row) for row in rows) for key, test in predicates.items()})
+    if selected not in counts:
+        invalid("Choose a filter available for this output.")
+    if selected != "all":
+        test = predicates.get(selected, lambda row: selected == "kind:" + row["kind"])
+        rows = [row for row in rows if test(row)]
+    if component == "dependencies":
+        rows = sorted(rows, key=priority)
+    pages = max(1, (len(rows) + size - 1) // size)
+    if number > pages:
+        invalid("Page is outside this result.")
+    start = (number - 1) * size
+    return {"rows": rows[start:start + size], "total": counts["all"], "matched": len(rows),
+            "page": number, "pages": pages, "size": size, "filter": selected, "counts": counts}
+
+
+def execute(module, order, digest, inputs, view, clock=time.monotonic, *, page=None):
     if not view["history"]:
         raise HTTPException(409, "A saved discovery report is required to run this module.")
     if inputs.keys() != module.inputs.keys():
@@ -212,6 +331,7 @@ def execute(module, order, digest, inputs, view, clock=time.monotonic):
         values["$inputs." + key] = inputs[key]
     deadline = clock() + module.policies.timeout_ms / 1000
     receipts = []
+    assessments = {}
     warnings = list(view["warnings"])
     latest = view["history"][0]
     for step in order:
@@ -223,33 +343,49 @@ def execute(module, order, digest, inputs, view, clock=time.monotonic):
         if partial:
             warnings.append(f"{step.id} · {rows.warning}")
             rows = rows.rows
-        limited = len(rows) > module.policies.max_rows
-        if limited:
-            warnings.append(f"{step.id} reached its row limit. Later steps use only the retained rows.")
-        rows = rows[:module.policies.max_rows]
+        if len(rows) > MAX_OBJECTS:
+            invalid(f"{step.id} exceeds the saved inventory limit.")
+        ref = "$steps." + step.id
         incomplete = any(row.get("state") == "unknown" or row.get("gaps") for row in rows)
         if incomplete:
-            warnings.append(f"{step.id} has unresolved references or unknown activity.")
+            title = next((c.title for c in module.interface if c.bind == ref), f"Step {step.id}")
+            reason = "Unknown activity in one or more windows." if step.block == "activity" else "Unresolved references."
+            warnings.append(f"{title} · {reason}")
         if clock() >= deadline:
             raise HTTPException(408, f"{step.id} · module time budget exhausted.")
-        values["$steps." + step.id] = rows
+        values[ref] = rows
+        if step.block == "quiet_consumers":
+            assessments[ref] = quiet_assessment(args["history"][0], rows)
+        elif step.block == "summarize" and step.inputs["objects"] in assessments:
+            assessments[ref] = assessments[step.inputs["objects"]]
         receipts.append({"step": step.id, "block": step.block, "version": step.version, "rows": len(rows),
-                         "status": "partial" if partial or limited or incomplete else "complete" if rows else "empty"})
+                         "status": "partial" if partial or incomplete else "complete" if rows else "empty"})
     agent = module.agent
-    outputs = [{"title": c.title, "component": c.component, "bind": c.bind, "rows": values[c.bind]}
-               for c in module.interface]
+    outputs = []
+    for position, c in enumerate(module.interface):
+        if page and page.output != position:
+            continue
+        output = {"title": c.title, "component": c.component, "bind": c.bind,
+                  **output_page(c.component, values[c.bind], module.policies.max_rows, page)}
+        if c.bind in assessments:
+            output["quiet_check"] = assessments[c.bind]
+            if not output["rows"]:
+                output["empty_reason"] = assessments[c.bind]["reason"]
+        outputs.append(output)
+    if not outputs:
+        invalid("Choose an output from this definition.")
+    if clock() >= deadline:
+        raise HTTPException(408, "Module time budget exhausted while preparing results.")
     evidence = [rows for k, rows in values.items() if k.startswith("$steps.")]
     quiet = any(rows and rows[0].get("state") == "quiet" for rows in evidence)
     gaps = any(row.get("gaps") for rows in evidence for row in rows)
-    recommendation = ""
-    if agent.recommend == "quiet" and quiet:
-        recommendation = "Review the latest quiet window and check whether collection is expected."
-    if agent.recommend == "unresolved" and gaps:
-        recommendation = "Inspect unresolved object definitions and check their application scope."
+    recommend = (agent.recommend == "quiet" and quiet) or (agent.recommend == "unresolved" and gaps)
     return {"module": module.metadata.model_dump(), "digest": digest, "report": latest["report"],
+            "max_page_size": module.policies.max_rows,
             "inputs": inputs, "steps": receipts, "outputs": outputs, "warnings": warnings,
             "status": "partial" if warnings else "complete",
-            "agent": {"guidance": GUIDANCE[agent.guidance], "action": agent.action, "recommendation": recommendation}}
+            "agent": {"guidance": GUIDANCE[agent.guidance], "action": agent.action,
+                      "recommendation": RECOMMENDATIONS[agent.recommend] if recommend else ""}}
 
 
 def builtins():

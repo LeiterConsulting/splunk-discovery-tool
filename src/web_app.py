@@ -150,7 +150,11 @@ from chat_goals import (
 from chat_goals import clean_id as clean_goal_id
 from chat_goals import clean_text as clean_goal_text
 from chat_goals import pending_turns as pending_goal_turns
+import chat_reports
+import chat_comparison
 from chat_agent import (
+    CHAT_EVIDENCE_RULES,
+    CHAT_PURPOSE,
     announces_unexecuted_search,
     build_grounded_chat_prompt,
     build_tool_catalog_text,
@@ -4226,6 +4230,8 @@ def _restore_discovery_runtime_state(snapshot: Any) -> Dict[str, Any]:
         return restored
 
     restored.update({
+        "scope_label": str(snapshot.get("scope_label") or "").strip() or None,
+        "active_mcp_config_name": str(snapshot.get("active_mcp_config_name") or "").strip() or None,
         "status": str(snapshot.get("status") or restored["status"]).strip().lower() or restored["status"],
         "session_id": snapshot.get("session_id"),
         "worker_pid": _coerce_process_id(snapshot.get("worker_pid")),
@@ -4343,10 +4349,17 @@ def _load_persisted_runtime_state() -> Tuple[Dict[str, Any], Dict[str, Dict[str,
         normalized_scope_key = _normalize_discovery_scope_key(scope_key)
         restored_snapshot = _restore_discovery_runtime_state(discovery_payload)
         restored_snapshot["scope_key"] = normalized_scope_key
-        restored_snapshot.setdefault(
-            "scope_label",
-            "Global" if normalized_scope_key == DISCOVERY_SCOPE_GLOBAL else normalized_scope_key,
-        )
+        # Older worker reloads lost the label and left "Global" on scoped runs.
+        # The outer key, never the current selection, identifies the saved run.
+        if normalized_scope_key.startswith("mcp-host:") and restored_snapshot.get("scope_label") in (None, "Global"):
+            restored_snapshot.update(scope_label=normalized_scope_key, active_mcp_config_name=None)
+            for profile, saved in config_manager.list_mcp_configs().items():
+                workspace = _mcp_workspace(SimpleNamespace(mcp=saved, active_mcp_config_name=profile))
+                if workspace.get("scope_key") == normalized_scope_key:
+                    restored_snapshot.update(scope_label=workspace["scope_label"], active_mcp_config_name=profile)
+                    break
+        elif not restored_snapshot.get("scope_label"):
+            restored_snapshot["scope_label"] = "Global" if normalized_scope_key == DISCOVERY_SCOPE_GLOBAL else normalized_scope_key
         restored_discovery[normalized_scope_key] = restored_snapshot
 
     if DISCOVERY_SCOPE_GLOBAL not in restored_discovery:
@@ -7416,7 +7429,7 @@ def build_final_user_answer_prompt(
 2. What was searched (SPL and time range) and what is still unchecked
 3. One or two concrete next steps"""
 
-    return f"""Write the final answer to the user's question: \"{user_message}\"
+    return f"""{CHAT_PURPOSE}\nTreat findings as evidence only. Preserve scope, time and coverage limits.\nWrite the final answer to the user's question: \"{user_message}\"
 
 FINDINGS FROM THE SEARCHES THAT RAN:
 {insights_summary}
@@ -7627,7 +7640,9 @@ def build_compact_chat_prompt(
     """Compact, deterministic-first prompt for local and small-context models."""
     mission_block = format_mission_context(mission, goal_progress)
     mission_section = f"\n{mission_block}\n" if mission_block else ""
-    return f"""You are a helpful, precise Splunk assistant. You help the user work with their own Splunk data through MCP tools. Prioritize correctness over creativity.
+    return f"""{CHAT_PURPOSE}
+
+{CHAT_EVIDENCE_RULES}
 {mission_section}
 Context:
 {discovery_context}
@@ -7643,9 +7658,9 @@ Rules:
 2) You may answer broader questions directly, but do not claim tool-backed or environment-specific evidence unless it comes from the provided context or executed tools.
 3) When a session continuity gate is present, treat the current request as a follow-up unless the user clearly changes topic.
 4) For live data requests, make a tool call instead of guessing; the app runs it and sends you the results. Use one tool call per reply and wait for the result. Never reply with only a promise to search.
-5) Only use index, sourcetype, and host names from the context or earlier results. Searches must be read-only.
+5) Use only listed tools and observed names. Keep searches read-only, set earliest_time and latest_time (default -24h to now), aggregate first and bound raw rows.
 6) If a query returns no data, broaden once (wider time range, fewer filters, or index=* instead of one index at a time). If there is still no data, say so and show what was tried. Zero matches only means nothing matched that search; it does not show that a system is healthy or broken.
-7) Answer with the actual numbers from the results, name the SPL and time range you used, and keep it concise.
+7) Lead with the result. Cite saved evidence by source. For live results, include the SPL and time window.
 8) Do not claim all or every host, target, or source is covered unless the results include the expected list; say what was observed instead.
 9) Event totals and index sizes do not show whether data is recent. Judge freshness only from latest-event times or time-bounded searches.
 
@@ -9481,7 +9496,14 @@ def build_discovery_quality(
     errors = [item for item in (pipeline_errors or []) if isinstance(item, (dict, str))] if isinstance(pipeline_errors, list) else []
     score_basis = payload.get("score_basis") if isinstance(payload.get("score_basis"), dict) else {}
     truncated_steps = sorted(name for name, step in step_status.items() if isinstance(step, dict) and step.get("truncated"))
-    _, dependency_warnings = inventory_coverage(payload.get("object_dependencies"))
+    graph = payload.get("object_dependencies")
+    coverage, dependency_warnings = inventory_coverage(graph)
+    if isinstance(graph, dict) and graph.get("limited"):
+        dependency_warnings.append("Dependency analysis reached an inspection limit.")
+    views = coverage.get("views")
+    definitions = "unknown" if not views else "partial" if dependency_warnings else "observed"
+    if failed_steps or truncated_steps or unsupported_steps or errors:
+        definitions = "partial"
     if errors or failed_steps or truncated_steps:
         status = "partial"
     elif degraded_stages:
@@ -9494,6 +9516,8 @@ def build_discovery_quality(
         "failed_steps": failed_steps,
         "truncated_steps": truncated_steps,
         "dependency_warnings": dependency_warnings,
+        "definition_coverage": definitions,
+        "view_counts": {k: views[k] for k in ("listed", "inspected")} if views else None,
         "unsupported_steps": unsupported_steps,
         "pipeline_errors": errors[:10],
         "score_method": score_basis.get("method") or ("evidence_weighted_v1" if payload.get("readiness_score") is not None else "legacy_heuristic"),
@@ -11641,7 +11665,9 @@ async def run_discovery(
                     "percentage": 100,
                     "current_step": 100,
                     "total_steps": 100,
-                    "description": f"Discovery complete. {indexing_warning}" if indexing_warning else "Discovery complete. Outputs are ready for review.",
+                    "description": "Discovery finished. " + (
+                        "Partial evidence. " if discovery_quality["definition_coverage"] == "partial" else ""
+                    ) + (indexing_warning or "Outputs are ready for review."),
                     "eta_seconds": 0,
                     "eta_method": "stage_calibrated",
                 },
@@ -13722,15 +13748,15 @@ async def get_capabilities(request: Request):
             dashboards["config"] = {key: value for key, value in dashboards["config"].items() if key != "splunk_web_urls"}
     return {
         "status": "success",
-        "summary": capability_manager.get_summary(),
+        "summary": capability_manager.get_summary(states=capabilities),
         "capabilities": capabilities,
     }
 
 
 @app.get("/api/capabilities/health")
-async def get_capability_health():
+async def get_capability_health(request: Request):
     """Return current capability health snapshots."""
-    capabilities = capability_manager.list_capabilities()
+    capabilities = capability_manager.list_capabilities(discovery_dir=request_discovery_dir(request))
     return {
         "status": "success",
         "capabilities": {
@@ -15895,7 +15921,7 @@ def load_active_chat_goal(goal_owner: Optional[str], goal_id: Any) -> Optional[D
 
 def record_chat_goal_turn(goal_owner: Optional[str], request: Any, result: Any) -> None:
     """Keep the question and answer with the goal so its progress can be checked next."""
-    if not isinstance(request, dict) or not isinstance(result, dict) or result.get("error"):
+    if not isinstance(request, dict) or "report_timestamp" in request or not isinstance(result, dict) or result.get("error"):
         return
     goal_id = clean_goal_id(request.get("goal_id")) if isinstance(request.get("goal_id"), str) else ""
     answer = result.get("response")
@@ -19125,6 +19151,16 @@ async def get_verification_history(session_id: str, task_index: int, request: Re
 def _chat_discovery_dir(http_request: Request, payload: Dict[str, Any], config: Any) -> Path:
     scope = _build_discovery_scope_metadata(request=http_request, runtime_config=config)["scope_key"]
     expected_scope = payload.get("workspace_key")
+    if "report_timestamp" in payload or "compare_report_timestamp" in payload:
+        stamp = payload.get("report_timestamp")
+        if not isinstance(stamp, str) or not chat_reports.STAMP.fullmatch(stamp):
+            raise HTTPException(status_code=400, detail="Choose a saved discovery report.")
+        if "compare_report_timestamp" in payload:
+            other = payload["compare_report_timestamp"]
+            if not isinstance(other, str) or not chat_reports.STAMP.fullmatch(other) or other == stamp:
+                raise HTTPException(status_code=400, detail="Choose two different saved discovery reports.")
+        if not expected_scope:
+            raise HTTPException(status_code=409, detail="Choose a report from the active Splunk connection.")
     if expected_scope is not None and expected_scope != scope:
         raise HTTPException(status_code=409, detail="The Splunk connection changed. Send your message again from the current workspace.")
     return _discovery_scope_output_dir(scope, create=False)
@@ -19818,11 +19854,15 @@ def _build_report_knowledge(bundle: Dict[str, Any], viability: Dict[str, Any]) -
     top_risk_titles = [risk.get('risk') for risk in risk_register[:4] if isinstance(risk, dict) and risk.get('risk')]
 
     _, dependency_warnings = inventory_coverage(blueprint.get("object_dependencies"))
+    readiness = next((record.get('readiness_score') for record in (blueprint, overview, ai_summary_payload)
+                      if record.get('readiness_score') is not None), None)
+    run_time = _format_discovery_timestamp(viability.get('timestamp') or bundle.get('timestamp'))
     prompt_context_compact = "\n".join([
         '🔍 DISCOVERY KNOWLEDGE SNAPSHOT:',
+        f"- Saved run: {run_time or 'date unknown'}. Report viability measures evidence quality, not readiness.",
         *[f"- Dependency coverage: {warning}" for warning in dependency_warnings],
         f"- Report viability: {viability.get('status', 'unknown')} (score {viability.get('score', 0)}/100, {viability.get('age_days', 0)} days old)",
-        f"- Readiness score: {_safe_int(blueprint.get('readiness_score') or ai_summary_payload.get('readiness_score'))}/100",
+        f"- Readiness score: {_safe_int(readiness)}/100" if readiness is not None else "- Readiness score unavailable",
         f"- Surface area: {overview.get('total_indexes', 0)} indexes, {overview.get('total_sourcetypes', 0)} sourcetypes, {overview.get('total_hosts', 0)} hosts, {overview.get('total_sources', 0)} sources; 24h ingest {_format_data_volume(overview.get('data_volume_24h'))}",
         f"- Dominant indexes: {_format_ranked_entities(top_indexes[:4], include_size=True) or 'unknown'}",
         f"- Dominant sourcetypes: {_format_ranked_entities(top_sourcetypes[:4]) or 'unknown'}",
@@ -19849,7 +19889,7 @@ def _build_report_knowledge(bundle: Dict[str, Any], viability: Dict[str, Any]) -
         'age_days': viability.get('age_days', 0),
         'viability': viability,
         'warning': viability.get('warning'),
-        'readiness_score': _safe_int(blueprint.get('readiness_score') or ai_summary_payload.get('readiness_score')),
+        'readiness_score': _safe_int(readiness) if readiness is not None else None,
         'overview': overview,
         'finding_ledger': finding_ledger,
         'coverage_gaps': coverage_gaps if isinstance(coverage_gaps, list) else [],
@@ -20181,6 +20221,10 @@ def build_report_intent_response(intent: str, report_knowledge: Dict[str, Any]) 
     top_indexes = report_knowledge.get('top_indexes', []) if isinstance(report_knowledge.get('top_indexes', []), list) else []
     top_sourcetypes = report_knowledge.get('top_sourcetypes', []) if isinstance(report_knowledge.get('top_sourcetypes', []), list) else []
 
+    score = report_knowledge.get('readiness_score')
+    if score is None:
+        score = overview.get('readiness_score')
+    readiness_line = f"Readiness score: {_safe_int(score)}/100." if score is not None else "No readiness score was recorded."
     opening = (
         f"Latest discovery bundle status: {viability.get('status', 'unknown')} "
         f"(score {viability.get('score', 0)}/100, {viability.get('age_days', 0)} days old)."
@@ -20196,7 +20240,7 @@ def build_report_intent_response(intent: str, report_knowledge: Dict[str, Any]) 
         lines.extend([
             '',
             f"Environment snapshot: {overview.get('total_indexes', 0)} indexes, {overview.get('total_sourcetypes', 0)} sourcetypes, {overview.get('total_hosts', 0)} hosts, and {overview.get('total_sources', 0)} sources; 24h ingest volume: {_format_data_volume(overview.get('data_volume_24h'))}.",
-            f"Readiness score: {_safe_int(report_knowledge.get('readiness_score'))} / 100.",
+            readiness_line,
             f"Dominant indexes: {_format_ranked_entities(top_indexes[:4], include_size=True) or 'unknown' }.",
             f"Dominant sourcetypes: {_format_ranked_entities(top_sourcetypes[:4]) or 'unknown' }.",
             f"Highest-value gaps: {', '.join([gap.get('gap') for gap in coverage_gaps[:4] if isinstance(gap, dict) and gap.get('gap')]) or 'none identified' }.",
@@ -20246,13 +20290,12 @@ def build_report_intent_response(intent: str, report_knowledge: Dict[str, Any]) 
             lines.append(f"- {title}: {str(use_case.get('scenario') or use_case.get('description') or '').strip()} Business value: {str(use_case.get('business_value', '')).strip()}")
     else:
         blocker_titles = [gap.get('gap') for gap in coverage_gaps[:3] if isinstance(gap, dict) and gap.get('gap')]
-        readiness_score = _safe_int(report_knowledge.get('overview', {}).get('readiness_score') or report_knowledge.get('readiness_score') or report_knowledge.get('viability', {}).get('score'))
         insights = blocker_titles
         lines.extend([
             '',
-            f"Readiness score: {readiness_score}/100.",
-            f"Top blockers: {', '.join(blocker_titles) or 'no major blockers identified'}.",
-            f"The main drag on readiness is that the environment is data-rich but still missing higher-order detections and operational monitoring in areas like {', '.join(blocker_titles[:3]) or 'security and platform health'}.",
+            readiness_line,
+            f"Recorded coverage gaps: {', '.join(blocker_titles)}." if blocker_titles else
+            "No coverage gaps were listed. This does not establish complete coverage.",
         ])
 
     lines.extend([
@@ -20884,6 +20927,55 @@ async def run_chat_turn(
     return attach_incognito_result(session, result)
 
 
+async def _selected_report_turn(
+    stamp: str, directory: Path, question: str, session_id: str, owner: Optional[str], config: Any,
+    compare_stamp: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Resolve the authenticated library membership anew on every turn, including follow-ups."""
+    scope = _discovery_scope_for_dir(directory)
+    sessions = load_discovery_sessions(scope_key=scope)
+
+    def selected(timestamp: str) -> chat_reports.Snapshot:
+        if not isinstance(timestamp, str) or not chat_reports.STAMP.fullmatch(timestamp):
+            raise ValueError
+        record = _find_discovery_session_record(timestamp, scope_key=scope, sessions=sessions)
+        if not record or _get_discovery_session_scope_key(record) != scope:
+            raise ValueError
+        return chat_reports.read_snapshot(directory, record, timestamp)
+
+    try:
+        snapshot = selected(stamp)
+        if compare_stamp is not None:
+            if compare_stamp == stamp:
+                raise ValueError
+            other = selected(compare_stamp)
+    except (ValueError, OSError, RecursionError):
+        return {"error": chat_reports.UNAVAILABLE}
+
+    if compare_stamp is not None:
+        result = chat_comparison.answer(snapshot, other, question)
+        return {**result, "chat_session_id": session_id, "initial_response": question}
+
+    # A different report (or a switch back to live chat) has a separate scratchpad.
+    report_owner = hashlib.sha256(f"report:{owner}:{scope}:{stamp}".encode()).hexdigest()
+    previous = load_chat_memory(session_id, report_owner).get("last_user_message") or ""
+
+    async def generate(messages):
+        try:
+            client = get_or_create_llm_client(config)
+            result = await client.generate_response(messages=messages, temperature=0.1, max_tokens=650)
+            return sanitize_llm_response_text(result) if isinstance(result, str) else ""
+        except IncognitoBlocked:
+            raise
+        except Exception:
+            # Keep the selected evidence available even when the provider cannot answer.
+            return ""
+
+    result = await chat_reports.answer(snapshot, question, previous, generate)
+    update_chat_memory(session_id, question, assistant_response=result["response"], owner=report_owner)
+    return {**result, "chat_session_id": session_id, "initial_response": question}
+
+
 async def chat_with_splunk_logic(
     request: dict,
     status_callback=None,
@@ -20939,6 +21031,33 @@ async def chat_with_splunk_logic(
             timeline.append(event)
             if status_callback:
                 await status_callback(action, iteration, elapsed)
+
+        if "compare_report_timestamp" not in request and chat_comparison.requests_pair(safe_message):
+            return {
+                "response": "Choose one saved run under **Source** and another under **Compare with**. "
+                            "Then select **Compare runs** or ask which indexes changed activity.",
+                "chat_session_id": chat_session_id, "capability_usage": [], "tool_calls": [], "iterations": 0,
+                "follow_on_actions": [], "has_follow_on": False,
+            }
+
+        if "report_timestamp" in request or "compare_report_timestamp" in request:
+            comparing = "compare_report_timestamp" in request
+            if comparing and not request.get("compare_report_timestamp"):
+                return {"error": chat_reports.UNAVAILABLE}
+            if status_callback:
+                await status_callback("Comparing the two saved reports" if comparing else "Reading the selected discovery report", 0, 0.0)
+            return await _selected_report_turn(
+                request.get("report_timestamp"), report_dir, safe_message, chat_session_id, goal_owner, config,
+                compare_stamp=request.get("compare_report_timestamp"),
+            )
+
+        if chat_reports.requests_historical_report(safe_message):
+            return {
+                "response": "Choose the saved run under **Source** in Chat, or open **Report Library** and use "
+                            "**Ask in Chat**. Then ask again to get the answer and evidence from that run.",
+                "chat_session_id": chat_session_id, "capability_usage": [], "tool_calls": [], "iterations": 0,
+                "follow_on_actions": [], "has_follow_on": False,
+            }
 
         # Load and update persistent chat memory for this session
         update_chat_memory(chat_session_id, user_message, owner=memory_owner)
@@ -22071,8 +22190,8 @@ async def chat_with_splunk_logic(
         if chat_runtime_profile["short_circuit_greetings"] and small_talk and not has_session_context:
             # Small local models answer greetings faster and better without the full tool prompt.
             greeting_prompt = (
-                "You are the Splunk Discovery Tool assistant. Reply warmly in one or two sentences and offer to help "
-                "the user explore or troubleshoot their Splunk data."
+                f"{CHAT_PURPOSE} Reply in one or two sentences. Offer to review a saved discovery report "
+                "or check a question against the active Splunk connection."
             )
             mission_block = format_mission_context(mission, goal_progress)
             if mission_block:

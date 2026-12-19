@@ -8,11 +8,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import catalog, investigations as cases
+from .comparison import compare
 from .environment import environment
 
 
 class KnowledgeQuery(BaseModel, extra="forbid"):
     topic: str = Field(min_length=1, max_length=160)
+
+
+class Comparison(BaseModel, extra="forbid"):
+    earlier: str = Field(pattern="^[a-f0-9]{64}$")
+    latest: str = Field(pattern="^[a-f0-9]{64}$")
+    app: str = Field(default="", max_length=160)
+    index: str = Field(default="", max_length=160)
 
 
 @dataclass(frozen=True)
@@ -42,6 +50,10 @@ def routes(resolve, assets):
         context = resolve(request)
         available = assets(context.directory)
         return response({"available": available is not None, "hits": cases.references(available, query.topic)})
+
+    @router.post("/compare")
+    def compare_reports(request: Request, query: Comparison):
+        return response(compare(resolve(request).directory, **query.model_dump()))
 
     @router.get("/cases")
     def investigations(request: Request):

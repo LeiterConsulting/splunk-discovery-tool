@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -97,14 +98,20 @@ def suggestions(view):
     if not view["history"]:
         return []
     current, *past = view["history"]
+    references = Counter()
+    enabled = Counter()
+    for obj in view["objects"]:
+        indexes = set(obj["direct"]).union(obj["via"])
+        references.update(indexes)
+        if obj["kind"] == "saved_searches" and obj["disabled"] is False:
+            enabled.update(indexes)
     result = []
     for name, row in current["indexes"].items():
         previous = past[0]["indexes"].get(name, {}) if past else {}
         if row["state"] != "quiet" and not (row["state"] == "active" and previous.get("state") == "quiet"):
             continue
-        impact = sum(name in o["direct"] or name in o["via"] for o in view["objects"])
         label = "Resumed" if row["state"] == "active" else "Went quiet" if previous.get("state") == "active" else "Quiet"
-        result.append({"index": name, "reason": label, "impact": impact})
+        result.append({"index": name, "reason": label, "impact": references[name], "enabled_searches": enabled[name]})
     return sorted(result, key=lambda r: (-r["impact"], r["index"]))[:5]
 
 

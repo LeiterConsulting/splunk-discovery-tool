@@ -48,6 +48,10 @@ class EnvironmentTests(unittest.TestCase):
         self.assertFalse(inspect_report(fixture())["warnings"])
         quality = web_app.build_discovery_quality({}, [], report)
         self.assertEqual(quality["dependency_warnings"], result["warnings"])
+        self.assertEqual(quality["status"], "complete")
+        self.assertEqual(quality["definition_coverage"], "partial")
+        self.assertEqual(quality["view_counts"], {"inspected":0, "listed":1})
+        self.assertEqual(web_app.build_discovery_quality({}, [], {})["definition_coverage"], "unknown")
         knowledge = web_app._build_report_knowledge({"blueprint": report}, {})
         self.assertIn("2 objects lack", knowledge["prompt_context_compact"])
         report["discovery_step_status"]["knowledge_objects:saved_searches"]["truncated"] = True
@@ -113,6 +117,45 @@ class WorkspaceTests(unittest.TestCase):
         self.path.rename(Path("output") / NAME)
         self.assertFalse(self.client.get(URL, headers=self.headers).json()["history"])
 
+    def test_object_evidence_comparison_scopes_and_rechecks_reports(self):
+        newer = self.path.with_name(NAME.replace("125959", "130000"))
+        def save(path, pairs, scope="1"*64):
+            graph = capture([ko("twin", "views", xml=f"<query>index={index}</query>") for _, index in pairs])
+            for row, (key, _) in zip(graph["objects"], pairs):
+                row["object_id"] = key*64
+            graph["sources"] = {"views":{"status":"ok","verified":len(pairs),"identity_scope":scope,"listed":1}}
+            path.write_text(json.dumps(dict(fixture(), object_dependencies=graph)))
+
+        def pins():
+            latest, earlier = self.client.get(URL, headers=self.headers).json()["history"]
+            return {"earlier":earlier["snapshot"], "latest":latest["snapshot"]}
+
+        def compare(selection):
+            return self.client.post(URL+"/compare", headers=self.headers, json=selection)
+
+        save(newer, [("b","finance"), ("a","billing")])
+        self.assertEqual(compare(pins()).status_code, 409)  # legacy report
+        save(self.path, [("a","billing"), ("b","finance")])
+        self.assertEqual(compare(pins()).json()["counts"], {"same":2})
+        stale = pins()
+        save(newer, [("a","other"), ("c","billing")])
+        self.assertEqual(compare(stale).status_code, 409)
+        result = compare(pins())
+        self.assertEqual(result.json()["counts"], {"changed":1,"earlier_only":1,"latest_only":1})
+        self.assertNotIn("a"*64, result.text)
+        self.assertIn("no-store", result.headers["cache-control"])
+        self.assertEqual(compare(dict(pins(),index="billing")).json()["counts"], {"earlier_only":1,"latest_only":1})
+        self.assertEqual(compare(dict(pins(),app="wrong")).json()["counts"], {})
+        self.assertEqual(self.client.post(URL+"/compare", json=pins()).status_code, 409)
+        self.assertEqual(compare(dict(pins(), earlier="../private")).status_code, 422)
+        save(newer, [("a","billing")], "2"*64)
+        self.assertEqual(compare(pins()).status_code, 409)
+        save(newer, [("a","billing"), ("a","finance")])
+        self.assertEqual(compare(pins()).status_code, 409)
+        stale = pins()
+        self.path.unlink()
+        self.assertEqual(compare(stale).status_code, 409)
+
     def test_private_history_and_concurrent_update(self):
         payload = {"index": "billing", "report": NAME, "note": "private evidence"}
         url = URL + "/cases"
@@ -134,7 +177,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_suggestions_and_knowledge_provenance(self):
         suggestion = self.client.get(URL, headers=self.headers).json()["suggestions"][0]
-        self.assertEqual(suggestion, {"index": "billing", "reason": "Quiet", "impact": 2})
+        self.assertEqual(suggestion, {"index": "billing", "reason": "Quiet", "impact": 2, "enabled_searches": 0})
         enabled = {"installed": True, "enabled": True}
         rows = [{"title": "billing guide", "library_status": "checked_in", "text": "secret body"},
                 {"title": "billing guide II", "library_status": "checked_out"},

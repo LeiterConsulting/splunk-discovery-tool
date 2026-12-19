@@ -1,101 +1,110 @@
 """Static, local evidence. A reference is never proof that a search executed."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import Counter, defaultdict
-from html import unescape
 from pathlib import Path
 
+from discovery_dependencies import project, references as references
 from discovery.local_analyzer import KIND_KNOWLEDGE_OBJECT, result_kind
 
 SNAPSHOT = re.compile(r"v2_intelligence_blueprint_\d{8}_\d{6}\.json")
 MAX_OBJECTS = 6000
 MAX_REFERENCES = 12000
-# Skip quoted prose, comments and negated or derived values. Deliberately
-# narrower than SPL, including when embedded in dashboard definitions.
-TOKEN = re.compile(
-    r'(?P<skip>```.*?```|"(?:[^"\\]|\\.)*"|\bNOT\s+\([^)]*\))'
-    r'|\b(?P<neg>NOT\s+)?(?P<field>index|sourcetype|source|host)\s*=\s*(?P<value>"[^"]*"|[^\s|,\])<>]+)'
-    r'|`(?P<macro>[\w.:-]+)(?:\([^`]*\))?`'
-    r'|\|\s*(?P<op>savedsearch|inputlookup|lookup|datamodel)\s+(?P<target>"[^"]+"|[\w.:-]+)',
-    re.I | re.S,
-)
-KINDS = {"savedsearch": "saved_searches", "inputlookup": "lookups", "lookup": "lookups", "datamodel": "data_models"}
 
 
-def _searches(data):
-    for key in ("search", "qualifiedSearch", "definition", "query"):
-        text = data.get(key)
-        if isinstance(text, str):
-            yield text
-    view = data.get("eai:data") or data.get("xml") or ""
-    if isinstance(view, str):
-        for match in re.finditer(r'<query[^>]*>(.*?)</query>|"query"\s*:\s*("(?:[^"\\]|\\.)*")', view[:65536], re.S):
-            if match[1]:
-                yield unescape(match[1].replace("<![CDATA[", "").replace("]]>", ""))
-            else:
-                try:
-                    yield json.loads(match[2])
-                except ValueError:
-                    continue
+def _app(data):
+    names = [data.get(key) for key in ("app", "eai:acl.app", "eai:appName")]
+    for key in ("acl", "eai:acl"):
+        if isinstance(data.get(key), dict):
+            names.append(data[key].get("app"))
+    present = [v for v in names if v is not None and v != ""]
+    if not present:
+        return None
+    app = present[0]
+    if isinstance(app, str) and app.strip() and len(app) <= 160 and all(a == app for a in present):
+        return app
+    return "(unassigned)"
 
 
-def references(text):
-    for match in TOKEN.finditer(text):
-        if match["field"] and not match["neg"]:
-            clause = text[text.rfind("|", 0, match.start()) + 1:match.start()].lstrip()
-            if re.match(r"(?:eval|rename|rex|fieldformat|where|stats)\b", clause, re.I):
-                continue
-            value = match["value"].strip('"')
-            yield (match["field"].lower(), value) if re.fullmatch(r"[\w.:/@-]{1,160}", value) else ("unknown", "dynamic scope")
-        elif match["macro"]:
-            yield "macros", match["macro"]
-        elif match["op"]:
-            yield KINDS[match["op"].lower()], match["target"].strip('"')[:160]
-
-
-def capture(results):
-    objects = []
-    budget = MAX_REFERENCES
+def capture(results, *, dependencies=None, saved_complete=False):
+    """Merge only complete, identity-checked Companion pages. Keep raw definitions out of the graph."""
+    objects, pending = [], []
+    matches = defaultdict(list)
     limited = False
     for item in results:
         if result_kind(item) != KIND_KNOWLEDGE_OBJECT:
             continue
-        if len(objects) >= MAX_OBJECTS or budget <= 0:
+        if len(objects) >= MAX_OBJECTS:
             limited = True
             break
         data = item.get("data", {}) if isinstance(item, dict) else getattr(item, "data", {})
         if not isinstance(data, dict):
             continue
-        refs = set()
-        inspected = False
-        limited |= len(str(data.get("eai:data", "") or data.get("xml", ""))) > 65536
-        for search in _searches(data):
-            if not search.strip():
-                continue
-            inspected = True
-            limited |= len(search) > 32768
-            for ref in references(search[:32768]):
-                if len(refs) >= min(64, budget):
-                    limited = True
-                    break
-                refs.add(ref)
-        budget -= len(refs)
+        kind = str(data.get("ko_type") or "object")[:60]
+        name = str(data.get("name") or data.get("title") or "(unnamed)")
+        state, refs = project(kind, data)
         disabled = str(data.get("disabled")).lower()
-        objects.append({"app": str(data.get("app") or data.get("eai:acl.app") or data.get("eai:appName") or "(unassigned)")[:160],
-                        "name": str(data.get("name") or data.get("title") or "(unnamed)")[:200],
-                        "kind": str(data.get("ko_type") or "object")[:60],
-                        "disabled": {"1": True, "true": True, "0": False, "false": False}.get(disabled),
-                        "inspected": inspected, "refs": sorted(refs)})
-    return {"objects": objects, "limited": limited}
+        app = _app(data)
+        obj = {"app": app or "(unassigned)", "name": name[:200], "kind": kind,
+               "disabled": {"1": True, "true": True, "0": False, "false": False}.get(disabled),
+               "inspected": state == "inspected", "refs": refs}
+        if state in ("limited", "partial"):
+            obj["inspection"] = state
+        objects.append(obj)
+        search = data.get("search")
+        if saved_complete and name != "(unnamed)" and isinstance(search, str) and search.strip():
+            key = (name, search)
+            if kind == "saved_searches":
+                matches[key].append(obj["app"])
+            elif kind == "alerts" and app is None:
+                pending.append((key, obj))
+    for key, alert in pending:
+        candidates = matches[key]
+        if not limited and len(candidates) == 1 and candidates[0] != "(unassigned)":
+            alert.update(app=candidates[0], attribution="saved_search_exact")
+
+    sources = {}
+    for kind, page in (dependencies or {}).items():
+        original = [obj for obj in objects if obj["kind"] == kind]
+        expanded = page.get("objects")
+        source = sources[kind] = {"listed": len(original), "status": page["status"]}
+        if expanded is None:
+            continue
+        # Reject a stale or inconsistent inventory instead of silently dropping listed objects.
+        names = Counter(o["name"] for o in expanded)
+        pairs = Counter((o["app"], o["name"]) for o in expanded)
+        known = Counter((o["app"], o["name"]) for o in original if o["app"] != "(unassigned)")
+        inspected = Counter(o["name"] for o in original if o["inspected"])
+        available = Counter(o["name"] for o in expanded if o["inspected"])
+        if Counter(o["name"] for o in original) - names or known - pairs or inspected - available:
+            source["status"] = "inconsistent"
+            continue
+        if len(objects) - len(original) + len(expanded) > MAX_OBJECTS:
+            limited = True
+            source["status"] = "limited"
+            continue
+        objects = [o for o in objects if o["kind"] != kind] + expanded
+        source["verified"] = len(expanded)
+        if page.get("identity_scope"):
+            source["identity_scope"] = page["identity_scope"]
+
+    budget = MAX_REFERENCES
+    for obj in objects:
+        if len(obj["refs"]) > budget:
+            obj.update(refs=obj["refs"][:budget], inspection="limited", inspected=False)
+        limited |= obj.get("inspection") == "limited"
+        budget -= len(obj["refs"])
+    return {"objects": objects, "limited": limited, **({"sources": sources} if sources else {})}
 
 
 def relationships(graph):
     lookup = defaultdict(list)
     objects = graph["objects"]
     for obj in objects:
-        lookup[obj["app"], obj["kind"], re.sub(r"\(\d+\)$", "", obj["name"])].append(obj)
+        lookup[obj["app"], obj["kind"], obj["name"]].append(obj)
     rows = []
     limited = graph["limited"]
     budget = 50000
@@ -109,7 +118,8 @@ def relationships(graph):
                 continue
             seen.add(id(node))
             if not node["inspected"]:
-                gaps.add("Definition unavailable")
+                gaps.add({"partial": "Unsupported or incomplete definition", "limited": "Inspection limit"}.get(
+                    node.get("inspection"), "Definition unavailable"))
             for kind, target in node["refs"]:
                 if budget <= 0:
                     limited = True
@@ -170,6 +180,20 @@ def inventory_coverage(graph):
         counts["listed"] += 1
         counts["scoped"] += bool(obj.get("app")) and obj["app"] != "(unassigned)"
         counts["inspected"] += obj.get("inspected") is True
+    for kind, entry in graph.get("sources", {}).items():
+        if entry.get("status") != "ok":
+            reason = {"unverified": "the connection, caller or tool contract could not be verified",
+                      "limited": "the time or size limit was reached",
+                      "inconsistent": "the inventories did not agree"}.get(
+                          entry.get("status"), "the response was unavailable or incomplete")
+            warnings.append(f"Companion could not verify {kind.replace('_', ' ')} because {reason}. "
+                            "Only the standard inventory is shown.")
+        elif kind in coverage:
+            coverage[kind]["standard"] = entry["listed"]
+            incomplete = Counter(o.get("inspection", "unavailable") for o in graph["objects"]
+                                 if o["kind"] == kind and not o["inspected"])
+            if incomplete:
+                coverage[kind]["incomplete"] = dict(incomplete)
     unscoped = sum(c["listed"] - c["scoped"] for c in coverage.values())
     missing = sum(c["listed"] - c["inspected"] for k, c in coverage.items()
                   if k in {"saved_searches", "alerts", "views", "macros", "data_models"})
@@ -205,7 +229,7 @@ def inspect_report(report):
             "warnings": warnings}
 
 
-def environment(directory: Path):
+def environment(directory: Path, *, comparison=None):
     view = {"objects": [], "indexes": [], "apps": [], "warnings": [], "history": []}
     if not directory.is_dir() or directory.is_symlink():
         return view
@@ -219,13 +243,18 @@ def environment(directory: Path):
             if remaining < 0:
                 view["warnings"].append("History reached the 64 MiB reading limit.")
                 break
-            report = json.loads(path.read_bytes())
-            item = {"report": path.name, "at": report["generated_at"], **activity(report)}
+            raw = path.read_bytes()
+            digest = hashlib.sha256(path.name.encode())
+            digest.update(raw)
+            report = json.loads(raw)
+            item = {"report": path.name, "at": report["generated_at"], "snapshot": digest.hexdigest(), **activity(report)}
             if not view["history"]:
                 info = inspect_report(report)
                 info["warnings"].extend(view["warnings"])
                 view.update(info)
                 view["indexes"] = sorted(set(view["indexes"]) | set(item["indexes"]))
+            if comparison is not None and item["snapshot"] in comparison:
+                comparison[item["snapshot"]] = report.get("object_dependencies")
             view["history"].append(item)
         except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
             view["warnings"].append(f"Skipped unreadable or oversized report {path.name}.")

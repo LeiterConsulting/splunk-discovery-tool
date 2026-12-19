@@ -1,0 +1,86 @@
+{
+  "apiVersion": "discovery.tool/v1",
+  "kind": "Module",
+  "metadata": {
+    "id": "index-change-review",
+    "version": "1.0.5",
+    "name": "Index change review",
+    "description": "Confirm consumers with owners. Quiet periods or missing references cannot rule out impact."
+  },
+  "inputs": {
+    "scope": {
+      "type": "index",
+      "label": "Index to change"
+    }
+  },
+  "workflow": [
+    {
+      "id": "consumers",
+      "block": "impact",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    },
+    {
+      "id": "unresolved",
+      "block": "unresolved",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.consumers"
+      }
+    },
+    {
+      "id": "overview",
+      "block": "summarize",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.consumers"
+      }
+    },
+    {
+      "id": "activity",
+      "block": "activity",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    }
+  ],
+  "interface": [
+    {
+      "component": "summary",
+      "version": 1,
+      "title": "Potential impact among returned matches",
+      "bind": "$steps.overview"
+    },
+    {
+      "component": "activity",
+      "version": 1,
+      "title": "Recent index activity by report",
+      "bind": "$steps.activity"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Unresolved references — check enabled searches first",
+      "bind": "$steps.unresolved"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Potential consumers including unresolved matches",
+      "bind": "$steps.consumers"
+    }
+  ],
+  "policies": {
+    "mode": "read_only",
+    "max_rows": 100,
+    "timeout_ms": 1000
+  },
+  "agent": {
+    "guidance": "dependency_scope",
+    "action": "draft_question",
+    "recommend": "unresolved"
+  }
+}

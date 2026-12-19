@@ -438,7 +438,7 @@ async function main() {
                 const action = new URL(route.request().url()).pathname.slice(modulePath.length);
                 let json;
                 if (!action) {
-                    json = { state: 'ready', revision: 'one', principal: 'tester', indexes: ['sample'], hours: [1], runtime: 45,
+                    json = { state: 'ready', revision: 'one', principal: 'tester', indexes: ['sample_old', 'sample'], hours: [1], runtime: 45,
                         recent: starts ? [{ request_id: id, index: 'sample', hours: 1, threshold_minutes: 15 }] : [],
                         manifest: { steps: ['Prepare', 'Search', 'Verify'], limits: { wait_seconds: 60 },
                             inputs: { index: { label: 'Event index' }, hours: { label: 'Window' }, threshold_minutes: { label: 'Age threshold' } } } };
@@ -460,6 +460,13 @@ async function main() {
             await page.reload({ waitUntil: 'domcontentloaded' });
             await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
             await page.getByTestId('workspace-tab-index-freshness').click();
+            const freshness = page.getByTestId('freshness-workspace');
+            const indexSearch = freshness.getByLabel('Search indexes');
+            await indexSearch.fill('SAMPLE');
+            assert(await freshness.getByLabel('Event index').inputValue() === 'sample_old');
+            await indexSearch.press('Enter');
+            assert(await freshness.getByLabel('Event index').inputValue() === 'sample');
+            assert(starts === 0, 'Choosing an index must not submit a search.');
             await page.getByTestId('freshness-workspace').getByLabel('Age threshold').fill('15');
             await buttonWithText(page, 'Run check').click();
             await buttonWithText(page, 'Check original request').waitFor();
@@ -467,6 +474,13 @@ async function main() {
             await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
             await page.getByTestId('freshness-result').filter({ hasText: 'Recovered through Status' }).waitFor();
             assert(starts === 1 && statuses === 1, 'Recovery must not repeat Start.');
+            await indexSearch.fill('other');
+            assert(await buttonWithText(page, 'Run check').isDisabled());
+            await indexSearch.press('Enter');
+            assert(starts === 1, 'A pending index filter cannot repeat the previous search.');
+            assert(await freshness.getByTestId('freshness-result').isVisible());
+            assert(await freshness.getByLabel('Event index').inputValue() === 'sample');
+            await indexSearch.press('Escape');
             assert(await page.getByTestId('freshness-workspace').getByLabel('Age threshold').inputValue() === '15',
                 'Reload must restore the original threshold.');
         } finally {

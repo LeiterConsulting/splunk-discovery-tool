@@ -27,8 +27,23 @@ class CompanionSetupTests(TestCase):
                 self.assertFalse(any("/local/" in name or ".pem" in name for name in archive.getnames()))
                 conf = archive.extractfile(package_lab.APP + "/default/discovery_companion_lab.conf").read()
                 self.assertIn(b"mode = off", conf)
-            payload = json.loads(next(Path(output).glob("*.json")).read_text())
+                self.assertIn(b"[dependencies]\nallowed_users =\n", conf)
+                manifest = archive.extractfile(package_lab.APP + "/default/app.conf").read()
+                self.assertNotIn(b"is_configured", manifest)
+                self.assertIn(b"[id]\nname = discovery_companion_lab\nversion = " + setup.VERSION.encode(), manifest)
+                acl = archive.extractfile(package_lab.APP + "/metadata/default.meta").read()
+                self.assertIn(b"[]\naccess = read : [ * ], write : [ admin ]", acl)
+                self.assertIn(b"[discovery_companion_lab]\naccess = read : [ admin ], write : [ admin ]", acl)
+                self.assertEqual(archive.extractfile(package_lab.APP + "/bin/discovery_dependencies.py").read(),
+                                 package_lab.RULES.read_bytes())
+            payload = json.loads(next(Path(output).glob("*-registration.json")).read_text())
             self.assertEqual(len(payload["tools"]), 5)
+            projection = json.loads(next(Path(output).glob("*-dependencies.json")).read_text())["tools"]
+            self.assertEqual(len(projection), 1)
+            endpoint = projection[0]["_meta"]["execution"]
+            self.assertEqual(endpoint["method"], "GET")
+            self.assertEqual(endpoint["endpoint"], "/services/discovery_companion_lab/v1/dependencies")
+            self.assertEqual(set(endpoint["params"]), {"output_mode", "schema_version", "kind", "offset"})
 
     def test_local_transport_requires_identity_and_connects_only_to_loopback(self):
         self.assertEqual(discovery_submit.transport_state(), "unverified")

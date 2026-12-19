@@ -1,0 +1,214 @@
+"""The optional inventory must not turn missing evidence into asserted coverage."""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from discovery.companion_objects import collect, _read_kind
+from discovery.engine import DiscoveryEngine
+from discovery_dependencies import MAX_VIEW, PAGE_SIZE, TOOL, project
+from workbench.environment import capture, inspect_report, inventory_coverage, relationships
+
+
+def ko(kind, name="report", **data):
+    return {"kind": "knowledge_object", "data": {"ko_type": kind, "name": name, **data}}
+
+
+def row(i=1):
+    return {"key": f"{i:064x}", "name": f"view{i}", "app": "pay", "state": "inspected",
+            "refs": [["index", "orders"]], "disabled": False}
+
+
+def page(n=1, offset=0):
+    return {"schema_version": "1", "principal": "alex", "kind": "views", "offset": offset,
+            "total": n, "results": [row(i+1) for i in range(offset, min(n, offset + PAGE_SIZE))]}
+
+
+class ProjectionTests(unittest.TestCase):
+    def test_nested_acl_and_exact_alert_attribution(self):
+        alert = ko("alerts", search="index=orders")
+        saved = ko("saved_searches", search="index=orders", acl={"app": "pay"})
+        report = capture([alert, saved], saved_complete=True)
+        self.assertEqual(report["objects"][0]["app"], "pay")
+        self.assertEqual(report["objects"][0]["attribution"], "saved_search_exact")
+        self.assertNotIn("index=orders", json.dumps(report))
+        for others, complete in [([saved], False), ([saved, saved], True),
+                                 ([ko("saved_searches", app="pay", search="index=sales")], True),
+                                 ([ko("saved_searches", app="pay", search="index=orders", acl={"app": "sales"})], True)]:
+            self.assertEqual(capture([alert, *others], saved_complete=complete)["objects"][0]["app"], "(unassigned)")
+        pinned = ko("alerts", search="index=orders", app="other")
+        self.assertEqual(capture([saved, pinned], saved_complete=True)["objects"][1]["app"], "other")
+        conflict = ko("alerts", search="index=orders", app="other", acl={"app":"different"})
+        self.assertEqual(capture([saved, conflict], saved_complete=True)["objects"][1]["app"], "(unassigned)")
+
+    def test_structured_view_searches_only(self):
+        doc = {"title": "index=title", "dataSources": {
+            "base": {"type": "ds.search", "options": {"query": "index=orders"}},
+            "ref": {"type": "ds.savedSearch", "options": {"ref": "Order count"}},
+            "fake": {"type": "ds.test", "options": {"query": "index=fiction"}}}}
+        view = "<dashboard><definition><![CDATA[" + json.dumps(doc) + "]]></definition></dashboard>"
+        self.assertEqual(project("views", {"xml": view}),
+                         ("inspected", [("index", "orders"), ("saved_searches", "Order count")]))
+        form = '<form><search><query><![CDATA[index=prod]]></query></search><search ref="S"/></form>'
+        self.assertEqual(project("views", {"eai:data": form})[1], [("index", "prod"), ("saved_searches", "S")])
+        doc["dataSources"]["base"]["type"] = "ds.spl2"
+        state, refs = project("views", {"xml": json.dumps(doc)})
+        self.assertEqual(state, "partial")
+        self.assertNotIn(("index", "orders"), refs)
+
+    def test_invalid_or_oversize_never_complete(self):
+        for xml in ["<query>index=no", '<!DOCTYPE x><query>index=no</query>', '<view/>',
+                    '<dashboard><panel ref="other"/></dashboard>', '<dashboard><label>index=no</label></dashboard>']:
+            state, refs = project("views", {"xml": xml})
+            self.assertNotEqual(state, "inspected")
+            self.assertFalse(refs)
+        for xml in ['<query>index=no</query>' + ' ' * MAX_VIEW, '<query>' + 'x' * 33000 + '</query>']:
+            self.assertEqual(project("views", {"xml": xml}), ("limited", []))
+
+    def test_larger_views_still_bound_each_dimension(self):
+        self.assertEqual(project("views", {"xml": "<view><label>index=secret</label></view>"}), ("unavailable", []))
+        view = "<form><label>" + "z"*90000 + "</label><searchPostProcess>search index=orders</searchPostProcess></form>"
+        self.assertEqual(project("views", {"xml": view}), ("inspected", [("index", "orders")]))
+        doc = {"dataSources":{"s":{"type":"ds.search", "options":{"query":"index=orders"}}}, "label":"a"*70000}
+        self.assertEqual(project("views", {"xml": json.dumps(doc)}), ("inspected", [("index", "orders")]))
+        for body in ["é"*(MAX_VIEW//2), "<html/>"*8192, "<query>index=a</query>"*513,
+                     ("<query>index=a " + " "*30000 + "</query>")*9]:
+            self.assertEqual(project("views", {"xml": "<form>" + body + "</form>"})[0], "limited")
+
+    def test_data_model_fields_and_macro_resolution(self):
+        model = {"objects": [{"constraints": [{"search": "index=logs"}], "baseSearch": "index=extra",
+                              "description": "index=unrelated"}]}
+        self.assertEqual(project("data_models", {"description": json.dumps(model)})[1],
+                         [("index", "extra"), ("index", "logs")])
+        items = [ko("macros", "helper", definition="index=billing", app="pay"),
+                 ko("views", app="pay", xml="<form><search><query>`helper`</query></search></form>")]
+        self.assertEqual(relationships(capture(items))[0][1]["via"], {"billing": "helper"})
+        self.assertFalse(relationships(capture(items + [items[0]]))[0][1]["via"])
+
+    def test_only_exact_macro_arity_can_resolve(self):
+        items = [ko("macros", "m(1)", app="pay", definition="index=single"),
+                 ko("macros", "m(2)", app="pay", definition="index=double"),
+                 ko("saved_searches", app="pay", search="`m(arg)`"),
+                 ko("saved_searches", app="pay", search="`m(arg, x)`"),
+                 ko("saved_searches", app="pay", search='`m("arg, x")`'),
+                 ko("saved_searches", app="pay", search="`m`")]
+        rows, _ = relationships(capture(items))
+        self.assertEqual([i["via"] for i in rows[2:]], [{"single":"m(1)"}, {"double":"m(2)"}, {}, {}])
+        self.assertTrue(rows[4]["gaps"])
+        self.assertTrue(rows[5]["gaps"])
+
+
+class PageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_splunk_gateway_counts_one_rest_response_per_page(self):
+        engine = DiscoveryEngine("https://example.test/mcp", "fixture", None, verify_ssl=True)
+        def wrapped(payload, **metadata):
+            envelope = {"results":[payload], "truncated":False, "total_rows":1, **metadata}
+            return engine._parse_tool_response({"result":{"structuredContent":envelope}})
+        pages = [wrapped(page(101)), wrapped(page(101, 100))]
+        result = await _read_kind(AsyncMock(side_effect=pages), lambda:False, "alex", "views")
+        self.assertEqual(len(result["objects"]), 101)
+        for metadata in ({"truncated": True}, {"truncated": 0}, {"total_rows": 0}, {"total_rows": True},
+                         {"total_rows": 101}, {"warnings": ["partial"]}, {"principal": "blair"}):
+            with self.subTest(metadata=metadata), self.assertRaises(ValueError):
+                await _read_kind(AsyncMock(return_value=wrapped(page(), **metadata)), lambda:False, "alex", "views")
+
+    async def test_engine_gateway_envelopes_and_caller_checks(self):
+        fields = ["schema_version", "offset", "kind"]
+        schema = {"required":fields,"properties":dict.fromkeys(fields,{"type":"string"})}
+        engine = DiscoveryEngine("https://example.test/mcp", "fixture", None, verify_ssl=True,
+                                 available_tools=[TOOL, "splunk_get_user_info"], tool_schemas={TOOL:schema})
+        engine.environment_overview = SimpleNamespace(authenticated_user="alex")
+        async def gateway(name, args):
+            payload = dict(page(), kind=args["kind"])
+            envelope = {"views":{"results":[payload]}, "macros":payload,
+                        "data_models":{"status_code":200,"content":json.dumps(payload)}}[args["kind"]]
+            return engine._parse_tool_response({"result":{"content":[{"type":"text", "text":json.dumps(envelope)}]}})
+        engine._cached_mcp_call = AsyncMock(side_effect=gateway)
+        result = await collect(engine)
+        self.assertEqual(engine._cached_mcp_call.await_count, 3)
+        for key in ("views", "macros", "data_models"):
+            self.assertEqual(result[key]["objects"][0]["kind"], key)
+        self.assertEqual(len({page["objects"][0]["object_id"] for page in result.values()}), 3)
+        self.assertNotIn(row()["key"], json.dumps(result))
+        self.assertNotIn("alex", json.dumps(result))
+        graph = capture([], dependencies=result)
+        self.assertNotIn("object_id", json.dumps(inspect_report({"object_dependencies":graph})))
+        self.assertNotIn("identity_scope", json.dumps(inspect_report({"object_dependencies":graph})))
+        for bad in [{"required":[{}]}, {"properties":[]}, {"properties":dict.fromkeys(fields,{"type":"integer"})}]:
+            engine._tool_schemas[TOOL] = dict(schema, **bad)
+            self.assertEqual((await collect(engine))["views"]["status"], "unverified")
+        engine._tool_schemas[TOOL] = schema
+        engine.verify_ssl = False
+        self.assertEqual((await collect(engine))["views"]["status"], "unverified")
+        engine.verify_ssl = True
+        engine.environment_overview.authenticated_user = ""
+        self.assertEqual((await collect(engine))["views"]["status"], "unverified")
+        self.assertEqual(engine._cached_mcp_call.await_count, 3)
+        engine.verify_ssl = True
+        engine.environment_overview.authenticated_user = "alex"
+        engine.mcp_url = "https://other.test/mcp"
+        other = await collect(engine)
+        self.assertNotEqual(other["views"]["objects"][0]["object_id"], result["views"]["objects"][0]["object_id"])
+
+    async def test_partial_or_conflicting_wrapper_is_rejected(self):
+        for value in [dict(page(), truncated=True), dict(page(), warnings=["partial"]),
+                      {"results":[page()], "principal":"blair"}, {"status_code":206, "content":page()},
+                      {"results":[page()], "unparsed_parts":1}]:
+            with self.assertRaises(ValueError):
+                await _read_kind(AsyncMock(return_value=value), lambda:False, "alex", "views")
+
+    async def test_complete_projection_only(self):
+        call = AsyncMock(side_effect=[page(101), page(101, 100)])
+        data = await _read_kind(call, lambda: False, "alex", "views")
+        self.assertEqual(len(data["objects"]), 101)
+        self.assertNotIn("key", data["objects"][0])
+        self.assertEqual(call.await_args.args[1], {"schema_version": "1", "offset": "100", "kind": "views"})
+        manifest = {"views": data}
+        graph = capture([ko("views", "view1")], dependencies=manifest)
+        self.assertEqual(inventory_coverage(graph)[0]["views"], {"listed":101, "scoped":101, "inspected":101, "standard":1})
+        self.assertNotIn("alex", json.dumps(graph))
+        partial = dict(page(), results=[dict(row(), state="partial")])
+        one = await _read_kind(AsyncMock(return_value=partial), lambda:False, "alex", "views")
+        fallback = capture([ko("views","view1",xml="<query>index=old</query>")], dependencies={"views":one})
+        self.assertEqual(fallback["sources"]["views"]["status"], "inconsistent")
+        incomplete = capture([ko("views","view1")], dependencies={"views":one})
+        self.assertEqual(inventory_coverage(incomplete)[0]["views"]["incomplete"], {"partial":1})
+        for original in [ko("views", "absent"), ko("views", "view1", app="another")]:
+            graph = capture([original], dependencies=manifest)
+            self.assertEqual(graph["sources"]["views"]["status"], "inconsistent")
+            self.assertEqual(len(graph["objects"]), 1)
+            self.assertIn("standard inventory", str(inspect_report({"object_dependencies": graph})["warnings"]))
+
+    async def test_mismatched_identity_kind_and_page_are_discarded(self):
+        for updates in ({"offset": 0}, {"principal": "blair"}, {"total": 102}, {"schema_version": "2"},
+                        {"kind": "macros"}, {"results": []}, {"results": [row(1)]},
+                        {"results": [dict(row(101), search="secret")]}, {"results": [dict(row(101), refs=[["index", "a | b"]])]}):
+            with self.subTest(keys=list(updates)), self.assertRaises(ValueError):
+                await _read_kind(AsyncMock(side_effect=[page(101),dict(page(101,100),**updates)]),
+                                 lambda:False,"alex","views")
+
+    async def test_missing_tool_or_incomplete_contract(self):
+        e = SimpleNamespace(_available_tools=set(), _cached_mcp_call=AsyncMock())
+        self.assertEqual(await collect(e), {})
+        e._available_tools.update([TOOL,"splunk_get_user_info"])
+        e.environment_overview = SimpleNamespace(authenticated_user="alex")
+        e._schema_for = Mock(return_value={})
+        self.assertEqual((await collect(e))["views"]["status"], "unverified")
+        e._cached_mcp_call.assert_not_awaited()
+
+    async def test_limits_fail_closed_and_do_not_leak_transport_errors(self):
+        call = AsyncMock(return_value=page(1001))
+        self.assertEqual(await _read_kind(call, lambda: False, "alex", "views"), {"status":"limited"})
+        self.assertEqual(await _read_kind(call, lambda: True, "alex", "views"), {"status":"limited"})
+        self.assertEqual(call.await_count, 1)
+        fields = ["schema_version", "offset", "kind"]
+        e = SimpleNamespace(_available_tools={TOOL, "splunk_get_user_info"}, verify_ssl=True, mcp_url="https://lab.test",
+                            environment_overview=SimpleNamespace(authenticated_user="alex"),
+                            _schema_for=lambda _: {"required":fields,"properties":dict.fromkeys(fields,{"type":"string"})},
+                            _cached_mcp_call=AsyncMock(side_effect=ValueError("private error")), _deadline_exceeded=lambda:False)
+        result = await collect(e)
+        self.assertTrue(all(i=={"status":"unavailable"} for i in result.values()))
+        self.assertNotIn("private error",json.dumps(result))

@@ -454,6 +454,20 @@
             z-index: 1;
         }
 
+        @media (max-width: 1023px) {
+            .dt4sms-shell-topbar { flex-wrap: wrap; }
+            .dt4sms-shell-status-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+            .dt4sms-shell-status-actions [data-testid="header-connection-status"] {
+                min-width: 0;
+                flex: 1 1 5rem;
+            }
+        }
+        @media (max-width: 639px) {
+            .dt4sms-shell-status-actions { width: 100%; gap: .375rem; }
+            .dt4sms-shell-status-actions button { padding-inline: .5rem; min-height: 2.25rem; }
+            .dt4sms-shell-status-actions [data-testid="active-mcp-workspace"] { max-width: 100%; }
+        }
+
         [data-theme='neo'] .dt4sms-shell-brand-icon {
             color: rgb(var(--c-green-300)) !important;
             filter: drop-shadow(0 0 12px rgba(var(--c-green-400), 0.45));

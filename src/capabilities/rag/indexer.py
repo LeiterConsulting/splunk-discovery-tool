@@ -4,15 +4,19 @@ import base64
 import hashlib
 import json
 import math
+import os
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from capabilities.models import CapabilityConfig, CapabilityDefinition
 from capabilities.rag.asset_manager import KnowledgeAssetManager, normalize_knowledge_asset_attributes
 from capabilities.rag.base import RetrievalChunk
+from capabilities.rag.report_sources import CATALOG_FILENAME, ReportCatalog, SourcePlan
+from incognito.vault import file_lock, write_private_file
 from knowledge_library import LIBRARY_DIR_NAME
 from chat_settings import CHAT_DATA_DIR_NAME
 from environment_memory.values import ENVIRONMENT_MEMORY_DIR_NAME
@@ -126,7 +130,7 @@ def _artifact_source_type(path: Path) -> str:
 
 
 def _is_private_workspace_path(parts: tuple) -> bool:
-    if len(parts) < 3 or parts[0] != SCOPES_DIR_NAME:
+    if len(parts) < 2 or parts[0] != SCOPES_DIR_NAME:
         return False
     try:
         key = base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)).decode("utf-8")
@@ -429,7 +433,8 @@ class ArtifactSourceIndexer:
 
     SUMMARY_FILENAME = "index_summary.json"
     ASSET_MANIFEST_FILENAME = "knowledge_assets_manifest.json"
-    INDEX_SCHEMA_VERSION = 2
+    INDEX_SCHEMA_VERSION = 3
+    UPSERT_BATCH_SIZE = 64
 
     def __init__(self, config: CapabilityConfig, definition: CapabilityDefinition):
         self.config = config
@@ -566,66 +571,70 @@ class ArtifactSourceIndexer:
         )
         last_indexed_at = _parse_iso_timestamp(index_summary.get("last_indexed_at"))
         schema_version = int(index_summary.get("index_schema_version") or 0)
-        if latest_asset_update and (
-            last_indexed_at is None
-            or latest_asset_update > last_indexed_at
-            or schema_version < self.INDEX_SCHEMA_VERSION
-        ):
+        if last_indexed_at and schema_version < self.INDEX_SCHEMA_VERSION:
+            return self.reindex()
+        if latest_asset_update and (last_indexed_at is None or latest_asset_update > last_indexed_at):
             return self.reindex()
         return index_summary
 
-    def _select_source_files(self) -> List[Path]:
-        """The newest source files a reindex reads, up to `max_files`."""
+    def _source_plan(self) -> SourcePlan:
+        """Always cover the library. Apply the configured newest-file budget to other sources."""
         source_dir = self.get_source_dir()
-        storage_dir = self.get_storage_dir()
+        storage_dir = self.get_storage_dir().resolve()
+        plan = SourcePlan()
         if not source_dir.exists():
-            return []
-
+            return plan
+        catalog = ReportCatalog.read(source_dir)
         allowed_extensions = {
             str(extension).lower()
             for extension in (self.config.config.get("allowed_extensions") or self.definition.default_config.get("allowed_extensions") or [".md", ".txt", ".json"])
         }
         max_files = _safe_positive_int(self.config.config.get("max_files"), self.definition.default_config.get("max_files", 24))
+        excluded = {LIBRARY_DIR_NAME, CHAT_DATA_DIR_NAME, ENVIRONMENT_MEMORY_DIR_NAME, LEGACY_CHAT_MEMORY_DIR_NAME} | FRESHNESS_EXEMPT_DIRS
 
-        files = []
-        for path in sorted(source_dir.rglob("*"), key=lambda item: item.stat().st_mtime if item.exists() else 0, reverse=True):
-            if not path.is_file():
-                continue
-            if allowed_extensions and path.suffix.lower() not in allowed_extensions:
-                continue
-            if _path_is_within(path, storage_dir):
-                continue
-            relative_parts = path.relative_to(source_dir).parts
-            if _is_private_workspace_path(relative_parts) or not _path_is_within(path, source_dir):
-                continue
-            # The library and saved chat data have their own stores, and chat data is private to each user.
-            if LIBRARY_DIR_NAME in relative_parts or CHAT_DATA_DIR_NAME in relative_parts:
-                continue
-            # The environment record is chat context of its own and changes after every chat search.
-            if ENVIRONMENT_MEMORY_DIR_NAME in relative_parts:
-                continue
-            if relative_parts[0] == LEGACY_CHAT_MEMORY_DIR_NAME:
-                continue
-            files.append(path)
-            if len(files) >= max_files:
-                break
-        return files
+        def scan_failed(error: OSError) -> None:
+            raise OSError("A Knowledge Base source folder could not be read.") from error
+
+        other = []
+        for directory, folders, names in os.walk(source_dir, onerror=scan_failed):
+            folder = Path(directory)
+            relative = folder.relative_to(source_dir).parts
+            # Prune storage and other users' workspaces before descending into them.
+            folders[:] = [
+                name for name in folders
+                if name not in excluded and (folder / name).resolve() != storage_dir
+                and not _is_private_workspace_path((*relative, name))
+            ]
+            for name in names:
+                path = folder / name
+                if path.suffix.lower() not in allowed_extensions or name.lower() in FRESHNESS_EXEMPT_FILENAMES or name == CATALOG_FILENAME:
+                    continue
+                if path.is_symlink() or not path.is_file() or not _path_is_within(path, source_dir) or _path_is_within(path, storage_dir):
+                    continue
+                if not relative and catalog.includes(name):
+                    plan.reports.append(path)
+                else:
+                    other.append(path)
+        plan.other = sorted(other, key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)[:max_files]
+        return plan
+
+    def _select_source_files(self) -> List[Path]:
+        plan = self._source_plan()
+        return plan.reports + plan.other
 
     def get_index_freshness(self, summary: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Whether the index is missing, or older than the source files a reindex would read."""
         summary = summary if isinstance(summary, dict) else self.get_index_summary()
         last_indexed_value = summary.get("last_indexed_at")
         last_indexed_at = _parse_iso_timestamp(last_indexed_value)
-        source_dir = self.get_source_dir()
-        try:
-            files = [
-                path for path in self._select_source_files()
-                if path.name.lower() not in FRESHNESS_EXEMPT_FILENAMES
-                and not FRESHNESS_EXEMPT_DIRS.intersection(path.relative_to(source_dir).parts[:-1])
-            ]
-        except OSError:
-            files = []
         result: Dict[str, Any] = {"state": "current", "reason": "", "changed_count": 0, "changed_by_type": {}, "last_indexed_at": last_indexed_value}
+        try:
+            plan = self._source_plan()
+            files = plan.reports + plan.other
+            signature_changed = "report_signature" in summary and summary["report_signature"] != plan.report_signature()
+        except (OSError, ValueError):
+            result.update(state="outdated", reason="library_unavailable")
+            return result
         if last_indexed_at is None or int(summary.get("document_count") or 0) <= 0 or not self.get_storage_dir().exists():
             result["state"] = "not_indexed" if files else "nothing_to_index"
             return result
@@ -648,77 +657,118 @@ class ArtifactSourceIndexer:
                 changed_by_type[source_type] = changed_by_type.get(source_type, 0) + 1
         if changed_by_type:
             result.update(state="outdated", reason="changed_files", changed_count=sum(changed_by_type.values()), changed_by_type=changed_by_type)
+        elif signature_changed:
+            result.update(state="outdated", reason="report_library")
         return result
 
-    def collect_documents(self) -> List[IndexedArtifactDocument]:
+    def _document_groups(self, plan: SourcePlan) -> Iterator[Tuple[bool, List[IndexedArtifactDocument]]]:
+        """Keep a single file's passages in memory and never split a report across budgets."""
         source_dir = self.get_source_dir()
-        if not source_dir.exists():
-            return []
-
         self._invalidate_asset_caches()
+        for path in plan.reports:
+            yield True, self._documents_from_path(path, source_dir, required=True)
 
-        max_documents = _safe_positive_int(self.config.config.get("max_documents"), self.definition.default_config.get("max_documents", 80))
-        files = self._select_source_files()
-
-        documents: List[IndexedArtifactDocument] = []
-        for file_path in files:
-            if _artifact_source_type(file_path) == "knowledge_asset":
-                source_path = _safe_relative_path(file_path, source_dir)
-                asset_metadata = self._knowledge_asset_metadata(source_path)
+        remaining = _safe_positive_int(self.config.config.get("max_documents"), self.definition.default_config.get("max_documents", 80))
+        for path in plan.other:
+            if remaining <= 0:
+                break
+            if _artifact_source_type(path) == "knowledge_asset":
+                asset_metadata = self._knowledge_asset_metadata(_safe_relative_path(path, source_dir))
                 if asset_metadata.get("asset_library_status") == "checked_out":
                     continue
-            documents.extend(self._documents_from_path(file_path, source_dir))
-            if len(documents) >= max_documents:
-                break
+            docs = self._documents_from_path(path, source_dir)[:remaining]
+            remaining -= len(docs)
+            yield False, docs
 
-        return documents[:max_documents]
+    def collect_documents(self) -> List[IndexedArtifactDocument]:
+        return [doc for _, group in self._document_groups(self._source_plan()) for doc in group]
+
+    def _serving_name(self, summary: Dict[str, Any]) -> str:
+        # Never accept an arbitrary collection name from a summary on disk.
+        base = self.get_collection_name()
+        return base + "_next" if summary.get("collection_name") == base + "_next" else base
 
     def reindex(self) -> Dict[str, Any]:
-        self._invalidate_asset_caches()
-        documents = self.collect_documents()
-        storage_dir = self.get_storage_dir()
-        storage_dir.mkdir(parents=True, exist_ok=True)
-
-        summary = {
-            "collection_name": self.get_collection_name(),
-            "storage_dir": str(storage_dir),
-            "source_dir": str(self.get_source_dir()),
-            "index_schema_version": self.INDEX_SCHEMA_VERSION,
-            "document_count": 0,
-            "source_file_count": len({document.source_path for document in documents}),
-            "source_type_counts": {},
-            "sample_sources": sorted({document.source_name for document in documents})[:5],
-            "last_indexed_at": _utc_now_iso(),
-        }
-
-        for document in documents:
-            summary["source_type_counts"][document.source_type] = summary["source_type_counts"].get(document.source_type, 0) + 1
-
         from chromadb import PersistentClient
 
-        client = PersistentClient(path=str(storage_dir))
-        collection_name = self.get_collection_name()
+        storage_dir = self.get_storage_dir()
+        with file_lock(storage_dir / "reindex.lock"):
+            client = PersistentClient(path=str(storage_dir))
+            previous = self.get_index_summary()
+            base = self.get_collection_name()
+            active = self._serving_name(previous)
+            target = base + "_next" if active == base and previous.get("last_indexed_at") else base
+            # A failed or interrupted rebuild may have left a non-serving collection.
+            existing = {getattr(item, "name", item) for item in client.list_collections()}
+            if target in existing:
+                client.delete_collection(name=target)
+            collection = client.create_collection(name=target, embedding_function=HashEmbeddingFunction())
+            try:
+                summary = self._populate_collection(collection, target)
+                # Searches continue to use the previous index throughout the build.
+                with file_lock(storage_dir / "publish.lock"):
+                    write_private_file(self.get_summary_path(), json.dumps(summary, indent=2).encode())
+            except Exception:
+                with suppress(Exception):
+                    client.delete_collection(name=target)
+                raise
+            if active != target and active in existing:
+                # Retry cleanup on the next build if the backend is still releasing the old index.
+                with suppress(Exception):
+                    client.delete_collection(name=active)
+            return summary
 
-        try:
-            client.delete_collection(name=collection_name)
-        except Exception:
-            pass
+    def _populate_collection(self, collection: Any, name: str) -> Dict[str, Any]:
+        started = _utc_now_iso()
+        plan = self._source_plan()
+        signature = plan.report_signature()
+        coverage = {"eligible_files": len(plan.reports), "indexed_files": 0, "passages": 0}
+        total = files = 0
+        samples: List[str] = []
+        types: Dict[str, int] = {}
+        batch: List[IndexedArtifactDocument] = []
 
-        collection = client.get_or_create_collection(
-            name=collection_name,
-            embedding_function=HashEmbeddingFunction(),
-        )
-
-        if documents:
+        def flush() -> None:
             collection.upsert(
-                ids=[document.document_id for document in documents],
-                documents=[document.content for document in documents],
-                metadatas=[document.to_metadata() for document in documents],
+                ids=[doc.document_id for doc in batch],
+                documents=[doc.content for doc in batch],
+                metadatas=[doc.to_metadata() for doc in batch],
             )
+            batch.clear()
 
-        summary["document_count"] = collection.count() if documents else 0
-        self.get_summary_path().write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        return summary
+        for report, group in self._document_groups(plan):
+            if not group:
+                continue
+            files += 1
+            samples = sorted([*samples, group[0].source_name])[:5]
+            total += len(group)
+            if report:
+                coverage["indexed_files"] += 1
+                coverage["passages"] += len(group)
+            for doc in group:
+                types[doc.source_type] = types.get(doc.source_type, 0) + 1
+                batch.append(doc)
+                if len(batch) == self.UPSERT_BATCH_SIZE:
+                    flush()
+        if batch:
+            flush()
+        if collection.count() != total:
+            raise RuntimeError("Knowledge Base passage count mismatch. Retry reindexing.")
+        if signature != self._source_plan().report_signature():
+            raise RuntimeError("The Report Library changed during indexing. Retry reindexing.")
+        return {
+            "collection_name": name,
+            "storage_dir": str(self.get_storage_dir()),
+            "source_dir": str(self.get_source_dir()),
+            "index_schema_version": self.INDEX_SCHEMA_VERSION,
+            "document_count": total,
+            "source_file_count": files,
+            "source_type_counts": types,
+            "sample_sources": samples,
+            "report_library": coverage,
+            "report_signature": signature,
+            "last_indexed_at": started,
+        }
 
     def search(self, user_message: str, max_chunks: int = 3, discovery_dir: Optional[Path] = None) -> Dict[str, Any]:
         """Passages for one message; with ``discovery_dir``, discovery reports only from that scope's folder."""
@@ -1079,12 +1129,20 @@ class ArtifactSourceIndexer:
         if not storage_dir.exists():
             return summary, []
 
+        with file_lock(storage_dir / "publish.lock"):
+            return self._query_published(self.get_index_summary(), user_message, max_chunks, source_type, scope)
+
+    def _query_published(
+        self, summary: Dict[str, Any], user_message: str, max_chunks: int, source_type: Optional[str], scope: Optional[str]
+    ) -> Any:
         from chromadb import PersistentClient
 
-        client = PersistentClient(path=str(storage_dir))
+        if not summary.get("document_count"):
+            return summary, []
+        client = PersistentClient(path=str(self.get_storage_dir()))
         try:
             collection = client.get_collection(
-                name=self.get_collection_name(),
+                name=self._serving_name(summary),
                 embedding_function=HashEmbeddingFunction(),
             )
         except Exception:
@@ -1164,7 +1222,7 @@ class ArtifactSourceIndexer:
             summary_stamp = self.get_summary_path().stat().st_mtime_ns
         except OSError:
             summary_stamp = 0
-        key = (str(self.get_storage_dir()), self.get_collection_name(), str(summary.get("last_indexed_at") or ""), summary_stamp, count)
+        key = (str(self.get_storage_dir()), self._serving_name(summary), str(summary.get("last_indexed_at") or ""), summary_stamp, count)
         cached = _LEXICAL_CORPUS_CACHE.get(key)
         if cached is not None:
             return cached
@@ -1237,20 +1295,23 @@ class ArtifactSourceIndexer:
             result[key] = max(1, min(100, int(round(100 * fused.get(key, 0.0) / best * coverage_weight(coverage)))))
         return result
 
-    def _documents_from_path(self, file_path: Path, source_root: Path) -> List[IndexedArtifactDocument]:
-        if file_path.suffix.lower() == ".json":
-            return self._documents_from_json(file_path, source_root)
-        return self._documents_from_text(file_path, source_root)
+    def _documents_from_path(self, file_path: Path, source_root: Path, *, required: bool = False) -> List[IndexedArtifactDocument]:
+        try:
+            if file_path.suffix.lower() == ".json":
+                return self._documents_from_json(file_path, source_root)
+            return self._documents_from_text(file_path, source_root)
+        except OSError as error:
+            if required:
+                raise OSError("A Report Library file could not be read. Check access and retry indexing.") from error
+            return []
 
     def _documents_from_text(self, file_path: Path, source_root: Path) -> List[IndexedArtifactDocument]:
         max_scan_chars = _safe_positive_int(self.config.config.get("max_scan_chars"), self.definition.default_config.get("max_scan_chars", 16000))
         max_document_chars = _safe_positive_int(self.config.config.get("max_document_chars"), self.definition.default_config.get("max_document_chars", 1800))
         max_sections = _safe_positive_int(self.config.config.get("max_sections_per_file"), self.definition.default_config.get("max_sections_per_file", 8))
 
-        try:
-            text = file_path.read_text(encoding="utf-8", errors="ignore")[:max_scan_chars]
-        except Exception:
-            return []
+        with file_path.open(encoding="utf-8", errors="ignore") as handle:
+            text = handle.read(max_scan_chars)
 
         sections = [section.strip() for section in re.split(r"\n(?=#+\s)", text) if section.strip()]
         if len(sections) <= 1:
@@ -1288,10 +1349,11 @@ class ArtifactSourceIndexer:
         source_path = _safe_relative_path(file_path, source_root)
         source_type = _artifact_source_type(file_path)
 
+        with file_path.open(encoding="utf-8", errors="ignore") as handle:
+            raw_text = handle.read(max_scan_chars)
         try:
-            raw_text = file_path.read_text(encoding="utf-8", errors="ignore")[:max_scan_chars]
             payload = json.loads(raw_text)
-        except Exception:
+        except (ValueError, RecursionError):
             return self._documents_from_text(file_path, source_root)
 
         documents: List[IndexedArtifactDocument] = []

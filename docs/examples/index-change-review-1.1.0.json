@@ -1,0 +1,86 @@
+{
+  "apiVersion": "discovery.tool/v1",
+  "kind": "Module",
+  "metadata": {
+    "id": "index-change-review",
+    "version": "1.1.0",
+    "name": "Index change review",
+    "description": "Check saved activity and possible consumers. Verify unresolved references before changing the index."
+  },
+  "inputs": {
+    "scope": {
+      "type": "index",
+      "label": "Index under review"
+    }
+  },
+  "workflow": [
+    {
+      "id": "consumers",
+      "block": "impact",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    },
+    {
+      "id": "totals",
+      "block": "summarize",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.consumers"
+      }
+    },
+    {
+      "id": "activity",
+      "block": "activity",
+      "version": 1,
+      "inputs": {
+        "index": "$inputs.scope"
+      }
+    },
+    {
+      "id": "gaps",
+      "block": "unresolved",
+      "version": 1,
+      "inputs": {
+        "objects": "$steps.consumers"
+      }
+    }
+  ],
+  "interface": [
+    {
+      "component": "summary",
+      "version": 1,
+      "title": "Possible consumers and evidence gaps across all pages",
+      "bind": "$steps.totals"
+    },
+    {
+      "component": "activity",
+      "version": 1,
+      "title": "Recent index activity in saved 24-hour windows that may overlap",
+      "bind": "$steps.activity"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "Review missing definitions and unresolved references first",
+      "bind": "$steps.gaps"
+    },
+    {
+      "component": "dependencies",
+      "version": 1,
+      "title": "All possible consumers, including disabled objects",
+      "bind": "$steps.consumers"
+    }
+  ],
+  "policies": {
+    "mode": "read_only",
+    "max_rows": 10,
+    "timeout_ms": 1000
+  },
+  "agent": {
+    "guidance": "dependency_scope",
+    "action": "draft_question",
+    "recommend": "unresolved"
+  }
+}

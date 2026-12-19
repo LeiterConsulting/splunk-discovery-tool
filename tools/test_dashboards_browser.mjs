@@ -21,6 +21,8 @@ const srcDir = path.join(repoRoot, 'src');
 const SPLUNK_USER = 'analyst.contoso';
 const MCP_TOKEN = 'contoso-fixture-token';
 const REPORT_NAME = `v2_operator_runbook_${OPERATOR_FIXTURE_TIMESTAMP}.md`;
+const EARLIER_RUN = '20260515_010203';
+const EARLIER_BLUEPRINT = `v2_intelligence_blueprint_${EARLIER_RUN}.json`;
 const REQUEST_ID_RE = /^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{32}$/;
 
 function assert(condition, message) {
@@ -296,6 +298,8 @@ async function seedOutput(outputDir, workspace) {
     for (const [name, content] of Object.entries(reports)) {
         await writeFile(path.join(reportDir, name), content, 'utf8');
     }
+    const earlier = { readiness_score: 46, overview: { total_indexes: 7 } };
+    await writeFile(path.join(reportDir, EARLIER_BLUEPRINT), JSON.stringify(earlier), 'utf8');
     await writeFile(path.join(outputDir, 'discovery_sessions.json'), JSON.stringify([{
         timestamp: OPERATOR_FIXTURE_TIMESTAMP,
         ...workspace,
@@ -304,6 +308,12 @@ async function seedOutput(outputDir, workspace) {
         report_paths: Object.keys(reports),
         readiness_score: blueprint.readiness_score,
         stats: { discovery_steps: 3, classification_groups: 1, recommendation_count: 1, suggested_use_case_count: 1 },
+    }, {
+        timestamp: EARLIER_RUN,
+        ...workspace,
+        created_at: '2026-05-15T01:02:03',
+        report_paths: [EARLIER_BLUEPRINT],
+        ...earlier,
     }], null, 2), 'utf8');
 }
 
@@ -380,6 +390,35 @@ async function setIncognito(page, enabled) {
     }
     await popover.getByRole('button', { name: 'Close incognito mode details' }).click();
     await popover.waitFor({ state: 'hidden', timeout: 5000 });
+}
+
+async function verifyHistoricalChat(page) {
+    const source = page.getByTestId('chat-report-source');
+    await source.selectOption(EARLIER_RUN);
+    const historical = await sendChat(page, 'What was the readiness score and how many indexes were recorded?');
+    const body = await historical.innerText();
+    assert(body.includes('46/100') && body.includes('7 indexes') && !body.includes('78/100'), 'Only the chosen blueprint supplies facts.');
+    const citation = page.getByTestId('chat-report-citation').last();
+    assert(await citation.getAttribute('title') === EARLIER_BLUEPRINT, 'The answer should link to the earlier run.');
+    const evidence = page.getByTestId('chat-reply-toggle-evidence').last();
+    await evidence.click();
+    const excerpts = await page.locator(`[id="${await evidence.getAttribute('aria-controls')}"]`).innerText();
+    assert(excerpts.includes(EARLIER_BLUEPRINT) && !excerpts.includes(OPERATOR_FIXTURE_TIMESTAMP), 'Citations must match the selected run.');
+    const reportHandoff = await sendChat(page, 'Create a dashboard of web errors');
+    assert((await reportHandoff.innerText()).includes('Latest + live'), 'Report-only chat should explain how to leave the saved run.');
+    const compare = page.getByTestId('chat-report-compare');
+    assert(await compare.locator(`option[value="${EARLIER_RUN}"]`).count() === 0, 'A run cannot be paired with itself.');
+    await compare.selectOption(OPERATOR_FIXTURE_TIMESTAMP);
+    const comparison = await sendChat(page, 'Compare these reports.');
+    const comparisonText = await comparison.innerText();
+    assert(comparisonText.includes('46 → 78') && comparisonText.includes('7 → 12'), 'Compare both saved inventories.');
+    assert(comparisonText.includes('incomplete'), 'Missing activity evidence must stay unknown.');
+    const links = page.getByTestId('chat-report-citation');
+    assert(await links.last().getAttribute('title') === `v2_intelligence_blueprint_${OPERATOR_FIXTURE_TIMESTAMP}.json`);
+    assert(await links.nth(-2).getAttribute('title') === EARLIER_BLUEPRINT);
+    await compare.selectOption('');
+    assert(await source.inputValue() === EARLIER_RUN, 'Ending a comparison keeps the original selection.');
+    await source.selectOption('');
 }
 
 async function sendChat(page, text) {
@@ -461,6 +500,7 @@ async function main() {
         assert(await reply.locator('a[href="https://github.com/LeiterConsulting/constellation/releases"]').count() === 1, 'The chat reply should link to Constellation releases.');
         assert(await page.getByTestId('chat-dashboard').count() === 0, 'No plan card should appear while the tools are missing.');
         assert(!fakeMcp.state.calls.some((call) => call.name.startsWith('constellation_')), 'Missing tools should prevent the authoring check.');
+        await verifyHistoricalChat(page);
         await page.getByRole('button', { name: 'Close chat' }).first().click();
 
         // Constellation is installed in Splunk: Check Again finds the tools.
@@ -519,8 +559,13 @@ async function main() {
         await plan.getByTestId('chat-dashboard-browse-data').click();
         const picker = plan.locator('[data-testid$="-source-picker"]');
         await picker.getByRole('option', { name: 'contoso_web', exact: true }).waitFor({ state: 'attached' });
+        const indexSearch = picker.getByLabel('Search indexes', { exact: true });
+        await indexSearch.fill('WeB');
+        assert(await picker.getByRole('option', { name: 'contoso_app' }).count() === 0);
+        assert(await picker.getByLabel('Index', { exact: true }).inputValue() === '');
         const oldScopeRequest = page.waitForRequest((request) => request.url().endsWith('/api/dashboards/inspect-source'));
-        await picker.getByLabel('Index', { exact: true }).selectOption('contoso_web');
+        await indexSearch.press('Enter');
+        assert(await indexSearch.inputValue() === '');
         await oldScopeRequest;
         await picker.getByRole('option', { name: 'access_recent', exact: true }).waitFor({ state: 'attached' });
         await picker.getByLabel('Time range', { exact: true }).selectOption('-7d');
@@ -583,6 +628,8 @@ async function main() {
         assert(await openLink.getAttribute('target') === '_blank' && (await openLink.getAttribute('rel')).includes('noopener'), 'Dashboard links should open in a new tab without an opener.');
         assert(await receipt.getByTestId('chat-dashboard-edit-constellation').getAttribute('href') === `${fakeMcp.webBase}/en-US/app/constellation/workspace?draft=draft_contoso_1`,
             'Edit in Constellation should use the verified draft link.');
+        const handoff = receipt.getByTestId('dashboard-handoff');
+        assert((await handoff.innerText()).includes('leaves the original dashboard unchanged'), 'The card should explain the independent Studio copy.');
 
         const creates = fakeMcp.state.calls.filter((call) => call.name === 'constellation_create_dashboard');
         assert(creates.length === 1, `Exactly one create call should reach Splunk, got ${creates.length}.`);
@@ -610,6 +657,18 @@ async function main() {
         await restored.waitFor({ state: 'visible', timeout: 15000 });
         assert(await restored.getAttribute('data-status') === 'created', 'After a reload the card should still show the created dashboard.');
         assert(await restored.getByTestId('chat-dashboard-open-dashboard').count() === 1, 'After a reload Open Dashboard should still be there.');
+        const restoredHandoff = restored.getByTestId('dashboard-handoff');
+        await restoredHandoff.getByText('Trouble opening a link?').click();
+        const savedRequest = fakeMcp.state.requests[createArgs.request_id];
+        savedRequest.problem = {
+            status: 'created', dashboard_id: 'contoso_web_errors',
+            view_url: `${fakeMcp.webBase}/en-US/app/constellation/contoso_web_errors`,
+        };
+        await restoredHandoff.getByRole('button', { name: 'Refresh links' }).click();
+        await restored.getByText(/did not return a usable draft link/).waitFor();
+        assert(await restored.getByTestId('chat-dashboard-edit-constellation').count() === 0, 'A missing draft must lose its edit action.');
+        assert(await restored.getByTestId('chat-dashboard-open-dashboard').count() === 1, 'The Studio view should remain available.');
+        savedRequest.problem = null;
         await page.getByRole('button', { name: 'Close chat' }).first().click();
 
         // Capabilities lists the dashboard under recent dashboards.
@@ -617,6 +676,17 @@ async function main() {
         const recent = card.getByTestId('dashboard-recent');
         await recent.waitFor({ state: 'visible', timeout: 15000 });
         assert((await recent.innerText()).includes('Web errors'), 'Recent dashboards should list the new dashboard.');
+        const recentHandoff = recent.getByTestId('dashboard-handoff').first();
+        await recentHandoff.getByText('Trouble opening a link?').click();
+        await recentHandoff.getByRole('button', { name: 'Refresh links' }).click();
+        await recent.getByRole('link', { name: 'Edit in Constellation' }).waitFor();
+        assert(fakeMcp.state.calls.filter(call => call.name === 'constellation_create_dashboard').length === 1,
+            'Neither link refresh may send another Create.');
+        const refreshCalls = fakeMcp.state.calls.filter(call => call.name === 'constellation_get_creation_status'
+            && call.args.request_id === createArgs.request_id).slice(receiptChecks.length);
+        assert(refreshCalls.length === 2 && refreshCalls.every(call => call.args.expected_user === SPLUNK_USER && !call.args.brief_json),
+            'Refresh should send only Status under the original user and request.');
+        await recentHandoff.getByText('Trouble opening a link?').click();
         await snap(page, 'capability-recent', card);
 
         // Report viewer: Create Dashboard drafts a plan from the report, and Cancel sends nothing.
@@ -688,6 +758,7 @@ async function main() {
         assert(reportCreates().length === 1, 'Applying a repair must leave Create for user confirmation.');
         await reportPlan.getByTestId('report-dashboard-create').click();
         await reportReceipt.getByTestId('report-dashboard-receipt-status').filter({ hasText: 'Dashboard created' }).waitFor();
+        await reportReceipt.getByTestId('dashboard-handoff').getByText(/leaves the original dashboard unchanged/).waitFor();
         const [failedReport, repairedReport] = reportCreates();
         assert(failedReport.args.request_id !== repairedReport.args.request_id, 'The repaired plan must use a fresh request ID.');
         const failedBrief = JSON.parse(failedReport.args.brief_json);

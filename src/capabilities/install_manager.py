@@ -139,8 +139,8 @@ class CapabilityManager:
             capabilities[definition.name] = self.get_capability_state(definition.name, refresh_health=refresh_health, discovery_dir=discovery_dir)
         return capabilities
 
-    def get_summary(self) -> Dict[str, int]:
-        capabilities = list(self.list_capabilities().values())
+    def get_summary(self, *, states: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, int]:
+        capabilities = (states if states is not None else self.list_capabilities()).values()
         return {
             "total": len(capabilities),
             "installed": sum(1 for item in capabilities if item.get("installed")),
@@ -154,7 +154,17 @@ class CapabilityManager:
         if definition is None:
             raise KeyError(name)
         config = self._get_or_create_config(definition)
-        if refresh_health:
+        if definition.name == "rag_chromadb" and self._uses_discovery_workspace(discovery_dir):
+            # A shared health record describes the global index. Compute the workspace
+            # message from the same storage as the counts, without persisting it globally.
+            scoped = self._get_rag_provider(definition, config, discovery_dir)
+            report = self.health_service.check(definition, scoped.config)
+            config = replace(
+                config, health_status=report.status, health_message=report.message,
+                last_tested_at=report.checked_at,
+                last_error=report.message if report.status in {"degraded", "unavailable"} else None,
+            )
+        elif refresh_health:
             self._sync_health_state(definition, config)
         payload = asdict(config)
         payload.update(

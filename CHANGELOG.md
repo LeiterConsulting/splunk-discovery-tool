@@ -13,7 +13,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.5.0] - Local review
 
+Chat compares any two retained discovery reports from the same connection. Both citations open the original reports. The comparison separates changes in activity on shared indexes from differences in coverage and flags incomplete evidence.
+
+Chat can now answer from a specific Report Library run. **Ask in Chat** and the **Source** picker keep answers and numbered evidence tied to that run across reloads. The assistant explains the difference between saved observations, live checks and recommended actions. Missing readiness scores remain unknown, and a recorded zero stays zero.
+
+The Chroma Knowledge Base tracks eligible Report Library files for each connection independently of import limits. It shows file and passage coverage, detects removals and backdated reports, and keeps the previous index available during batched rebuilds. Existing indexes upgrade on reindex or first search.
+
+[Stage 1](docs/QUALIFICATION_3_5.md#stage-1-on-discovery-35) adds bounded inspection of larger dashboards with Companion 0.4.2 and [comparison of object evidence](docs/INVESTIGATE.md#compare-object-evidence) across new reports. Run status and evidence coverage are shown separately. Narrow screens keep the connection controls reachable and wrap long index names. Pending index searches block actions on the previous selection until the analyst chooses a match or clears the filter.
+
+The module runner shows the selected target beside **Run module** even after an unsuccessful search. Results keep the original scope visible while paging. The form and receipts distinguish the default page size from the module limit. See the [analyst retest](docs/QUALIFICATION_3_5.md#analyst-retest-of-scope-and-page-limits).
+
+Index selectors now filter by name in Investigate, draft tests, Index Freshness and Constellation source selection. Searching preserves the current choice. Analyst summaries and workflow reviews use result titles, with technical paths available in the [module editor](docs/INVESTIGATE.md#35--local-modules).
+
+Administrators can edit module identity, result titles, guidance, recommendation conditions and Chat actions in the [module form](docs/INVESTIGATE.md#author-a-local-copy). Download and import transfer a validated definition across workspaces. Each workspace requires its own test and publication.
+
+The local module editor now searches approved blocks, adds a connected step and result, and suggests compatible bindings checked against the entire draft. A sticky result menu moves between lists without resetting pages or filters. See [Add a manual review list](docs/INVESTIGATE.md#add-a-manual-review-list).
+
+Module authors get inline definition checks, block guidance and explicit test inputs that survive edits. Results count and prioritize the available evidence before paging. Filters, page sizes and page controls work independently for each output. Page reads preserve the original run receipt. In mixed modules, the quiet-index conclusion stays with its own results.
+
+The optional [Index change review](docs/examples/index-change-review-1.1.0.json) module combines consumer references, unresolved dependencies and activity from saved reports. See [how to review an index](docs/INVESTIGATE.md#review-an-index-before-a-change) for limits and usage.
+
+Investigate shows enabled saved searches alongside total references. Quiet index results explain eligibility and coverage above the counts, label direct and inferred links and retain the result during an Environment review. Recent runs keep a stable identity and offer **Reuse inputs** for a manual check against the current report. See the [analyst retest](docs/QUALIFICATION_3_5.md#analyst-retest-on-port-8003).
+
+Discovery progress retains the selected MCP profile across worker reloads. The [port 8003 verification](docs/QUALIFICATION_3_5.md#running-discovery-on-port-8003) covers a trusted hostname migration with report and Knowledge Base continuity.
+
+Investigate recovers missing alert apps from unique saved-search matches. Optional [Companion 0.4.1](discovery-companion/README.md#optional-dependency-evidence) adds caller-scoped view, macro and data model references. Discovery validates the MCP wrapper separately from the native page count. Both lab gateways passed [native inventory comparisons](docs/QUALIFICATION_3_5.md#live-companion-041-verification). The editor can load the quiet index example, show activity in the index picker and explain empty results. Changed inputs require a fresh review.
+
 Run declarative modules on saved evidence. Administrators can validate, test, review and publish local JSON definitions, disable modules and restore earlier versions.
+
+Chat and Report explain how to refine a Constellation draft while keeping the original Studio dashboard. Use [Refresh links](docs/SPLUNK_DASHBOARDS.md#reopen-a-dashboard-or-recover-a-link) from either card or Capabilities to check the original request after a Splunk Web address correction.
 
 3.5 qualification fixed the knowledge object row limit and overview counts, surfaced gaps in dependency evidence and added the optional [Quiet index consumers](docs/examples/quiet-index-consumers.json) module. Chat recognizes one-page dashboard requests. Plan review filters unsupported findings and offers a conditional comparison for service error flags. See the [lab results](docs/QUALIFICATION_3_5.md).
 

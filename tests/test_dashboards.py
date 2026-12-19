@@ -667,6 +667,59 @@ class DashboardServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("did not answer in time", checked["check_note"])
         self.assertEqual(checked["receipt"]["dashboard_id"], "contoso_web_errors")
 
+    async def test_refresh_uses_corrected_web_address_only_for_fresh_links(self):
+        fixed = "https://web.example.test/proxy/en-US"
+
+        def corrected(args):
+            return wrapped_reply(receipt(
+                args["request_id"], "created", dashboard_id="contoso_web_errors", draft_id="draft_contoso_1",
+                view_url=f"{fixed}/app/constellation/contoso_web_errors",
+                edit_url=f"{fixed}/app/constellation/workspace?draft=draft_contoso_1",
+            ))
+
+        fake = FakeSplunk({CREATE_TOOL: [corrected], STATUS_TOOL: [created, corrected]})
+        service = self.service(fake)
+        rid = service.start_create("local", "4" * 32, VALID_BRIEF, self.binding())["request_id"]
+        await self.settle(service)
+        self.assertNotIn("edit_url", service.get_operation("local", rid)["receipt"])
+        configured = self.binding(web_base=fixed, web_base_source="configured")
+        stale = await service.check_status("local", rid, configured)
+        self.assertNotIn("view_url", stale["receipt"])
+        self.assertNotIn("edit_url", stale["receipt"])
+        fresh = await service.check_status("local", rid, configured)
+        self.assertEqual(fresh["receipt"]["view_url"], f"{fixed}/app/constellation/contoso_web_errors")
+        self.assertEqual(fresh["receipt"]["edit_url"], f"{fixed}/app/constellation/workspace?draft=draft_contoso_1")
+        self.assertEqual(len(fake.named(CREATE_TOOL)), 1)
+        self.assertEqual(fake.named(STATUS_TOOL), [{"schema_version": "1", "request_id": rid, "expected_user": SPLUNK_USER}] * 2)
+
+    async def test_refresh_preserves_artifact_identity_through_missing_draft_and_conflicting_replies(self):
+        def missing(args):
+            return wrapped_reply(receipt(args["request_id"], "created", dashboard_id="contoso_web_errors",
+                                         view_url=f"{WEB}/en-US/app/constellation/contoso_web_errors"))
+
+        def other(args):
+            return wrapped_reply(receipt(args["request_id"], "created", draft_id="other_draft",
+                                         edit_url=f"{WEB}/en-US/app/constellation/workspace?draft=other_draft"))
+
+        fake = FakeSplunk({CREATE_TOOL: [created], STATUS_TOOL: [missing, other, running, not_found, created]})
+        service = self.service(fake)
+        rid = service.start_create("local", "5" * 32, VALID_BRIEF, self.binding())["request_id"]
+        await self.settle(service)
+        self.store.update("local", rid, artifact_ids=None)  # Existing operation from an earlier build.
+        lost = await service.check_status("local", rid, self.binding())
+        self.assertNotIn("edit_url", lost["receipt"])
+        self.assertIn("view_url", lost["receipt"])
+        for _ in range(3):
+            checked = await service.check_status("local", rid, self.binding())
+            self.assertEqual(checked["status"], "created")
+            self.assertEqual(checked["receipt"], lost["receipt"])
+            self.assertTrue(checked["check_note"])
+            self.assertFalse(checked["can_retry"])
+        restored = await service.check_status("local", rid, self.binding())
+        self.assertEqual(restored["receipt"]["draft_id"], "draft_contoso_1")
+        self.assertFalse(restored["check_note"])
+        self.assertEqual(len(fake.named(CREATE_TOOL)), 1)
+
     async def test_probe_status_preserves_a_created_dashboard_and_its_links(self):
         fake = FakeSplunk({CREATE_TOOL: [created], STATUS_TOOL: [probe_status]})
         service = self.service(fake)

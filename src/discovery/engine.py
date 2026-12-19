@@ -20,6 +20,7 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 import aiohttp
 
 from mcp_tool_args import adapt_tool_arguments
+from discovery import companion_objects
 from discovery.environment_profile import detect_deployment_type, normalize_installed_app_rows
 from discovery.local_analyzer import (
     KIND_ANALYTICS,
@@ -297,6 +298,7 @@ class DiscoveryEngine:
         self.environment_overview: Optional[EnvironmentOverview] = None
         self.installed_apps: List[Dict[str, Any]] = []
         self.discovery_data: Dict[str, Any] = {}
+        self.dependency_inventory: Dict[str, Any] = {}
         self.local_analyzer = LocalDataAnalyzer()
         self._available_tools: set = set()
         self._tool_schemas: Dict[str, Any] = {}
@@ -1405,6 +1407,7 @@ class DiscoveryEngine:
                 await asyncio.gather(*tasks, return_exceptions=True)
 
         self._update_knowledge_object_counts()
+        self.dependency_inventory = await companion_objects.collect(self)
 
     def _step_status_result(self, step: int, name: str, status: str, error: str) -> DiscoveryResult:
         label = self._step_label(name)

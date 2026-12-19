@@ -1553,6 +1553,90 @@ class WebAppLocalAuthTests(unittest.TestCase):
         self.assertTrue(self.client.get("/reports").json()["reports"])
         self.assertEqual(self.client.get(f"/api/capabilities/rag/assets/{asset_id}").status_code, 200)
 
+    def test_historical_chat_uses_exact_registered_workspace_report_on_both_routes(self):
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        self.security_manager.create_user(
+            username="reader", password="AnalystPassword123!", role="analyst",
+            is_enabled=True, require_password_reset=False, mcp_config_name="tenant-a",
+        )
+        old, latest, foreign = "20261123_120000", "20261219_120000", "20261220_120000"
+        scope = self._mcp_scope("tenant-a")
+        for tenant, stamp, score in [
+            ("tenant-a", old, 0), ("tenant-a", latest, 85), ("tenant-b", old, 95), ("tenant-b", foreign, 99),
+        ]:
+            key = self._mcp_scope(tenant)
+            self._register_discovery_session_fixture(stamp, key, tenant)
+            path = web_app._discovery_scope_output_dir(key) / f"v2_intelligence_blueprint_{stamp}.json"
+            path.write_text(json.dumps({"overview": {"total_indexes": 11}, "readiness_score": score}))
+        self.client.cookies.clear()
+        login = self.client.post("/api/auth/login", json={"username": "reader", "password": "AnalystPassword123!"})
+        self.assertEqual(login.status_code, 200)
+        payload = {"workspace_key": scope, "report_timestamp": old, "message": "What was the readiness score?",
+                   "history": [{"role": "assistant", "content": "The current score is 85."}]}
+        name = f"v2_intelligence_blueprint_{old}.json"
+        with patch.object(web_app, "get_or_create_llm_client") as model, \
+                patch.object(web_app, "get_optional_rag_context") as rag, \
+                patch.object(web_app, "load_latest_report_knowledge") as latest_report:
+            result = self.client.post("/chat", json=payload).json()
+            stream = self.client.post("/chat/stream", json=payload)
+            events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith("data: ")]
+            self.assertEqual(events[-1]["type"], "response")
+            for data in [result, events[-1]["data"]]:
+                self.assertIn(" 0/100", data["response"])
+                self.assertNotIn("85", data["response"])
+                self.assertEqual(data["tool_calls"], [])
+                self.assertEqual(data["report_timestamp"], old)
+                self.assertEqual([chunk["source"] for item in data["capability_usage"]
+                                  for chunk in item["chunks"]], [name])
+            for url in ("/chat", "/chat/stream"):
+                paired = {**payload, "report_timestamp": latest, "compare_report_timestamp": old}
+                pair = self.client.post(url, json=paired)
+                self.assertEqual(pair.status_code, 200)
+                if url.endswith("stream"):
+                    events = [json.loads(line[6:]) for line in pair.text.splitlines() if line.startswith("data: ")]
+                    compared = events[-1]["data"]
+                else:
+                    compared = pair.json()
+                self.assertIn("0 → 85", compared["response"])
+                self.assertNotIn("95", compared["response"])
+                self.assertEqual([chunk["source"] for chunk in compared["capability_usage"][0]["chunks"]],
+                                 [name, f"v2_intelligence_blueprint_{latest}.json"])
+                for change in ({"compare_report_timestamp": "../" + old}, {"report_timestamp": None},
+                               {"compare_report_timestamp": None}, {"compare_report_timestamp": latest}):
+                    self.assertEqual(self.client.post(url, json={**paired, **change}).status_code, 400)
+                self.assertEqual(self.client.post(url, json={**paired, "workspace_key": "other"}).status_code, 409)
+                for change, code in [({"workspace_key": ""}, 409), ({"workspace_key": "tenant-b"}, 409),
+                                     ({"report_timestamp": "../" + old}, 400), ({"report_timestamp": None}, 400)]:
+                    self.assertEqual(self.client.post(url, json={**payload, **change}).status_code, code)
+            for stamp in (foreign, old):
+                if stamp == old:
+                    (web_app._discovery_scope_output_dir(scope) / name).unlink()
+                unavailable = self.client.post("/chat", json={**paired, "compare_report_timestamp": stamp}).json()
+                self.assertEqual(unavailable["error"], web_app.chat_reports.UNAVAILABLE)
+                self.assertNotIn("response", unavailable)
+                error = self.client.post("/chat", json={**payload, "report_timestamp": stamp}).json()
+                self.assertEqual(error["error"], web_app.chat_reports.UNAVAILABLE)
+                self.assertNotIn("response", error)
+            model.assert_not_called()
+            rag.assert_not_called()
+            latest_report.assert_not_called()
+
+    def test_chat_readiness_is_distinct_from_evidence_quality_and_respects_zero(self):
+        for score, expected in [(0, "0/100"), (None, "No readiness score was recorded")]:
+            knowledge = web_app._build_report_knowledge(
+                {"timestamp": "20261123_120000", "blueprint": {"overview": {}, "readiness_score": score}},
+                {"score": 95, "status": "usable"},
+            )
+            self.assertEqual(knowledge["readiness_score"], score)
+            response, _ = web_app.build_report_intent_response("readiness", knowledge)
+            self.assertIn(expected, response)
+            self.assertNotIn("Readiness score: 95", response)
+            self.assertIn("2026-11-23", knowledge["prompt_context_compact"])
+        prompt = web_app.build_compact_chat_prompt("search", "", "", "", "search", None)
+        self.assertIn(web_app.CHAT_PURPOSE, prompt)
+        self.assertIn(web_app.CHAT_EVIDENCE_RULES, prompt)
+
     def test_reports_and_latest_blueprint_are_filtered_by_mcp_scope(self):
         self._enable_auth_and_complete_admin_reset()
         self._save_tenant_mcp_fixtures()
@@ -1974,6 +2058,36 @@ Environment summary.
         })
         self.assertEqual(restored["last_run_outcome"]["summary"], "The run produced 4 reports.")
         self.assertEqual(restored["last_run_outcome"]["completed_at"], "2026-11-16T16:35:18.203890")
+
+    def test_worker_reload_keeps_each_profile_and_repairs_legacy_global_labels(self):
+        scopes = {}
+        for name in ("west", "east"):
+            self.assertTrue(self.config_manager.save_mcp_config(
+                name, f"https://{name}.example.test:8089/services/mcp", "fixture", True, activate=True,
+            ))
+            scopes[name] = web_app._mcp_workspace(self.config_manager.get())
+        self.assertEqual(self.config_manager.get().active_mcp_config_name, "east")
+        missing = "mcp-host:" + "0" * 64
+        saved = {
+            scopes["west"]["scope_key"]: {"status": "completed", "scope_label": "Global"},
+            scopes["east"]["scope_key"]: {
+                "status": "completed", "scope_label": "East at run time", "active_mcp_config_name": "east",
+            },
+            missing: {"status": "completed", "scope_label": "Global"},
+        }
+        state_path = web_app._runtime_state_store_path()
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps({"discovery_runtime_states": saved}), encoding="utf-8")
+        restored, _ = web_app._load_persisted_runtime_state()
+        west = restored[scopes["west"]["scope_key"]]
+        self.assertEqual(west["active_mcp_config_name"], "west")
+        self.assertEqual(west["scope_label"], "west · west.example.test:8089")
+        east = restored[scopes["east"]["scope_key"]]
+        self.assertEqual(east["scope_label"], "East at run time")
+        self.assertEqual(east["active_mcp_config_name"], "east")
+        self.assertEqual(restored[missing]["scope_label"], missing)
+        self.assertIsNone(restored[missing]["active_mcp_config_name"])
+        self.assertEqual(restored[web_app.DISCOVERY_SCOPE_GLOBAL]["scope_label"], "Global")
 
     def test_runtime_state_restore_marks_saved_summary_complete_after_restart(self):
         original_summarization_progress = copy.deepcopy(web_app.summarization_progress)

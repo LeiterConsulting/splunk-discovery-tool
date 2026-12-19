@@ -9,13 +9,80 @@ async function workbenchCall(request, path = '', body) {
     return json;
 }
 
-function Workbench({formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness}) {
+// Searching only narrows the local choices. Keep the committed scope visible
+// even if it falls outside the filter, including while a result is open.
+function IndexPicker({indexes, value, onChange, field, label='Index', searchLabel='Search indexes',
+    empty, activity, labelClass, id, required=false, onPending}) {
+    const [query, setQuery] = useState('');
+    const picker = useRef(null);
+    const generated = React.useId();
+    const selectId = id || generated;
+    const statusId = generated + '-matches';
+    useEffect(() => { setQuery(''); }, [value, indexes.length]);
+    const term = query.trim().toLowerCase();
+    const pending = !!term && indexes.length > 1;
+    React.useLayoutEffect(() => {
+        onPending(pending);
+        return () => onPending(false);
+    }, [pending, onPending]);
+    const matches = term ? indexes.filter(name => name.toLowerCase().includes(term)) : indexes;
+    const exact = term && matches.filter(name => name.toLowerCase() === term);
+    const target = term && (matches.length === 1 ? matches[0] : exact.length === 1 && exact[0]);
+    const pinned = value && !matches.includes(value);
+    const choose = name => {
+        setQuery('');
+        if (name !== value) onChange(name);
+    };
+    const keyDown = e => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape' && query) {
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery('');
+        } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (e.key === 'Enter' && target) choose(target);
+            if (matches.length) picker.current.focus();
+        }
+    };
+    const option = name => <option key={name} value={name}>{name}
+        {activity && ' · ' + (activity[name]?.state || 'unknown')}</option>;
+    return <div className="min-w-0 flex-1">
+        <label htmlFor={selectId} className={labelClass}>{label}</label>
+        <div className="flex flex-wrap gap-x-2">
+            {indexes.length > 1 && <input type="search" aria-label={searchLabel} aria-controls={selectId}
+                aria-describedby={statusId} autoComplete="off" spellCheck={false}
+                className={field + ' min-w-0'} style={{flex:'1 1 12rem'}}
+                placeholder={'Search ' + indexes.length + ' indexes'} value={query}
+                onChange={e => {e.stopPropagation(); setQuery(e.target.value);}} onKeyDown={keyDown} />}
+            <select ref={picker} id={selectId} aria-label={label} required={required}
+                className={field + ' min-w-0'} style={{flex:'2 1 12rem'}} value={value}
+                onChange={e => choose(e.target.value)}>
+                {empty && <option value="">{empty}</option>}
+                {pinned && <optgroup label="Current selection">{option(value)}</optgroup>}
+                {matches.map(option)}
+            </select>
+        </div>
+        <div id={statusId} className="text-xs font-normal break-all" role="status">
+            {term && <div className="mt-1">{matches.length ? matches.length + ' of ' + indexes.length + ' indexes' : 'No matching indexes'}
+                {target && ' · Press Enter to choose ' + target}
+                {pinned && ' · Still selected: ' + value}
+                {' · Choose a match or '}
+                <button type="button" className="underline" onClick={() => setQuery('')}>clear search</button>
+                {' (Esc) to continue.'}</div>}
+        </div>
+    </div>;
+}
+
+function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness}) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [modules, showModules] = useState(false);
+    const impactHeading = useRef(null);
     const [attempt, reload] = useState(0);
     const [app, setApp] = useState('');
     const [index, setIndex] = useState('');
+    const [pendingIndex, setPendingIndex] = useState(false);
     const [filter, setFilter] = useState('');
     const [limit, setLimit] = useState(30);
     useEffect(() => {
@@ -41,8 +108,16 @@ function Workbench({formatMissionDateTime, request, workspaceLabel, panel, headi
         state === 'active' ? (dark ? 'bg-emerald-900 text-emerald-100' : 'bg-emerald-100 text-emerald-900') :
         state === 'quiet' ? (dark ? 'bg-amber-900 text-amber-100' : 'bg-amber-100 text-amber-900') :
         (dark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'));
-    const ui = {surface, primary, field, line, button, muted, pill, date:formatMissionDateTime};
+    const ui = {surface, primary, field, line, button, muted, pill, dark, headerHeight, date:formatMissionDateTime};
     const select = (a,i) => {setApp(a); setIndex(i); setFilter('');};
+    const inspectIndex = name => {
+        select('', name);
+        showModules(false);
+        requestAnimationFrame(() => {
+            impactHeading.current?.focus({preventScroll:true});
+            impactHeading.current?.scrollIntoView({block:'center'});
+        });
+    };
     return <section data-testid="workbench" className={'space-y-4 text-sm ' + heading}>
         <header className={surface + ' flex flex-wrap justify-between items-center gap-4'}>
             <div><div className={'text-xs font-semibold ' + muted}>{workspaceLabel}</div>
@@ -60,25 +135,31 @@ function Workbench({formatMissionDateTime, request, workspaceLabel, panel, headi
             <button aria-pressed={!modules} className={modules ? button : primary} onClick={() => showModules(false)}>Environment</button>
             <button aria-pressed={modules} className={modules ? primary : button} onClick={() => showModules(true)}>Modules</button>
         </div>}
-        {latest && modules && <ModulePanel {...{request,data,ui,draftChat,app,index}} />}
+        {latest && <div hidden={!modules}>
+            <ModulePanel key={latest.report} active={modules} {...{request,data,ui,draftChat,app,index,inspectIndex,pendingIndex}} />
+        </div>}
         <div className={latest && modules ? 'hidden' : 'space-y-4'}>
         {!!data?.suggestions.length && <div className={surface}>
             <h3 className="font-semibold">Suggested checks</h3>
-            <p className={'mb-2 ' + muted}>Review changes with the most potential consumers first.</p>
-            <div className="flex flex-wrap gap-2">{data.suggestions.map(s =>
-                <button key={s.index} className={button} onClick={() => select('',s.index)}>{s.index} · {s.reason} · {s.impact} references</button>)}</div>
+            <p className={'mb-2 ' + muted}>Ranked by all visible references, including disabled objects. Enabled saved searches are counted separately.</p>
+            <div className="grid gap-2 sm:grid-cols-2">{data.suggestions.map(s =>
+                <button key={s.index} className={button + ' min-w-0 flex-col items-start text-left'} onClick={() => select('',s.index)}>
+                    <span className="break-all">{s.index} · {s.reason}</span>
+                    <span className="text-xs">{s.impact} {s.impact === 1 ? 'reference' : 'references'} · {s.enabled_searches} enabled saved {s.enabled_searches === 1 ? 'search' : 'searches'}</span>
+                </button>)}</div>
         </div>}
-        {data && !latest && <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness}} />}
+        {data && !latest && <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness,pendingIndex}} />}
         {latest && <>
             <div className={surface}>
                 <div className="grid sm:grid-cols-3 gap-3">
                     <label>Application<select className={field} value={app} onChange={e => setApp(e.target.value)}>
                         <option value="">All applications</option>{data.apps.map(a => <option key={a}>{a}</option>)}</select></label>
-                    <label>Index<select className={field} value={index} onChange={e => setIndex(e.target.value)}>
-                        <option value="">All indexes</option>{data.indexes.map(i => <option key={i}>{i}</option>)}</select></label>
+                    <IndexPicker indexes={data.indexes} onPending={setPendingIndex} value={index} onChange={setIndex} field={field}
+                        empty="All indexes" searchLabel="Search environment indexes" />
                     <label>Object or source<input className={field} type="search" placeholder="Filter by name, type or source" value={filter} onChange={e => setFilter(e.target.value)} /></label>
                 </div>
                 <h3 className="mt-5 font-semibold">Application coverage</h3>
+                <CoverageSummary coverage={data.coverage} muted={muted} />
                 <p className={muted}>{rows.length} {rows.length === 1 ? 'object' : 'objects'} · {names.length} referenced {names.length === 1 ? 'index' : 'indexes'} · {rows.filter(r => r.gaps.length).length} with unresolved references or missing definitions</p>
                 <details className="mt-3">
                     <summary className="cursor-pointer">Evidence by object type · entire report</summary>
@@ -87,33 +168,34 @@ function Workbench({formatMissionDateTime, request, workspaceLabel, panel, headi
                             <thead><tr><th>Type</th><th>Listed</th><th>App known</th><th>Search inspected</th></tr></thead>
                             <tbody>{Object.entries(data.coverage || {}).map(([kind,c]) =>
                                 <tr key={kind} className={'border-t ' + line}><td>{kind.replaceAll('_',' ')}</td>
-                                    <td>{c.listed}</td><td>{c.scoped}</td><td>{c.inspected}</td></tr>)}</tbody>
+                                    <td>{c.listed}{c.standard != null && <span className={'block text-xs ' + muted}>Companion · {c.standard} in standard list</span>}</td>
+                                    <td>{c.scoped}</td><td>{c.inspected}
+                                        {c.incomplete && <span className={'block text-xs ' + muted}>
+                                            {Object.entries(c.incomplete).map(([state,n]) => n + ' ' + ({
+                                                partial:'unsupported or partial', limited:'over limit', unavailable:'no readable query'
+                                            }[state] || 'unknown')).join(' · ')}
+                                        </span>}</td></tr>)}</tbody>
                         </table>
                     </div>
                     <p className={muted}>Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.</p>
                 </details>
                 <div className="mt-3 flex gap-2 flex-wrap">{(index ? [index] : names).map(i =>
-                    <button className={pill(latest.indexes[i]?.state)} key={i} onClick={() => setIndex(i === index ? '' : i)}>
+                    <button className={pill(latest.indexes[i]?.state) + ' max-w-full break-all'} key={i} onClick={() => setIndex(i === index ? '' : i)}>
                         {i} · {latest.indexes[i]?.state || 'unknown'}</button>)}</div>
                 <p className={'mt-3 text-xs ' + muted}>Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.</p>
             </div>
-            <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness}} />
+            <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness,pendingIndex}} />
             <div className={surface}>
-                <h3 className="font-semibold">{index ? 'Potential impact on ' + index : 'Dependencies'}</h3>
+                <h3 ref={impactHeading} tabIndex={-1} className="font-semibold">{index ? 'Potential impact on ' + index : 'Dependencies'}</h3>
                 {!rows.length && <p className={muted}>No matching references in the available evidence.</p>}
                 {rows.slice(0,limit).map((o,n) => <div key={n} className={'mt-3 pt-3 border-t grid sm:grid-cols-2 gap-2 break-words ' + line}>
-                    <div className="min-w-0"><p className="font-medium">{o.name}</p><span className={'text-xs ' + muted}>{o.app} · {o.kind}{o.disabled ? ' · disabled' : ''}</span></div>
-                    <div className="min-w-0">
-                        {!!o.direct.length && <div>Direct · {o.direct.join(', ')}</div>}
-                        {Object.entries(o.via).map(([i,via]) => <div key={i}>Inferred · {i} via {via}</div>)}
-                        {!!o.sources.length && <div>{o.sources.join(', ')}</div>}
-                        {!!o.gaps.length && <div className={muted}>Unresolved · {o.gaps.join(', ')}</div>}
-                        {!o.direct.length && !Object.keys(o.via).length && !o.gaps.length && !o.sources.length && <span className={muted}>No literal reference found</span>}
-                    </div>
+                    <DependencyEvidence row={o} muted={muted} />
                 </div>)}
                 {limit < rows.length && <button className={button} onClick={() => setLimit(limit+30)}>Show more objects</button>}
             </div>
             <div className={surface}>
+                {data.history.length > 1 && <ReportComparison
+                    key={JSON.stringify([latest.snapshot,app,index])} {...{data,app,index,request,ui,pendingIndex}} />}
                 <h3 className="font-semibold">Activity history · {index || 'all recorded indexes'}</h3>
                 <p className={'mb-3 ' + muted}>24 hours ending at each discovery run. Quiet means previously populated with no recent events.</p>
                 {data.history.map(h => <div key={h.report} className={'flex flex-wrap justify-between gap-2 py-2 border-t ' + line}>
@@ -128,7 +210,78 @@ function Workbench({formatMissionDateTime, request, workspaceLabel, panel, headi
     </section>;
 }
 
-function InvestigationLog({request, app, index, data, select, draftChat, ui, openFreshness}) {
+function CoverageSummary({coverage, muted}) {
+    const entries = Object.entries(coverage || {}).filter(([type]) =>
+        ['views','saved_searches','alerts','macros','data_models'].includes(type));
+    if (!entries.length) return <p className={muted}>Definition coverage unavailable</p>;
+    return <p className={muted}>Definitions inspected across this report · {entries.map(([type,c]) =>
+        c.inspected + '/' + c.listed + ' ' + type.replaceAll('_',' ')).join(' · ')}</p>;
+}
+
+function ReportComparison({data, app, index, request, ui, pendingIndex}) {
+    const [latest, ...older] = data.history;
+    const [earlier, setEarlier] = useState(older[0].snapshot);
+    const [result, setResult] = useState(null);
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [limit, setLimit] = useState(30);
+    const compare = async () => {
+        setBusy(true); setError(''); setResult(null); setLimit(30);
+        try {
+            setResult(await workbenchCall(request, '/compare', {earlier, latest:latest.snapshot, app, index}));
+        } catch(e) { setError(e.message); }
+        finally { setBusy(false); }
+    };
+    const states = {changed:'Evidence changed', latest_only:'Seen only in latest', earlier_only:'Seen only in earlier'};
+    const fields = {direct:'direct indexes', via:'indirect links', disabled:'enabled state', sources:'sources', gaps:'evidence gaps'};
+    return <details className="mb-4">
+        <summary className="cursor-pointer font-semibold">Compare object evidence</summary>
+        <p className={ui.muted}>Latest report · {ui.date(latest.at)} · {app || 'All applications'} · {index || 'All indexes'}</p>
+        <p className={ui.muted}>Uses the application and index filters. Both reports need Companion identities from the same account and connection.</p>
+        <label>Earlier report<select className={ui.field} value={earlier} disabled={busy}
+            onChange={e => {setEarlier(e.target.value);setResult(null);setError('');}}>
+            {older.map(h => <option key={h.report} value={h.snapshot}>{ui.date(h.at)} · {h.report}</option>)}
+        </select></label>
+        <button className={ui.button + ' mt-2'} onClick={compare} disabled={busy || pendingIndex}>
+            {busy ? 'Comparing…' : 'Compare with latest'}</button>
+        {error && <p role="alert">{error}</p>}
+        {result && <>
+            <p role="status">{result.counts.same || 0} with matching evidence · {Object.entries(states)
+                .map(([k,label]) => label + ' ' + (result.counts[k] || 0)).join(' · ')}</p>
+            <p className={ui.muted}>Compared {result.kinds.join(', ').replaceAll('_',' ')}. Excluded without comparable identity · {result.omitted[0]} earlier · {result.omitted[1]} latest.</p>
+            <p className={ui.muted}>Visibility and definition coverage can change. A missing match cannot establish deletion or safety.</p>
+            {result.limited && <p role="status">Inspection reached a limit. Comparison is partial.</p>}
+            {result.items.slice(0,limit).map((r,i) => <div key={i} className={'py-2 border-t break-all ' + ui.line}>
+                {r.app} · {r.kind.replaceAll('_',' ')} · {r.name} · {states[r.state]}
+                {r.fields.length > 0 && ' · ' + r.fields.map(f => fields[f]).join(', ')}
+            </div>)}
+            {limit < result.items.length && <button className={ui.button} onClick={() => setLimit(limit+30)}>
+                Show more changes · {limit} of {result.items.length}</button>}
+        </>}
+    </details>;
+}
+
+function DependencyEvidence({row, muted}) {
+    const via = Object.entries(row.via);
+    const isSearch = row.kind === 'saved_searches';
+    return <>
+        <div className="min-w-0">
+            <p className="font-medium">{row.name}</p>
+            <div className={'text-xs ' + muted}>App · {row.app} · {isSearch ? 'Saved search' : row.kind.replaceAll('_',' ')}
+                {row.disabled ? ' · disabled' : isSearch && (row.disabled === false ? ' · enabled' : ' · enablement unknown')}</div>
+            {isSearch && <div className={'text-xs ' + muted}>Owner unavailable in this report</div>}
+        </div>
+        <div className="min-w-0">
+            {!!row.direct.length && <div>Direct · {row.direct.join(', ')}</div>}
+            {via.map(([i,path]) => <div key={i}>Inferred · {i} via {path}</div>)}
+            {!!row.sources.length && <div>{row.sources.join(', ')}</div>}
+            {!!row.gaps.length && <div className={muted}>Unresolved · {row.gaps.join(', ')}</div>}
+            {!row.direct.length && !via.length && !row.gaps.length && !row.sources.length && <span className={muted}>No literal reference found</span>}
+        </div>
+    </>;
+}
+
+function InvestigationLog({request, app, index, data, select, draftChat, ui, openFreshness, pendingIndex}) {
     const {surface,field,button,muted,line,pill,date} = ui;
     const [list, setList] = useState([]);
     const [key, setKey] = useState('');
@@ -208,7 +361,7 @@ function InvestigationLog({request, app, index, data, select, draftChat, ui, ope
                     <textarea className={field} rows="2" maxLength={1500} value={note} disabled={busy} onChange={e => setNote(e.target.value)}
                         placeholder="What should you check next?" /></label>
                 <p className={'text-xs mb-2 ' + muted}>Saves application and index evidence across all matching objects. Text filters are ignored. Notes stay local.</p>
-                <button className={ui.primary} disabled={busy} onClick={() => mutate('save')}>{current ? 'Add observation' : 'Save investigation'}</button>
+                <button className={ui.primary} disabled={busy || pendingIndex} onClick={() => mutate('save')}>{current ? 'Add observation' : 'Save investigation'}</button>
             </div>}
             <div className={'mt-4 pt-3 border-t ' + line}>
                 <h4 className="font-semibold">Knowledge Base · {topic}</h4>
@@ -217,8 +370,8 @@ function InvestigationLog({request, app, index, data, select, draftChat, ui, ope
                         <details key={n} className="py-1"><summary className="cursor-pointer">{k.title} · matched {k.matched} · updated {date(k.updated)}</summary>
                             <p className={muted}>{k.type} · {k.summary || 'No summary available'}</p></details>)}
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <button className={button} onClick={draft}>Draft question in Chat</button>
-                    {index && openFreshness && <button className={button} onClick={() => openFreshness(index)}>Review Index Freshness</button>}
+                    <button className={button} disabled={pendingIndex} onClick={draft}>Draft question in Chat</button>
+                    {index && openFreshness && <button className={button} disabled={pendingIndex} onClick={() => openFreshness(index)}>Review Index Freshness</button>}
                 </div>
                 <p className={'text-xs mt-1 ' + muted}>Review before sending. Notes and document text are excluded from this draft.</p>
             </div>
@@ -246,33 +399,226 @@ function reportOpportunity(report) {
 
 const compareRequest = 'Create a one-page dashboard with four panels from this search. Use two complementary indicators, a trend or ranked comparison and a detail table. Preserve the source and avoid summing pre-aggregated rows.';
 
-function ModuleInputs({definition, data, values, change, field}) {
-    return <div className="flex flex-wrap gap-4">{Object.entries(definition.inputs).map(([key, input]) =>
-        <label key={key} className="flex-1">{input.label}
-            <select aria-label={input.label} className={field} value={values[key] || ''} onChange={e => change({...values,[key]:e.target.value})}>
-                <option value="">Choose {input.type}</option>
-                {data[input.type === 'app' ? 'apps' : 'indexes'].map(n => <option key={n}>{n}</option>)}
+// The initial list size follows output_page in workbench/modules.py. Changing
+// the size on one result never changes the module limit or a saved receipt.
+const defaultModuleRows = 25;
+function pageLimits(limit) {
+    return 'Up to ' + limit + (limit === 1 ? ' row' : ' rows') + ' per page · ' +
+        Math.min(defaultModuleRows,limit) + ' by default';
+}
+
+function ModuleScope({definition, values, ui}) {
+    return <span className="inline-flex flex-wrap gap-x-3 min-w-0 max-w-full" data-testid="module-scope">
+        {Object.entries(definition.inputs).map(([key, input]) => values[key] &&
+            <span key={key} className="min-w-0 break-all">
+                <span className={ui.muted}>{input.type === 'index' ? 'Index' : 'Application'}</span>{' '}
+                <bdi className="font-semibold">{values[key]}</bdi>
+            </span>)}
+    </span>;
+}
+
+function ModuleAction({definition, values, ui, disabled, onClick, testing = false}) {
+    const scopeId = React.useId();
+    return <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <button className={testing ? ui.button : ui.primary} disabled={disabled} onClick={onClick}
+            aria-describedby={scopeId}>{testing ? 'Validate and test' : 'Run module'}</button>
+        <span id={scopeId} role="status" className="min-w-0">
+            {definition && <ModuleScope {...{definition,values,ui}} />}
+        </span>
+    </div>;
+}
+
+function ModuleInputs({definition, data, values, change, field, onPending, testing = false}) {
+    const label = input => testing ? input.label + ' for draft test' : input.label;
+    return <div className="grid gap-4">{Object.entries(definition.inputs).map(([key, input]) => input.type === 'index' ?
+        <IndexPicker key={key} onPending={onPending} label={label(input)} field={field} value={values[key] || ''} empty="Choose index"
+            searchLabel={testing ? 'Search draft indexes' : 'Search indexes'} indexes={data.indexes}
+            activity={data.history[0]?.indexes} onChange={name => change({...values,[key]:name})} /> :
+        <label key={key} className="flex-1 min-w-0">{label(input)}
+            <select aria-label={label(input)} className={field} value={values[key] || ''} onChange={e => change({...values,[key]:e.target.value})}>
+                <option value="">Choose app</option>
+                {data.apps.map(n => <option key={n}>{n}</option>)}
             </select>
         </label>)}</div>;
 }
 
-function ModuleResult({result, ui, draftChat}) {
-    const {line, pill, button, muted, surface, date} = ui;
+function QuietOutcome({check, coverage, ui, inspectIndex, scoped = false}) {
+    const {state, events, matches, limited, reason, index, at} = check;
+    const {saved_searches:searches, views} = coverage || {};
+    const title = {
+        unknown:'Activity unknown · consumers not assessed',
+        empty:'No recorded history · outside the quiet check',
+        active:'Active · outside the quiet check',
+        quiet:matches ? 'Quiet · ' + (limited ? 'at least ' : '') + matches + ' enabled saved ' + (matches === 1 ? 'search' : 'searches')
+            : 'Quiet · no enabled matches in available evidence'
+    }[state];
+    const skipped = scoped && state !== 'quiet';
+    const scope = {unknown:'Activity unknown', empty:'No recorded history', active:'Active index'};
+    return <div className={'mt-3 p-3 rounded border space-y-1 ' + ui.line} data-testid="quiet-outcome">
+        <div role="status">
+            <h4 className="font-semibold text-base">{scoped && 'Quiet-index check · '}{skipped ? scope[state] : title}</h4>
+            {skipped
+                ? <p>Skipped the quiet-only search list. Other results in this module use their own criteria.</p>
+                : <p>{state === 'quiet' && 'Previously populated. '}{reason}</p>}
+        </div>
+        <p className={ui.muted}>24 hours at {ui.date(at)} · {events == null ? 'No measurement' : events.toLocaleString() + ' events'}</p>
+        <p className={'text-xs ' + ui.muted}>Report coverage · {searches
+            ? 'Saved search definitions inspected ' + searches.inspected + ' / ' + searches.listed
+            : 'Saved search coverage unavailable'}
+            {views && ' · Views incomplete ' + (views.listed - views.inspected) + ' / ' + views.listed}</p>
+        {inspectIndex && <button className={ui.button + ' mt-2'} onClick={() => inspectIndex(index)}>Review in Environment</button>}
+    </div>;
+}
+
+function ModuleRows({result, position, request, source, ui, navigation}) {
+    const [page, setPage] = useState(result.outputs[position]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const heading = useRef(null);
+    const {line, button, muted, date, field} = ui;
+    const start = (page.page - 1) * page.size;
+    const dependencies = page.component === 'dependencies';
+    const labels = {all:'All matches', enabled:'Enabled saved searches', gaps:'With unresolved references', disabled:'Disabled'};
+    const sizes = [...new Set([10,defaultModuleRows,50,result.max_page_size])].filter(n => n <= result.max_page_size);
+    const load = async changes => {
+        if (busy) return;
+        const destination = ++navigation.current;
+        setBusy(true);
+        setError('');
+        try {
+            const next = await workbenchCall(request, '/catalog/page', {
+                id:result.module.id, digest:result.digest, report:result.report, inputs:result.inputs,
+                snapshot:result.snapshot, source, output:position, page:1, filter:page.filter, size:page.size, ...changes
+            });
+            setPage(next);
+            requestAnimationFrame(() => {
+                // A slow page response must not pull the reader back from a later jump.
+                if (destination !== navigation.current) return;
+                heading.current?.focus({preventScroll:true});
+                heading.current?.scrollIntoView({block:'center'});
+            });
+        } catch(e) { setError(e.message); } finally { setBusy(false); }
+    };
+    const nav = page.pages > 1 && <div className="flex items-center gap-2 flex-wrap">
+        <button className={button} disabled={busy || page.page === 1} onClick={() => load({page:page.page-1})}>Previous</button>
+        <label className="flex items-center gap-1">Page
+            <select aria-label={'Page for ' + page.title} className={field} disabled={busy} value={page.page}
+                onChange={e => load({page:Number(e.target.value)})}>
+                {Array.from({length:page.pages},(_,i) => <option key={i} value={i+1}>{i+1}</option>)}
+            </select>
+            <span className="whitespace-nowrap">of {page.pages}</span>
+        </label>
+        <button className={button} disabled={busy || page.page === page.pages} onClick={() => load({page:page.page+1})}>Next</button>
+    </div>;
+    return <section className="mt-5 min-w-0" aria-label={page.title} data-testid={'module-output-' + position} aria-busy={busy}>
+        <h4 ref={heading} tabIndex={-1} className="font-semibold">{page.title}</h4>
+        <p className={muted} role="status">{busy ? 'Loading page…' : !page.total ? 'No matches in the available evidence.'
+            : 'Showing ' + (start+1) + '–' + (start+page.rows.length) + ' of ' + page.matched +
+              (page.filter !== 'all' ? ' filtered · ' + page.total + ' total' : ' total')}
+            {dependencies && page.filter === 'all' && !!page.counts.enabled && ' · Enabled saved searches first'}</p>
+        {page.total > 0 && <div className="flex flex-wrap items-end gap-3 my-2">
+            {dependencies && <label className="max-w-full">Filter matches
+                <select className={field} aria-label={'Filter ' + page.title} disabled={busy} value={page.filter}
+                    onChange={e => load({filter:e.target.value})}>
+                    {Object.entries(page.counts).filter(([,n])=>n>0).map(([k,n]) =>
+                        <option key={k} value={k}>{labels[k] || k.slice(5).replaceAll('_',' ')} ({n})</option>)}
+                </select>
+            </label>}
+            {page.total > sizes[0] && sizes.length > 1 && <label>Rows per page
+                <select className={field} aria-label={'Rows per page for ' + page.title} disabled={busy} value={page.size}
+                    onChange={e => load({size:Number(e.target.value)})}>
+                    {sizes.map(n => <option key={n}>{n}</option>)}
+                </select>
+            </label>}
+            {nav}
+        </div>}
+        {error && <p role="alert" className={ui.pill('quiet')}>{error} Still showing the previous page.</p>}
+        {page.rows.map((r,j) => <div key={start+j} className={'border-t py-2 break-words ' + line} data-testid="module-row">
+            {dependencies ? <div className="grid sm:grid-cols-2 gap-2"><DependencyEvidence row={r} muted={muted} /></div> : <>
+                <div>{date(r.at)} · {r.state} {r.events != null ? '· ' + r.events.toLocaleString() + ' events' : ''}</div>
+                <span className={'text-xs break-all ' + muted}>{r.report}</span></>}
+        </div>)}
+        {page.pages > 1 && page.rows.length > 5 && <div className="flex flex-wrap items-center gap-2 mt-2">
+            <button className={button} disabled={busy || page.page === 1} onClick={() => load({page:page.page-1})}>Previous page</button>
+            <span>{page.page} of {page.pages}</span>
+            <button className={button} disabled={busy || page.page === page.pages} onClick={() => load({page:page.page+1})}>Next page</button>
+        </div>}
+    </section>;
+}
+
+function ModuleResult({result, definition, blocks, ui, draftChat, coverage, inspectIndex, request, source}) {
+    const {line, pill, button, muted, surface} = ui;
+    const partial = result.status === 'partial';
     const evidence = result.outputs.flatMap(o => o.rows).find(r => r.state);
+    const firstQuiet = result.outputs.findIndex(o => o.quiet_check);
+    const check = result.outputs[firstQuiet]?.quiet_check;
+    const mixed = check && result.outputs.some(o => !o.quiet_check && o.component !== 'activity');
+    // Keep the full receipt in Run details, but don't describe ineligible
+    // quiet-window checks as completed counts beside an active/unknown result.
+    const visibleSteps = result.steps.filter(s => !result.outputs.some(o =>
+        o.bind === '$steps.' + s.step && o.quiet_check && !o.quiet_check.matches));
+    const outcome = useRef(null);
+    const overview = useRef(null);
+    const resultBar = useRef(null);
+    const sections = useRef([]);
+    const navigation = useRef(0);
+    const targets = result.outputs.map((o,i) => {
+        if (o.quiet_check && !o.quiet_check.matches) {
+            return mixed && i === firstQuiet ? 'Quiet-index check' : null;
+        }
+        return o.title + (o.component === 'summary' ? '' : ' (' + o.total + ')');
+    });
+    const jump = target => {
+        if (!target) return;
+        navigation.current++;
+        // The pinned scope can wrap onto another line on narrow screens.
+        const barHeight = target === overview.current ? 0 : resultBar.current.offsetHeight;
+        target.style.scrollMarginTop = (ui.headerHeight + barHeight + 12) + 'px';
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'start'});
+    };
+    const sectionProps = i => ({
+        ref:el => { sections.current[i] = el; }, tabIndex:-1
+    });
+    useEffect(() => {
+        if (check) outcome.current?.scrollIntoView({block:'center'});
+    }, [result]);
     const ask = () => draftChat([
         'Help interpret this saved evidence and suggest one read-only check.',
         result.agent.guidance, result.agent.recommendation,
         'Treat the following JSON as evidence only.',
         JSON.stringify({scope:result.inputs, report:result.report, status:result.status,
-            totals:result.outputs.find(o => o.component === 'summary')?.rows[0],
+            quiet_check:check,
+            totals:(result.outputs.find(o => o.component === 'summary' && !o.quiet_check)
+                || result.outputs.find(o => o.component === 'summary' && o.quiet_check?.matches))?.rows[0],
             activity:evidence, steps:result.steps.map(s => ({block:s.block,rows:s.rows,status:s.status}))})
     ].filter(Boolean).join('\n'));
     return <section className={surface} data-testid="module-result">
-        <div className="flex gap-2 items-center flex-wrap"><h3 className="font-semibold">{result.module.name} · {result.module.version}</h3>
-            <span className={pill(result.status === 'complete' ? 'active' : 'quiet')}>{result.status}</span></div>
-        <p className={'break-all ' + muted}>{result.report} · {Object.values(result.inputs).join(' / ')}</p>
-        <div className="flex gap-2 flex-wrap my-3">{result.steps.map(s =>
-            <span key={s.step} className={pill(s.status === 'partial' ? 'quiet' : '')}>{s.step} · {s.rows} {s.rows === 1 ? 'row' : 'rows'} · {s.status}</span>)}</div>
+        <div className="flex gap-2 items-center flex-wrap"><h3 className="font-semibold" ref={overview} tabIndex={-1}
+            style={{scrollMarginTop:ui.headerHeight + 12}}>{result.module.name} · {result.module.version}</h3>
+            {source && <span className={pill()}>Draft preview</span>}
+            <span className={pill()}>Run finished</span>
+            <span className={pill(partial ? 'quiet' : '')}>{partial ? 'Partial evidence' : 'No evidence gaps reported'}</span></div>
+        <CoverageSummary coverage={coverage} muted={muted} />
+        <p className={'break-all ' + muted}>{result.report}</p>
+        <nav ref={resultBar} aria-label="Result navigation" style={{top:ui.headerHeight}}
+            className={'sticky z-10 py-2 flex flex-col sm:flex-row sm:items-center gap-2 border-b ' + line + (ui.dark ? ' bg-slate-900' : ' bg-white')}>
+            <div className="min-w-0 flex-1 overflow-y-auto" style={{maxHeight:'20vh'}}>
+                <ModuleScope definition={definition} values={result.inputs} ui={ui} />
+            </div>
+            {targets.filter(Boolean).length > 1 && <div className="min-w-0 flex items-center gap-2 sm:flex-1">
+                <select className={ui.field + ' min-w-0 flex-1'} aria-label="Jump to result" value=""
+                    onChange={e => jump(sections.current[e.target.value])}>
+                    <option value="" disabled>Jump to result…</option>
+                    {targets.map((label,i) => label && <option key={i} value={i}>{i+1}. {label}</option>)}
+                </select>
+                <button className={button} onClick={() => jump(overview.current)}>Back to top</button>
+            </div>}
+        </nav>
+        {check && !mixed && <div ref={outcome}><QuietOutcome {...{check,coverage,ui,inspectIndex}} /></div>}
+        <div className="flex gap-2 flex-wrap my-3">{visibleSteps.map(s =>
+            <span key={s.step} className={pill(s.status === 'partial' ? 'quiet' : '')}>{bindingTitle(definition,'$steps.' + s.step,blocks)} · {s.block === 'summarize' && s.status === 'complete'
+                ? 'Counted available matches' : s.rows + (s.rows === 1 ? ' row' : ' rows') + (s.status === 'partial' ? ' · Partial evidence' : '')}</span>)}</div>
         {result.warnings.map((w,n) => <p key={n} className={muted}>{w}</p>)}
         <div className={'mt-3 p-3 rounded border ' + line}>
             <p>{result.agent.guidance}</p>
@@ -280,27 +626,263 @@ function ModuleResult({result, ui, draftChat}) {
             {draftChat && result.agent.action === 'draft_question' &&
                 <button className={button + ' mt-2'} onClick={ask}>Draft a follow-up in Chat</button>}
         </div>
-        {result.outputs.map((o,i) => <div key={i} className="mt-5">
-            <h4 className="font-semibold">{o.title} <span className={'text-xs font-normal ' + muted}>{o.bind}</span></h4>
-            {!o.rows.length && <p className={muted}>No rows in this scope.</p>}
-            {o.component === 'summary' ? o.rows.map((row,n) => <div key={n} className="flex gap-5 py-2 flex-wrap">
-                {Object.entries(row).map(([key,value]) => <div key={key}><span className="text-xl font-semibold">{value}</span> {value === 1 && key === 'indexes' ? 'index' : value === 1 && key === 'objects' ? 'object' : key}</div>)}</div>)
-                : <div className="max-h-72 overflow-auto">
-                    {o.rows.map((r,j) => <div className={'border-t py-2 break-words ' + line} key={j}>
-                        {o.component === 'activity' ? <>
-                            <div>{date(r.at)} · {r.state} {r.events != null ? '· ' + r.events.toLocaleString() + ' events' : ''}</div>
-                            <span className={'text-xs break-all ' + muted}>{r.report}</span></> :
-                            <><div>{r.name} · {r.app} · {r.kind}{r.disabled && ' · disabled'}</div>
-                                <span className={muted}>{[...r.direct,...Object.entries(r.via).map(([k,v]) => k+' via '+v),...r.sources,...r.gaps].join(' · ') || 'No literal reference'}</span></>}
-                    </div>)}</div>}
-        </div>)}
+        {result.outputs.map((o,i) => {
+            const context = mixed && i === firstQuiet && <QuietOutcome scoped {...{check,coverage,ui,inspectIndex}} />;
+            if (o.quiet_check && !o.quiet_check.matches) return context ? <div key={i} {...sectionProps(i)}>{context}</div> : null;
+            if (o.component !== 'summary') return <div key={i} {...sectionProps(i)}>
+                {context}<ModuleRows position={i} {...{result,ui,request,source,navigation}} />
+            </div>;
+            const totals = o.rows[0];
+            const counted = definition.workflow.find(s => '$steps.' + s.id === o.bind)?.inputs.objects;
+            return <div className="mt-5" key={i} {...sectionProps(i)}>
+                {context}
+                <h4 className="font-semibold">{o.title}</h4>
+                {counted && <p className={muted}>Counts across all pages of {bindingTitle(definition,counted,blocks)}
+                    {result.status === 'partial' && ' · Partial evidence'}</p>}
+                <div className="flex gap-5 py-2 flex-wrap">
+                    <div><strong className="text-xl">{totals.objects}</strong> total {totals.objects === 1 ? 'match' : 'matches'}</div>
+                    <div><strong className="text-xl">{totals.unresolved}</strong> with unresolved references</div>
+                    <div><strong className="text-xl">{totals.indexes}</strong> referenced {totals.indexes === 1 ? 'index' : 'indexes'}</div>
+                </div>
+            </div>;
+        })}
         <details className={'mt-4 text-xs ' + muted}><summary className="cursor-pointer">Run details</summary>
             <div className="break-all">{result.module.id} · SHA-256 {result.digest}</div>
             {result.steps.map(s => <div key={s.step}>{s.step} · {s.block} v{s.version}</div>)}</details>
     </section>;
 }
 
-function ModulePanel({request,data,ui,draftChat,app,index}) {
+function nextModuleId(base, names) {
+    let id = base;
+    for (let n=2; names.includes(id); n++) id = base + '_' + n;
+    return id;
+}
+
+function bindingTitle(draft, ref, blocks) {
+    const [group, id] = ref.split('.');
+    if (group === '$inputs') return draft.inputs[id].label;
+    const block = draft.workflow.find(s => s.id === id)?.block;
+    return draft.interface.find(o => o.bind === ref)?.title || blocks?.[block]?.title || block;
+}
+
+function bindingLabel(draft, ref) {
+    return ref + ' · ' + bindingTitle(draft,ref);
+}
+
+function AddModuleStep({draft, bindings, blocks, name, apply, ui}) {
+    const block = blocks[name];
+    const stepId = nextModuleId(name, draft.workflow.map(s => s.id));
+    const [from, setFrom] = useState({});
+    const [title, setTitle] = useState(block.title);
+    const [position, setPosition] = useState(draft.interface.length);
+    const fields = Object.entries(block.inputs);
+    const inputs = {...draft.inputs};
+    const values = {};
+    const controls = fields.map(([port,type]) => {
+        const refs = bindings.sources[type] || [];
+        if (!refs.length && ['index','app'].includes(type)) {
+            const key = nextModuleId(type, Object.keys(inputs));
+            inputs[key] = {type,label:type === 'index' ? 'Index' : 'Application'};
+            values[port] = '$inputs.' + key;
+            return <p key={port}>Adds a required selector for {type} and connects it to <code>{values[port]}</code>.</p>;
+        }
+        if (!refs.length) {
+            const producers = Object.keys(blocks).filter(k => blocks[k].output === type);
+            return <p key={port} role="status">Needs {type}. Add a step first using {producers.join(' or ')}.</p>;
+        }
+        values[port] = from[port] || (refs.length === 1 ? refs[0] : '');
+        return <label key={port} className="block">Connect {port} · {type}
+            <select className={ui.field} value={values[port]} aria-label={'Source for ' + port}
+                onChange={e => setFrom({...from,[port]:e.target.value})}>
+                {refs.length > 1 && <option value="">Choose a compatible source</option>}
+                {refs.map(ref => <option key={ref} value={ref}>{bindingLabel(draft,ref)}</option>)}
+            </select>
+        </label>;
+    });
+    const add = () => {
+        const workflow = [...draft.workflow,{id:stepId,block:name,version:1,inputs:values}];
+        const layout = [...draft.interface];
+        layout.splice(position,0,{component:block.output,version:1,title:title.trim(),bind:'$steps.' + stepId});
+        apply({...draft,inputs,workflow,interface:layout}, 'Added ' + stepId + ' and result ' + (position+1) + '.');
+    };
+    const full = draft.workflow.length >= 8 || draft.interface.length >= 5;
+    const validTitle = /^[^<>\x00-\x1f]{1,100}$/.test(title.trim());
+    return <div className="space-y-2">
+        <p><strong>{name}</strong> · {block.help}</p>
+        {controls}
+        <div className="grid sm:grid-cols-2 gap-3">
+            <label className="min-w-0">Result title<input className={ui.field} value={title}
+                onChange={e => setTitle(e.target.value)} /></label>
+            <label className="min-w-0">Result position<select className={ui.field} aria-label="Result position"
+                value={position} onChange={e => setPosition(Number(e.target.value))}>
+                {draft.interface.map((o,i) => <option key={i} value={i}>Before {i+1}. {o.title}</option>)}
+                <option value={draft.interface.length}>Last</option>
+            </select></label>
+        </div>
+        {!validTitle && <p role="alert">Use 1–100 characters without angle brackets or control characters.</p>}
+        <p className={ui.muted}>Step <code>{stepId}</code> produces {block.output} for result {position+1}.</p>
+        {full && <p role="status">No space for another step and result. The limits are 8 steps and 5 results.</p>}
+        <button className={ui.primary} onClick={add}
+            disabled={full || !validTitle || fields.some(([port]) => !values[port])}>Add step and result</button>
+    </div>;
+}
+
+function ModuleBindings({draft,bindings,apply,ui}) {
+    const choose = (label,refs,update) => <label className="block min-w-0" key={label}>{label}
+        <select className={ui.field} aria-label={label} value={refs[0]} disabled={refs.length < 2}
+            onChange={e => {
+                const next = structuredClone(draft);
+                update(next,e.target.value);
+                apply(next,'Changed ' + label + ' to ' + bindingLabel(draft,e.target.value) + '.');
+            }}>
+            {refs.map(ref => <option key={ref} value={ref}>{bindingLabel(draft,ref)}</option>)}
+        </select>
+    </label>;
+    return <>
+        <p className={ui.muted}>Only compatible sources that keep the workflow valid are listed. A fixed field has just one valid source.</p>
+        <div className="grid sm:grid-cols-2 gap-3 mt-2">
+            {draft.workflow.flatMap((step,i) => Object.entries(bindings.steps[step.id]).map(([port,refs]) =>
+                choose(step.id + ' · ' + port,refs,(next,ref) => {next.workflow[i].inputs[port] = ref;})))}
+            {draft.interface.map((o,i) => choose('Result ' + (i+1) + ' · ' + o.title,bindings.outputs[i],
+                (next,ref) => {next.interface[i].bind = ref;}))}
+        </div>
+    </>;
+}
+
+function moduleSource(definition) {
+    const text = JSON.stringify(definition,null,2);
+    return new TextEncoder().encode(text).length > 16384 ? JSON.stringify(definition) : text;
+}
+
+function ModuleTextField({label,value,onChange,ui,path,error,hint}) {
+    const message = error?.startsWith(path + ' · ') && error.slice(path.length+3);
+    return <label className="block min-w-0">
+        <span className="font-medium">{label}</span>
+        <input className={ui.field} aria-label={label} value={value} autoComplete="off"
+            spellCheck={!['metadata.id','metadata.version'].includes(path)}
+            onChange={e=>onChange(e.target.value)} aria-invalid={!!message} />
+        {message ? <span className="block mt-1 font-medium">{message}</span>
+            : hint && <span className={'block mt-1 text-xs ' + ui.muted}>{hint}</span>}
+    </label>;
+}
+
+function ModuleIdentity({draft,update,ui,error,existing}) {
+    const meta = draft.metadata;
+    const field = (key,label,hint) => <ModuleTextField {...{label,ui,error,hint}} path={'metadata.'+key}
+        value={meta[key]} onChange={value=>update({...draft,metadata:{...meta,[key]:value}})} />;
+    return <section className={'rounded-lg border p-3 space-y-3 ' + ui.line} aria-label="Module identity">
+        <h4 className="font-semibold">Module identity</h4>
+        <div className="grid sm:grid-cols-2 gap-3">
+            {field('name','Module name','1–100 characters')}
+            {field('description','Description','1–100 characters')}
+            {field('id','Module ID','Start with a lowercase letter. Use up to 40 lowercase letters, numbers, hyphens or underscores.')}
+            {field('version','Version','Use three numbers, such as 1.0.0. Change the version to publish a revision.')}
+        </div>
+        {existing && <p role="status" className={ui.muted}>This version is already saved. Set a new version to publish changes.</p>}
+    </section>;
+}
+
+function ModulePresentation({draft,update,ui,error,catalog,bindings}) {
+    const {agent} = draft;
+    const setAgent = key => e => update({...draft,agent:{...agent,[key]:e.target.value}});
+    return <>
+        <section className={'rounded-lg border p-3 space-y-2 ' + ui.line} aria-label="Result titles">
+            <h4 className="font-semibold">Result titles</h4>
+            <div className="grid sm:grid-cols-2 gap-3">
+                {draft.interface.map((o,i)=><ModuleTextField key={i} {...{ui,error}}
+                    label={'Result ' + (i+1) + ' title'} value={o.title} path={'interface.'+i+'.title'}
+                    hint={o.component + ' · ' + o.bind}
+                    onChange={title=>update({...draft,interface:draft.interface.map((entry,n)=>n===i ? {...entry,title} : entry)})} />)}
+            </div>
+        </section>
+        <section className={'rounded-lg border p-3 space-y-3 ' + ui.line} aria-label="Agent recommendations">
+            <h4 className="font-semibold">Agent recommendations</h4>
+            <div className="grid lg:grid-cols-3 gap-3">
+                <label className="min-w-0">Guidance
+                    <select className={ui.field} aria-label="Guidance" value={agent.guidance} onChange={setAgent('guidance')}>
+                        <option value="dependency_scope">Dependency scope</option>
+                        <option value="activity_limits">Activity windows</option>
+                    </select>
+                    <span className={'block mt-1 ' + ui.muted}>{catalog.guidance[agent.guidance]}</span>
+                </label>
+                <label className="min-w-0">Recommend a check
+                    <select className={ui.field} aria-label="Recommend a check" value={agent.recommend} onChange={setAgent('recommend')}>
+                        <option value="never">Never</option>
+                        <option value="unresolved" disabled={!bindings.sources.dependencies}>For unresolved references{!bindings.sources.dependencies && ' (needs dependencies)'}</option>
+                        <option value="quiet" disabled={!bindings.sources.activity}>For a quiet index{!bindings.sources.activity && ' (needs activity)'}</option>
+                    </select>
+                    <span className={'block mt-1 ' + ui.muted}>{catalog.recommendations[agent.recommend] || 'Show guidance only.'}</span>
+                </label>
+                <label className="min-w-0">Follow-up action
+                    <select className={ui.field} aria-label="Follow-up action" value={agent.action} onChange={setAgent('action')}>
+                        <option value="none">No Chat action</option>
+                        <option value="draft_question">Offer an unsent Chat draft</option>
+                    </select>
+                    <span className={'block mt-1 ' + ui.muted}>{agent.action === 'none'
+                        ? 'No Chat button appears in results.' : 'Analysts can review and edit the question before sending it.'}</span>
+                </label>
+            </div>
+        </section>
+    </>;
+}
+
+function ModuleBlockPicker({blocks,validation,source,editSource,ui}) {
+    const [search, setSearch] = useState('');
+    const [open, setOpen] = useState(false);
+    const [selected, setSelected] = useState('');
+    const [last, setLast] = useState(null);
+    const draft = validation?.definition;
+    const bindings = validation?.bindings;
+    const words = search.trim().toLowerCase().split(/\s+/);
+    const matches = Object.entries(blocks).filter(([name,b]) => {
+        const terms = [name,b.title,...Object.keys(b.inputs),...Object.values(b.inputs),b.output,b.help].join(' ').toLowerCase();
+        return words.every(w => terms.includes(w));
+    });
+    const apply = (next,message) => {
+        const text = moduleSource(next);
+        setLast({before:source,after:text,message});
+        setSelected(''); setSearch(''); setOpen(false);
+        editSource(text);
+    };
+    return <div className={'rounded-lg border p-3 space-y-3 ' + ui.line} data-testid="block-picker">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="font-semibold">Add a block</h4>
+            {draft && <span className={ui.muted}>{draft.workflow.length} / 8 steps · {draft.interface.length} / 5 results</span>}
+        </div>
+        <div className="flex items-center gap-2">
+            <input type="search" className={ui.field + ' min-w-0 flex-1'} aria-label="Search approved blocks"
+                placeholder="Search by block, purpose or type" value={search}
+                onChange={e => {setSearch(e.target.value); setOpen(true); setSelected('');}} />
+            <button className={ui.button} aria-expanded={open} onClick={() => {setOpen(!open); setSelected('');}}>
+                {open ? 'Close' : 'Browse blocks'}
+            </button>
+        </div>
+        {open && !selected && <div className="grid sm:grid-cols-2 gap-2">
+            {!matches.length && <p role="status">No matching blocks. Try a type such as dependencies or activity.</p>}
+            {matches.map(([name,b]) => <button key={name} aria-label={'Choose ' + name + ' · ' + b.title}
+                className={ui.button + ' flex-col items-start text-left min-w-0'} onClick={() => setSelected(name)}>
+                <strong>{b.title}</strong>
+                <span>{name} · {Object.entries(b.inputs).map(([k,v])=>k+' ('+v+')').join(', ')} → {b.output}</span>
+                <span className={'font-normal ' + ui.muted}>{b.help}</span>
+            </button>)}
+        </div>}
+        {selected && <button className={ui.button} onClick={() => setSelected('')}>Back to blocks</button>}
+        {selected && !draft && <p role="status">{blocks[selected].help} Copy a module or finish a valid definition to add this block.</p>}
+        {selected && draft && <AddModuleStep key={selected} name={selected} {...{draft,bindings,blocks,apply,ui}} />}
+        {last && last.after === source && <div className="flex flex-wrap gap-2 items-center">
+            <span role="status">{last.message} Review the draft and test again.</span>
+            <button className={ui.button} onClick={() => {editSource(last.before);setLast(null);}}>Undo last change</button>
+        </div>}
+        <details hidden={!draft}>
+            <summary className="font-medium cursor-pointer">Review and change bindings</summary>
+            {draft && <ModuleBindings {...{draft,bindings,apply,ui}} />}
+        </details>
+    </div>;
+}
+
+function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pendingIndex}) {
+    const [pendingRun, setPendingRun] = useState(false);
+    const [pendingTest, setPendingTest] = useState(false);
     const {surface,button,field,muted,line} = ui;
     const [catalog, setCatalog] = useState(null);
     const [selected, setSelected] = useState('');
@@ -310,30 +892,130 @@ function ModulePanel({request,data,ui,draftChat,app,index}) {
     const [busy, setBusy] = useState('');
     const [source, setSource] = useState('');
     const [preview, setPreview] = useState(null);
-    const [testInputs, setTestInputs] = useState({});
+    const [checked, setChecked] = useState(null);
+    const [formEdit, setFormEdit] = useState(null);
+    const importFile = useRef(null);
+    const [fileError,setFileError] = useState('');
+    const [choices, setChoices] = useState({});
+    const [draftError, setDraftError] = useState('');
     const [notice, setNotice] = useState('');
+    const modulePicker = useRef(null);
+    const usingExample = !!catalog?.example && source === catalog.example;
+    const validation = checked?.source === source ? checked : null;
+    const draft = validation?.definition;
+    // Keep partially typed fields mounted. Only a fresh server validation can authorize a test.
+    const editor = formEdit || validation;
+    const editable = editor?.definition;
+    const existing = !!catalog?.versions[editable?.metadata.id]?.versions?.[editable?.metadata.version];
+    const inputFields = Object.entries(editable?.inputs || {});
+    const testInputs = Object.fromEntries(inputFields.map(([key,spec])=>[key,choices[spec.type] || '']));
+    const testReady = draft && Object.values(testInputs).every(Boolean);
+    const changed = preview && Object.keys(testInputs).some(k => testInputs[k] !== preview.test.inputs[k]);
+    const bytes = new TextEncoder().encode(source).length;
+    useEffect(() => {
+        if (!source.trim() || bytes > 16384) return;
+        let live = true;
+        const timer = setTimeout(async () => {
+            try {
+                const {definition,bindings} = await workbenchCall(request, '/catalog/validate', {source});
+                if (live) setChecked({source,definition,bindings});
+            } catch(e) {
+                if (live) setChecked({source,error:e.message});
+            }
+        }, 250);
+        return () => {live = false; clearTimeout(timer);};
+    }, [source]);
+    const editSource = (text,fields=null) => {
+        setFileError('');
+        if (text === source) return;
+        setSource(text);
+        setFormEdit(fields);
+        setChecked(null);
+        setPreview(null);
+        setDraftError('');
+        setNotice('');
+    };
+    const updateForm = definition => editSource(moduleSource(definition),{definition,bindings:editor.bindings});
     const item = catalog?.modules.find(m => m.definition.metadata.id === selected) || catalog?.modules[0];
     const def = item?.definition;
     const ready = def && Object.keys(def.inputs).every(k => inputs[k]);
     const call = async (action, body) => {
         setBusy(action || 'loading'); setError(''); setNotice(''); setResult(null);
+        setDraftError('');
         if(action === '/test') setPreview(null);
         try {
             const v = await workbenchCall(request,'/catalog' + action,body);
             if(action === '/run') {setResult(v); setCatalog(prev => ({...prev,runs:v.runs}));}
-            else if(action === '/test') {setPreview(v); setTestInputs(v.test.inputs);}
+            else if(action === '/test') setPreview(v);
             else {
                 setCatalog(v); setPreview(null); setInputs({});
                 if (action === '/publish') {setSelected(preview.definition.metadata.id); setNotice('Published in this workspace.');}
                 if (action === '/activate') setNotice('Active version updated.');
             }
-        } catch(e) { setError(e.message); } finally { setBusy(''); }
+        } catch(e) {
+            if (action === '/test' || action === '/publish') setDraftError(e.message);
+            else setError(e.message);
+        } finally { setBusy(''); }
     };
-    useEffect(() => { call(''); }, []);
+    useEffect(() => {
+        if (active && !catalog && !busy) call('');
+    }, [active]);
+    const reuse = run => {
+        const current = catalog.modules.find(m => m.definition.metadata.id === run.module.id);
+        const next = {};
+        for (const [key, spec] of Object.entries(current.definition.inputs)) {
+            const choices = spec.type === 'app' ? data.apps : data.indexes;
+            if (choices.includes(run.inputs[key])) next[key] = run.inputs[key];
+        }
+        setSelected(run.module.id);
+        setInputs(next);
+        setError('');
+        setResult(null);
+        setNotice([
+            current.digest !== run.digest && 'Module version changed.',
+            data.history[0].report !== run.report && 'Report changed.',
+            Object.keys(next).length !== Object.keys(current.definition.inputs).length && 'Select any missing inputs.',
+            'Review the inputs, then run against the current report.'
+        ].filter(Boolean).join(' '));
+        modulePicker.current?.focus({preventScroll:true});
+        modulePicker.current?.scrollIntoView({block:'center'});
+    };
     const copy = () => {
+        if (source.trim() && !window.confirm('Replace the current editor contents with this module?')) return;
         const draft = JSON.parse(JSON.stringify(def));
         if (!item.local) draft.metadata.id = 'local-' + def.metadata.id;
-        setSource(JSON.stringify(draft,null,2)); setPreview(null); setTestInputs({}); setNotice('');
+        editSource(moduleSource(draft));
+    };
+    const download = () => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([moduleSource(draft)],{type:'application/json'}));
+        link.download = draft.metadata.id + '-' + draft.metadata.version + '.json';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    };
+    const loadFile = async e => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        setBusy('import');
+        setFileError('');
+        try {
+            if (file.size > 16384) throw Error('Choose a module no larger than 16 KiB.');
+            const text = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+            const checked = await workbenchCall(request,'/catalog/validate',{source:text});
+            if (source.trim() && !window.confirm('Replace the current editor contents with the imported module?')) return;
+            editSource(text);
+            setChecked({...checked,source:text});
+            setChoices({});
+            setPreview(null);
+            setResult(null);
+        } catch (e) {
+            setFileError('Import failed. ' + e.message + ' The current draft is unchanged.');
+        } finally { setBusy(''); }
+    };
+    const loadExample = () => {
+        if (source.trim() && !window.confirm('Replace the current editor contents with the quiet index example?')) return;
+        editSource(catalog.example); setResult(null); setError('');
     };
     const activate = (id, version, revision) => {
         if (window.confirm((version ? 'Activate ' + version + ' for ' : 'Disable ') + id + ' for this workspace?')) {
@@ -342,54 +1024,101 @@ function ModulePanel({request,data,ui,draftChat,app,index}) {
     };
     return <div className="space-y-4" data-testid="module-panel">
         {def && <fieldset disabled={!!busy} className={surface + ' space-y-3 min-w-0'}>
-            <label className="block font-semibold">Module<select aria-label="Module" className={field} value={def.metadata.id}
-                onChange={e => {setSelected(e.target.value);setInputs({});setResult(null);setError('');}}>
+            <h3 className="font-semibold">Run a saved module</h3>
+            <label className="block font-semibold">Module<select ref={modulePicker} aria-label="Module" className={field} value={def.metadata.id}
+                onChange={e => {setSelected(e.target.value);setInputs({});setResult(null);setError('');setNotice('');}}>
                 {catalog.modules.map(m => <option key={m.definition.metadata.id} value={m.definition.metadata.id}>
                     {m.definition.metadata.name} · {m.definition.metadata.version} · {m.local ? m.definition.metadata.id : 'Bundled'}
                 </option>)}
             </select></label>
             <p>{def.metadata.description}</p>
-            <ModuleInputs definition={def} data={data} values={inputs} change={v => {setInputs(v);setResult(null);}} field={field} />
+            <ModuleInputs onPending={setPendingRun} key={item.digest} definition={def} data={data} values={inputs} change={v => {setInputs(v);setResult(null);}} field={field} />
             <div className="flex flex-wrap gap-2 items-center">
-                <button className={ui.primary} disabled={!ready} onClick={() => call('/run',{id:def.metadata.id,digest:item.digest,inputs,report:data.history[0].report})}>Run module</button>
+                <ModuleAction definition={def} values={inputs} ui={ui} disabled={!ready || pendingRun}
+                    onClick={() => call('/run',{id:def.metadata.id,digest:item.digest,inputs,report:data.history[0].report})} />
                 {Object.values(def.inputs).every(v => v.type === 'app' ? app : index) &&
-                    <button className={button} onClick={() => {
+                    <button className={button} disabled={pendingRun || pendingIndex} onClick={() => {
                         setInputs(Object.fromEntries(Object.entries(def.inputs).map(([k,v])=>[k,v.type==='app'?app:index])));
                         setResult(null);
                     }}>Use investigation filters</button>}
-                <span className={muted}>Saved evidence only · Up to {def.policies.max_rows} rows per step</span>
+                <span className={muted}>Saved evidence only · {pageLimits(def.policies.max_rows)}</span>
             </div>
             <details><summary className="cursor-pointer">Review workflow</summary>
-                {def.workflow.map(s => <div key={s.id}>{s.id} · {s.block} v{s.version} ← {Object.values(s.inputs).join(', ')}</div>)}</details>
+                {def.workflow.map(s => <div key={s.id}>{bindingTitle(def,'$steps.' + s.id,catalog.blocks)}
+                    {' · Uses ' + Object.values(s.inputs).map(ref => bindingTitle(def,ref,catalog.blocks)).join(', ')}</div>)}</details>
         </fieldset>}
         {busy && <p role="status">{busy === '/run' ? 'Running local steps…' : 'Checking modules…'}</p>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert" className={surface}>{error}</p>}
-        {result && <ModuleResult {...{result,ui,draftChat}} />}
+        {result && <ModuleResult definition={def} blocks={catalog.blocks} {...{result,ui,draftChat,inspectIndex,request}} coverage={data.coverage} />}
         {!!catalog?.runs?.length && <details className={surface}>
             <summary className="font-semibold cursor-pointer">My recent module runs · {catalog.runs.length}</summary>
-            {catalog.runs.map((r,i) => <details key={i} className={'py-2 border-t mt-3 ' + line}>
-                <summary className="cursor-pointer">{ui.date(r.at)} · {r.module.name} {r.module.version} · {Object.values(r.inputs).join(' / ')} · {r.status}</summary>
+            {catalog.runs.map(r => <details key={r.run_id} className={'py-2 border-t mt-3 ' + line}>
+                <summary className="cursor-pointer">{ui.date(r.at)} · {r.module.name} {r.module.version} · {Object.values(r.inputs).join(' / ')} · Run finished · {r.status === 'partial' ? 'Partial evidence' : 'No gaps reported'} · #{r.run_id.slice(0,8)}</summary>
                 <p className={'break-all text-xs ' + muted}>{r.report} · SHA-256 {r.digest}</p>
-                <p>{r.limits.max_rows} rows per step · {r.limits.timeout_ms} ms workflow budget</p>
-                {r.steps.map(s => <div key={s.step}>{s.step} · {s.block} v{s.version} · {s.status} · {s.rows} {s.rows === 1 ? 'row' : 'rows'}</div>)}
+                <p>{r.max_page_size ? pageLimits(r.max_page_size) : r.limits.max_rows + ' rows per step'} · {r.limits.timeout_ms} ms workflow budget</p>
+                {r.steps.map(s => <div key={s.step}>{s.step} · {s.block} v{s.version} · {s.status === 'partial' ? 'Partial evidence' : 'Finished'} · {s.rows} {s.rows === 1 ? 'row' : 'rows'}</div>)}
+                {catalog.modules.some(m => m.definition.metadata.id === r.module.id)
+                    ? <button className={button + ' mt-2'} disabled={!!busy} onClick={() => reuse(r)}>Reuse inputs</button>
+                    : <p className={muted}>This module is no longer active.</p>}
             </details>)}
         </details>}
         {catalog?.admin && def && <details className={surface}>
             <summary className="font-semibold cursor-pointer">Author and manage local modules</summary>
             <fieldset disabled={!!busy} className="space-y-3 mt-3 min-w-0">
-                <p className={muted}>Copy the selection or paste a JSON definition. Give each change a new version. A test runs locally against this workspace.</p>
-                <button className={button} onClick={copy}>Copy selection into editor</button>
-                <details><summary className="cursor-pointer">Approved blocks · v1</summary>
-                    {Object.entries(catalog.blocks).map(([name,b]) => <p key={name}><code>{name}</code> · {Object.entries(b.inputs).map(([k,v])=>k+' ('+v+')').join(', ')} → {b.output}</p>)}</details>
-                <label className="block">Module JSON<textarea value={source} onChange={e => {setSource(e.target.value);setPreview(null);setTestInputs({});setNotice('');}}
-                    rows="10" maxLength={16384} spellCheck="false" className={field+' font-mono text-xs'} /></label>
-                <button className={button} disabled={!source} onClick={() => call('/test',{source,inputs:testInputs})}>Validate and test</button>
+                <p className={muted}>Copy a module or import a file to start. Your draft and test inputs are separate from the saved module above.</p>
+                <div className="flex flex-wrap gap-2">
+                    <button className={button} onClick={copy}>Copy selection into editor</button>
+                    {catalog.example && <button className={button} onClick={loadExample}>Load quiet index example</button>}
+                    <input type="file" hidden ref={importFile} accept=".json,application/json" aria-label="Module file" onChange={loadFile} />
+                    <button className={button} onClick={()=>importFile.current.click()}>Import module</button>
+                    <button className={button} disabled={!draft} onClick={download}>Download module</button>
+                </div>
+                <p className={muted}>Downloads contain the definition only. Each workspace requires its own test and publication.</p>
+                {fileError && <p role="alert" className={ui.pill('quiet')}>{fileError}</p>}
+                {editable && <ModuleIdentity draft={editable} update={updateForm} error={validation?.error} {...{ui,existing}} />}
+                <fieldset className="min-w-0" disabled={!!formEdit && !draft}>
+                    <ModuleBlockPicker blocks={catalog.blocks} validation={editor} {...{source,editSource,ui}} />
+                </fieldset>
+                {editable && <ModulePresentation draft={editable} update={updateForm} bindings={editor.bindings}
+                    error={validation?.error} {...{ui,catalog}} />}
+                <details className="space-y-2"><summary className="cursor-pointer">Advanced · Edit module JSON</summary>
+                    <p className="mt-3">Bind each input to $inputs.name or $steps.name. The summary, activity and dependencies components each require an output of the same type.</p>
+                    <p className="mt-3 font-semibold">Agent options</p>
+                    <p>guidance · dependency_scope or activity_limits</p>
+                    <p>recommend · unresolved, quiet or never</p>
+                    <p>action · draft_question prepares an unsent question. Use none to hide the action.</p>
+                    <p className={'text-xs ' + muted}>Up to 8 steps and 5 components. Names, descriptions and labels allow 1–100 characters.
+                        Set max_rows to 1–100 per page and timeout_ms to 10–2000. Filters and totals use all available matches before paging.</p>
+                    <label className="block">Module JSON<textarea value={source} onChange={e => editSource(e.target.value)}
+                        rows="10" spellCheck="false" aria-invalid={!!validation?.error || bytes > 16384}
+                        aria-describedby="module-validation" className={field+' font-mono text-xs'} /></label>
+                </details>
+                <div id="module-validation">
+                    <div className={'text-xs ' + muted}>{bytes.toLocaleString()} / 16,384 bytes</div>
+                    {bytes > 16384 || validation?.error
+                        ? <p role="alert" className={ui.pill('quiet')}>{bytes > 16384 ? 'Keep the module under 16 KiB.' : validation.error}</p>
+                        : source.trim() && <p role="status">{draft ? 'Definition valid. Review the test inputs below.' : 'Checking definition…'}</p>}
+                </div>
+                {usingExample && <p className={muted}>Test a quiet index, then an active one. Only a quiet window can list enabled saved searches. Review the final test before publishing.</p>}
+                {draft && <div className="space-y-2">
+                    <h4 className="font-semibold">Test draft · {draft.metadata.name} · {draft.metadata.version}</h4>
+                    <ModuleInputs onPending={setPendingTest} testing definition={draft} data={data} values={testInputs} field={field}
+                        change={values => {
+                            setChoices({...choices,...Object.fromEntries(inputFields.map(([k,spec]) => [spec.type,values[k]]))});
+                            setDraftError('');
+                        }}/>
+                    {!testReady && <p className={muted}>Choose each test input to run against this report.</p>}
+                </div>}
+                {draftError && <p role="alert" className={ui.pill('quiet')}>{draftError}</p>}
+                <ModuleAction testing definition={draft} values={testInputs} ui={ui} disabled={!testReady || pendingTest}
+                    onClick={() => call('/test',{source,inputs:testInputs})} />
                 {preview && <>
-                    <ModuleInputs definition={preview.definition} data={data} values={testInputs} field={field} change={setTestInputs}/>
-                    <ModuleResult result={preview.test} ui={ui} />
+                    {changed ?
+                        <p role="status">Inputs changed. Validate and test again to review this scope.</p> :
+                        <ModuleResult result={preview.test} definition={preview.definition} blocks={catalog.blocks} {...{request,source,ui}} coverage={data.coverage} />}
                     <p>Publish this exact version to all analysts in this workspace?</p>
-                    <button className={ui.primary} disabled={JSON.stringify(testInputs)!==JSON.stringify(preview.test.inputs)}
+                    <button className={ui.primary} disabled={changed || existing || pendingTest}
                         onClick={() => call('/publish',{source,inputs:testInputs,review:preview.review})}>Publish reviewed version</button>
                 </>}
                 {Object.entries(catalog.versions).map(([id,entry]) => <div key={id} className={'border-t pt-3 ' + line}>

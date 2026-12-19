@@ -1,8 +1,12 @@
-# Discovery Companion for Splunk 0.4.0
+# Discovery Companion for Splunk
 
-This optional app adds five MCP tools and an administrator status page for [Index Freshness](../docs/INDEX_FRESHNESS.md). The first release supports one search head with local event indexes. The Splunk app ID remains `discovery_companion_lab` so existing registrations, local settings and the duplicate-submission ledger survive upgrades. The supported search scope is local. Distributed searches, search head clusters and Splunk Cloud are outside this verification.
+Both qualification labs run **0.4.2, build 13** from this checkout. The [live gateway comparison](../docs/QUALIFICATION_3_5.md#stage-1-on-discovery-35) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
+
+This optional app provides [dependency evidence](#optional-dependency-evidence) and five separately managed MCP tools with an administrator status page for [Index Freshness](../docs/INDEX_FRESHNESS.md). It supports one search head with local event indexes. The Splunk app ID remains `discovery_companion_lab` so existing registrations, local settings and the duplicate-submission ledger survive upgrades. The supported search scope is local. Distributed searches, search head clusters and Splunk Cloud are outside this verification.
 
 ## Install or upgrade
+
+For dependency evidence only, build the 0.4.2 archive using [Package and verify](#package-and-verify), perform the backup and installation in steps 1–2, then follow [Optional dependency evidence](#optional-dependency-evidence). Steps 3–5 enable Index Freshness separately.
 
 1. Get the [release archive, registration file and SHA256SUMS](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0). Verify the archive digest. Retain the previous package, local configuration and ledger before upgrading. Pause new requests and finish pending runs first.
 2. Install the archive in Splunk Web under **Apps → Manage Apps → Install app from file**. Use the upgrade option if the app is already installed. Keep the pilot off during setup. The archive contains no credentials, site certificate or lab address.
@@ -57,6 +61,21 @@ Splunk MCP Server prefixes these names with `discovery_companion_lab_` for this 
 
 The template selects one named index on the local search head and aggregates event count and latest `_time`. It keeps Splunk role filters in effect. Before returning an aggregate, the companion checks caller and job ownership, effective absolute bounds, dispatch settings, completion flags, diagnostics, and the final result shape. The native transport verifies TLS and sends the native submit once. The app-owned SQLite ledger under `$SPLUNK_HOME/var/lib/splunk/discovery_companion_lab` survives upgrades and preserves Phase 1 records.
 
+## Optional dependency evidence
+
+Version 0.4.1 adds one independently controlled GET endpoint for [Investigate](../docs/INVESTIGATE.md). Both the Splunk caller allowlist and a separate MCP catalog entry are required for Discovery. The five Index Freshness registrations, setup commands and operator status checks keep their original scope. Turning freshness on or off has no effect on dependency access.
+
+1. Build and check the local archive and both registration files as described below. Before an approved upgrade, record the current app build, local policy, ledger, catalog definitions and enabled IDs. Verify the new app and active handler builds agree after the upgrade.
+2. For initial setup leave the dependency allowlist empty. Check for a conflicting definition before adding the single entry in `*-dependencies.json` to the MCP Server catalog. Register the entry individually, read back its exact API method, path, input schema and parameters, then enable only that ID. Verify existing entries and enablement are unchanged. The standard `register` and `enable-tools` commands do not perform this step.
+3. With an empty allowlist, verify that calling the tool returns `dependencies_disabled` without any rows. In `local/discovery_companion_lab.conf`, preserve the other stanzas and add only the approved token usernames under `[dependencies]` with `allowed_users = example_analyst`. A wildcard grants no access. The handler checks the session identity against Splunk current context and requires `search`. It reads views, macros and data models under the caller's ACLs.
+4. In the saved, TLS-verified Discovery connection, check for `discovery_companion_lab_get_object_dependencies` and `splunk_get_user_info`. Run a fresh report. Compare each expanded list against an independent native inventory for that caller, preserving duplicates across apps and owners. Test an unapproved caller for denial. To withdraw access, clear the dependency allowlist and disable that one catalog ID. Verify new runs use the standard inventory.
+
+The endpoint is `GET /services/discovery_companion_lab/v1/dependencies`. The three string inputs are `schema_version=1`, `kind` (one of `views`, `macros`, `data_models`) and `offset` (0 through 900 in steps of 100). There is no caller-defined path, SPL, search job or write action. Responses carry version, principal, kind, numeric offset, total and results. Each row contains an opaque deduplication key, app, name, disabled state, inspection state and typed references. Source XML, raw definitions and owner fields stay on Splunk. Discovery drops the page principal and raw keys when writing the graph. For local comparison, new reports retain a scoped digest for each object, bound to the verified endpoint, caller and object type.
+
+Version 0.4.2 retains the v1 registration and supports views up to 512 KiB with independent query, element and reference budgets. It recognizes Simple XML post-process searches. Empty and label-only view shells have no readable query. Unsupported sources such as SPL2 remain unverified. See [inspection limits and comparison semantics](../docs/INVESTIGATE.md#32--environment-intelligence).
+
+Discovery checks up to 1,000 objects per type within 60 seconds and the remaining MCP phase budget. It requires stable totals, matching offsets and caller, distinct keys and coverage of the original names and app pairs. Each type falls back independently. Paging cannot guarantee a point-in-time snapshot if definitions change during a run. The additional evidence is used for the local dependency graph. The report model stages receive the existing discovery inputs.
+
 ## Package and verify
 
 Run from `discovery-companion`.
@@ -64,9 +83,10 @@ Run from `discovery-companion`.
 ```sh
 PYTHONPATH=splunk/discovery_companion_lab/bin python3 -m unittest discover -s tests -v
 python3 package_lab.py /path/to/build-output
+(cd /path/to/build-output && shasum -a 256 -c SHA256SUMS)
 ```
 
-The packager produces a reproducible archive, catalog payload and SHA-256 checksums from the shipped app directories. Local settings and certificates are excluded.
+The packager includes the shared extractor from `../src/discovery_dependencies.py` and produces a reproducible archive, two separate catalog payloads and SHA-256 checksums. Local settings and certificates are excluded.
 
 `tests/lab52.py` contains the parity, dropped-response, native job readback, and audit-count checks used to qualify the tools. The parity search uses a native credential for the same Splunk principal and the same index and absolute time window as the MCP call. The independent Splunk HTTP access and search audit logs verify one submit and execution after the lost-reply test.
 

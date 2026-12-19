@@ -1,3 +1,11 @@
+[]
+access = read : [ * ], write : [ admin ]
+export = none
+
+[discovery_companion_lab]
+access = read : [ admin ], write : [ admin ]
+export = none
+
 [views/operator_status]
 access = read : [ admin ], write : [ admin ]
 export = none

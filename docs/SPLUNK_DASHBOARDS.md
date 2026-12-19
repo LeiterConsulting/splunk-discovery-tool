@@ -74,15 +74,19 @@ Select **Edit Plan** to enter a source manually or edit the dashboard, **Cancel*
 
 After you create it, the app saves the request first, sends it, and follows its progress. The card ends in one of these results:
 
-- **Dashboard created**: with **Open Dashboard** and **Edit in Constellation** links
-- **Saved as a Constellation draft**: Constellation saved a draft but not a Splunk dashboard. Open the draft to finish it
+- **Dashboard created** offers **Open Dashboard** for the saved Studio view and **Edit in Constellation** for the editable draft when both links are available. Select a chart, input or page in the draft and ask for a change. **Save to Splunk** creates a separate Studio copy and leaves the original dashboard unchanged.
+- **Saved as a Constellation draft** means the draft is ready. Choose **Edit in Constellation**, then **Save to Splunk** to create the first Studio copy.
 - **Review source** opens the source controls for a data or search issue. **Revise panels** keeps the saved plan and can offer a smaller or clearer version with **Suggest a fix**. Review and apply a suggestion before choosing **Create Dashboard** again.
 - A connection or model issue explains what to check in Constellation Settings. Older Constellation versions may provide only a general validation result.
 - If you see **Splunk could not confirm the result** or **Waiting for Splunk to confirm**, select **Check Status** to look up the original request as the same Splunk user. Discovery sends the request ID without attaching the plan.
 
 If the first Create reply is lost and Constellation confirms the request is absent, Discovery can resend the approved plan once under the original request ID. A probe-mode response leaves the outcome open. Discovery also keeps the request checkable if Splunk previously accepted it and its receipt becomes unavailable.
 
-The Capabilities tab lists your recent dashboards with their links.
+### Reopen a dashboard or recover a link
+
+Return to the Chat or Report card, or find the request under **Capabilities**. Sign in to Splunk Web as the Splunk user who created the dashboard. If the browser shows a certificate warning, stop and have the administrator check the Web address, hostname and certificate chain. A successful MCP call does not verify the separate Splunk Web certificate.
+
+After a correction, expand **Trouble opening a link?** and select **Refresh links**. Discovery asks Constellation for Status using the original request ID, MCP connection and Splunk user. It sends no plan and makes no new Create request. It checks the returned links against the connection's current Splunk Web address and the saved dashboard and draft IDs. If only one link is available, use it to open that resource. If Status reports different IDs or a conflicting outcome, Discovery keeps the previous receipt and explains the mismatch.
 
 ## Who can create dashboards
 

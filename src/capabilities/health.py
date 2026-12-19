@@ -187,6 +187,10 @@ class CapabilityHealthService:
         message = "Ready. Chat can search the Knowledge Base."
         if freshness.get("reason") == "index_format":
             message = "Chat can search the Knowledge Base, but its index uses an older format. Select Reindex to rebuild it."
+        elif freshness.get("reason") == "library_unavailable":
+            message = "Discovery could not check the Report Library. Check file access and select Reindex."
+        elif freshness.get("reason") == "report_library":
+            message = "The Report Library changed. Select Reindex to update the Knowledge Base."
         elif freshness.get("state") == "outdated":
             changed = self._safe_positive_int(freshness.get("changed_count"), 0)
             message = (

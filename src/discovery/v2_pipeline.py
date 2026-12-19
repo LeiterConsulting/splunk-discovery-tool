@@ -413,6 +413,8 @@ class DiscoveryV2Pipeline:
         finding_ledger = ledger_bundle["ledger"]
 
         step_status = self._engine_dict(self.discovery_engine, "get_step_status")
+        saved = step_status.get("knowledge_objects:saved_searches", {})
+        dependencies = getattr(self.discovery_engine, "dependency_inventory", {})
         llm_status = self._engine_dict(self.discovery_engine, "get_llm_status")
         metrics = self._engine_dict(self.discovery_engine, "get_discovery_metrics")
 
@@ -519,7 +521,10 @@ class DiscoveryV2Pipeline:
             "overview": dict(overview.__dict__) if hasattr(overview, "__dict__") else overview,
             "capability_graph": capability_graph,
             "finding_ledger": finding_ledger,
-            "object_dependencies": capture(discovery_results),
+            "object_dependencies": capture(
+                discovery_results, dependencies=dependencies if isinstance(dependencies, dict) else {},
+                saved_complete=saved.get("status") == "ok" and saved.get("truncated") is False,
+            ),
             "finding_ledger_summary": ledger_bundle["summary"],
             "discovered_inventory": self._build_inventory(discovery_results),
             "environment_profile": self._engine_dict(self.discovery_engine, "get_environment_profile"),
