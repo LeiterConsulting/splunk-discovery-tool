@@ -638,7 +638,8 @@ class ArtifactSourceIndexer:
         if last_indexed_at is None or int(summary.get("document_count") or 0) <= 0 or not self.get_storage_dir().exists():
             result["state"] = "not_indexed" if files else "nothing_to_index"
             return result
-        if int(summary.get("index_schema_version") or 0) < self.INDEX_SCHEMA_VERSION:
+        if (int(summary.get("index_schema_version") or 0) < self.INDEX_SCHEMA_VERSION
+                or summary.get("collection_name") == self.get_collection_name() + "_next"):
             result.update(state="outdated", reason="index_format")
             return result
         if last_indexed_at.tzinfo is None:
@@ -683,10 +684,22 @@ class ArtifactSourceIndexer:
     def collect_documents(self) -> List[IndexedArtifactDocument]:
         return [doc for _, group in self._document_groups(self._source_plan()) for doc in group]
 
-    def _serving_name(self, summary: Dict[str, Any]) -> str:
-        # Never accept an arbitrary collection name from a summary on disk.
+    def _serving_name(self, summary: Dict[str, Any], client: Any) -> str:
+        """Resolve a published collection even if a restart interrupted its rename."""
         base = self.get_collection_name()
-        return base + "_next" if summary.get("collection_name") == base + "_next" else base
+        staged = base + "_next"
+        if summary.get("collection_name") != staged:
+            return base
+        pending = summary.get("pending_collection_id")
+        if not pending:
+            return staged  # Earlier 3.5 review builds alternated between the two names.
+        for item in client.list_collections():
+            name = getattr(item, "name", item)
+            if name in (base, staged):
+                collection = client.get_collection(name=name, embedding_function=HashEmbeddingFunction())
+                if str(collection.id) == pending:
+                    return name
+        raise RuntimeError("The published Knowledge Base collection could not be identified.")
 
     def reindex(self) -> Dict[str, Any]:
         from chromadb import PersistentClient
@@ -696,26 +709,39 @@ class ArtifactSourceIndexer:
             client = PersistentClient(path=str(storage_dir))
             previous = self.get_index_summary()
             base = self.get_collection_name()
-            active = self._serving_name(previous)
-            target = base + "_next" if active == base and previous.get("last_indexed_at") else base
+            active = self._serving_name(previous, client)
             # A failed or interrupted rebuild may have left a non-serving collection.
             existing = {getattr(item, "name", item) for item in client.list_collections()}
+            target = base + "_next" if active == base and base in existing else base
             if target in existing:
                 client.delete_collection(name=target)
             collection = client.create_collection(name=target, embedding_function=HashEmbeddingFunction())
+            published = False
             try:
                 summary = self._populate_collection(collection, target)
+                if target != base:
+                    summary["pending_collection_id"] = str(collection.id)
                 # Searches continue to use the previous index throughout the build.
                 with file_lock(storage_dir / "publish.lock"):
                     write_private_file(self.get_summary_path(), json.dumps(summary, indent=2).encode())
-            except Exception:
+                    published = True
+                    if active != target and active in existing:
+                        client.delete_collection(name=active)
+                    if target != base:
+                        # 3.1 only reads the original name. Chroma preserves the ID
+                        # across a rename, so the pending summary works on either side.
+                        collection.modify(name=base)
+                        summary["collection_name"] = base
+                        del summary["pending_collection_id"]
+                        write_private_file(self.get_summary_path(), json.dumps(summary, indent=2).encode())
+            except Exception as exc:
+                if published:
+                    raise RuntimeError(
+                        "Knowledge Base published. Retry reindexing before rolling back to 3.1."
+                    ) from exc
                 with suppress(Exception):
                     client.delete_collection(name=target)
                 raise
-            if active != target and active in existing:
-                # Retry cleanup on the next build if the backend is still releasing the old index.
-                with suppress(Exception):
-                    client.delete_collection(name=active)
             return summary
 
     def _populate_collection(self, collection: Any, name: str) -> Dict[str, Any]:
@@ -1140,9 +1166,10 @@ class ArtifactSourceIndexer:
         if not summary.get("document_count"):
             return summary, []
         client = PersistentClient(path=str(self.get_storage_dir()))
+        name = self._serving_name(summary, client)
         try:
             collection = client.get_collection(
-                name=self._serving_name(summary),
+                name=name,
                 embedding_function=HashEmbeddingFunction(),
             )
         except Exception:
@@ -1222,7 +1249,7 @@ class ArtifactSourceIndexer:
             summary_stamp = self.get_summary_path().stat().st_mtime_ns
         except OSError:
             summary_stamp = 0
-        key = (str(self.get_storage_dir()), self._serving_name(summary), str(summary.get("last_indexed_at") or ""), summary_stamp, count)
+        key = (str(self.get_storage_dir()), collection.name, str(summary.get("last_indexed_at") or ""), summary_stamp, count)
         cached = _LEXICAL_CORPUS_CACHE.get(key)
         if cached is not None:
             return cached

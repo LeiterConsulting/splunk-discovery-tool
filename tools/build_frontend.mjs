@@ -154,7 +154,6 @@ async function main() {
   const appCss = await buildStylesheet();
   const staticIndex = renderStaticIndex(html);
   const buildManifest = {
-    built_at_utc: new Date().toISOString(),
     source: {
       legacy_html_sha256: sha256Text(html),
       app_source_sha256: sha256Text(appSource),

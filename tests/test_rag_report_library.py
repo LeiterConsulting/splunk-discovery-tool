@@ -96,6 +96,58 @@ class ReportCoverageTests(unittest.TestCase):
         self.assertEqual([len(x.kwargs["ids"]) for x in collection.upsert.call_args_list], [64, 64, 32])
 
     @unittest.skipUnless(importlib.util.find_spec("chromadb"), "optional Chroma integration")
+    def test_rebuild_always_reopens_under_the_31_collection_name(self):
+        from chromadb import PersistentClient
+        from capabilities.rag.indexer import HashEmbeddingFunction
+
+        for n in range(3):
+            report(self.root, n)
+            published = self.indexer.reindex()
+            base = self.indexer.get_collection_name()
+            self.assertEqual(published["collection_name"], base)
+            self.assertNotIn("pending_collection_id", published)
+            # The 3.1 reader ignores the name in the summary.
+            client = PersistentClient(path=str(self.indexer.get_storage_dir()))
+            legacy = client.get_collection(name=base, embedding_function=HashEmbeddingFunction())
+            self.assertEqual(legacy.count(), 4 * (n + 1))
+            self.assertTrue(any(f"Marker{n:06}" in text for text in legacy.get()["documents"]))
+
+    @unittest.skipUnless(importlib.util.find_spec("chromadb"), "optional Chroma integration")
+    def test_interrupted_rename_recovers_only_the_published_id_before_and_after_move(self):
+        from chromadb.api.models.Collection import Collection
+        from incognito.vault import write_private_file
+
+        def interrupt_final_summary(path, data):
+            if "pending_collection_id" not in json.loads(data):
+                raise OSError("final write interrupted")
+            write_private_file(path, data)
+
+        report(self.root, 0)
+        self.indexer.reindex()
+        for n, failure in enumerate((
+            patch.object(Collection, "modify", side_effect=OSError("rename interrupted")),
+            patch("capabilities.rag.indexer.write_private_file", side_effect=interrupt_final_summary),
+        ), start=1):
+            report(self.root, n)
+            with failure, self.assertRaisesRegex(RuntimeError, "Retry reindexing"):
+                self.indexer.reindex()
+            reopened = indexer_for(self.root)
+            self.assertEqual(reopened.get_index_freshness()["state"], "outdated")
+            marker = f"Marker{n:06}"
+            self.assertTrue(any(marker in c.snippet for c in reopened._query_chunks(marker, 6)[1]))
+            self.assertEqual(reopened.reindex()["collection_name"], reopened.get_collection_name())
+            self.assertEqual(reopened.get_index_freshness()["state"], "current")
+
+    def test_unrecognized_pending_id_cannot_overwrite_either_collection(self):
+        base = self.indexer.get_collection_name()
+        client = Mock()
+        client.list_collections.return_value = [base, base + "_next"]
+        client.get_collection.return_value.id = "unrelated"
+        summary = {"collection_name": base + "_next", "pending_collection_id": "published"}
+        with self.assertRaisesRegex(RuntimeError, "could not be identified"):
+            self.indexer._serving_name(summary, client)
+
+    @unittest.skipUnless(importlib.util.find_spec("chromadb"), "optional Chroma integration")
     def test_real_growth_retrieval_removal_and_failed_publication(self):
         first = report(self.root, 0)
         original = self.indexer.reindex()
