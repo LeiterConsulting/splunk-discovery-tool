@@ -122,7 +122,7 @@ from llm.runtime_tuning import (
     runtime_provider_for,
 )
 from discovery.context_manager import get_context_manager
-from discovery.local_analyzer import metadata_recent_time_utc
+from discovery.local_analyzer import is_truthy_flag, metadata_recent_time_utc
 from chat_settings import (
     CHAT_DATA_DIR_NAME,
     ChatSettingsStore,
@@ -9598,8 +9598,8 @@ def build_context_explorer_payload(
         if not data:
             continue
 
-        index_name = str(data.get("title", "")).strip()
-        if index_name and "totalEventCount" in data and str(data.get("disabled", "0")) != "1":
+        index_name = str(data.get("title") or data.get("name") or "").strip()
+        if index_name and "totalEventCount" in data and not is_truthy_flag(data.get("disabled")) and data.get("datatype") != "metric":
             lowered_index = index_name.lower()
             if lowered_index not in seen_index_names:
                 seen_index_names.add(lowered_index)
@@ -9607,7 +9607,7 @@ def build_context_explorer_payload(
                     "name": index_name,
                     "events": _safe_int(data.get("totalEventCount", 0)),
                     "size_mb": float(data.get("currentDBSizeMB", 0) or 0),
-                    "datatype": str(data.get("datatype", "event") or "event"),
+                    "datatype": str(data.get("datatype") or "unknown"),
                     "max_time": data.get("maxTime") or data.get("lastTimeIso") or "",
                 })
 
@@ -19568,8 +19568,8 @@ def _rank_v2_entities(finding_ledger: Any, entity_type: str, limit: int = 6) -> 
         events = 0
         size_mb = None
 
-        if entity_type == 'indexes' and 'title' in data and 'totalEventCount' in data:
-            name = data.get('title')
+        if entity_type == 'indexes' and 'totalEventCount' in data and data.get('datatype') != 'metric':
+            name = data.get('title') or data.get('name')
             events = _safe_int(data.get('totalEventCount'))
             size_mb = _safe_int(data.get('currentDBSizeMB'))
         elif entity_type == 'sourcetypes':
@@ -19740,7 +19740,11 @@ def _build_entity_facts(finding_ledger: Any, freshness: Any) -> List[Dict[str, s
         seen.add((kind, name.lower()))
 
         parts: List[str] = []
-        if kind == 'index':
+        if kind == 'index' and data.get('datatype') == 'metric':
+            parts.append("metric index, measured in points")
+        elif kind == 'index' and data.get('datatype') == 'unknown':
+            parts.append("index type unverified")
+        elif kind == 'index':
             parts.append(f"{_safe_int(data.get('totalEventCount')):,} events in total, {_safe_int(data.get('currentDBSizeMB')):,} MB")
             if name in empty_indexes:
                 parts.append('no events at all')

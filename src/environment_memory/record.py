@@ -304,6 +304,22 @@ def merge_observation(record: Dict[str, Any], observation: Mapping[str, Any], *,
                 if reported and baseline.get("index_listing"):
                     changes.append(_make_change(record, kind, entity, "new", origin, at_iso, "Listed again after it was gone"))
             _apply_facts(entity, item, at_iso, origin, covered)
+            if kind == "index":
+                if item.get("datatype") and entity["last_seen"] == at_iso:
+                    entity["datatype"] = item["datatype"]
+                    entity.pop("metric_points_24h", None)
+                    if item["datatype"] != "event":
+                        # A previous report may have counted metrics as empty events.
+                        for field in ("total_events", "count_24h", "count_method", "count_at", "previous_count_24h",
+                                      "quiet_since", "ever_active"):
+                            entity.pop(field, None)
+                        points = item.get("metric_points_24h")
+                        if points is not None:
+                            entity["metric_points_24h"] = points
+                        entity.update(status="active" if points else "unknown", status_at=at_iso)
+                if entity.get("datatype") in ("metric", "unknown"):
+                    entity["covered"] = False
+                    continue
             shift = _volume_shift(entity, item, at_iso)
             if shift and reported and not created:
                 before, now = shift

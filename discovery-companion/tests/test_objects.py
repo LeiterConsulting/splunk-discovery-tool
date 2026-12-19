@@ -23,6 +23,32 @@ class DependencyTests(unittest.TestCase):
         }
         self.page = {"paging": {"total": 1, "offset": 0}, "entry": [self.obj]}
 
+    def test_all_index_types_use_global_path_and_project_only_event_totals(self):
+        for datatype in ("event", "metric", None):
+            self.obj["content"].update(datatype=datatype, disabled=False, totalEventCount=45)
+            get = Mock(side_effect=[self.user, self.page])
+            item = dependency_page(get, "alex", {"alex"}, dict(self.args, kind="indexes"))["results"][0]
+            get.assert_called_with("/services/data/indexes", count="100", offset="0",
+                                   sort_key="name", sort_dir="asc", datatype="all")
+            self.assertEqual(item, {"name": "view1", "datatype": datatype or "unknown", "disabled": False,
+                                    "totalEventCount": 45 if datatype == "event" else None})
+        self.obj["content"].pop("disabled")
+        with self.assertRaises(LabError):
+            dependency_page(Mock(side_effect=[self.user, self.page]), "alex", {"alex"}, dict(self.args, kind="indexes"))
+
+    def test_lookup_file_app_comes_from_native_acl_and_keeps_duplicates(self):
+        self.obj["content"]["app"] = "eai:appName"
+        self.page["entry"].append(dict(self.obj, acl={"app": "other", "owner": "private-owner"}))
+        self.page["paging"]["total"] = 2
+        get = Mock(side_effect=[self.user, self.page])
+        rows = dependency_page(get, "alex", {"alex"}, dict(self.args, kind="lookup_files"))["results"]
+        get.assert_called_with("/servicesNS/-/-/data/lookup-table-files", count="100", offset="0",
+                               sort_key="name", sort_dir="asc")
+        self.assertEqual([r["app"] for r in rows], ["ops", "other"])
+        self.assertEqual(len({r["key"] for r in rows}), 2)
+        self.assertTrue(all(set(r) == {"key", "app", "name"} for r in rows))
+        self.assertNotIn("private-owner", json.dumps(rows))
+
     def test_large_form_and_shell_do_not_forward_source(self):
         for xml, state, refs in [
             ("<form><label>" + "z"*90000 + "</label><search><query>index=ops | stats count</query></search></form>",

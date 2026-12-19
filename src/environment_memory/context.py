@@ -13,7 +13,7 @@ STATUS_RANK = {"active": 0, "unknown": 1, "idle": 2, "quiet": 3, "gone": 4}
 KIND_LABELS = {"index": "Indexes", "sourcetype": "Sourcetypes", "host": "Hosts", "source": "Sources"}
 RECENT_CHANGE_DAYS = 7
 _ENTITY_FIELDS = (
-    "name", "status", "first_seen", "last_seen", "last_event", "quiet_since", "count_24h", "count_method",
+    "name", "status", "datatype", "metric_points_24h", "first_seen", "last_seen", "last_event", "quiet_since", "count_24h", "count_method",
     "count_at", "previous_count_24h", "total_events", "size_mb", "max_size_mb", "retention_days", "indexes", "origins", "listed",
 )
 
@@ -36,6 +36,8 @@ def busiest_index(record: Mapping[str, Any]) -> str:
     """The deployment's own index with the most events, for suggestions that need a real index name."""
     for entity in ranked_entities(record, "index"):
         name = str(entity.get("name") or "")
+        if entity.get("datatype") in ("metric", "unknown"):
+            continue
         if name and not is_internal_index(name) and entity.get("status") in ("active", "unknown"):
             return name
     return ""
@@ -62,6 +64,11 @@ def change_phrase(change: Mapping[str, Any]) -> str:
 
 
 def _count_text(entity: Mapping[str, Any]) -> str:
+    if entity.get("datatype") == "metric":
+        points = safe_int(entity.get("metric_points_24h"))
+        return f" ({points:,} metric points in 24h)" if points is not None else " (metric index)"
+    if entity.get("datatype") == "unknown":
+        return " (index type unverified)"
     count = safe_int(entity.get("count_24h"))
     if count is None or entity.get("count_method") != COUNT_TSTATS_24H:
         return ""

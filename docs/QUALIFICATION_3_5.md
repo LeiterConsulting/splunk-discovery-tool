@@ -4,6 +4,40 @@ December 17–19, 2026 · Local and live lab review
 
 **Hold at 3.5. Defer the visual workflow builder.** The [first walkthrough](#quiet-index-consumers-walkthrough) found five usability problems and the [analyst retest](#analyst-retest-on-port-8003) covers the fixes. The [first authoring exercise](#index-change-review-authoring-exercise) exposed an early row limit that hid unresolved references. The [authoring retest](#authoring-retest-with-pagination) recovered all 79 omitted index–object matches in the saved evidence. A [third author](#block-picker-and-result-navigation-exercise) used the picker to connect a new block and place its results without manually editing bindings.
 
+## Verified index activity and lookup file apps
+
+December 19, 2026 · Discovery 3.5.0 on port 8003 · Companion 0.4.3 build 14
+
+**Use this review for activity and lookup attribution.** Earlier exercises below recorded the behavior of previous builds. In particular, the earlier Lab 210 result of eight quiet indexes and one enabled saved search included four metric indexes. The matching search referenced an active metric index.
+
+| Final saved evidence | Lab 52 | Lab 210 |
+| --- | ---: | ---: |
+| Report timestamp | `20261219_162417` | `20261219_162651` |
+| Standard inventory → verified inventory | 178 → 265 | 248 → 248 |
+| Event / metric / unspecified types | 178 / 76 / 11 | 180 / 68 / 0 |
+| Disabled across all types | 86 | 79 |
+| Event counts matched / enabled · total events | 115/115 · 998,850 | 124/124 · 5,476,849 |
+| Active / quiet / empty event indexes | 6 / 16 / 93 | 15 / 4 / 105 |
+| Point counts matched / enabled · total points | 53/53 · 4,607,713 | 45/45 · 7,217,669 |
+| Metrics with points / without points | 1 / 52 | 3 / 42 |
+| Enabled search matches for quiet indexes | 5 | 0 |
+| Standard lookup list → verified file and app pairs | 22 → 147 | 317 → 419 |
+| Distinct lookup file apps | 12 | 24 |
+| Comparable views, macros and data models unchanged | 667 | 1,640 |
+| Report Library files / indexed files / passages | 44 / 44 / 149 | 41 / 41 / 141 |
+
+The saved gateway and independent management requests used verified TLS and the same principal on each host. Discovery ran two fresh reports per lab through authenticated sessions on 8003 with Incognito enabled and local Ollama. The normal provider was restored. Prior report files and Knowledge Base passages retained their hashes. Companion upgrades preserved verified caller access, tool registrations and enablement, roles, local policy, ledger and startup time. The existing restart notice on Lab 210 predated the upgrade.
+
+**How to reproduce the checks**
+
+1. Read the native index collection with `datatype=all` and compare names, types and disabled flags. Unspecified types stay outside the event and metric populations.
+2. Read the exact epoch bounds from the saved blueprint. Repeat the grouped event and metric searches using native oneshot. Check every eligible name and count, including zero counts. The fixed 24-hour window ends ten minutes before collection. The first five-minute trial showed late data on Lab 210. Native index times confirmed three events arrived after dispatch. A two-hour sample of the affected index showed a maximum ingestion delay of 483 seconds. The delay reduces drift. Late and backfilled data can still change a later replay.
+3. Run Quiet index consumers over every index choice. Verify positive matches against enabled native searches. Check that no metric receives a quiet recommendation, including the active metric with static consumers on each host.
+4. Compare the full multiset of app and filename pairs against the caller's native lookup table files collection. Verify the app filter for both copies of each of the five duplicate filenames on Lab 210. File scope alone cannot resolve a lookup definition. During testing, inferring resolution from filenames produced seven apparent object changes on Lab 52 and 55 on Lab 210. Keeping these references unresolved removed all 62 false changes when comparing the final reports to the last pre-fix reports. Lookup files remain outside historical object pairing.
+5. Verify the active and zero-point states in the browser, including the displayed window cutoff. Compare saved points with the scoped environment memory and verify report comparison still uses the event population for event transitions.
+
+The [operator guide](INVESTIGATE.md#index-activity-and-lookup-files) describes interpretation and fallback behavior. The [Companion contract](../discovery-companion/README.md#optional-dependency-evidence) lists the projected fields. These checks cover the two labs and their existing callers. They do not establish completeness for distributed search, other roles or unsupported dashboard definitions.
+
 ## 1. Discovery and dependency evidence
 
 Discovery ran the v2 pipeline against both saved connections over verified management TLS, with Incognito and local Ollama for report analysis. Lab 210 used the trusted DNS name for its saved address in the test process. The saved connection settings did not change. Read-only management REST under the same Splunk identity provided a separate comparison. Discovery has no new REST fallback.

@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from chat_reports import SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
-from workbench.environment import activity
+from discovery.index_activity import activity, legacy_untyped
 
 
 def requests_pair(question: str) -> bool:
@@ -57,7 +57,7 @@ def _indexes(bp, checked, active):
     if not isinstance(silent, list) or not isinstance(empty, list) or len(silent) + len(empty) != checked - active:
         return None
     result = activity(bp)
-    rows = result["indexes"]
+    rows = {n: row for n, row in result["indexes"].items() if "events" in row}
     if (not result["measured"] or len(rows) != checked or result["totals"].get("active", 0) != active
             or not all(isinstance(k, str) and k and type(v["events"]) is int for k, v in rows.items())):
         return None
@@ -90,7 +90,9 @@ class Run:
             measured = metrics.get("freshness", {})
             n = _count(measured.get("checked_indexes"))
             a = _count(measured.get("active_indexes"))
-            if measured.get("status") == "measured" and n and a is not None and a <= n:
+            if legacy_untyped(bp):
+                self.coverage = "index types unverified"
+            elif measured.get("status") == "measured" and n and a is not None and a <= n:
                 self.coverage = f"{a} of {n} active ({a / n:.2%})"
                 self.counts = _indexes(bp, n, a)
         except (AttributeError, KeyError, TypeError, ValueError):

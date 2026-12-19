@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -25,6 +25,7 @@ from discovery.local_analyzer import (
     KIND_SOURCE,
     KIND_SOURCETYPE,
     KIND_USER,
+    is_truthy_flag,
     result_kind,
     safe_int,
 )
@@ -305,6 +306,8 @@ class DiscoveryV2Pipeline:
             KIND_KV_COLLECTION: ("kv_collections", ("name", "title")),
         }
         names: Dict[str, List[str]] = {target: [] for target, _ in fields.values()}
+        index_types = {}
+        disabled = []
         for item in discovery_results or []:
             kind = result_kind(item)
             if kind not in fields:
@@ -316,12 +319,18 @@ class DiscoveryV2Pipeline:
             name = next((data.get(key) for key in keys if data.get(key)), None)
             if name:
                 names[target].append(str(name))
+                if kind == KIND_INDEX and len(index_types) < INVENTORY_NAME_CAP:
+                    index_types[str(name)] = data.get("datatype") or "unknown"
+                    if is_truthy_flag(data.get("disabled")):
+                        disabled.append(str(name))
         inventory: Dict[str, Any] = {}
         for target, values in names.items():
             unique = list(dict.fromkeys(values))
             inventory[target] = unique[:INVENTORY_NAME_CAP]
             if len(unique) > INVENTORY_NAME_CAP:
                 inventory[f"{target}_total"] = len(unique)
+        if index_types:
+            inventory.update(index_types=index_types, disabled_indexes=disabled)
         return inventory
 
     @staticmethod
@@ -351,7 +360,7 @@ class DiscoveryV2Pipeline:
         if isinstance(freshness, dict) and freshness.get("status") == "measured" and checked > 0:
             active = safe_int(freshness.get("active_indexes"))
             freshness_points = FRESHNESS_WEIGHT * active / checked
-            freshness_basis = f"{active} of {checked} enabled event indexes received events in the last 24h"
+            freshness_basis = f"{active} of {checked} enabled event indexes received events in the 24-hour window"
         else:
             freshness_points = FRESHNESS_WEIGHT / 2
             freshness_basis = "index freshness could not be measured; half credit assigned"
@@ -626,6 +635,17 @@ class DiscoveryV2Pipeline:
         ])
         if any(truncated.values()):
             lines.append("- Counts marked ≥ reached the discovery row limit and are lower bounds.")
+        metrics = payload.get("discovery_metrics") or {}
+        end = metrics.get("freshness", {}).get("latest_time")
+        if end:
+            stamp = datetime.fromtimestamp(int(end), timezone.utc)
+            lines.append(f"- Index activity covers 24 hours ending {stamp:%Y-%m-%d %H:%M:%S} UTC.")
+        metric = metrics.get("metric_activity", {})
+        if metric.get("status") == "measured":
+            lines.append(f"- {metric['active_indexes']} of {metric['checked_indexes']} enabled metric indexes had points. "
+                         "Only event indexes contribute to the freshness score.")
+        elif metric.get("status") == "unknown":
+            lines.append("- Metric activity could not be verified for this window.")
 
         lines.extend(["", "## AI Enrichment Status"])
         if llm_status:

@@ -30,9 +30,10 @@ const shot = async name => {
 try {
     const sample = {
         generated_at:'2026-12-17T13:15:00',
-        discovery_step_status:{'analytics:recent_index_activity':{status:'ok'},'knowledge_objects:views':{status:'ok'}},
-        discovery_metrics:{freshness:{status:'measured',stale_indexes:['billing','silent'],empty_indexes:['new']}},
-        discovered_inventory:{indexes:['unmeasured']},
+        discovery_step_status:{'analytics:recent_metric_activity':{status:'ok'},'analytics:recent_index_activity':{status:'ok'},'knowledge_objects:views':{status:'ok'}},
+        discovery_metrics:{metric_activity:{status:'measured',checked_indexes:2,active_indexes:1},freshness:{status:'measured',stale_indexes:['billing','silent'],empty_indexes:['new']}},
+        discovered_inventory:{indexes:['unmeasured','perf','gauge'],index_types:{
+            billing:'event',silent:'event',new:'event',auth:'event',large:'event',perf:'metric',gauge:'metric'}},
         finding_ledger:[
             {kind:'knowledge_object',data:{name:'Payments overview',app:'Commerce',ko_type:'views','eai:data':'<query>`payments`</query>'}},
             {kind:'knowledge_object',data:{name:'payments',app:'Commerce',ko_type:'macros',definition:'index=billing'}},
@@ -44,6 +45,7 @@ try {
                 name:'Archived '+String(i).padStart(3,'0'),app:'Commerce',ko_type:'saved_searches',disabled:'1',search:'index=large'}})),
             {kind:'knowledge_object',data:{name:'Tail view',app:'Commerce',ko_type:'views','eai:data':'<query>index=large</query>'}},
             {kind:'knowledge_object',data:{name:'Check me',app:'Commerce',ko_type:'saved_searches',disabled:'0',search:'index=large `missing`'}},
+            {kind:'analytics',data:{analytics_id:'recent_metric_activity',data:{recent_metric_points:{perf:32,gauge:0}}}},
             {kind:'analytics',data:{analytics_id:'recent_index_activity',data:{recent_event_counts:{auth:352,large:12}}}},
         ]
     };
@@ -415,6 +417,14 @@ try {
     await testScope.selectOption('auth');
     await button('Validate and test').click();
     await modules.getByText(/The latest window has events/).waitFor();
+    for (const [value,points] of [['perf',32],['gauge',0]]) {
+        await testScope.selectOption(value);
+        await button('Validate and test').click();
+        const outcome = draftResult.getByTestId('quiet-outcome');
+        await outcome.getByText('Metric index · outside the quiet check').waitFor();
+        await outcome.getByText(new RegExp(points+' metric points')).waitFor();
+        assert.doesNotMatch(await draftResult.innerText(),/Review the latest quiet window|0 events/);
+    }
     await testScope.selectOption('billing');
     await modules.getByText(/Inputs changed/).waitFor();
     assert(await button('Publish reviewed version').isDisabled());

@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from chat_agent import CHAT_PURPOSE
+from discovery.index_activity import legacy_untyped
 from knowledge_library.ranking import BM25, query_terms, tokenize
 
 STAMP = re.compile(r"[0-9]{8}_[0-9]{6}")
 ADVICE_VERB = re.compile(r"\b(?:recommend|suggest)\b", re.I)
 FRESHNESS_TOPIC = re.compile(
-    r"\b(?:freshness|recent[ -](?:events?|activity)|active (?:event )?indexes|index activity|indexes with events|last 24\s*h(?:ours?)?)\b",
+    r"\b(?:freshness|recent[ -](?:events?|activity)|active (?:event )?indexes|metric (?:points|indexes|activity)|index activity|indexes with events|last 24\s*h(?:ours?)?)\b",
     re.I,
 )
 UNAVAILABLE = "This report is unavailable on this connection. Choose another report or return to Latest + live."
@@ -165,6 +166,8 @@ def _score_basis(bp: dict) -> str:
 def _freshness_evidence(bp: dict) -> tuple[str, str] | None:
     """Use the measured event-index population, which can be smaller than the inventory."""
     metrics = bp.get("discovery_metrics")
+    if legacy_untyped(bp):
+        return ("discovery_metrics.freshness", "Index types were unverified. This report cannot establish quiet or empty indexes.")
     sample = metrics.get("freshness") if isinstance(metrics, dict) else None
     if not isinstance(sample, dict) or sample.get("status") != "measured":
         return None
@@ -172,8 +175,14 @@ def _freshness_evidence(bp: dict) -> tuple[str, str] | None:
     if type(active) is not int or type(checked) is not int or checked <= 0 or not 0 <= active <= checked:
         return None
     percent = f"{active / checked * 100:.2f}".rstrip("0").rstrip(".")
-    return ("discovery_metrics.freshness",
-            f"In the saved 24-hour window, {active} of {checked} enabled event indexes checked had events ({percent}%).")
+    text = f"In the saved 24-hour window, {active} of {checked} enabled event indexes checked had events ({percent}%)."
+    points = metrics.get("metric_activity") or {}
+    if points.get("status") == "measured":
+        a, n = points.get("active_indexes"), points.get("checked_indexes")
+        if type(a) is int and type(n) is int and 0 <= a <= n and n > 0:
+            return ("discovery_metrics.freshness and metric_activity",
+                    text + f" Separately, {a} of {n} enabled metric indexes had points.")
+    return ("discovery_metrics.freshness", text)
 
 
 def _answer(snapshot: Snapshot, body: str, evidence: list[tuple[str, str]]) -> dict:

@@ -1,12 +1,12 @@
 {
   "source": {
-    "legacy_html_sha256": "0a2e06ae8166551d5c4e1b20a8ddd45974c3e6f114c25a7d2d64a7b4e26a2008",
-    "app_source_sha256": "a4d182df66d3aca0f64d44b5aefbc323c03a79bd2238722e9b11bcbdc87d054a",
+    "legacy_html_sha256": "63cc89f2c31251a7962b2243a19884ab8c3968df376028f258f7b02b6808c350",
+    "app_source_sha256": "866993dece18e8035aee8a6f04400d812a476ef7b0f9d654a80846ecee3b3fd7",
     "tailwind_config_sha256": "bfa2eb7e5e0537c6997e37c0a0df325dbbd04c370678ef5b61d2b35102f68a26"
   },
   "artifacts": {
     "index_html_sha256": "b76ef4daa4e74aabc15fffd6dcc412e84e1a6f9f2fc3208b49b00d5c0b841722",
-    "app_js_sha256": "5d3a0d982c48808c7bd483a285d06743b6c86c097d8ca5e65ba03c6bcd9ee531",
+    "app_js_sha256": "8053b852e9102c0b83524e44e88fcaf46a7dab0771f0c68c94995fe4b5d4572d",
     "app_css_sha256": "6fd7a7062a3b0947964bc2a8cc5f4f11aa52b7c75d97895f8e09ebd91043607f"
   },
   "runtime": {

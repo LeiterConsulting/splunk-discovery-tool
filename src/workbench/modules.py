@@ -103,6 +103,7 @@ def coverage(view, app):
 
 def activity(view, index):
     return [{"report": h["report"], "at": h["at"], "index": index,
+             **({"latest_time": h["latest_time"]} if "latest_time" in h else {}),
              **h["indexes"].get(index, {"state": "unknown", "events": None})} for h in view["history"]]
 
 
@@ -121,6 +122,9 @@ def quiet_assessment(latest, rows):
     """Keep eligibility separate from match counts, even for a summary-only interface."""
     state = latest["state"]
     reason = {
+        "metric_active": "This metric index received points. Quiet checks apply only to event indexes.",
+        "metric_no_points": "No metric points were observed. Quiet checks apply only to event indexes.",
+        "metric_unknown": "Metric activity could not be verified. Quiet checks apply only to event indexes.",
         "active": "The latest window has events. This check only lists consumers of a quiet index.",
         "empty": "This index has no recorded history of events, so it does not qualify as quiet.",
         "quiet": ("Review the matching definitions. A reference alone cannot establish execution or impact."
@@ -346,7 +350,7 @@ def execute(module, order, digest, inputs, view, clock=time.monotonic, *, page=N
         if len(rows) > MAX_OBJECTS:
             invalid(f"{step.id} exceeds the saved inventory limit.")
         ref = "$steps." + step.id
-        incomplete = any(row.get("state") == "unknown" or row.get("gaps") for row in rows)
+        incomplete = any(row.get("state") in ("unknown", "metric_unknown") or row.get("gaps") for row in rows)
         if incomplete:
             title = next((c.title for c in module.interface if c.bind == ref), f"Step {step.id}")
             reason = "Unknown activity in one or more windows." if step.block == "activity" else "Unresolved references."

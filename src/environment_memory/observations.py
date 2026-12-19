@@ -12,6 +12,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
+from discovery.index_activity import activity
+
 from .values import KINDS, clean_name, is_internal_index, name_key, parse_time, safe_float, safe_int, to_iso, utc_now
 
 COUNT_TSTATS_24H = "tstats_24h"
@@ -93,6 +95,9 @@ def observation_from_blueprint(
     steps = blueprint.get("discovery_step_status") if isinstance(blueprint.get("discovery_step_status"), Mapping) else {}
     ledger_summary = blueprint.get("finding_ledger_summary") if isinstance(blueprint.get("finding_ledger_summary"), Mapping) else {}
     inventory = blueprint.get("discovered_inventory") if isinstance(blueprint.get("discovered_inventory"), Mapping) else {}
+    types = inventory.get("index_types") or {}
+    measurements = activity(blueprint)["indexes"] if types else {}
+    disabled = set(inventory.get("disabled_indexes") or ())
 
     def covered_in_full(kind: str) -> bool:
         status = steps.get(_STEP_NAMES[kind])
@@ -153,10 +158,16 @@ def observation_from_blueprint(
             item = _item(observation, kind, value)
             if item is not None and kind == "index":
                 item["listed"] = True
+                if value in types:
+                    item["datatype"] = types[value]
+                    if types[value] == "metric":
+                        item["metric_points_24h"] = measurements.get(value, {}).get("points")
 
     if index_activity is not None:
         counts = index_activity.get("recent_event_counts") if isinstance(index_activity.get("recent_event_counts"), Mapping) else {}
         for name, value in counts.items():
+            if types and (types.get(name) != "event" or name in disabled):
+                continue
             count = safe_int(value)
             item = _item(observation, "index", name)
             if item is None or count is None or count <= 0:
@@ -165,10 +176,13 @@ def observation_from_blueprint(
             item["count_method"] = COUNT_TSTATS_24H
             item["active"] = True
         for name in index_activity.get("indexes_without_recent_events") or ():
+            if types and (types.get(name) != "event" or name in disabled):
+                continue
             item = _item(observation, "index", name)
             if item is not None and not item.get("active"):
                 item["active"] = False
-        observation["complete"]["index"] = not index_activity.get("truncated")
+        observation["complete"]["index"] = not index_activity.get("truncated") and not any(
+            t != "event" for t in types.values())
 
     observation["listing_complete"] = covered_in_full("index")
     for kind in ("sourcetype", "host", "source"):

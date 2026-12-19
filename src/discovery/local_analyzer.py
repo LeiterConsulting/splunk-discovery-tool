@@ -143,6 +143,11 @@ def result_kind(result: Any) -> str:
     return infer_result_kind(data)
 
 
+def has_event_history(idx):
+    return (isinstance(idx, dict) and idx.get("datatype") == "event" and not is_truthy_flag(idx.get("disabled"))
+            and safe_int(idx.get("totalEventCount"), -1) >= 0)
+
+
 class LocalDataAnalyzer:
     """Analyzes Splunk discovery data locally without requiring LLM calls."""
 
@@ -219,7 +224,7 @@ class LocalDataAnalyzer:
         event_counts = []
 
         for idx in indexes_data:
-            if not isinstance(idx, dict):
+            if not has_event_history(idx):
                 continue
             size_mb = safe_float(idx.get('currentDBSizeMB'))
             event_count = safe_int(idx.get('totalEventCount'))
@@ -313,7 +318,7 @@ class LocalDataAnalyzer:
         issues = []
         score = 100
 
-        valid_indexes = [idx for idx in indexes_data if isinstance(idx, dict)]
+        valid_indexes = [idx for idx in indexes_data if has_event_history(idx)]
         empty_count = sum(
             1 for idx in valid_indexes
             if safe_float(idx.get('currentDBSizeMB')) == 0 and safe_int(idx.get('totalEventCount')) == 0

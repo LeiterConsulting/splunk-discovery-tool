@@ -34,6 +34,7 @@ from discovery.local_analyzer import (
     KIND_STEP_STATUS,
     KIND_USER,
     LocalDataAnalyzer,
+    has_event_history,
     is_truthy_flag,
     metadata_recent_epoch,
     result_kind,
@@ -68,6 +69,10 @@ LICENSE_USAGE_24H_QUERY = "index=_internal source=*license_usage.log* type=Usage
 # the metadata search command when the tool rejects type=sourcetypes.
 SOURCETYPE_METADATA_QUERY = "| metadata type=sourcetypes index=* | sort - totalCount"
 RECENT_INDEX_ACTIVITY_QUERY = "| tstats count where index=* OR index=_* by index"
+RECENT_METRIC_ACTIVITY_QUERY = "| mstats count(_value) AS points WHERE (index=* OR index=_*) AND metric_name=* BY index"
+# Avoid comparing two searches against the open ingestion tail. These bounds
+# improve replayability but cannot freeze historical buckets or late arrivals.
+ACTIVITY_SETTLE_SECONDS = 600
 DAILY_EVENT_TREND_QUERY = "| tstats count where index=* by _time span=1d"
 # Fallback for MCP servers whose knowledge object tool does not offer type=apps.
 INSTALLED_APPS_QUERY = (
@@ -342,6 +347,7 @@ class DiscoveryEngine:
         self._llm_status: Dict[str, Dict[str, Any]] = {}
         self._inventory: Dict[str, List[Dict[str, Any]]] = {}
         self._freshness: Dict[str, Any] = {}
+        self._metric_activity: Dict[str, Any] = {}
         self._summary_cache: Optional[Tuple[int, Dict[str, Any]]] = None
         self._metrics: Dict[str, int] = {"mcp_requests": 0, "mcp_tool_calls": 0, "cache_hits": 0, "retries": 0}
         self._mcp_phase_started_at: Optional[float] = None
@@ -931,7 +937,8 @@ class DiscoveryEngine:
                 status="ok",
                 rows=rows,
                 response=response,
-                truncated=bool(row_limit) and len(rows) >= row_limit,
+                truncated=(bool(row_limit) and len(rows) >= row_limit)
+                or (isinstance(response, dict) and is_truthy_flag(response.get("truncated"))),
                 row_limit=row_limit,
             )
         self._record_step(outcome, method, duration)
@@ -1033,6 +1040,7 @@ class DiscoveryEngine:
             "mcp_deadline_seconds": getattr(self, "mcp_deadline_seconds", DEFAULT_MCP_DEADLINE_SECONDS),
             "mcp_phase_elapsed_seconds": round(time.monotonic() - started, 2) if started is not None else None,
             "freshness": dict(getattr(self, "_freshness", {}) or {}),
+            "metric_activity": dict(getattr(self, "_metric_activity", {}) or {}),
             "truncated": dict(getattr(overview, "truncated", {}) or {}) if overview is not None else {},
             "row_limits": {**ROW_LIMITS, **(getattr(overview, "row_limits", None) or {})},
         }
@@ -1131,7 +1139,11 @@ class DiscoveryEngine:
             "truncated": bool(apps_outcome.truncated),
         }
 
-        indexes_list = index_outcome.rows
+        users = by_name["users"].rows
+        caller = users[0] if len(users) == 1 else {}
+        indexes_list = await companion_objects.inventory(
+            self, "indexes", index_outcome, str(caller.get("name") or caller.get("username") or "")
+        )
         sourcetypes_list = by_name["sourcetypes"].rows
         hosts_list = by_name["hosts"].rows
         sources_list = by_name["sources"].rows
@@ -1260,10 +1272,10 @@ class DiscoveryEngine:
                 "name": row.get("title") or row.get("name"),
                 "events": safe_int(row.get("totalEventCount")),
                 "size_mb": round(safe_float(row.get("currentDBSizeMB")), 2),
-                "datatype": row.get("datatype", "event"),
+                "datatype": row["datatype"],
                 "disabled": is_truthy_flag(row.get("disabled")),
             }
-            for row in rows if isinstance(row, dict)
+            for row in rows if has_event_history(row)
         ]
         compact.sort(key=lambda item: item["events"], reverse=True)
         return compact[:limit]
@@ -1303,12 +1315,10 @@ class DiscoveryEngine:
                 "Highest event counts among sourcetypes seen in the last 24h: "
                 + ", ".join(f"{item['name']} ({item['events']:,} events)" for item in top_sourcetypes)
             )
-        empty = [
-            idx for idx in indexes_list
-            if isinstance(idx, dict) and safe_int(idx.get("totalEventCount")) == 0 and safe_float(idx.get("currentDBSizeMB")) == 0
-        ]
-        if indexes_list and empty:
-            patterns.append(f"{len(empty)} of {len(indexes_list)} indexes contain no events")
+        events = [idx for idx in indexes_list if has_event_history(idx)]
+        empty = sum(safe_int(idx["totalEventCount"]) == 0 for idx in events)
+        if empty:
+            patterns.append(f"{empty} of {len(events)} enabled event indexes contain no events")
         return patterns
 
     async def _notable_patterns_with_fallback(
@@ -2021,6 +2031,8 @@ class DiscoveryEngine:
             kind = result_kind(result)
             if kind not in name_keys or not isinstance(result.data, dict):
                 continue
+            if kind == KIND_INDEX and not has_event_history(result.data):
+                continue
             name = result.data.get(name_keys[kind]) or result.data.get("name")
             if not name:
                 continue
@@ -2083,13 +2095,13 @@ class DiscoveryEngine:
     def _discovered_index_events(self) -> Dict[str, int]:
         events: Dict[str, int] = {}
         for result in getattr(self, "discovery_results", []) or []:
-            if result_kind(result) == KIND_INDEX and isinstance(result.data, dict):
+            if result_kind(result) == KIND_INDEX and has_event_history(result.data):
                 name = result.data.get("title") or result.data.get("name")
                 if name:
                     events[str(name)] = safe_int(result.data.get("totalEventCount"))
         if not events:
             for row in (getattr(self, "_inventory", {}) or {}).get("indexes", []) or []:
-                name = (row.get("title") or row.get("name")) if isinstance(row, dict) else None
+                name = (row.get("title") or row.get("name")) if has_event_history(row) else None
                 if name:
                     events[str(name)] = safe_int(row.get("totalEventCount"))
         return events
@@ -2427,6 +2439,8 @@ class DiscoveryEngine:
 
     async def _discover_indexes(self) -> List[Dict[str, Any]]:
         """Discover detailed information about all indexes."""
+        if "indexes" in self._inventory:
+            return self._inventory["indexes"]
         return self._rows_or_raise(await self._fetch_spec("indexes"))
 
     async def _fetch_sourcetypes(self) -> StepOutcome:
@@ -2478,6 +2492,8 @@ class DiscoveryEngine:
             row_limit=self._knowledge_limit(),
         )
         results = self._rows_or_raise(outcome)
+        if ko_type == "lookups":
+            results = await companion_objects.inventory(self, "lookup_files", outcome)
         for row in results:
             row['ko_type'] = ko_type
         return results
@@ -2489,7 +2505,7 @@ class DiscoveryEngine:
             indexes = await self._discover_indexes()
 
         candidates = sorted(
-            (idx for idx in indexes if isinstance(idx, dict)),
+            (idx for idx in indexes if isinstance(idx, dict) and idx.get("datatype") == "event"),
             key=lambda x: safe_int(x.get('totalEventCount')),
             reverse=True,
         )[:DETAILED_INDEX_LIMIT]
@@ -2532,79 +2548,98 @@ class DiscoveryEngine:
     async def _run_advanced_analytics(self) -> List[Dict[str, Any]]:
         """Run evidence-based analytical queries (freshness and complete-day volume trend)."""
         indexes = (getattr(self, "_inventory", {}) or {}).get("indexes") or []
-        recent_outcome, trend_outcome = await asyncio.gather(
-            self._fetch(
-                "analytics:recent_index_activity",
-                "splunk_run_query",
-                {"query": RECENT_INDEX_ACTIVITY_QUERY, "earliest_time": "-24h", "latest_time": "now", "row_limit": 1000},
-                row_limit=1000,
-            ),
-            self._fetch(
-                "analytics:daily_event_trend",
-                "splunk_run_query",
-                {"query": DAILY_EVENT_TREND_QUERY, "earliest_time": "-7d@d", "latest_time": "@d", "row_limit": 10},
-            ),
-        )
+        end = int(time.time()) - ACTIVITY_SETTLE_SECONDS
+        bounds = {"earliest_time": str(end - 86400), "latest_time": str(end)}
+        enabled = {str(idx.get("title") or idx.get("name")): idx for idx in indexes
+                   if (idx.get("title") or idx.get("name")) and not is_truthy_flag(idx.get("disabled"))}
+        metrics = sorted(name for name, idx in enabled.items() if idx.get("datatype") == "metric")
 
-        analytics_results: List[Dict[str, Any]] = []
-        freshness = self._analyze_recent_index_activity(indexes, recent_outcome)
-        if freshness is not None:
-            analytics_results.append(freshness)
-        trend = self._analyze_daily_trend(trend_outcome)
-        if trend is not None:
-            analytics_results.append(trend)
-        return analytics_results
+        def activity_query(step, query):
+            return self._fetch("analytics:" + step, "splunk_run_query",
+                               {"query": query, **bounds, "row_limit": 1000}, row_limit=1000)
 
-    def _analyze_recent_index_activity(self, indexes: List[Dict[str, Any]], outcome: StepOutcome) -> Optional[Dict[str, Any]]:
+        calls = [
+            activity_query("recent_index_activity", RECENT_INDEX_ACTIVITY_QUERY),
+            self._fetch("analytics:daily_event_trend", "splunk_run_query",
+                        {"query": DAILY_EVENT_TREND_QUERY, "earliest_time": "-7d@d", "latest_time": "@d", "row_limit": 10}),
+        ]
+        if metrics:
+            calls.append(activity_query("recent_metric_activity", RECENT_METRIC_ACTIVITY_QUERY))
+        recent, trend, *points = await asyncio.gather(*calls)
+        results = [self._analyze_recent_index_activity(enabled, recent, bounds), self._analyze_daily_trend(trend)]
+        if points:
+            results.append(self._analyze_metric_activity(metrics, points[0], bounds))
+        return [result for result in results if result is not None]
+
+    def _activity_counts(self, outcome: StepOutcome, field: str) -> Optional[Dict[str, int]]:
+        """Only a complete grouped response can support a zero for an absent index."""
         if outcome.status != "ok":
             return None
-        recent_counts: Dict[str, int] = {}
+        response = outcome.response
+        rows = response.get("results") if isinstance(response, dict) else response
+        valid = isinstance(rows, list) and len(rows) == len(outcome.rows) and not outcome.truncated
+        if isinstance(response, dict):
+            total = response.get("total_rows", len(outcome.rows))
+            valid = (valid and not any(response.get(k) for k in ("messages", "warnings", "unparsed_parts", "preview", "error"))
+                     and response.get("truncated", False) is False and type(total) is int and total == len(outcome.rows))
+        counts = {}
         for row in outcome.rows:
-            name = row.get("index")
-            if name:
-                recent_counts[str(name)] = recent_counts.get(str(name), 0) + safe_int(row.get("count"))
+            name, value = row.get("index"), row.get(field)
+            if (not isinstance(name, str) or not name.strip() or name in counts
+                    or not re.fullmatch(r"[0-9]{1,20}", str(value))):
+                valid = False
+                break
+            counts[name] = int(value)
+        if not valid:
+            status = self._step_status.get(outcome.name, {})
+            status.update(status="error", error="Activity response was incomplete or invalid")
+            return None
+        return counts
 
-        if outcome.truncated:
-            self._freshness = {"status": "unknown", "reason": "tstats result reached its row limit"}
-            return {
-                "description": "Data Freshness: Index Activity in Last 24h",
-                "analytics_id": "recent_index_activity",
-                "data": {"recent_event_counts": dict(list(recent_counts.items())[:200]), "truncated": True},
-                "findings": ["ℹ️  Index activity check reached its row limit; freshness could not be evaluated for every index"],
-            }
+    def _analyze_metric_activity(self, metrics, outcome, bounds):
+        counts = self._activity_counts(outcome, "points")
+        self._metric_activity = {**bounds, "status": "unknown", "indexes": metrics}
+        if counts is None:
+            return None
+        points = {name: counts.get(name, 0) for name in metrics}
+        active = sum(count > 0 for count in points.values())
+        self._metric_activity.update(status="measured", checked_indexes=len(metrics), active_indexes=active)
+        return {
+            "description": "Metric points in the last 24h",
+            "analytics_id": "recent_metric_activity",
+            "data": {**bounds, "recent_metric_points": points},
+            "findings": [f"{active} of {len(metrics)} enabled metric indexes had points in the 24-hour window."],
+        }
 
-        checked: List[str] = []
-        stale: List[str] = []
-        empty: List[str] = []
-        for idx in indexes:
-            if not isinstance(idx, dict):
+    def _analyze_recent_index_activity(self, enabled, outcome, bounds):
+        recent_counts = self._activity_counts(outcome, "count")
+        self._freshness = {**bounds, "status": "unknown"}
+        if recent_counts is None:
+            return None
+        checked, stale, empty = [], [], []
+        for name, idx in enabled.items():
+            if idx.get("datatype") != "event":
                 continue
-            name = str(idx.get("title") or idx.get("name") or "").strip()
-            if not name or is_truthy_flag(idx.get("disabled")):
-                continue
-            if str(idx.get("datatype", "event")).lower() == "metric":
-                continue
+            if recent_counts.get(name, 0) == 0:
+                total = safe_int(idx.get("totalEventCount"), -1)
+                if total < 0:
+                    continue
+                (stale if total else empty).append(name)
             checked.append(name)
-            if recent_counts.get(name, 0) > 0:
-                continue
-            if safe_int(idx.get("totalEventCount")) > 0:
-                stale.append(name)
-            else:
-                empty.append(name)
 
         silent = stale + empty
-        self._freshness = {
-            "status": "measured",
-            "checked_indexes": len(checked),
-            "active_indexes": len(checked) - len(silent),
-            "stale_indexes": sorted(stale),
-            "empty_indexes": sorted(empty),
-        }
+        self._freshness.update(
+            status="measured" if checked else "unknown",
+            checked_indexes=len(checked),
+            active_indexes=len(checked) - len(silent),
+            stale_indexes=sorted(stale),
+            empty_indexes=sorted(empty),
+        )
 
         findings: List[str] = []
         if stale:
             preview = ", ".join(sorted(stale)[:10]) + (f" (+{len(stale) - 10} more)" if len(stale) > 10 else "")
-            findings.append(f"⚠️  {len(stale)} index(es) with historical data received no events in the last 24h: {preview}")
+            findings.append(f"⚠️  {len(stale)} previously populated event indexes had no events in the 24-hour window: {preview}")
         if empty:
             preview = ", ".join(sorted(empty)[:10]) + (f" (+{len(empty) - 10} more)" if len(empty) > 10 else "")
             findings.append(f"💭 {len(empty)} enabled index(es) contain no events at all: {preview}")
@@ -2615,11 +2650,12 @@ class DiscoveryEngine:
             "description": "Data Freshness: Indexes Without Events in Last 24h",
             "analytics_id": "recent_index_activity",
             "data": {
-                "indexes_without_recent_events": sorted(silent)[:200],
+                **bounds,
+                "indexes_without_recent_events": sorted(silent),
                 "stale_indexes": sorted(stale)[:200],
                 "empty_indexes": sorted(empty)[:200],
                 "checked_indexes": len(checked),
-                "recent_event_counts": dict(sorted(recent_counts.items(), key=lambda kv: kv[1], reverse=True)[:200]),
+                "recent_event_counts": {name: recent_counts[name] for name in checked if recent_counts.get(name)},
             },
             "findings": findings,
         }
@@ -2675,7 +2711,8 @@ class DiscoveryEngine:
         """Analyze index for interesting findings with actionable insights."""
         findings: List[str] = []
 
-        if not isinstance(index_info, dict):
+        if (not isinstance(index_info, dict) or index_info.get("datatype") != "event"
+                or safe_int(index_info.get("totalEventCount"), -1) < 0):
             return findings
 
         title = str(index_info.get("title", index_info.get("name", "unknown")))

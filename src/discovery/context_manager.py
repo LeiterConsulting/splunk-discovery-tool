@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from discovery.local_analyzer import metadata_recent_time_utc
+from discovery.local_analyzer import is_truthy_flag, metadata_recent_time_utc
 
 logger = logging.getLogger(__name__)
 
@@ -240,15 +240,15 @@ class DiscoveryContextManager:
         indexes: List[Dict[str, Any]] = []
         for entry in self._iter_entries():
             data = entry.get("data", {}) if isinstance(entry.get("data", {}), dict) else {}
-            if "title" not in data or "totalEventCount" not in data:
+            if not (data.get("title") or data.get("name")) or "totalEventCount" not in data:
                 continue
-            if str(data.get("disabled", "0")) == "1":
+            if is_truthy_flag(data.get("disabled")) or data.get("datatype") == "metric":
                 continue
             indexes.append({
-                "name": str(data.get("title", "")).strip(),
+                "name": str(data.get("title") or data.get("name")).strip(),
                 "events": self._safe_int(data.get("totalEventCount", 0)),
                 "size_mb": self._safe_float(data.get("currentDBSizeMB", 0)),
-                "datatype": data.get("datatype", "event"),
+                "datatype": data.get("datatype", "unknown"),
                 "max_time": data.get("maxTime") or data.get("lastTimeIso") or "",
                 "min_time": data.get("minTime") or data.get("firstTimeIso") or "",
             })

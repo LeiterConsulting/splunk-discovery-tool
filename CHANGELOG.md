@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.5.0] - Local review
 
+Discovery separates event counts from metric points over the same recorded 24-hour window. Quiet index consumers and event freshness exclude metrics and untyped indexes. Companion 0.4.3 returns index types and native lookup file apps through its existing read-only registration. See [index activity and lookup files](docs/INVESTIGATE.md#index-activity-and-lookup-files).
+
 Rebuilt Chroma indexes retain the collection name used by 3.1.0. A completed rebuild stays searchable after a code rollback. See the [tested upgrade and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back) for backups, interrupted rebuilds and the older indexing limits. Rebuilding the frontend from unchanged inputs now leaves its manifest unchanged.
 
 Chat compares any two retained discovery reports from the same connection. Both citations open the original reports. The comparison separates changes in activity on shared indexes from differences in coverage and flags incomplete evidence.

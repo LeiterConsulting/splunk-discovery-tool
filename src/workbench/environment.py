@@ -8,25 +8,13 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from discovery_dependencies import project, references as references
+from discovery.companion_objects import application_name as _app
+from discovery.index_activity import activity as activity, legacy_untyped
 from discovery.local_analyzer import KIND_KNOWLEDGE_OBJECT, result_kind
 
 SNAPSHOT = re.compile(r"v2_intelligence_blueprint_\d{8}_\d{6}\.json")
 MAX_OBJECTS = 6000
 MAX_REFERENCES = 12000
-
-
-def _app(data):
-    names = [data.get(key) for key in ("app", "eai:acl.app", "eai:appName")]
-    for key in ("acl", "eai:acl"):
-        if isinstance(data.get(key), dict):
-            names.append(data[key].get("app"))
-    present = [v for v in names if v is not None and v != ""]
-    if not present:
-        return None
-    app = present[0]
-    if isinstance(app, str) and app.strip() and len(app) <= 160 and all(a == app for a in present):
-        return app
-    return "(unassigned)"
 
 
 def capture(results, *, dependencies=None, saved_complete=False):
@@ -102,7 +90,9 @@ def capture(results, *, dependencies=None, saved_complete=False):
 
 def relationships(graph):
     lookup = defaultdict(list)
-    objects = graph["objects"]
+    # Historical reports can contain the field label instead of the lookup ACL.
+    objects = [dict(o, app=_app(o) or "(unassigned)") if o["kind"] == "lookups" else o
+               for o in graph["objects"]]
     for obj in objects:
         lookup[obj["app"], obj["kind"], obj["name"]].append(obj)
     rows = []
@@ -135,35 +125,20 @@ def relationships(graph):
                     other.add(f"{kind}={target}")
                 elif kind == "unknown":
                     gaps.add(target)
+                elif kind == "lookups":
+                    # The ACL establishes where the file lives. A static SPL token
+                    # can instead name a definition, even with an identical filename.
+                    gaps.add(f"lookups · {target}")
                 else:
                     candidates = lookup[obj["app"], kind, target]
                     if obj["app"] == "(unassigned)" or len(candidates) != 1 or len(via) >= 5 or candidates[0] is obj:
                         gaps.add(f"{kind} · {target}")
-                    elif kind != "lookups":
-                        stack.append((candidates[0], via + [target]))
                     else:
-                        other.add(f"lookup={target}")
+                        stack.append((candidates[0], via + [target]))
         rows.append({k: obj[k] for k in ("app", "kind", "name", "disabled")} |
                     {"direct": sorted(direct), "via": {k: v for k, v in inferred.items() if k not in direct},
                      "sources": sorted(other), "gaps": sorted(gaps)})
     return rows, limited
-
-
-def activity(report):
-    status = report.get("discovery_step_status", {}).get("analytics:recent_index_activity", {})
-    metric = report.get("discovery_metrics", {}).get("freshness", {})
-    counts = next((r["data"].get("data", {}) for r in report.get("finding_ledger", [])
-                   if r.get("data", {}).get("analytics_id") == "recent_index_activity"), {})
-    complete = (metric.get("status") == "measured" and status.get("status") == "ok"
-                and not status.get("truncated") and not counts.get("truncated"))
-    values = {}
-    if complete:
-        for key, label in (("stale_indexes", "quiet"), ("empty_indexes", "empty")):
-            values.update({i: {"state": label, "events": 0} for i in metric.get(key, [])})
-        for name, events in counts.get("recent_event_counts", {}).items():
-            if isinstance(events, int) and events > 0:
-                values[name] = {"state": "active", "events": events}
-    return {"measured": complete, "indexes": values, "totals": dict(Counter(v["state"] for v in values.values()))}
 
 
 def inventory_coverage(graph):
@@ -178,7 +153,7 @@ def inventory_coverage(graph):
             break
         counts = coverage.setdefault(obj["kind"], {"listed": 0, "scoped": 0, "inspected": 0})
         counts["listed"] += 1
-        counts["scoped"] += bool(obj.get("app")) and obj["app"] != "(unassigned)"
+        counts["scoped"] += _app(obj) not in (None, "(unassigned)")
         counts["inspected"] += obj.get("inspected") is True
     for kind, entry in graph.get("sources", {}).items():
         if entry.get("status") != "ok":
@@ -216,11 +191,22 @@ def inspect_report(report):
     if limited:
         warnings.append("Dependency analysis reached a size or traversal limit.")
     status = report.get("discovery_step_status", {})
+    if legacy_untyped(report):
+        warnings.append("This report lacks verified index types. Run discovery again to assess quiet indexes and metrics.")
+    inventory = report.get("discovered_inventory", {})
+    unknown = sum(t == "unknown" for t in inventory.get("index_types", {}).values())
+    if unknown:
+        warnings.append(f"Activity checks excluded {unknown} indexes with no verified type.")
+    lookup_step = status.get("knowledge_objects:lookups", {})
+    if lookup_step.get("metadata") in ("inconsistent", "limited", "unavailable", "unverified"):
+        warnings.append("Lookup file metadata could not be verified. Only the standard inventory is shown.")
     steps = [k for k in status if k.startswith("knowledge_objects:")]
     if not steps or any(status[k].get("status") != "ok" or status[k].get("truncated") for k in steps):
         warnings.append("Knowledge object discovery was incomplete or unverified.")
     coverage, notes = inventory_coverage(graph)
     warnings.extend(notes)
+    if lookup_step.get("metadata") == "ok" and "lookups" in coverage:
+        coverage["lookups"]["standard"] = lookup_step.get("standard_rows")
     apps = {a["name"] for a in report.get("environment_profile", {}).get("installed_apps", {}).get("items", [])
             if isinstance(a, dict) and a.get("name")}
     sources = {i for row in rows for i in [*row["direct"], *row["via"]]}
