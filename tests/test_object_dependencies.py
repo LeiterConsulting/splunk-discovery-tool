@@ -123,6 +123,15 @@ class ProjectionTests(unittest.TestCase):
 
 
 class PageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_mcp_alert_alias_never_implies_a_running_alert(self):
+        engine = DiscoveryEngine("https://lab.test/mcp", "test", None, verify_ssl=True)
+        for flags in ({"disabled": "0"}, {"enabled": "1"}, {}, {"disabled": "1"}, {"enabled": "0"}):
+            item = {"name": "ops", "alert_type": "always", "actions": "", "cron_schedule": "* * * * *", **flags}
+            result = await engine._analyze_knowledge_object_findings(item, "alerts")
+            disabled = flags in ({"disabled": "1"}, {"enabled": "0"})
+            self.assertEqual(result, ["MCP alert listing · 'ops' · " + (
+                "Saved search disabled" if disabled else "Alert activity unverified")])
+
     async def test_view_details_fallback_is_verified_and_restarts_paging(self):
         fields = ["schema_version", "offset", "kind"]
         schema = {"required": fields, "properties": dict.fromkeys(fields, {"type": "string"})}

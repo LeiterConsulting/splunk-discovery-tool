@@ -199,6 +199,7 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
                                         </span>}</td></tr>)}</tbody>
                         </table>
                     </div>
+                    {data.coverage?.alerts && <p className={muted}>The MCP server selects the alert rows. They can overlap saved searches and do not verify alert activity or complete coverage.</p>}
                     <p className={muted}>Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.</p>
                 </details>
                 <div className="mt-3 flex gap-2 flex-wrap">{(index ? [index] : names).map(i =>
@@ -271,7 +272,7 @@ function ReportComparison({data, app, index, request, ui, pendingIndex}) {
             <p role="status">{result.counts.same || 0} with matching evidence · {Object.entries(states)
                 .map(([k,label]) => label + ' ' + (result.counts[k] || 0)).join(' · ')}</p>
             <p className={ui.muted}>Compared {result.kinds.map(k => k === 'lookups' ? 'lookup file metadata' : k.replaceAll('_',' ')).join(', ')}. Excluded without comparable identity · {result.omitted[0]} earlier · {result.omitted[1]} latest.</p>
-            {result.kinds.includes('alerts') && <p className={ui.muted}>Alert rows also appear under saved searches.</p>}
+            {result.kinds.includes('alerts') && <p className={ui.muted}>MCP alert rows also appear under saved searches. Their presence does not verify alert activity.</p>}
             <p className={ui.muted}>Visibility and definition coverage can change. A missing match cannot establish deletion or safety.</p>
             {result.limited && <p role="status">Inspection reached a limit. Comparison is partial.</p>}
             {result.items.slice(0,limit).map((r,i) => <div key={i} className={'py-2 border-t break-all ' + ui.line}>
@@ -290,7 +291,7 @@ function DependencyEvidence({row, muted}) {
     return <>
         <div className="min-w-0">
             <p className="font-medium">{row.name}</p>
-            <div className={'text-xs ' + muted}>App · {row.app} · {isSearch ? 'Saved search' : row.kind === 'lookups' ? 'Lookup file' : row.kind.replaceAll('_',' ')}
+            <div className={'text-xs ' + muted}>App · {row.app} · {isSearch ? 'Saved search' : row.kind === 'lookups' ? 'Lookup file' : row.kind === 'alerts' ? 'MCP alert listing' : row.kind.replaceAll('_',' ')}
                 {row.disabled ? ' · disabled' : isSearch && (row.disabled === false ? ' · enabled' : ' · enablement unknown')}</div>
             {isSearch && <div className={'text-xs ' + muted}>Owner unavailable in this report</div>}
         </div>

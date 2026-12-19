@@ -54,7 +54,7 @@ ROW_LIMITS: Dict[str, int] = {
 }
 # Names follow the GA splunk_get_knowledge_objects "type" enum; dashboards are "views".
 KNOWLEDGE_OBJECT_TYPES: List[str] = ["saved_searches", "alerts", "views", "macros", "lookups", "data_models"]
-# Alerts are saved searches with alert actions; counting both would double count.
+# MCP alert rows can repeat saved searches. Their selection criteria vary by server.
 KNOWLEDGE_OBJECT_TOTAL_EXCLUDES = {"alerts"}
 DETAILED_INDEX_LIMIT = 10
 DEFAULT_MCP_DEADLINE_SECONDS = 600.0
@@ -2917,14 +2917,13 @@ class DiscoveryEngine:
         is_disabled = is_truthy_flag(ko_info.get("disabled"))
 
         if ko_type == "alerts":
-            if not is_disabled:
-                severity = ko_info.get("alert.severity", "unspecified")
-                cron = ko_info.get("cron_schedule", "")
-                findings.append(f"🚨 Alert active: '{ko_name}' - Severity: {severity}")
-                if cron:
-                    findings.append(f"⏰ Alert schedule: {cron}")
-            else:
-                findings.append(f"💤 Disabled alert: '{ko_name}' - Review and consider re-enabling")
+            # Some MCP versions list ordinary searches here. Neither cron nor
+            # enabled state proves that an alert action exists or ran.
+            flag = str(ko_info.get("disabled")).lower()
+            enabled = str(ko_info.get("enabled")).lower()
+            disabled = flag in ("true", "1") or enabled in ("false", "0")
+            state = "Saved search disabled" if disabled else "Alert activity unverified"
+            findings.append(f"MCP alert listing · '{ko_name}' · {state}")
 
         elif ko_type in {"views", "dashboards"}:
             dashboard_flag = ko_info.get("is_dashboard")

@@ -4,6 +4,38 @@ December 17–19, 2026 · Local and live lab review
 
 **Hold at 3.5. Defer the visual workflow builder.** The [first walkthrough](#quiet-index-consumers-walkthrough) found five usability problems and the [analyst retest](#analyst-retest-on-port-8003) covers the fixes. The [first authoring exercise](#index-change-review-authoring-exercise) exposed an early row limit that hid unresolved references. The [authoring retest](#authoring-retest-with-pagination) recovered all 79 omitted index–object matches in the saved evidence. A [third author](#block-picker-and-result-navigation-exercise) used the picker to connect a new block and place its results without manually editing bindings.
 
+## Dashboard coverage and object pairing
+
+December 19, 2026 · Discovery 3.5.0 on port 8003 · Companion 0.4.4 build 15
+
+**Use these results for dashboard inspection and comparison.** Two fresh reports per lab paired all 3,751 inventory rows. They represent 3,701 distinct objects and 50 additional alert listings for saved searches. All matched on visible evidence. This test does not establish identical definition text or exhaustive detection coverage.
+
+| Check | Lab 52 | Lab 210 |
+| --- | ---: | ---: |
+| Report pair | `20261219_164244` and `20261219_164437` | `20261219_164728` and `20261219_165004` |
+| Views with a readable search before → after | 190 → 191 of 442 | 493 → 521 of 874 |
+| No static query, including view shells | 243 including 201 shells | 347 including 221 shells |
+| Remaining partial views | 8 | 6 |
+| Macros / data models | 222 / 3 | 735 / 31 |
+| Saved searches / lookup files / MCP alert rows | 219 / 147 / 9 | 609 / 419 / 41 |
+| Paired rows / distinct objects | 1,042 / 1,033 | 2,709 / 2,668 |
+| Unpaired per report before → after | 375 → 0 | 1,069 → 0 |
+| Report Library files / indexed files / passages | 52 / 52 / 177 | 49 / 49 / 169 |
+
+**What the extra 29 inspections cover.** One classic view on each host uses a search string with nested time bounds. Lab 210 also has 26 older Studio definitions with 76 visualization searches, plus one form referencing two same-app shared panels. Both panel references resolved uniquely, with two query nodes across the pair. The 76 inline searches include 12 direct searches and 64 saved-search references. All 64 references have candidates in other apps. Of these, 60 point to app-shared candidates and four to global candidates. Discovery leaves those links unresolved pending evidence of effective scope. It never dispatches saved SPL for this inspection.
+
+**What remains unknown.** Lab 52 has four views with SPL2, two custom views and two Studio definitions without a source map. Lab 210 has two views with SPL2, two custom views and two with empty queries. The six SPL2 views contain 328 SPL2 sources. The 590 views with no static search include 422 shells, 160 classic views and eight Studio definitions with test or empty sources. Neither a shell nor an incomplete definition establishes absence of runtime dependencies.
+
+**Alert coverage differs by gateway.** The installed MCP templates use different endpoints and filters. Lab 52 lists nine saved searches from the default namespace. All have the default `always` condition and no actions. None of the 22 caller-visible searches with a non-default condition appears in that list. Lab 210 checks across namespaces and all 41 listings match a non-default condition. Every alert row matched its native saved search by exact search text, name, verified app, enabled state, alert type, actions and schedule. These are inventory aliases. Use native saved-search settings and execution history to assess alert behavior. The built-in registrations were left intact.
+
+**How to verify**
+
+1. Compare the caller and verified TLS endpoint, then compare every gateway page with the direct Companion response and an independent native collection. All 14 pages on Lab 52 and 30 on Lab 210 matched. Verify app, name and owner for each scoped identity, retaining duplicate names. Check the query nodes and unsupported structures separately from the shared extractor. Lookup evidence covers file metadata only.
+2. Run two new Incognito reports through the signed-in app per lab with local Ollama. Each completed 28 collection steps and three model stages. Check the [comparison](INVESTIGATE.md#compare-object-evidence), application and index filters, and both citations in the local Chat comparison. Verify that prior file and passage hashes remain present and that the other workspace stays unchanged. Earlier reports retain their original evidence.
+3. Compare against the last report before this update. The 252 and 381 differences in view inspection are coverage changes. The earlier 375 and 1,069 rows lack scoped comparison keys. Never pair them retroactively. In the browser, expand all nine and thirteen pages of coverage differences respectively.
+
+The [Companion upgrade](../discovery-companion/README.md#optional-dependency-evidence) preserved startup, roles, request ledgers, local configuration, caller access, catalog definitions and enablement. Neither installation requested a restart. Lab 210 retained its prior restart notice. The archive SHA-256 was `b55cae9ea1d0c64682f81834303f04b7b0705aa2f5d4c4ed3b0f0a3837f80750`. AppInspect returned zero failures or errors and the same four warnings as build 14.
+
 ## Verified index activity and lookup file apps
 
 December 19, 2026 · Discovery 3.5.0 on port 8003 · Companion 0.4.3 build 14
@@ -33,7 +65,7 @@ The saved gateway and independent management requests used verified TLS and the 
 1. Read the native index collection with `datatype=all` and compare names, types and disabled flags. Unspecified types stay outside the event and metric populations.
 2. Read the exact epoch bounds from the saved blueprint. Repeat the grouped event and metric searches using native oneshot. Check every eligible name and count, including zero counts. The fixed 24-hour window ends ten minutes before collection. The first five-minute trial showed late data on Lab 210. Native index times confirmed three events arrived after dispatch. A two-hour sample of the affected index showed a maximum ingestion delay of 483 seconds. The delay reduces drift. Late and backfilled data can still change a later replay.
 3. Run Quiet index consumers over every index choice. Verify positive matches against enabled native searches. Check that no metric receives a quiet recommendation, including the active metric with static consumers on each host.
-4. Compare the full multiset of app and filename pairs against the caller's native lookup table files collection. Verify the app filter for both copies of each of the five duplicate filenames on Lab 210. File scope alone cannot resolve a lookup definition. During testing, inferring resolution from filenames produced seven apparent object changes on Lab 52 and 55 on Lab 210. Keeping these references unresolved removed all 62 false changes when comparing the final reports to the last pre-fix reports. Lookup files remain outside historical object pairing.
+4. Compare the full multiset of app and filename pairs against the caller's native lookup table files collection. Verify the app filter for both copies of each of the five duplicate filenames on Lab 210. File scope alone cannot resolve a lookup definition. During testing, inferring resolution from filenames produced seven apparent object changes on Lab 52 and 55 on Lab 210. Keeping these references unresolved removed all 62 false changes when comparing the final reports to the last pre-fix reports. Reports from that build lack lookup file comparison keys.
 5. Verify the active and zero-point states in the browser, including the displayed window cutoff. Compare saved points with the scoped environment memory and verify report comparison still uses the event population for event transitions.
 
 The [operator guide](INVESTIGATE.md#index-activity-and-lookup-files) describes interpretation and fallback behavior. The [Companion contract](../discovery-companion/README.md#optional-dependency-evidence) lists the projected fields. These checks cover the two labs and their existing callers. They do not establish completeness for distributed search, other roles or unsupported dashboard definitions.

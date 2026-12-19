@@ -169,7 +169,9 @@ def _objects(old, new):
     if counts["coverage"]:
         text += f" Inspection coverage differed for {counts['coverage']} matches. This alone cannot establish an edit."
     if "alerts" in diff["kinds"]:
-        text += " Alert rows are also counted under saved searches. Lookup comparisons cover file metadata only."
+        text += " MCP alert rows overlap saved searches. They do not establish alert activity or completeness."
+    if "lookups" in diff["kinds"]:
+        text += " Lookup comparisons cover file metadata only."
     if diff["limited"] or any(diff["omitted"]) or old.report.partial or new.report.partial:
         text += " Definition coverage is incomplete. Extraction differences can change what is visible."
     return text
