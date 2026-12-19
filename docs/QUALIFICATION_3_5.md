@@ -520,6 +520,44 @@ The API test compared four pairs per connection in both orders against the saved
 
 These comparisons run directly against two registered blueprints. The implementation uses exact index names and verified Companion identities. It does not infer an object's creation or deletion from one-sided visibility. No fresh discovery, live search, model call or Splunk write was needed. All 973 Python tests and the Workbench, settings profile and dashboard browser regressions passed.
 
+## Upgrading and rolling back
+
+3.5.0 remains a local review build. Use the tested 3.5 revision or a later verified 3.5 commit. The initial consolidation at `49db65a` lacks the rollback fix in `c7fff4a`.
+
+1. Finish active jobs, stop Discovery and record the current Git revision and Python environment. Keep a private backup of `.config.key`, `config.encrypted`, `security.db` (including any SQLite sidecars) and the entire `output/` directory together. Include custom storage paths and referenced CA files. Protect this copy like the running installation.
+2. Switch the application code in the same install folder. Keep the data paths, saved profile names and endpoints unchanged. Run `bash install.sh --restart` on macOS or Linux, or `.\install.ps1 -Restart` on Windows. Check which version and install folder are serving the intended port.
+3. Sign in and check each profile, report history and a known Knowledge Base match. The first search upgrades a previously indexed 3.1 collection. **Reindex** also performs the upgrade. Wait for it to finish. If an earlier review build used the alternate collection name, or a rebuild was interrupted, complete a successful reindex in 3.5 for that workspace before switching back.
+4. For a code rollback, stop Discovery and preserve the current 3.5 state separately, including anything added since the upgrade. Switch a clean install back to `v3.1.0` and restart with the same data and Chroma environment. Recheck sign-in, scope, files and retrieval before running new indexing jobs. **A reindex on 3.1 reapplies its file and passage limits.** It can reduce searchable coverage even though all report files remain. A subsequent 3.5 rebuild restores full eligible coverage.
+5. If recovery from backup is necessary, restore the matching key, vault, database and output together into a separate stopped installation at the corresponding version. Check it before switching over. Restoring a pre-upgrade snapshot alone omits later additions.
+
+### Qualification evidence
+
+On December 19, clean macOS clones used Python 3.13.14 and Chroma 1.5.9. The frontend rebuilt without a tracked diff. Ruff, strict compilation, shell syntax, 976 Discovery tests, 27 Companion tests and Companion archive and registration checksums passed. Browser checks covered visualization, connection settings, troubleshooting, environment memory, dashboards, Workbench, authentication, account functions and 165 contrast surfaces across five themes. These were local checks. Windows and Linux installers were outside this run.
+
+The original rollback test reopened all reports but returned **zero of six** expected Knowledge Base matches on 3.1.0. Its reader always opens the original collection name. A 3.5 rebuild could leave only the alternate collection. Discovery now records the published collection ID during the rename, so an interrupted rename can be recovered on either side. The repeat returned **six of six**. Fault tests cover interrupted rename, interrupted final summary write and an unrecognized collection ID.
+
+The saved lab data was already on a 3.5 review build. In an isolated copy, the released 3.1.0 code rebuilt its own indexes from those sources. Separate processes then opened 3.5, 3.1.0 and 3.5 again. The test compared passage IDs, source paths and text hashes, verified actual retrieval on each connection and opened the registered files. No Splunk or model calls were made.
+
+| Copied workspace | Sessions | Report files | 3.1.0 rebuild | 3.5 upgrade | 3.1.0 rollback | 3.5 reopen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lab 52 | 8 | 35 | 109 passages | 120 | 120 | 120 |
+| Lab 210 | 8 | 33 | 112 passages | 113 | 113 | 113 |
+
+All 221 passages indexed by 3.1.0 survived. All 233 restored passages matched the starting 3.5 copy. The two MCP profiles, model profile and account assignment matched throughout. Across the installation, the catalog retained 21 sessions. Hashes matched for all 90 report artifacts, the five offline library files, catalog, encrypted settings and key. The temporary copies were removed.
+
+Separately, the macOS installer restarted a loopback-only synthetic installation through 3.1.0 → 3.5.0 → 3.1.0. Both users signed in, opened their own same-named report and retrieved their own managed asset at every step. A separate pre-upgrade backup restored all 25 files byte-for-byte and passed six retrieval checks on 3.1.0.
+
+### Repeat the version check
+
+Use a clone with the original `v3.1.0` tag and committed 3.5 code. In a disposable virtual environment, run the following from the repository root.
+
+```bash
+python -m pip install -r requirements.txt chromadb==1.5.9
+python tools/check_upgrade_35.py
+```
+
+The check creates a temporary Git clone and switches it between the tag and the current commit. It seeds two assigned accounts and matching report filenames on 3.1.0. After migration it adds a third connection, new reports and managed assets on 3.5. It checks both generations after rollback and reopening, with a fresh Python process at every step. The test uses synthetic data and the in-process app. It never starts the installer or reads the running service's settings.
+
 ## Remaining 3.5 checks
 
 The five findings passed the proxy retest. A human walkthrough remains useful before generalizing from AI participants. Ask an analyst to explain a positive, an active control, a quiet zero and an unknown result, then relocate the original evidence after a second run. Include a controlled inferred-link example. A pass requires correct explanations without coaching and no change of receipt identity.

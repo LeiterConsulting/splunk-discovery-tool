@@ -75,7 +75,7 @@ git pull
 .\install.ps1 -Restart
 ```
 
-Settings, keys, and `output/` stay in the install folder. Read the upgrade notes in [CHANGELOG.md](CHANGELOG.md) when moving between major versions.
+Settings, keys, and `output/` stay in the install folder. Before moving between 3.1.0 and the 3.5 review build, follow the [backup and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back). It covers the encrypted profile vault, user assignments, reports and Knowledge Base.
 
 ## ⚙️ First-Time Configuration
 
@@ -307,6 +307,7 @@ npm run test:settings-profiles-browser
 npm run test:settings-troubleshoot-browser
 npm run test:environment-memory-browser
 npm run test:dashboards-browser
+npm run test:workbench-browser
 npm run test:ui-contrast-browser
 npm run test:auth-browser
 npm run test:account-functions
@@ -315,7 +316,8 @@ python -W error::SyntaxWarning -m compileall -q src tests
 python -m unittest discover -v
 ```
 
-GitHub Actions runs the same checks on Ubuntu and Windows for every push and pull request (`.github/workflows/repo-validation.yml`).
+See [GitHub Actions](.github/workflows/repo-validation.yml) for the Ubuntu and Windows checks. The separate [3.1.0 rollback test](docs/QUALIFICATION_3_5.md#repeat-the-version-check) needs the release tag and Chroma.
+
 ## 🛠️ Installer Commands
 
 | Command | Description |

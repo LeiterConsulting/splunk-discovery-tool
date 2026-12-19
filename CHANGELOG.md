@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.5.0] - Local review
 
+Rebuilt Chroma indexes retain the collection name used by 3.1.0. A completed rebuild stays searchable after a code rollback. See the [tested upgrade and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back) for backups, interrupted rebuilds and the older indexing limits. Rebuilding the frontend from unchanged inputs now leaves its manifest unchanged.
+
 Chat compares any two retained discovery reports from the same connection. Both citations open the original reports. The comparison separates changes in activity on shared indexes from differences in coverage and flags incomplete evidence.
 
 Chat can now answer from a specific Report Library run. **Ask in Chat** and the **Source** picker keep answers and numbered evidence tied to that run across reloads. The assistant explains the difference between saved observations, live checks and recommended actions. Missing readiness scores remain unknown, and a recorded zero stays zero.
