@@ -4,7 +4,7 @@ from collections import Counter
 
 from fastapi import HTTPException
 
-from discovery_dependencies import DEPENDENCY_KINDS
+from discovery_dependencies import COMPARISON_KINDS
 from .environment import MAX_OBJECTS, environment, relationships
 
 
@@ -39,6 +39,8 @@ def _selected(graph, kinds, app, index):
         if index:
             row["direct"] = [index] if index in row["direct"] else []
             row["via"] = {index: row["via"][index]} if index in row["via"] else {}
+        row["inspection"] = (obj["inspected"], obj.get("inspection") if not obj["inspected"] else None,
+                             obj.get("reason"))
         selected[obj["kind"], obj["object_id"]] = row
     return selected, skipped, limited
 
@@ -59,7 +61,7 @@ def compare_graphs(before, after, app="", index=""):
     try:
         if any(not isinstance(g, dict) or len(g["objects"]) > MAX_OBJECTS for g in (before, after)):
             raise HTTPException(409, unavailable)
-        kinds = [k for k in DEPENDENCY_KINDS if _identity(before, k) and _identity(before, k) == _identity(after, k)]
+        kinds = [k for k in COMPARISON_KINDS if _identity(before, k) and _identity(before, k) == _identity(after, k)]
         if not kinds:
             raise HTTPException(409, unavailable)
         previous, omitted_before, limit_before = _selected(before, kinds, app, index)
@@ -81,7 +83,10 @@ def compare_graphs(before, after, app="", index=""):
         else:
             if (old["app"], old["name"]) != (new["app"], new["name"]):
                 raise HTTPException(409, "Conflicting object identities. Collect fresh reports.")
-            state = "changed"
+            # A richer extractor can expose a query or explain a previous
+            # gap without a native edit. Keep those transitions separate.
+            state = ("coverage" if old["inspection"] != new["inspection"]
+                     and old["disabled"] == new["disabled"] else "changed")
         counts[state] += 1
         fields = [field for field in ("direct", "via", "disabled", "sources", "gaps")
                   if old and new and old[field] != new[field]]

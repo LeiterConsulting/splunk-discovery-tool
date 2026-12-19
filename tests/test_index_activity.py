@@ -52,7 +52,10 @@ class InventoryTests(unittest.IsolatedAsyncioTestCase):
         rows = [{"name": "rates.csv", "app": app, "key": f"{i:064x}"} for i, app in enumerate(["a", "b", "a"])]
         files = await self.read("lookup_files", standard, rows)
         self.assertEqual([x["app"] for x in files], ["a", "b", "a"])
-        self.assertFalse(any("key" in x for x in files))
+        self.assertFalse(any("key" in x or "object_id" in x for x in files))
+        objects = self.engine.dependency_inventory["lookups"]["objects"]
+        self.assertEqual(len({o["object_id"] for o in objects}), 3)
+        self.assertFalse(any("key" in o for o in objects))
         for bad in [[], [rows[0], rows[0]], [dict(rows[0], app="eai:appName")]]:
             files = await self.read("lookup_files", standard, bad)
             self.assertEqual(files[0]["app"], "(unassigned)")

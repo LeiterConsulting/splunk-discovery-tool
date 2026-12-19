@@ -1350,6 +1350,7 @@ class DiscoveryEngine:
             raise ValueError("Must call get_quick_overview() first")
 
         self._start_mcp_phase()
+        self.dependency_inventory = {}
         step = 0
         plan: List[Tuple[str, str, Any]] = [
             ("indexes", KIND_INDEX, self._discover_indexes),
@@ -1417,7 +1418,9 @@ class DiscoveryEngine:
                 await asyncio.gather(*tasks, return_exceptions=True)
 
         self._update_knowledge_object_counts()
-        self.dependency_inventory = await companion_objects.collect(self)
+        self.dependency_inventory.update(await companion_objects.collect(
+            self, kinds=("views", "macros", "data_models", "saved_searches"), detailed_views=True,
+        ))
 
     def _step_status_result(self, step: int, name: str, status: str, error: str) -> DiscoveryResult:
         label = self._step_label(name)

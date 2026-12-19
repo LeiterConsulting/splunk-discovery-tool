@@ -32,7 +32,7 @@ def dependency_definition():
     fields = ["schema_version", "kind", "offset"]
     return {
         "name": name, "title": name,
-        "description": "Read caller-scoped references for views, macros or data_models, or metadata for indexes or lookup_files.",
+        "description": "Read caller-scoped references for views, view_details, saved_searches, macros or data_models, or metadata for indexes or lookup_files.",
         "inputSchema": {
             "type": "object", "required": fields,
             "properties": {key: {"type": "string"} for key in fields},

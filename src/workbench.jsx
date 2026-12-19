@@ -37,7 +37,7 @@ function IndexPicker({indexes, value, onChange, field, label='Index', searchLabe
     const generated = React.useId();
     const selectId = id || generated;
     const statusId = generated + '-matches';
-    useEffect(() => { setQuery(''); }, [value, indexes.length]);
+    React.useLayoutEffect(() => { setQuery(''); }, [value, indexes.length]);
     const term = query.trim().toLowerCase();
     const pending = !!term && indexes.length > 1;
     React.useLayoutEffect(() => {
@@ -188,8 +188,11 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
                             <tbody>{Object.entries(data.coverage || {}).map(([kind,c]) =>
                                 <tr key={kind} className={'border-t ' + line}><td>{kind === 'lookups' ? 'lookup files' : kind.replaceAll('_',' ')}</td>
                                     <td>{c.listed}{c.standard != null && <span className={'block text-xs ' + muted}>Companion · {c.standard} in standard list</span>}</td>
-                                    <td>{c.scoped}</td><td>{c.inspected}
-                                        {c.incomplete && <span className={'block text-xs ' + muted}>
+                                    <td>{c.scoped}</td><td>{kind === 'lookups' ? 'File metadata only' : c.inspected}
+                                        {c.reasons && <ul className={'text-xs ' + muted}>
+                                            {Object.entries(c.reasons).map(([reason,n]) => <li key={reason}>{n} · {reason}</li>)}
+                                        </ul>}
+                                        {!c.reasons && c.incomplete && <span className={'block text-xs ' + muted}>
                                             {Object.entries(c.incomplete).map(([state,n]) => n + ' ' + ({
                                                 partial:'unsupported or partial', limited:'over limit', unavailable:'no readable query'
                                             }[state] || 'unknown')).join(' · ')}
@@ -251,7 +254,7 @@ function ReportComparison({data, app, index, request, ui, pendingIndex}) {
         } catch(e) { setError(e.message); }
         finally { setBusy(false); }
     };
-    const states = {changed:'Evidence changed', latest_only:'Seen only in latest', earlier_only:'Seen only in earlier'};
+    const states = {changed:'Evidence changed', coverage:'Inspection coverage differed', latest_only:'Seen only in latest', earlier_only:'Seen only in earlier'};
     const fields = {direct:'direct indexes', via:'indirect links', disabled:'enabled state', sources:'sources', gaps:'evidence gaps'};
     return <details className="mb-4">
         <summary className="cursor-pointer font-semibold">Compare object evidence</summary>
@@ -267,7 +270,8 @@ function ReportComparison({data, app, index, request, ui, pendingIndex}) {
         {result && <>
             <p role="status">{result.counts.same || 0} with matching evidence · {Object.entries(states)
                 .map(([k,label]) => label + ' ' + (result.counts[k] || 0)).join(' · ')}</p>
-            <p className={ui.muted}>Compared {result.kinds.join(', ').replaceAll('_',' ')}. Excluded without comparable identity · {result.omitted[0]} earlier · {result.omitted[1]} latest.</p>
+            <p className={ui.muted}>Compared {result.kinds.map(k => k === 'lookups' ? 'lookup file metadata' : k.replaceAll('_',' ')).join(', ')}. Excluded without comparable identity · {result.omitted[0]} earlier · {result.omitted[1]} latest.</p>
+            {result.kinds.includes('alerts') && <p className={ui.muted}>Alert rows also appear under saved searches.</p>}
             <p className={ui.muted}>Visibility and definition coverage can change. A missing match cannot establish deletion or safety.</p>
             {result.limited && <p role="status">Inspection reached a limit. Comparison is partial.</p>}
             {result.items.slice(0,limit).map((r,i) => <div key={i} className={'py-2 border-t break-all ' + ui.line}>

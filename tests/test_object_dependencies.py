@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock, Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from discovery.companion_objects import collect, _read_kind
 from discovery.engine import DiscoveryEngine
-from discovery_dependencies import MAX_VIEW, PAGE_SIZE, TOOL, project
+from discovery_dependencies import MAX_VIEW, PAGE_SIZE, TOOL, project, project_detail
+from workbench.comparison import compare_graphs
 from workbench.environment import capture, inspect_report, inventory_coverage, relationships
 
 
@@ -59,6 +60,26 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(state, "partial")
         self.assertNotIn(("index", "orders"), refs)
 
+    def test_inline_studio_and_classic_bounds_are_structural(self):
+        charts = [{"title": "index=fiction", "search": "search index=real"},
+                  {"search": '| savedsearch "Orders"', "options": {"search": "index=fiction"}}]
+        doc = {"type": "studio", "visualizations": charts}
+        def check():
+            return project_detail("views", {"xml": json.dumps(doc)})
+        self.assertEqual(check(), ("inspected", [("index", "real"), ("saved_searches", "Orders")], None))
+        charts.append({"search": "index=unexpected"})
+        self.assertEqual(check()[::2], ("partial", "query"))
+        doc.pop("type")
+        self.assertEqual(check(), ("partial", [], "missing_sources"))
+        classic = "<form><searchString>index=ok<earliest>-1h</earliest><latest>now</latest></searchString></form>"
+        self.assertEqual(project("views", {"xml": classic}), ("inspected", [("index", "ok")]))
+        for invalid in (classic.replace("</latest>", "</latest> index=bad"), classic.replace("latest", "other")):
+            self.assertEqual(project("views", {"xml": invalid}), ("partial", []))
+        for xml, reason in [("<view/>", "view_shell"), ("<dashboard/>", "no_search"),
+                            ("<custom/>", "custom_view"), ("<query/>", "query"),
+                            ('{"dataSources":{"s":{"type":"ds.spl2"}}}', "spl2")]:
+            self.assertEqual(project_detail("views", {"xml": xml})[2], reason)
+
     def test_invalid_or_oversize_never_complete(self):
         for xml in ["<query>index=no", '<!DOCTYPE x><query>index=no</query>', '<view/>',
                     '<dashboard><panel ref="other"/></dashboard>', '<dashboard><label>index=no</label></dashboard>']:
@@ -102,6 +123,57 @@ class ProjectionTests(unittest.TestCase):
 
 
 class PageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_view_details_fallback_is_verified_and_restarts_paging(self):
+        fields = ["schema_version", "offset", "kind"]
+        schema = {"required": fields, "properties": dict.fromkeys(fields, {"type": "string"})}
+        engine = DiscoveryEngine("https://lab.test/mcp", "test", None, verify_ssl=True,
+                                 available_tools=[TOOL, "splunk_get_user_info"], tool_schemas={TOOL: schema})
+        first = dict(page(101), kind="view_details", results=[dict(x, reason=None) for x in page(101)["results"]])
+        for fallback in (page(), dict(page(), principal="other")):
+            engine._cached_mcp_call = AsyncMock(side_effect=[first, ValueError(), fallback])
+            result = await collect(engine, kinds=("views",), principal="alex", detailed_views=True)
+            self.assertEqual([x.args[1]["offset"] for x in engine._cached_mcp_call.await_args_list], ["0", "100", "0"])
+            self.assertEqual(len(result["views"].get("objects", [])), int(fallback["principal"] == "alex"))
+
+    async def test_detailed_views_validate_reason_and_separate_coverage_changes(self):
+        item = dict(row(), reason="view_shell", state="unavailable", refs=[])
+        async def read(obj, kind="view_details"):
+            payload = dict(page(), kind=kind, results=[obj])
+            return await _read_kind(AsyncMock(return_value=payload), lambda: False, "alex", kind, "b"*64)
+        for bad in (dict(item, reason="private"), dict(item, state="inspected"), dict(item, reason=None),
+                    dict(item, reason="spl2"), dict(item, search="private")):
+            with self.assertRaises(ValueError):
+                await read(bad)
+        before = capture([], dependencies={"views": await read(dict(row(), state="unavailable", refs=[]), "views")})
+        after = capture([], dependencies={"views": await read(item)})
+        self.assertEqual(compare_graphs(before, after)["counts"], {"coverage": 1})
+        self.assertEqual(compare_graphs(after, after)["counts"], {"same": 1})
+        self.assertEqual(inventory_coverage(after)[0]["views"]["reasons"], {"View shell without a static search": 1})
+        self.assertEqual(relationships(after)[0][0]["gaps"], ["View shell without a static search"])
+
+    async def test_alerts_require_unique_exact_search_and_complete_lists(self):
+        async def graph(alert, native=None, complete=True, saved=True):
+            searches = native or [row()]
+            payload = dict(page(), kind="saved_searches", results=searches, total=len(searches))
+            data = await _read_kind(AsyncMock(return_value=payload), lambda: False, "alex", "saved_searches", "b"*64)
+            standard = [ko("saved_searches", "view1", app="pay", search="index=orders", disabled=False)] * len(searches)
+            return capture([*standard, alert], dependencies={"saved_searches": data},
+                           saved_complete=saved, alerts_complete=complete)
+
+        for app in ({}, {"app": "pay"}):
+            alert = ko("alerts", "view1", search="index=orders", **app)
+            valid = await graph(alert)
+            self.assertEqual(compare_graphs(valid, valid)["counts"], {"same": 2})
+            self.assertEqual(len({o["object_id"] for o in valid["objects"]}), 2)
+            self.assertNotIn("index=orders", json.dumps(valid))
+            for bad in (await graph(alert, complete=False), await graph(alert, saved=False),
+                        await graph(alert, [row(), dict(row(2), name="view1")]),
+                        await graph(alert, [dict(row(), disabled=True)]),
+                        await graph(ko("alerts", "view1", app="other", search="index=orders")),
+                        await graph(ko("alerts", "view1", search="index=orders | stats count"))):
+                self.assertNotIn("alerts", bad["sources"])
+                self.assertFalse(any("object_id" in o for o in bad["objects"] if o["kind"] == "alerts"))
+
     async def test_splunk_gateway_counts_one_rest_response_per_page(self):
         engine = DiscoveryEngine("https://example.test/mcp", "fixture", None, verify_ssl=True)
         def wrapped(payload, **metadata):

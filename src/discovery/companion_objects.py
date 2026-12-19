@@ -8,7 +8,7 @@ import re
 import time
 from collections import Counter
 
-from discovery_dependencies import DEPENDENCY_KINDS, MAX_REFS, MAX_ROWS, PAGE_SIZE, TOOL
+from discovery_dependencies import DEPENDENCY_KINDS, MAX_REFS, MAX_ROWS, PAGE_SIZE, TOOL, VIEW_REASONS
 
 FIELDS = {"schema_version", "offset", "kind"}
 PAGE_FIELDS = {"schema_version", "principal", "kind", "offset", "total", "results"}
@@ -101,6 +101,15 @@ async def inventory(engine, kind, outcome, principal=None):
     if not _covers(kind, rows, expanded):
         step["metadata"] = "inconsistent"
         return rows
+    if kind == "lookup_files":
+        # Keep caller-bound identities only in the dependency graph. Never
+        # add them to the finding ledger, raw inventory or model inputs.
+        if hasattr(engine, "dependency_inventory"):
+            engine.dependency_inventory["lookups"] = {**page, "objects": [
+                dict(row, kind="lookups", inspected=False, inspection="metadata", disabled=None, refs=[])
+                for row in expanded
+            ]}
+        expanded = [{"name": r["name"], "app": r["app"]} for r in expanded]
     if kind == "indexes":
         original = {r["name"]: r for r in rows}
         expanded = [{**original.get(r["name"], {}), **r} for r in expanded]
@@ -110,7 +119,11 @@ async def inventory(engine, kind, outcome, principal=None):
 
 
 def _object(kind, item, seen, scope):
-    _require(isinstance(item, dict) and set(item) == {"app", "name", "key", "state", "refs", "disabled"})
+    fields = {"app", "name", "key", "state", "refs", "disabled"}
+    if kind == "view_details":
+        fields.add("reason")
+        kind = "views"
+    _require(isinstance(item, dict) and set(item) == fields)
     key = item["key"]
     _require(isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key) and key not in seen)
     seen.add(key)
@@ -118,6 +131,11 @@ def _object(kind, item, seen, scope):
     _require(item["disabled"] is None or type(item["disabled"]) is bool)
     state, refs = item["state"], item["refs"]
     _require(state in ("inspected", "limited", "partial", "unavailable"))
+    if "reason" in item:
+        reason = item["reason"]
+        _require(reason is None if state == "inspected" else reason in VIEW_REASONS)
+        _require((reason == "limit") == (state == "limited"))
+        _require((reason in ("view_shell", "no_search", "missing")) == (state == "unavailable"))
     _require(isinstance(refs, list) and len(refs) <= MAX_REFS and (state != "unavailable" or not refs))
     for pair in refs:
         _require(isinstance(pair, list) and len(pair) == 2 and pair[0] in REF_TYPES and _string(pair[1], 160))
@@ -129,6 +147,7 @@ def _object(kind, item, seen, scope):
             _require(re.fullmatch(r"[\w.:/@-]+", pair[1]))
     return {"kind": kind, "app": item["app"], "name": item["name"], "refs": refs,
             **({"object_id": _digest([scope, kind, key])} if scope else {}),
+            **({"reason": item["reason"]} if item.get("reason") else {}),
             "disabled": item["disabled"], "inspected": state == "inspected", "inspection": state}
 
 
@@ -182,13 +201,19 @@ async def _read_kind(call, expired, principal, kind, scope=None):
         _require(total == page["total"] and isinstance(page["results"], list))
         _require(len(page["results"]) == min(PAGE_SIZE, total - offset))
         for row in page["results"]:
-            objects.append(_object(kind, row, seen, scope) if kind in DEPENDENCY_KINDS else _metadata(kind, row, seen))
+            if kind in ("indexes", "lookup_files"):
+                obj = _metadata(kind, row, seen)
+                if kind == "lookup_files" and scope:
+                    obj["object_id"] = _digest([scope, "lookups", row["key"]])
+            else:
+                obj = _object(kind, row, seen, scope)
+            objects.append(obj)
         if len(objects) == total:
             return {"status": "ok", "objects": objects, **({"identity_scope": scope} if scope else {})}
     return {"status": "limited"}
 
 
-async def collect(engine, *, kinds=DEPENDENCY_KINDS, principal=None):
+async def collect(engine, *, kinds=DEPENDENCY_KINDS, principal=None, detailed_views=False):
     if TOOL not in (getattr(engine, "_available_tools", None) or ()):
         return {}
     if principal is None:
@@ -211,16 +236,27 @@ async def collect(engine, *, kinds=DEPENDENCY_KINDS, principal=None):
     started = getattr(engine, "_mcp_phase_started_at", None)
     if started is not None and engine.mcp_deadline_seconds:
         end = min(end, started + engine.mcp_deadline_seconds)
-    for kind in kinds:
+
+    async def read(kind):
         try:
             # One page at a time, after the ordinary discovery tasks have completed.
-            inventory[kind] = await asyncio.wait_for(
+            return await asyncio.wait_for(
                 _read_kind(engine._cached_mcp_call, engine._deadline_exceeded, principal, kind, scope),
                 timeout=max(0, end - time.monotonic()),
             )
         except asyncio.TimeoutError:
-            inventory[kind] = {"status": "limited"}
+            return {"status": "limited"}
         except Exception:
             # Don't copy upstream errors or partial pages to the report or the model.
-            inventory[kind] = {"status": "unavailable"}
+            return {"status": "unavailable"}
+
+    for kind in kinds:
+        # Older versions only support the original view shape. Always
+        # verify the fallback from page zero under the same total deadline.
+        if detailed_views and kind == "views":
+            details = await read("view_details")
+            if details["status"] != "unavailable":
+                inventory[kind] = details
+                continue
+        inventory[kind] = await read(kind)
     return inventory

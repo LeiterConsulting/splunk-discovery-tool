@@ -72,6 +72,45 @@ class DependencyTests(unittest.TestCase):
         for text in ("private-owner", "stats count", "secret description", "<dashboard>", "eai:data"):
             self.assertNotIn(text, json.dumps(answer))
 
+    def test_shared_panels_use_exact_app_and_complete_unique_native_page(self):
+        self.obj["content"]["eai:data"] = '<form><panel ref="p" app="ops"/><panel ref="p"/></form>'
+        panel = {"name": "p", "acl": {"app": "ops"},
+                 "content": {"eai:data": "<panel><search><query>index=lab | stats count</query></search></panel>"}}
+        def project(*rows, **patches):
+            reply = {"paging": {"total": len(rows), "offset": 0}, "entry": rows, **patches}
+            get = Mock(side_effect=[self.user, self.page, reply])
+            result = dependency_page(get, "alex", {"alex"}, dict(self.args, kind="view_details"))
+            get.assert_called_with("/servicesNS/-/-/data/ui/panels", count="100", offset="0",
+                                   sort_key="name", sort_dir="asc")
+            self.assertEqual(get.call_count, 3)
+            self.assertNotIn("stats count", json.dumps(result))
+            return result["results"][0]
+
+        self.assertEqual(project(panel)["refs"], [("index", "lab")])
+        for result in (project(panel, panel), project(dict(panel, acl={"app": "other"})),
+                       project(panel, messages=["error"]), project(panel, paging={"total": 2, "offset": 0}),
+                       project(dict(panel, content={"eai:data": '<panel><panel ref="p"/></panel>'}))):
+            self.assertEqual((result["state"], result["reason"], result["refs"]), ("partial", "shared_panel", []))
+        self.obj["content"]["eai:data"] = '<form><panel ref="p" app="other"/></form>'
+        get = Mock(side_effect=[self.user, self.page])
+        result = dependency_page(get, "alex", {"alex"}, dict(self.args, kind="view_details"))
+        self.assertEqual(result["results"][0]["reason"], "shared_panel")
+        self.assertEqual(get.call_count, 2)
+
+    def test_fixed_saved_search_projection_drops_source_and_enforces_owner(self):
+        self.obj["content"].update(search="index=ops | stats count", qualifiedSearch="index=hidden")
+        get = Mock(side_effect=[self.user, self.page])
+        args = dict(self.args, kind="saved_searches")
+        item = dependency_page(get, "alex", {"alex"}, args)["results"][0]
+        get.assert_called_with("/servicesNS/-/-/saved/searches", count="100", offset="0",
+                               sort_key="name", sort_dir="asc")
+        self.assertEqual(item["refs"], [("index", "ops")])
+        self.assertNotIn("private-owner", json.dumps(item))
+        self.assertNotIn("stats count", json.dumps(item))
+        self.obj["acl"]["owner"] = ""
+        with self.assertRaises(LabError):
+            dependency_page(Mock(side_effect=[self.user, self.page]), "alex", {"alex"}, args)
+
     def test_unsupported_inputs_or_disabled_users_make_no_reads(self):
         get = Mock()
         for allowed, args in [([], {}), (["*"], {}), (["alex"], {"kind": "saved/searches"}),

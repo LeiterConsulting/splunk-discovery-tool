@@ -7,8 +7,8 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from discovery_dependencies import project, references as references
-from discovery.companion_objects import application_name as _app
+from discovery_dependencies import VIEW_REASONS, project, references as references
+from discovery.companion_objects import _digest, application_name as _app
 from discovery.index_activity import activity as activity, legacy_untyped
 from discovery.local_analyzer import KIND_KNOWLEDGE_OBJECT, result_kind
 
@@ -17,7 +17,37 @@ MAX_OBJECTS = 6000
 MAX_REFERENCES = 12000
 
 
-def capture(results, *, dependencies=None, saved_complete=False):
+def _search_signature(obj):
+    return (obj["app"], obj["name"], obj["disabled"], obj["inspected"], tuple(sorted(map(tuple, obj["refs"]))))
+
+
+def _pair_alerts(objects, aliases, sources):
+    """Alerts are a subset of saved searches. Never infer ownership from a title."""
+    saved = sources.get("saved_searches", {})
+    scope = saved.get("identity_scope")
+    if not scope or saved.get("status") != "ok":
+        return
+    parents = defaultdict(list)
+    for obj in objects:
+        if obj["kind"] == "saved_searches":
+            parents[obj["app"], obj["name"]].append(obj)
+    paired = {}
+    alerts = [obj for obj in objects if obj["kind"] == "alerts"]
+    for alert in alerts:
+        key = alert["app"], alert["name"]
+        if id(alert) not in aliases or len(parents[key]) != 1 or key in paired:
+            return
+        parent = parents[key][0]
+        if (not parent.get("object_id") or not parent["inspected"] or not alert["inspected"]
+                or (alert["disabled"] is not None and alert["disabled"] != parent["disabled"])):
+            return
+        paired[key] = (alert, parent)
+    for alert, parent in paired.values():
+        alert.update(object_id=_digest([scope, "alerts", parent["object_id"]]), disabled=parent["disabled"])
+    sources["alerts"] = {"status": "ok", "identity_scope": scope, "listed": len(alerts), "verified": len(alerts)}
+
+
+def capture(results, *, dependencies=None, saved_complete=False, alerts_complete=False):
     """Merge only complete, identity-checked Companion pages. Keep raw definitions out of the graph."""
     objects, pending = [], []
     matches = defaultdict(list)
@@ -47,12 +77,17 @@ def capture(results, *, dependencies=None, saved_complete=False):
             key = (name, search)
             if kind == "saved_searches":
                 matches[key].append(obj["app"])
-            elif kind == "alerts" and app is None:
+            elif kind == "alerts" and app != "(unassigned)":
                 pending.append((key, obj))
+    aliases = set()
     for key, alert in pending:
         candidates = matches[key]
+        if alert["app"] != "(unassigned)":
+            candidates = [app for app in candidates if app == alert["app"]]
         if not limited and len(candidates) == 1 and candidates[0] != "(unassigned)":
-            alert.update(app=candidates[0], attribution="saved_search_exact")
+            if alert["app"] == "(unassigned)":
+                alert.update(app=candidates[0], attribution="saved_search_exact")
+            aliases.add(id(alert))
 
     sources = {}
     for kind, page in (dependencies or {}).items():
@@ -60,6 +95,10 @@ def capture(results, *, dependencies=None, saved_complete=False):
         expanded = page.get("objects")
         source = sources[kind] = {"listed": len(original), "status": page["status"]}
         if expanded is None:
+            continue
+        if kind == "saved_searches" and saved_complete and (
+                Counter(map(_search_signature, original)) != Counter(map(_search_signature, expanded))):
+            source["status"] = "inconsistent"
             continue
         # Reject a stale or inconsistent inventory instead of silently dropping listed objects.
         names = Counter(o["name"] for o in expanded)
@@ -79,10 +118,12 @@ def capture(results, *, dependencies=None, saved_complete=False):
         if page.get("identity_scope"):
             source["identity_scope"] = page["identity_scope"]
 
+    if alerts_complete and saved_complete and not limited:
+        _pair_alerts(objects, aliases, sources)
     budget = MAX_REFERENCES
     for obj in objects:
         if len(obj["refs"]) > budget:
-            obj.update(refs=obj["refs"][:budget], inspection="limited", inspected=False)
+            obj.update(refs=obj["refs"][:budget], inspection="limited", inspected=False, reason="limit")
         limited |= obj.get("inspection") == "limited"
         budget -= len(obj["refs"])
     return {"objects": objects, "limited": limited, **({"sources": sources} if sources else {})}
@@ -107,7 +148,9 @@ def relationships(graph):
             if id(node) in seen:
                 continue
             seen.add(id(node))
-            if not node["inspected"]:
+            if node.get("reason") in VIEW_REASONS:
+                gaps.add(VIEW_REASONS[node["reason"]])
+            elif not node["inspected"] and node["kind"] != "lookups":
                 gaps.add({"partial": "Unsupported or incomplete definition", "limited": "Inspection limit"}.get(
                     node.get("inspection"), "Definition unavailable"))
             for kind, target in node["refs"]:
@@ -165,6 +208,12 @@ def inventory_coverage(graph):
                             "Only the standard inventory is shown.")
         elif kind in coverage:
             coverage[kind]["standard"] = entry["listed"]
+            if kind == "lookups":
+                continue
+            reasons = Counter(VIEW_REASONS[o["reason"]] for o in graph["objects"]
+                              if o["kind"] == kind and o.get("reason") in VIEW_REASONS)
+            if reasons:
+                coverage[kind]["reasons"] = dict(reasons)
             incomplete = Counter(o.get("inspection", "unavailable") for o in graph["objects"]
                                  if o["kind"] == kind and not o["inspected"])
             if incomplete:

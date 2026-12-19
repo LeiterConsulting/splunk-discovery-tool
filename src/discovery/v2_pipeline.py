@@ -423,6 +423,7 @@ class DiscoveryV2Pipeline:
 
         step_status = self._engine_dict(self.discovery_engine, "get_step_status")
         saved = step_status.get("knowledge_objects:saved_searches", {})
+        alerts = step_status.get("knowledge_objects:alerts", {})
         dependencies = getattr(self.discovery_engine, "dependency_inventory", {})
         llm_status = self._engine_dict(self.discovery_engine, "get_llm_status")
         metrics = self._engine_dict(self.discovery_engine, "get_discovery_metrics")
@@ -532,6 +533,7 @@ class DiscoveryV2Pipeline:
             "finding_ledger": finding_ledger,
             "object_dependencies": capture(
                 discovery_results, dependencies=dependencies if isinstance(dependencies, dict) else {},
+                alerts_complete=alerts.get("status") == "ok" and alerts.get("truncated") is False,
                 saved_complete=saved.get("status") == "ok" and saved.get("truncated") is False,
             ),
             "finding_ledger_summary": ledger_bundle["summary"],

@@ -3,11 +3,42 @@ import hashlib
 import json
 import re
 
-from discovery_dependencies import MAX_ROWS, PAGE_SIZE, project
+from discovery_dependencies import MAX_ROWS, MAX_VIEW, PAGE_SIZE, project_detail
 from discovery_lab import LabError
 
-PATHS = {"views": "data/ui/views", "macros": "admin/macros", "data_models": "datamodel/model",
+PATHS = {"views": "data/ui/views", "view_details": "data/ui/views", "saved_searches": "saved/searches",
+         "macros": "admin/macros", "data_models": "datamodel/model",
          "lookup_files": "data/lookup-table-files", "indexes": "data/indexes"}
+
+
+def _panels(request):
+    # At most one additional fixed, bounded GET per page. An incomplete
+    # collection cannot prove that a panel name is unique in its app.
+    cache = None
+
+    def resolve(app, name, declared):
+        nonlocal cache
+        if not name or declared not in (None, app):
+            return None
+        if cache is None:
+            cache = {}
+            try:
+                page = request("/servicesNS/-/-/data/ui/panels", count=str(PAGE_SIZE), offset="0",
+                               sort_key="name", sort_dir="asc")
+                rows, paging = page["entry"], page["paging"]
+                if (page.get("messages") or paging["offset"] != 0 or type(paging["total"]) is not int
+                        or len(rows) != paging["total"] or len(rows) > PAGE_SIZE):
+                    return None
+                for row in rows:
+                    key = row["acl"]["app"], row["name"]
+                    xml = row["content"].get("eai:data")
+                    usable = isinstance(xml, str) and len(xml) <= MAX_VIEW and key not in cache
+                    cache[key] = xml if usable else None
+            except Exception:
+                # Include no partial inventory or native error text.
+                cache.clear()
+        return cache.get((app, name))
+    return resolve
 
 
 def dependency_page(request, user, allowed, args):
@@ -35,6 +66,7 @@ def dependency_page(request, user, allowed, args):
             or offset > total or len(entries) != min(PAGE_SIZE, total - offset)):
         raise LabError(503, "incomplete_inventory")
     results = []
+    panels = _panels(request)
     for entry in entries:
         name, data = entry["name"], entry["content"]
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
@@ -55,10 +87,18 @@ def dependency_page(request, user, allowed, args):
             raise LabError(503, "incomplete_inventory")
         # Different private objects can share both app and name. Keep them distinct
         # for pagination without returning owners, internal URIs or definitions.
+        if not isinstance(acl.get("owner"), str) or not acl["owner"].strip():
+            raise LabError(503, "incomplete_inventory")
         key = hashlib.sha256(json.dumps([app, name, acl["owner"]]).encode()).hexdigest()
         if kind == "lookup_files":
             results.append({"key": key, "app": app, "name": name})
             continue
-        state, refs = project(kind, data)
-        results.append({"key": key, "app": app, "name": name, "state": state, "refs": refs, "disabled": disabled})
+        extra = {}
+        if kind == "view_details":
+            state, refs, reason = project_detail("views", data, lambda name, declared: panels(app, name, declared))
+            extra["reason"] = reason
+        else:
+            state, refs, _ = project_detail(kind, data)
+        results.append({"key": key, "app": app, "name": name, "state": state, "refs": refs,
+                        "disabled": disabled, **extra})
     return {"schema_version": "1", "principal": user, "kind": kind, "offset": offset, "total": total, "results": results}

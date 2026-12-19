@@ -166,6 +166,10 @@ def _objects(old, new):
     counts = diff["counts"]
     text = (f"Verified object matches · {counts['changed']} visible relationships or properties differed, "
             f"{counts['same']} matched. Observed only earlier · {counts['earlier_only']}. Only later · {counts['latest_only']}.")
+    if counts["coverage"]:
+        text += f" Inspection coverage differed for {counts['coverage']} matches. This alone cannot establish an edit."
+    if "alerts" in diff["kinds"]:
+        text += " Alert rows are also counted under saved searches. Lookup comparisons cover file metadata only."
     if diff["limited"] or any(diff["omitted"]) or old.report.partial or new.report.partial:
         text += " Definition coverage is incomplete. Extraction differences can change what is visible."
     return text
