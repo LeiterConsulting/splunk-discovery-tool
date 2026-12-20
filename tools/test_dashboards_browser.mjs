@@ -563,10 +563,14 @@ async function main() {
         await indexSearch.fill('WeB');
         assert(await picker.getByRole('option', { name: 'contoso_app' }).count() === 0);
         assert(await picker.getByLabel('Index', { exact: true }).inputValue() === '');
-        const oldScopeRequest = page.waitForRequest((request) => request.url().endsWith('/api/dashboards/inspect-source'));
-        await indexSearch.press('Enter');
-        assert(await indexSearch.inputValue() === '');
-        await oldScopeRequest;
+        const [oldScopeRequest] = await Promise.all([
+            page.waitForRequest((request) => request.url().endsWith('/api/dashboards/inspect-source')),
+            indexSearch.press('Enter'),
+        ]);
+        const oldScope = oldScopeRequest.postDataJSON().scope;
+        assert(oldScope.source.index === 'contoso_web' && oldScope.time_range.earliest === '-24h',
+            'Enter should inspect the matching index at the initial time range.');
+        assert(await indexSearch.inputValue() === '', 'Selecting the index should clear the search.');
         await picker.getByRole('option', { name: 'access_recent', exact: true }).waitFor({ state: 'attached' });
         await picker.getByLabel('Time range', { exact: true }).selectOption('-7d');
         await picker.getByRole('option', { name: 'access_combined', exact: true }).waitFor({ state: 'attached' });
@@ -787,9 +791,11 @@ async function main() {
         await splPlan.getByText('Review four panels from inspected fields').click();
         await splPlan.getByRole('button', { name: 'Replace outline with these four panels' }).click();
         await splOutline.getByText(/Detail table of dimension/).waitFor();
-        const submissionRequest = page.waitForRequest((request) => request.url().endsWith('/api/dashboards/create'));
-        await splCreate.click();
-        const splSubmission = (await submissionRequest).postDataJSON();
+        const [submissionRequest] = await Promise.all([
+            page.waitForRequest((request) => request.url().endsWith('/api/dashboards/create')),
+            splCreate.click(),
+        ]);
+        const splSubmission = submissionRequest.postDataJSON();
         assert(splSubmission.brief.pages[0].panels.length === 4, 'Inspected fields should yield four reviewed panels.');
         assert(splSubmission.inspected_scope?.source.query === source && splSubmission.brief.source.query === source
             && splSubmission.inspected_scope?.time_range.earliest === '-1h', 'Create should reuse the reviewed SPL and latest inspected range.');
