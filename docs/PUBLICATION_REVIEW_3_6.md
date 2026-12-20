@@ -102,14 +102,30 @@ output inherited from the working copy.
   registration files matched the 0.4.6 release. The separate 3.1.0 to 3.5.0
   legacy exercise passed in both directions.
 
+## Hosted qualification
+
+The [Windows](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50689087263/job/156411877848)
+and [Ubuntu](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50689087263/job/156411877827)
+installer jobs passed on the candidate. Each ran the native installer in
+a clean loopback installation, checked the version, anonymous access boundary
+and static files, then verified shutdown. The separate five-phase data test
+in each job passed upgrade, new work, rollback and reopening.
+
+The first Ubuntu browser run exposed a race between the test replacing
+browser storage and the app saving a selection. The revised check waits for
+the selected filters, changes the underlying report fixture, then requires a
+visible warning and removal of the stale scope. Check the [validation run
+for the proposed revision](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/workflows/repo-validation.yml?query=branch%3Av3)
+before approval. Both installation jobs and both full validation jobs must pass
+on the same commit.
+
 ## Publication decision
 
-The Windows and Linux installers and hosted CI remain unverified for this
-candidate. CRLF testing covers line endings only. The M6 browser checks use
-controlled fixtures. The lab data preservation test covers the saved data
-and local index, without new Splunk searches, provider requests or dashboards.
+The M6 browser checks use controlled fixtures. The lab data preservation test
+covers the saved data and local index, without new Splunk searches, provider
+requests or dashboards.
 
 Before publishing, review these limits, select the final release revision,
-run the supported-platform checks, replace the local review labels with the
+confirm the supported-platform checks, replace the local review labels with the
 approved release date and links, and regenerate and verify the release
 archives and checksums. The local review ZIP is for evaluation only.

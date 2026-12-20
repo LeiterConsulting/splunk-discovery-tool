@@ -126,7 +126,8 @@ try {
         ]
     };
     await mkdir(path.join(temp,'output'),{recursive:true});
-    await writeFile(path.join(temp,'output','v2_intelligence_blueprint_20261217_131500.json'),JSON.stringify(sample));
+    const reportPath = path.join(temp,'output','v2_intelligence_blueprint_20261217_131500.json');
+    await writeFile(reportPath,JSON.stringify(sample));
     for(let n=0;n<100;++n) {
         if(server.exitCode!==null) throw Error('Discovery exited before startup');
         if(await fetch(url+'/connection-info').then(r=>r.ok).catch(()=>false)) break;
@@ -210,9 +211,15 @@ try {
     await shot('impact-review');
     assert.equal(await environmentSearch.inputValue(),'');
     const resume = page.getByTestId('resume-work').getByRole('button',{name:'Resume investigation'});
+    const savedFiltersKey = 'dt-investigation:workbench-test-user';
+    const waitForFilters = (group,evidence) => page.waitForFunction(({key,group,evidence}) => {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        return saved?.index === 'billing' && saved.impact?.group === group && saved.impact.evidence === evidence;
+    }, {key:savedFiltersKey,group,evidence});
     await impactSelect('Reference path','macro');
     await impactSelect('Enabled state','enabled');
     await impactSelect('Available evidence','unknown');
+    await waitForFilters('consumers','unknown');
     await checkStartup(resume);
     storageKey = 'different-workspace';
     await page.reload({waitUntil:'networkidle'});
@@ -227,25 +234,30 @@ try {
     }
     await impact.getByText(/Coverage gaps ·/).click();
     await impactSelect('Definition coverage','unresolved');
+    await waitForFilters('gaps','unresolved');
     await page.reload();
     await resume.click();
     await work.getByText(/Restored filters in this tab/).waitFor();
     assert.equal(await impact.getByLabel('Definition coverage').inputValue(),'unresolved');
     await impact.getByText('Consumers · 3').click();
     assert.equal(await impact.getByLabel('Reference path').inputValue(),'');
-    await page.evaluate(() => sessionStorage.setItem('dt-investigation:workbench-test-user',
-        JSON.stringify({snapshot:'0'.repeat(64),app:'',index:'billing'})));
+    // Change the actual report. A synthetic sessionStorage write can race
+    // the effect that persists the user's last filter selection.
+    await waitForFilters('consumers','');
+    await writeFile(reportPath,JSON.stringify({...sample,generated_at:'2026-12-17T13:15:00.500Z'}));
     await page.reload();
     await resume.click();
     await work.getByText(/report or available filters changed/).waitFor();
     assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'');
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key),savedFiltersKey),null);
     await environmentSearch.fill('ILL');
     await environmentSearch.press('Enter');
+    await waitForFilters('consumers','');
     await page.reload();
     await resume.click();
     await work.getByRole('button',{name:'Clear filters'}).click();
     assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'');
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('dt-investigation:workbench-test-user')),null);
+    await page.waitForFunction(key => sessionStorage.getItem(key) === null,savedFiltersKey);
     await page.unroute(connection,withKey);
     await work.getByRole('button',{name:/silent · Quiet 1 reference · 0 enabled saved searches/}).waitFor();
     await work.getByRole('button',{name:/billing · Quiet 4 references · 2 enabled saved searches/}).click();
