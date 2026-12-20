@@ -3903,6 +3903,7 @@
         }
 
         /* SPL_CARD_COMPONENTS */
+        /* REPORT_COMPARISON */
         /* WORKBENCH_COMPONENTS */
 
         function IndexFreshness({ initialIndex, request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
@@ -4301,6 +4302,8 @@
                 return [...new Set(sessionCatalog.map(item => reportStamp(item.timestamp))
                     .filter(stamp => stamp && available.has(reportBlueprint(stamp))))].sort().reverse();
             }, [reports, sessionCatalog]);
+            const [comparisonDialog, setComparisonDialog] = useState(null);
+            const comparisonPair = useRef(['', '']);
             const missingPrimaryReport = !!chatReport && !chatReportOptions.includes(chatReport);
             const missingComparison = !!compareReport && (!chatReport || chatReport === compareReport || !chatReportOptions.includes(compareReport));
             const missingChatReport = missingPrimaryReport || missingComparison;
@@ -6920,6 +6923,18 @@
                 ? 'border-gray-600 bg-gray-800 text-gray-100 hover:bg-gray-700'
                 : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100';
             const secondaryButtonClass = headerButtonClass;
+            const compareReportsButton = (first = '', second = '', label = 'Compare reports') => chatReportOptions.length >= 2 && (
+                <button type="button" data-testid="compare-saved-reports"
+                    className={'inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ' + secondaryButtonClass}
+                    onKeyDown={event => event.stopPropagation()}
+                    onClick={event => {
+                        event.stopPropagation();
+                        const preferred = first ? [first,second] : comparisonPair.current;
+                        setComparisonDialog(preferred.map(t => chatReportOptions.includes(t) ? t : ''));
+                    }}>
+                    <i aria-hidden="true" className="fas fa-code-compare"></i>{label}
+                </button>
+            );
             const headerConnectionMeta = (() => {
                 if (connectionInfoStatus === 'connected') {
                     return {
@@ -9845,7 +9860,10 @@
                                         Compare
                                     </button>
                                 </div>
-                                {!discoveryCompare || !discoveryCompare.has_data ? (
+                                {compareReportsButton(compareSelection.current === 'latest' ? sessionCatalog[0]?.timestamp : compareSelection.current,
+                                            compareSelection.baseline === 'previous' ? sessionCatalog[1]?.timestamp : compareSelection.baseline,
+                                            'Compare index activity')}
+                                        {!discoveryCompare || !discoveryCompare.has_data ? (
                                     <div className={`text-xs mt-3 ${mutedTextClass}`}>
                                         {discoveryCompare?.message || 'Run discovery at least twice to compare runs.'}
                                     </div>
@@ -20018,6 +20036,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         <div className="flex justify-between items-center gap-3">
                             <div>
                                 <h2 className={`text-lg font-medium ${headingClass}`}>Report library</h2>
+                                    {compareReportsButton()}
                                 {workspaceLabel && <p data-testid="report-library-workspace" className={`mt-1 text-sm ${subtextClass}`}>{workspaceLabel}</p>}
                                 <p className={`text-xs mt-1 ${mutedTextClass}`}>
                                     {countLabel(sessionCatalog.length, 'discovery run')}
@@ -20447,10 +20466,19 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     <div className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6`}>
 
                         <div className={workspaceShellClass}>
+                            {comparisonDialog && <ReportComparison initial={comparisonDialog}
+                                stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
+                                button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
+                                close={pair => {comparisonPair.current = pair; setComparisonDialog(null);}}
+                                openReport={file => {closeChatSurface(); openArtifactInWorkspace(file);}}
+                                ask={!isTyping && ((first, second) => {
+                                    selectChatReport(first, second);
+                                    openChatSurface();
+                                })} />}
                             {/* Main Content Area */}
                             <div className={workspaceMainClass}>
                                 {workspaceTab === 'investigate' && canRunLiveModules && (
-                                    <Workbench scopeKey={tabInvestigationKey}
+                                    <Workbench scopeKey={tabInvestigationKey} compareReports={compareReportsButton()}
                                         headerHeight={headerHeight} formatMissionDateTime={formatMissionDateTime} request={fetch} workspaceLabel={workspaceLabel} panel={panelClass}
                                         heading={headingClass} muted={mutedTextClass} button={secondaryButtonClass}
                                         dark={isDarkTheme} openDiscovery={openDiscoveryWorkspace}
@@ -20475,6 +20503,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             <p className={`text-sm ${subtextClass}`}>What the latest discovery run found and what to do next.</p>
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2">
+                                            {compareReportsButton()}
                                             <ExampleLink step="discover" />
                                             {renderOperatorVoiceSelect()}
                                             {renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, 'Refresh the overview')}
@@ -20791,6 +20820,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             </div>
                                             <div className="flex flex-wrap items-center gap-2">
                                                 {renderOperatorVoiceSelect()}
+                                                {compareReportsButton()}
                                                 {renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, 'Refresh findings')}
                                             </div>
                                         </div>
@@ -21242,7 +21272,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     </span>
                                                     <h2 id="discovery-status-title" className={`mt-3 text-xl font-semibold ${headingClass}`}>{discoveryStatusMeta.bannerTitle}</h2>
                                                     <p className={`mt-2 text-sm leading-6 ${subtextClass}`}>{discoveryNarrative}</p>
-                                                    <div className="mt-2"><ExampleLink step="discover" /></div>
+                                                    <div className="mt-2 flex flex-wrap gap-2">{compareReportsButton()}<ExampleLink step="discover" /></div>
                                                     {discoveryStatusFacts.length > 0 && (
                                                         <dl data-testid="discovery-status-facts" className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                                                             {discoveryStatusFacts.map((fact) => (
@@ -22131,6 +22161,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
                                                     {msg.report_timestamp && (
                                                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                                            {msg.compare_report_timestamp && compareReportsButton(msg.report_timestamp, msg.compare_report_timestamp, 'Verify index changes')}
                                                             {[msg.report_timestamp, msg.compare_report_timestamp].filter(Boolean).sort().map((stamp, i) => (
                                                                 <button key={stamp} type="button" data-testid="chat-report-citation"
                                                                     title={reportBlueprint(stamp)}
@@ -22457,6 +22488,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     )}
                                     {(chatReportOptions.length > 0 || chatReport || compareReport) && (
                                         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                                            {compareReportsButton(chatReport, compareReport)}
                                             <label htmlFor="chat-report-source" className={`font-medium ${subtextClass}`}>Source</label>
                                             <select id="chat-report-source" data-testid="chat-report-source" aria-label="Chat source"
                                                 className={`min-w-0 max-w-full rounded-md border px-2 py-1 font-medium ${isDarkTheme ? 'bg-gray-900 text-gray-100 border-gray-600' : 'bg-white text-gray-800 border-gray-300'}`}

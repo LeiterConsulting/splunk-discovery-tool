@@ -2,9 +2,11 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Current release](https://img.shields.io/badge/version-3.6.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)
+[![Current release](https://img.shields.io/badge/version-3.7.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
+
+**Local review build 3.7.0** adds a [side-by-side comparison](docs/INVESTIGATE.md#compare-index-activity) of any two saved runs on one connection.
 
 **Current release [3.6.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)** (December 20, 2026) lets you reproduce an investigation from the question through the SPL to the evidence. [Run a search from an SPL card](docs/INVESTIGATE.md#run-an-spl-card), compare its chart and table, and [hand the original search window to the next analyst](#hand-an-index-investigation-to-the-next-shift).
 

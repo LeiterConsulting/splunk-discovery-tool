@@ -31,7 +31,7 @@ for (const family of COLOR_FAMILIES) {
 
 module.exports = {
     mode: 'jit',
-    purge: ['frontend_legacy_template.html', 'workbench.jsx', 'spl_cards.jsx'].map(file => path.join(__dirname, 'src', file)),
+    purge: ['frontend_legacy_template.html', 'workbench.jsx', 'report_comparison.jsx', 'spl_cards.jsx'].map(file => path.join(__dirname, 'src', file)),
     darkMode: false,
     theme: {
         colors,

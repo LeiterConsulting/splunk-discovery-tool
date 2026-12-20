@@ -1,0 +1,163 @@
+// Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
+function ReportComparison({stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
+    const dialog = React.useRef(null);
+    const [pair, setPair] = React.useState(initial);
+    const [result, setResult] = React.useState(null);
+    const [error, setError] = React.useState('');
+    const [attempt, retry] = React.useState(0);
+    const [a, b] = pair;
+    const valid = !!a && !!b && a !== b && stamps.includes(a) && stamps.includes(b);
+    const field = 'min-w-0 rounded-lg border p-2 ' + (dark ? 'bg-gray-900 text-gray-100 border-gray-500' : 'bg-white text-gray-900 border-gray-400');
+    const control = 'rounded-lg px-3 py-2 border font-medium ' + button;
+    React.useEffect(() => {
+        const el = dialog.current;
+        el.showModal();
+        return () => el.close();
+    }, []);
+    React.useEffect(() => {
+        if (!valid) return;
+        const controller = new AbortController();
+        const url = '/api/discovery/compare/activity?' + new URLSearchParams({first:a, second:b});
+        (async () => {
+            try {
+                const response = await request(url, {signal:controller.signal, cache:'no-store'});
+                if (!response.ok) throw Error();
+                const body = await response.json();
+                if (body.sources.map(s => s.timestamp).join() !== [a,b].sort().join()) throw Error();
+                if (!controller.signal.aborted) setResult(body);
+            } catch {
+                if (!controller.signal.aborted) setError('Could not verify both reports on this connection. Check your choices or refresh the library.');
+            }
+        })();
+        return () => controller.abort();
+    }, [a, b, valid, attempt]);
+    const read = next => {setError(''); setResult(null); setPair(next);};
+    return <dialog ref={dialog} aria-labelledby="compare-reports-title" data-testid="activity-comparison"
+        onCancel={e => {e.preventDefault(); close(pair);}}
+        className={'m-auto w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-xl p-0 shadow-xl text-sm backdrop:bg-black/50 ' +
+            (dark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900')}>
+        <header className={'sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b ' +
+            (dark ? 'bg-gray-800 border-gray-600' : 'bg-white border-gray-200')}>
+            <div className="min-w-0 flex-1"><h2 id="compare-reports-title" className="text-lg font-semibold">Compare reports</h2>
+                <p className={'break-words ' + muted}>{workspace} · Saved evidence only</p></div>
+            <button type="button" className={control} onClick={() => close(pair)}>Close</button>
+        </header>
+        <div className="p-4 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+                {pair.map((stamp,i) => <label key={i} className="grid gap-1 font-medium min-w-0">
+                    {i ? 'Second report' : 'First report'}
+                    <select data-testid={'pair-' + i} className={field} value={stamp}
+                        onChange={e => read(i ? [a,e.target.value] : [e.target.value,b])}>
+                        <option value="">Choose a discovery run</option>
+                        {stamp && !stamps.includes(stamp) && <option value={stamp} disabled>Unavailable</option>}
+                        {stamps.map(t => <option key={t} value={t} disabled={t === pair[1-i]}>{chatReportLabel(t)}</option>)}
+                    </select>
+                </label>)}
+            </div>
+            {!valid ? <p className={muted}>Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.</p>
+                : error ? <p role="alert">{error} <button type="button" className={control}
+                    onClick={() => {setError(''); retry(n => n+1);}}>Retry</button></p>
+                : !result ? <p role="status">Checking both activity records…</p>
+                : <ActivityEvidence data={result} {...{field,control,dark,muted}}
+                    openReport={file => {close(pair); openReport(file);}}
+                    ask={ask && (() => {close(pair); ask(...pair);})}/>}
+        </div>
+    </dialog>;
+}
+
+function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) {
+    const {sources, shared, rows} = data;
+    const [query, search] = React.useState('');
+    const [filter, choose] = React.useState('all');
+    const [page, setPage] = React.useState(0);
+    const legacy = sources.some(s => s.untyped);
+    const names = {went_quiet:legacy ? 'Events only earlier' : 'Active → quiet', became_active:legacy ? 'Events only later' : 'Quiet → active', volume:'Volume changed',
+        same:legacy ? 'No change reported' : 'Same count', earlier_only:'Earlier only', later_only:'Later only'};
+    const order = Object.keys(names);
+    const byState = React.useMemo(() => {
+        const groups = Object.fromEntries(order.map(k => [k, []]));
+        rows.forEach(row => groups[row.state].push(row));
+        return {all:Object.values(groups).flat(), ...groups};
+    }, [rows]);
+    const visible = byState[filter].filter(row => row.name.toLowerCase().includes(query.toLowerCase().trim()));
+    const switches = byState.went_quiet.length + byState.became_active.length;
+    const num = n => n == null ? 'None reported' : n.toLocaleString('en-US');
+    const line = dark ? 'border-gray-600' : 'border-gray-200';
+    const tint = dark ? 'bg-indigo-950 text-indigo-100' : 'bg-indigo-50 text-indigo-950';
+    const count = (active,total) => active + ' of ' + total + ' active (' + (100*active/total).toFixed(2) + '%)';
+    const windowLabel = w => w ? w.map(t => new Date(1000*t).toISOString().slice(0,19).replace('T',' ')).join(' – ') + ' UTC'
+        : 'Reported 24 hours · exact bounds unavailable';
+    const headline = !shared ? 'Index activity could not be verified in both reports'
+        : !shared.checked ? 'No indexes were checked in both runs'
+        : switches ? switches + (switches === 1 ? ' shared index changed reported activity' : ' shared indexes changed reported activity')
+        : 'The same shared indexes reported events in both checks';
+    return <>
+        <section role="status" className={'rounded-xl p-4 space-y-1 ' + tint}>
+            <h3 className="text-lg font-semibold">{headline}</h3>
+            {!!shared?.checked && <>
+                <p>Of {shared.checked} indexes checked twice, <strong>{shared.active[0]} were active earlier and {shared.active[1]} later.</strong>
+                    {' '}{byState.went_quiet.length} {legacy ? 'reported events only earlier' : 'went quiet'} · {byState.became_active.length} {legacy ? 'only later' : 'became active'}.</p>
+                {byState.all.slice(0, Math.min(switches, 3)).map(row =>
+                    <p key={row.name} className="break-all font-semibold">{row.name} · {num(row.earlier)} → {num(row.later)} events</p>)}
+                <p>{byState.volume.length} {byState.volume.length === 1 ? 'stayed active with a different count' : 'stayed active with different counts'}.</p>
+            </>}
+            {shared && <p data-testid="pair-coverage">Checked only earlier · {shared.only[0]}. Only later · {shared.only[1]}.
+                {!!(shared.only[0]+shared.only[1]) && (shared.checked && !switches
+                    ? ' The overall rate reflects changed coverage. No shared index changed state.'
+                    : ' Overall percentages cover different sets of indexes.')}</p>}
+            <p>{!shared && 'Incomplete or inconsistent records prevent a reliable match. '}
+                {legacy ? 'Older reports lack index types. “None reported” is unverified, not a measured zero.' : 'Quiet means zero events observed in that window.'} These snapshots cannot establish a current outage.</p>
+        </section>
+        <div className="grid gap-3 sm:grid-cols-2">
+            {sources.map((s,i) => <section key={s.timestamp} className={'border rounded-lg p-3 space-y-1 min-w-0 ' + line}>
+                <h3 className="font-semibold">{i ? 'Later' : 'Earlier'} · {chatReportLabel(s.timestamp)}</h3>
+                <p>All checked · {s.coverage}</p>
+                <p className="font-semibold">Shared · {shared?.checked ? count(shared.active[i],shared.checked) : 'No comparison'}</p>
+                <p className={muted}>Inventory · {s.inventory ?? 'unknown'} indexes　 Readiness · {s.readiness ?? 'unknown'}</p>
+                <p className={muted}>24-hour volume · {s.volume_mb == null ? 'unknown' : num(s.volume_mb) + ' MB'}</p>
+                <p className={muted}>{windowLabel(s.window)}</p>
+                <button type="button" className="ui-link text-left underline" onClick={() => openReport(s.file)}>
+                    Open {i ? 'later' : 'earlier'} report</button>
+            </section>)}
+        </div>
+        {shared && <section className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold mr-auto">Index evidence</h3>
+                <input type="search" className={field + ' w-44 max-w-full'} placeholder="Find an index" aria-label="Find an index"
+                    value={query} onChange={e => {search(e.target.value); setPage(0);}}/>
+                <select aria-label="Filter index changes" value={filter} className={field + ' max-w-full'}
+                    onChange={e => {choose(e.target.value); setPage(0);}}>
+                    {['all', ...order].map(k => <option key={k} value={k}>{names[k] || 'All indexes'} ({byState[k].length})</option>)}
+                </select>
+            </div>
+            <div className="overflow-x-auto">
+                <table className="w-full text-left tabular-nums" data-testid="pair-rows">
+                    <thead><tr>{['Index','Earlier events','Later events','Change'].map(label =>
+                        <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
+                    <tbody>{visible.slice(page*10, page*10+10).map(row =>
+                        <tr key={row.name} className={'border-t ' + line}>
+                            <th scope="row" className="p-2 break-all font-medium">{row.name}</th>
+                            <td className="p-2">{row.state === 'later_only' ? 'Not checked' : num(row.earlier)}</td><td className="p-2">{row.state === 'earlier_only' ? 'Not checked' : num(row.later)}</td>
+                            <td className="p-2">{names[row.state]}</td>
+                        </tr>)}</tbody>
+                </table>
+            </div>
+            <div className="flex items-center flex-wrap gap-2">
+                <span role="status" className={'mr-auto ' + muted}>{visible.length
+                    ? (page*10+1) + '–' + Math.min(page*10+10,visible.length) + ' of ' + visible.length
+                    : 'No matches for this filter'}</span>
+                {visible.length > 10 && <>
+                    <button type="button" className={control} disabled={!page} onClick={() => setPage(page-1)}>Previous</button>
+                    <button type="button" className={control} disabled={page*10+10>=visible.length} onClick={() => setPage(page+1)}>Next</button>
+                </>}
+            </div>
+            <p className={muted}>{legacy ? 'The table shows the event counts each report recorded.' : 'Only enabled event indexes with a recorded check are compared.'} An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.</p>
+        </section>}
+        <details className={'rounded-lg border p-3 ' + line}>
+            <summary className="cursor-pointer font-semibold">How to verify the evidence</summary>
+            <p className="mt-2">In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement.</p>
+            {sources.map(s => <p className="mt-2 break-all" key={s.file}>{s.file} · {s.complete ? 'Activity counts reconciled' : 'Activity not verified'}</p>)}
+        </details>
+        {ask && <button type="button" className={control} onClick={ask}>Use both reports in Chat</button>}
+    </>;
+}

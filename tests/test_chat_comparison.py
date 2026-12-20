@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from chat_comparison import answer, requests_pair
+from chat_comparison import activity_evidence, answer, requests_pair
 from chat_reports import Snapshot
 
 
@@ -97,6 +97,48 @@ class ChatComparisonTests(unittest.TestCase):
         self.assertIn("Definition changes are unknown", text)
         self.assertIn("partial", text)
         self.assertNotIn("points)", text)
+
+    def test_side_by_side_orders_sources_and_distinguishes_counts_from_membership(self):
+        other = snapshot(self.new.timestamp, {"a": 0, "b": 20, "d": 0}, 70)
+        baseline = snapshot(self.old.timestamp, {"a": 50, "b": 0, "c": 0}, 70)
+        result = activity_evidence(other, baseline)
+        self.assertEqual(result["shared"], {"checked": 2, "active": [1, 1], "only": [1, 1]})
+        self.assertEqual(result["sources"][0]["file"], baseline.filename)
+        self.assertEqual(result["rows"][0]["later"], 0)
+        self.assertIsNone(result["rows"][2]["later"])
+        self.assertEqual([r["state"] for r in result["rows"]],
+                         ["went_quiet", "became_active", "earlier_only", "later_only"])
+        self.assertNotIn("DO NOT SHOW", str(result))
+        self.assertEqual(activity_evidence(self.old, self.new)["rows"][0]["state"], "volume")
+
+    def test_legacy_reports_establish_what_was_reported_but_cannot_prove_a_zero(self):
+        other = snapshot(self.new.timestamp, {"a": 0, "b": 0, "c": 0}, 70)
+        bp = other.blueprint
+        bp["finding_ledger"].append({"kind": "index", "data": {"name": "a"}})
+        sample = bp["finding_ledger"][0]["data"]["data"]
+        self.assertIsNone(activity_evidence(self.old, other)["shared"])
+        sample["indexes_without_recent_events"] = ["b", "a", "c"]
+        pair = activity_evidence(self.old, other)
+        self.assertIsNone(pair["rows"][0]["later"])
+        self.assertTrue(pair["sources"][1]["untyped"])
+        self.assertEqual(pair["shared"]["active"], [1, 0])
+        msg = answer(other, self.old, "Which indexes changed?")["response"]
+        self.assertIn("50 events → none reported", msg)
+        self.assertNotIn("Active to quiet", msg)
+        self.assertNotIn("→ 0 events", msg)
+        sample["indexes_without_recent_events"] = ["x", "b", "c"]
+        self.assertIsNone(activity_evidence(self.old, other)["shared"])
+
+    def test_recorded_bounds_must_agree_and_cover_a_day(self):
+        for span in (3600, 86400):
+            bp = self.new.blueprint
+            bounds = dict(earliest_time="100000", latest_time=str(100000+span))
+            bp["discovery_metrics"]["freshness"].update(bounds)
+            self.assertIsNone(activity_evidence(self.old, self.new)["shared"])
+            bp["finding_ledger"][0]["data"]["data"].update(bounds)
+            pair = activity_evidence(self.old, self.new)
+            self.assertEqual(pair["shared"] is not None, span == 86400)
+        self.assertEqual(pair["sources"][1]["window"], [100000, 186400])
 
     def test_topics_and_no_live_actions(self):
         self.old.blueprint["recommendations"] = [{"title": "Audit service"}]

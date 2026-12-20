@@ -12353,6 +12353,34 @@ async def get_discovery_compare(request: Request, current: Optional[str] = None,
     return build_discovery_compare_payload(current, baseline, scope_key=scope_key)
 
 
+def _saved_snapshots(directory: Path, *stamps: str):
+    """Resolve every selection against the same caller-scoped catalog, without a latest fallback."""
+    scope = _discovery_scope_for_dir(directory)
+    sessions = load_discovery_sessions(scope_key=scope)
+    if any(not isinstance(stamp, str) or not chat_reports.STAMP.fullmatch(stamp) for stamp in stamps):
+        raise ValueError
+    if len(set(stamps)) != len(stamps):
+        raise ValueError
+    results = []
+    for stamp in stamps:
+        matches = [s for s in sessions if s.get("timestamp") == stamp and _get_discovery_session_scope_key(s) == scope]
+        if len(matches) != 1:
+            raise ValueError
+        results.append(chat_reports.read_snapshot(directory, matches[0], stamp))
+    return results
+
+
+@app.get("/api/discovery/compare/activity")
+def compare_saved_activity(request: Request, first: str, second: str):
+    """Display evidence already available in two registered reports. No tools or model."""
+    try:
+        pair = _saved_snapshots(request_discovery_dir(request), first, second)
+        result = chat_comparison.activity_evidence(*pair)
+    except (ValueError, OSError, RecursionError):
+        raise HTTPException(404, detail=chat_reports.UNAVAILABLE)
+    return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
+
+
 ENVIRONMENT_VIEW_LIMIT_MAX = 500
 
 
@@ -21271,31 +21299,18 @@ async def _selected_report_turn(
     compare_stamp: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Resolve the authenticated library membership anew on every turn, including follow-ups."""
-    scope = _discovery_scope_for_dir(directory)
-    sessions = load_discovery_sessions(scope_key=scope)
-
-    def selected(timestamp: str) -> chat_reports.Snapshot:
-        if not isinstance(timestamp, str) or not chat_reports.STAMP.fullmatch(timestamp):
-            raise ValueError
-        record = _find_discovery_session_record(timestamp, scope_key=scope, sessions=sessions)
-        if not record or _get_discovery_session_scope_key(record) != scope:
-            raise ValueError
-        return chat_reports.read_snapshot(directory, record, timestamp)
-
     try:
-        snapshot = selected(stamp)
-        if compare_stamp is not None:
-            if compare_stamp == stamp:
-                raise ValueError
-            other = selected(compare_stamp)
+        stamps = (stamp,) if compare_stamp is None else (stamp, compare_stamp)
+        snapshot, *others = _saved_snapshots(directory, *stamps)
     except (ValueError, OSError, RecursionError):
         return {"error": chat_reports.UNAVAILABLE}
 
     if compare_stamp is not None:
-        result = chat_comparison.answer(snapshot, other, question)
+        result = chat_comparison.answer(snapshot, others[0], question)
         return {**result, "chat_session_id": session_id, "initial_response": question}
 
     # A different report (or a switch back to live chat) has a separate scratchpad.
+    scope = _discovery_scope_for_dir(directory)
     report_owner = hashlib.sha256(f"report:{owner}:{scope}:{stamp}".encode()).hexdigest()
     previous = load_chat_memory(session_id, report_owner).get("last_user_message") or ""
 

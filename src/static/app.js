@@ -3135,6 +3135,153 @@
       body(true)
     ));
   }
+  function ReportComparison({ stamps, initial, request, workspace, close, openReport, ask, dark, button, muted }) {
+    const dialog = React.useRef(null);
+    const [pair, setPair] = React.useState(initial);
+    const [result, setResult] = React.useState(null);
+    const [error, setError] = React.useState("");
+    const [attempt, retry] = React.useState(0);
+    const [a, b] = pair;
+    const valid = !!a && !!b && a !== b && stamps.includes(a) && stamps.includes(b);
+    const field = "min-w-0 rounded-lg border p-2 " + (dark ? "bg-gray-900 text-gray-100 border-gray-500" : "bg-white text-gray-900 border-gray-400");
+    const control = "rounded-lg px-3 py-2 border font-medium " + button;
+    React.useEffect(() => {
+      const el = dialog.current;
+      el.showModal();
+      return () => el.close();
+    }, []);
+    React.useEffect(() => {
+      if (!valid) return;
+      const controller = new AbortController();
+      const url = "/api/discovery/compare/activity?" + new URLSearchParams({ first: a, second: b });
+      (async () => {
+        try {
+          const response = await request(url, { signal: controller.signal, cache: "no-store" });
+          if (!response.ok) throw Error();
+          const body = await response.json();
+          if (body.sources.map((s) => s.timestamp).join() !== [a, b].sort().join()) throw Error();
+          if (!controller.signal.aborted) setResult(body);
+        } catch {
+          if (!controller.signal.aborted) setError("Could not verify both reports on this connection. Check your choices or refresh the library.");
+        }
+      })();
+      return () => controller.abort();
+    }, [a, b, valid, attempt]);
+    const read = (next) => {
+      setError("");
+      setResult(null);
+      setPair(next);
+    };
+    return /* @__PURE__ */ React.createElement(
+      "dialog",
+      {
+        ref: dialog,
+        "aria-labelledby": "compare-reports-title",
+        "data-testid": "activity-comparison",
+        onCancel: (e) => {
+          e.preventDefault();
+          close(pair);
+        },
+        className: "m-auto w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-xl p-0 shadow-xl text-sm backdrop:bg-black/50 " + (dark ? "bg-gray-800 text-gray-100" : "bg-white text-gray-900")
+      },
+      /* @__PURE__ */ React.createElement("header", { className: "sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b " + (dark ? "bg-gray-800 border-gray-600" : "bg-white border-gray-200") }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("h2", { id: "compare-reports-title", className: "text-lg font-semibold" }, "Compare reports"), /* @__PURE__ */ React.createElement("p", { className: "break-words " + muted }, workspace, " · Saved evidence only")), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: () => close(pair) }, "Close")),
+      /* @__PURE__ */ React.createElement("div", { className: "p-4 space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, pair.map((stamp, i) => /* @__PURE__ */ React.createElement("label", { key: i, className: "grid gap-1 font-medium min-w-0" }, i ? "Second report" : "First report", /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          "data-testid": "pair-" + i,
+          className: field,
+          value: stamp,
+          onChange: (e) => read(i ? [a, e.target.value] : [e.target.value, b])
+        },
+        /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose a discovery run"),
+        stamp && !stamps.includes(stamp) && /* @__PURE__ */ React.createElement("option", { value: stamp, disabled: true }, "Unavailable"),
+        stamps.map((t) => /* @__PURE__ */ React.createElement("option", { key: t, value: t, disabled: t === pair[1 - i] }, chatReportLabel(t)))
+      )))), !valid ? /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.") : error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: control,
+          onClick: () => {
+            setError("");
+            retry((n) => n + 1);
+          }
+        },
+        "Retry"
+      )) : !result ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Checking both activity records…") : /* @__PURE__ */ React.createElement(
+        ActivityEvidence,
+        {
+          data: result,
+          ...{ field, control, dark, muted },
+          openReport: (file) => {
+            close(pair);
+            openReport(file);
+          },
+          ask: ask && (() => {
+            close(pair);
+            ask(...pair);
+          })
+        }
+      ))
+    );
+  }
+  function ActivityEvidence({ data, field, control, muted, dark, openReport, ask }) {
+    const { sources, shared, rows } = data;
+    const [query, search] = React.useState("");
+    const [filter, choose] = React.useState("all");
+    const [page, setPage] = React.useState(0);
+    const legacy = sources.some((s) => s.untyped);
+    const names = {
+      went_quiet: legacy ? "Events only earlier" : "Active → quiet",
+      became_active: legacy ? "Events only later" : "Quiet → active",
+      volume: "Volume changed",
+      same: legacy ? "No change reported" : "Same count",
+      earlier_only: "Earlier only",
+      later_only: "Later only"
+    };
+    const order = Object.keys(names);
+    const byState = React.useMemo(() => {
+      const groups = Object.fromEntries(order.map((k) => [k, []]));
+      rows.forEach((row) => groups[row.state].push(row));
+      return { all: Object.values(groups).flat(), ...groups };
+    }, [rows]);
+    const visible = byState[filter].filter((row) => row.name.toLowerCase().includes(query.toLowerCase().trim()));
+    const switches = byState.went_quiet.length + byState.became_active.length;
+    const num = (n) => n == null ? "None reported" : n.toLocaleString("en-US");
+    const line = dark ? "border-gray-600" : "border-gray-200";
+    const tint = dark ? "bg-indigo-950 text-indigo-100" : "bg-indigo-50 text-indigo-950";
+    const count = (active, total) => active + " of " + total + " active (" + (100 * active / total).toFixed(2) + "%)";
+    const windowLabel2 = (w) => w ? w.map((t) => new Date(1e3 * t).toISOString().slice(0, 19).replace("T", " ")).join(" – ") + " UTC" : "Reported 24 hours · exact bounds unavailable";
+    const headline = !shared ? "Index activity could not be verified in both reports" : !shared.checked ? "No indexes were checked in both runs" : switches ? switches + (switches === 1 ? " shared index changed reported activity" : " shared indexes changed reported activity") : "The same shared indexes reported events in both checks";
+    return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { role: "status", className: "rounded-xl p-4 space-y-1 " + tint }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold" }, headline), !!(shared == null ? void 0 : shared.checked) && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Of ", shared.checked, " indexes checked twice, ", /* @__PURE__ */ React.createElement("strong", null, shared.active[0], " were active earlier and ", shared.active[1], " later."), " ", byState.went_quiet.length, " ", legacy ? "reported events only earlier" : "went quiet", " · ", byState.became_active.length, " ", legacy ? "only later" : "became active", "."), byState.all.slice(0, Math.min(switches, 3)).map((row) => /* @__PURE__ */ React.createElement("p", { key: row.name, className: "break-all font-semibold" }, row.name, " · ", num(row.earlier), " → ", num(row.later), " events")), /* @__PURE__ */ React.createElement("p", null, byState.volume.length, " ", byState.volume.length === 1 ? "stayed active with a different count" : "stayed active with different counts", ".")), shared && /* @__PURE__ */ React.createElement("p", { "data-testid": "pair-coverage" }, "Checked only earlier · ", shared.only[0], ". Only later · ", shared.only[1], ".", !!(shared.only[0] + shared.only[1]) && (shared.checked && !switches ? " The overall rate reflects changed coverage. No shared index changed state." : " Overall percentages cover different sets of indexes.")), /* @__PURE__ */ React.createElement("p", null, !shared && "Incomplete or inconsistent records prevent a reliable match. ", legacy ? "Older reports lack index types. “None reported” is unverified, not a measured zero." : "Quiet means zero events observed in that window.", " These snapshots cannot establish a current outage.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, sources.map((s, i) => {
+      var _a, _b;
+      return /* @__PURE__ */ React.createElement("section", { key: s.timestamp, className: "border rounded-lg p-3 space-y-1 min-w-0 " + line }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", null, "All checked · ", s.coverage), /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "Shared · ", (shared == null ? void 0 : shared.checked) ? count(shared.active[i], shared.checked) : "No comparison"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Inventory · ", (_a = s.inventory) != null ? _a : "unknown", " indexes　 Readiness · ", (_b = s.readiness) != null ? _b : "unknown"), /* @__PURE__ */ React.createElement("p", { className: muted }, "24-hour volume · ", s.volume_mb == null ? "unknown" : num(s.volume_mb) + " MB"), /* @__PURE__ */ React.createElement("p", { className: muted }, windowLabel2(s.window)), /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link text-left underline", onClick: () => openReport(s.file) }, "Open ", i ? "later" : "earlier", " report"));
+    })), shared && /* @__PURE__ */ React.createElement("section", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold mr-auto" }, "Index evidence"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "search",
+        className: field + " w-44 max-w-full",
+        placeholder: "Find an index",
+        "aria-label": "Find an index",
+        value: query,
+        onChange: (e) => {
+          search(e.target.value);
+          setPage(0);
+        }
+      }
+    ), /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        "aria-label": "Filter index changes",
+        value: filter,
+        className: field + " max-w-full",
+        onChange: (e) => {
+          choose(e.target.value);
+          setPage(0);
+        }
+      },
+      ["all", ...order].map((k) => /* @__PURE__ */ React.createElement("option", { key: k, value: k }, names[k] || "All indexes", " (", byState[k].length, ")"))
+    )), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left tabular-nums", "data-testid": "pair-rows" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", null, ["Index", "Earlier events", "Later events", "Change"].map((label) => /* @__PURE__ */ React.createElement("th", { key: label, scope: "col", className: "p-2" }, label)))), /* @__PURE__ */ React.createElement("tbody", null, visible.slice(page * 10, page * 10 + 10).map((row) => /* @__PURE__ */ React.createElement("tr", { key: row.name, className: "border-t " + line }, /* @__PURE__ */ React.createElement("th", { scope: "row", className: "p-2 break-all font-medium" }, row.name), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "later_only" ? "Not checked" : num(row.earlier)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "earlier_only" ? "Not checked" : num(row.later)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, names[row.state])))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", className: "mr-auto " + muted }, visible.length ? page * 10 + 1 + "–" + Math.min(page * 10 + 10, visible.length) + " of " + visible.length : "No matches for this filter"), visible.length > 10 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: !page, onClick: () => setPage(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: page * 10 + 10 >= visible.length, onClick: () => setPage(page + 1) }, "Next"))), /* @__PURE__ */ React.createElement("p", { className: muted }, legacy ? "The table shows the event counts each report recorded." : "Only enabled event indexes with a recorded check are compared.", " An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.")), /* @__PURE__ */ React.createElement("details", { className: "rounded-lg border p-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "How to verify the evidence"), /* @__PURE__ */ React.createElement("p", { className: "mt-2" }, "In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement."), sources.map((s) => /* @__PURE__ */ React.createElement("p", { className: "mt-2 break-all", key: s.file }, s.file, " · ", s.complete ? "Activity counts reconciled" : "Activity not verified"))), ask && /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: ask }, "Use both reports in Chat"));
+  }
   const workbenchPath = "/api/modules/workbench";
   function activityLabel(state) {
     return { metric_active: "metric active", metric_no_points: "metric · no points", metric_unknown: "metric · unknown" }[state] || state || "unknown";
@@ -3284,7 +3431,7 @@
     }
     return null;
   }
-  function Workbench({ scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button: themeButton, dark, openDiscovery, draftChat, openFreshness }) {
+  function Workbench({ scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button: themeButton, dark, openDiscovery, draftChat, openFreshness, compareReports }) {
     var _a;
     const [data, setData] = useState(null);
     const [error, setError] = useState("");
@@ -3377,7 +3524,7 @@
         (_b = impactHeading.current) == null ? void 0 : _b.scrollIntoView({ block: "center" });
       });
     };
-    return /* @__PURE__ */ React.createElement("section", { "data-testid": "workbench", className: "space-y-4 text-sm " + heading }, /* @__PURE__ */ React.createElement("header", { className: surface + " flex flex-wrap justify-between items-center gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-semibold " + muted }, workspaceLabel), /* @__PURE__ */ React.createElement("h2", { className: "text-xl font-semibold" }, "Investigate"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Saved discovery evidence", latest ? " · " + formatMissionDateTime(latest.at) : "")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, /* @__PURE__ */ React.createElement(ExampleLink, { step: "investigate" }), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
+    return /* @__PURE__ */ React.createElement("section", { "data-testid": "workbench", className: "space-y-4 text-sm " + heading }, /* @__PURE__ */ React.createElement("header", { className: surface + " flex flex-wrap justify-between items-center gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-semibold " + muted }, workspaceLabel), /* @__PURE__ */ React.createElement("h2", { className: "text-xl font-semibold" }, "Investigate"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Saved discovery evidence", latest ? " · " + formatMissionDateTime(latest.at) : "")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, compareReports, /* @__PURE__ */ React.createElement(ExampleLink, { step: "investigate" }), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
       setFilter("");
       reload((n) => n + 1);
     } }, "Reload evidence"))), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { role: "status" }, "Reading local reports…"), data == null ? void 0 : data.warnings.map((w) => /* @__PURE__ */ React.createElement("p", { key: w, className: pill("quiet") }, w)), data && !latest && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "No readable intelligence reports yet"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "Run discovery on this connection to map dependencies."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: openDiscovery }, "Open Discovery")), latest && /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement("button", { "aria-pressed": !modules, className: modules ? button : primary, onClick: () => showModules(false) }, "Environment"), /* @__PURE__ */ React.createElement("button", { "aria-pressed": modules, className: modules ? primary : button, onClick: () => showModules(true) }, "Modules")), staleFilters && !modules && !app && !index && /* @__PURE__ */ React.createElement("p", { className: surface, role: "status" }, "The report or available filters changed. Choose a new scope to continue."), restored && !modules && (app || index) && /* @__PURE__ */ React.createElement("div", { className: surface + " flex flex-wrap items-center justify-between gap-2", role: "status" }, /* @__PURE__ */ React.createElement("span", null, "Restored filters in this tab · ", app || "All applications", " · ", index || "All indexes"), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
@@ -4769,6 +4916,8 @@
       const available = new Set(reports.map((item) => item.name));
       return [...new Set(sessionCatalog.map((item) => reportStamp(item.timestamp)).filter((stamp) => stamp && available.has(reportBlueprint(stamp))))].sort().reverse();
     }, [reports, sessionCatalog]);
+    const [comparisonDialog, setComparisonDialog] = useState(null);
+    const comparisonPair = useRef(["", ""]);
     const missingPrimaryReport = !!chatReport && !chatReportOptions.includes(chatReport);
     const missingComparison = !!compareReport && (!chatReport || chatReport === compareReport || !chatReportOptions.includes(compareReport));
     const missingChatReport = missingPrimaryReport || missingComparison;
@@ -6985,6 +7134,22 @@
     }).filter(Boolean);
     const headerButtonClass = isDarkTheme ? "border-gray-600 bg-gray-800 text-gray-100 hover:bg-gray-700" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100";
     const secondaryButtonClass = headerButtonClass;
+    const compareReportsButton = (first = "", second = "", label = "Compare reports") => chatReportOptions.length >= 2 && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        "data-testid": "compare-saved-reports",
+        className: "inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium " + secondaryButtonClass,
+        onKeyDown: (event) => event.stopPropagation(),
+        onClick: (event) => {
+          event.stopPropagation();
+          const preferred = first ? [first, second] : comparisonPair.current;
+          setComparisonDialog(preferred.map((t) => chatReportOptions.includes(t) ? t : ""));
+        }
+      },
+      /* @__PURE__ */ React.createElement("i", { "aria-hidden": "true", className: "fas fa-code-compare" }),
+      label
+    );
     const headerConnectionMeta = (() => {
       if (connectionInfoStatus === "connected") {
         return {
@@ -9086,7 +9251,7 @@ The names and the change log are removed. Discovery runs you already have are no
       return parts;
     };
     const renderEnvironmentChangesPanel = () => {
-      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2;
+      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2, _l2, _m2;
       const memory = (environmentMemory == null ? void 0 : environmentMemory.memory) || null;
       const changes = Array.isArray(memory == null ? void 0 : memory.changes) ? memory.changes : [];
       const changeCounts = (memory == null ? void 0 : memory.change_counts) || {};
@@ -9183,12 +9348,16 @@ The names and the change log are removed. Discovery runs you already have are no
           className: "px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded"
         },
         "Compare"
-      )), !discoveryCompare || !discoveryCompare.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-xs mt-3 ${mutedTextClass}` }, (discoveryCompare == null ? void 0 : discoveryCompare.message) || "Run discovery at least twice to compare runs.") : /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 md:grid-cols-5 gap-2 mt-3 text-xs" }, [
-        ["Readiness change", (_c2 = (_b2 = discoveryCompare.metrics) == null ? void 0 : _b2.readiness) == null ? void 0 : _c2.delta],
-        ["Index change", (_e2 = (_d2 = discoveryCompare.metrics) == null ? void 0 : _d2.indexes) == null ? void 0 : _e2.delta],
-        ["Sourcetype change", (_g2 = (_f2 = discoveryCompare.metrics) == null ? void 0 : _f2.sourcetypes) == null ? void 0 : _g2.delta],
-        ["Recommendation change", (_i2 = (_h2 = discoveryCompare.metrics) == null ? void 0 : _h2.recommendations) == null ? void 0 : _i2.delta],
-        ["MCP tool change", (_k2 = (_j2 = discoveryCompare.metrics) == null ? void 0 : _j2.tools) == null ? void 0 : _k2.delta]
+      )), compareReportsButton(
+        compareSelection.current === "latest" ? (_b2 = sessionCatalog[0]) == null ? void 0 : _b2.timestamp : compareSelection.current,
+        compareSelection.baseline === "previous" ? (_c2 = sessionCatalog[1]) == null ? void 0 : _c2.timestamp : compareSelection.baseline,
+        "Compare index activity"
+      ), !discoveryCompare || !discoveryCompare.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-xs mt-3 ${mutedTextClass}` }, (discoveryCompare == null ? void 0 : discoveryCompare.message) || "Run discovery at least twice to compare runs.") : /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 md:grid-cols-5 gap-2 mt-3 text-xs" }, [
+        ["Readiness change", (_e2 = (_d2 = discoveryCompare.metrics) == null ? void 0 : _d2.readiness) == null ? void 0 : _e2.delta],
+        ["Index change", (_g2 = (_f2 = discoveryCompare.metrics) == null ? void 0 : _f2.indexes) == null ? void 0 : _g2.delta],
+        ["Sourcetype change", (_i2 = (_h2 = discoveryCompare.metrics) == null ? void 0 : _h2.sourcetypes) == null ? void 0 : _i2.delta],
+        ["Recommendation change", (_k2 = (_j2 = discoveryCompare.metrics) == null ? void 0 : _j2.recommendations) == null ? void 0 : _k2.delta],
+        ["MCP tool change", (_m2 = (_l2 = discoveryCompare.metrics) == null ? void 0 : _l2.tools) == null ? void 0 : _m2.delta]
       ].map(([label, delta]) => /* @__PURE__ */ React.createElement("div", { key: `compare-metric-${label}`, className: `${isDarkTheme ? "bg-gray-700" : "bg-gray-50"} rounded p-2` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, label), /* @__PURE__ */ React.createElement("div", { className: `font-semibold ${headingClass}` }, delta != null ? delta : 0))))));
     };
     const renderEnvironmentMemorySettingsCard = () => {
@@ -15593,7 +15762,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       ));
     };
     const renderArtifactEmptyState = () => /* @__PURE__ */ React.createElement("div", { "data-testid": "report-viewer-empty", className: `rounded-lg border border-dashed px-6 py-5 text-sm ${isDarkTheme ? "border-gray-600 text-gray-300" : "border-gray-300 text-gray-600"}` }, reports.length > 0 ? "Choose a report from the library to read it here." : "Reports from your discovery runs show up in the library.");
-    const renderDiscoveryReportLibraryPanel = () => /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border overflow-hidden min-w-0 lg:flex lg:max-h-[calc(100vh-8.5rem)] lg:flex-col ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-medium ${headingClass}` }, "Report library"), workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "report-library-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-xs mt-1 ${mutedTextClass}` }, countLabel(sessionCatalog.length, "discovery run"))), /* @__PURE__ */ React.createElement(
+    const renderDiscoveryReportLibraryPanel = () => /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border overflow-hidden min-w-0 lg:flex lg:max-h-[calc(100vh-8.5rem)] lg:flex-col ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-medium ${headingClass}` }, "Report library"), compareReportsButton(), workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "report-library-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-xs mt-1 ${mutedTextClass}` }, countLabel(sessionCatalog.length, "discovery run"))), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -15906,10 +16075,34 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       },
       /* @__PURE__ */ React.createElement("i", { className: "fas fa-puzzle-piece text-xs", "aria-hidden": "true" }),
       moduleTab.label
-    )))))), /* @__PURE__ */ React.createElement("div", { className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6` }, /* @__PURE__ */ React.createElement("div", { className: workspaceShellClass }, /* @__PURE__ */ React.createElement("div", { className: workspaceMainClass }, workspaceTab === "investigate" && canRunLiveModules && /* @__PURE__ */ React.createElement(
+    )))))), /* @__PURE__ */ React.createElement("div", { className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6` }, /* @__PURE__ */ React.createElement("div", { className: workspaceShellClass }, comparisonDialog && /* @__PURE__ */ React.createElement(
+      ReportComparison,
+      {
+        initial: comparisonDialog,
+        stamps: chatReportOptions,
+        workspace: workspaceLabel,
+        request: fetch2,
+        button: secondaryButtonClass,
+        muted: subtextClass,
+        dark: isDarkTheme,
+        close: (pair) => {
+          comparisonPair.current = pair;
+          setComparisonDialog(null);
+        },
+        openReport: (file) => {
+          closeChatSurface();
+          openArtifactInWorkspace(file);
+        },
+        ask: !isTyping && ((first, second) => {
+          selectChatReport(first, second);
+          openChatSurface();
+        })
+      }
+    ), /* @__PURE__ */ React.createElement("div", { className: workspaceMainClass }, workspaceTab === "investigate" && canRunLiveModules && /* @__PURE__ */ React.createElement(
       Workbench,
       {
         scopeKey: tabInvestigationKey,
+        compareReports: compareReportsButton(),
         headerHeight,
         formatMissionDateTime,
         request: fetch2,
@@ -15942,7 +16135,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         mutedTextClass,
         secondaryButtonClass
       }
-    ), isMissionTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Overview"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "What the latest discovery run found and what to do next.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" }), renderOperatorVoiceSelect(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh the overview"))), checkingWorkspace && /* @__PURE__ */ React.createElement(
+    ), isMissionTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Overview"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "What the latest discovery run found and what to do next.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, compareReportsButton(), /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" }), renderOperatorVoiceSelect(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh the overview"))), checkingWorkspace && /* @__PURE__ */ React.createElement(
       "div",
       {
         role: "status",
@@ -16082,7 +16275,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         className: `px-3 py-1 whitespace-nowrap rounded ${((_ka = exportBuildState.bundle) == null ? void 0 : _ka.download_name) || ((_la = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _la.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
       },
       downloadPackageLabel
-    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_ma = exportBuildState.bundle) == null ? void 0 : _ma.bundle_name) || ((_na = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _na.name))), ((_oa = exportBuildState.bundle) == null ? void 0 : _oa.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_pa = exportBuildState.bundle) == null ? void 0 : _pa.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_qa = exportBuildState.bundle) == null ? void 0 : _qa.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_ra = exportBuildState.bundle) == null ? void 0 : _ra.bundle_size_bytes) || ((_sa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _sa.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_ta = exportBuildState.bundle) == null ? void 0 : _ta.bundle_size_bytes) || ((_ua = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ua.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
+    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_ma = exportBuildState.bundle) == null ? void 0 : _ma.bundle_name) || ((_na = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _na.name))), ((_oa = exportBuildState.bundle) == null ? void 0 : _oa.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_pa = exportBuildState.bundle) == null ? void 0 : _pa.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_qa = exportBuildState.bundle) == null ? void 0 : _qa.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_ra = exportBuildState.bundle) == null ? void 0 : _ra.bundle_size_bytes) || ((_sa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _sa.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_ta = exportBuildState.bundle) == null ? void 0 : _ta.bundle_size_bytes) || ((_ua = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ua.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
       key: "admin",
       icon: "fa-shield-alt",
       iconClass: "text-rose-600",
@@ -16262,7 +16455,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         "aria-labelledby": "discovery-status-title",
         className: `rounded-lg shadow-sm p-6 border ${panelClass}`
       },
-      /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 max-w-3xl" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${discoveryStatusMeta.statusBadgeClass}` }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `w-2 h-2 rounded-full mr-2 ${discoveryStatusMeta.dotClass} ${isMissionDiscoveryActive ? "animate-pulse" : ""}` }), discoveryStatusMeta.shortValue), /* @__PURE__ */ React.createElement("h2", { id: "discovery-status-title", className: `mt-3 text-xl font-semibold ${headingClass}` }, discoveryStatusMeta.bannerTitle), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, discoveryNarrative), /* @__PURE__ */ React.createElement("div", { className: "mt-2" }, /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" })), discoveryStatusFacts.length > 0 && /* @__PURE__ */ React.createElement("dl", { "data-testid": "discovery-status-facts", className: "mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" }, discoveryStatusFacts.map((fact) => /* @__PURE__ */ React.createElement("div", { key: fact.label, className: "flex gap-1.5" }, /* @__PURE__ */ React.createElement("dt", { className: mutedTextClass }, fact.label), /* @__PURE__ */ React.createElement("dd", { className: `font-medium ${headingClass}` }, fact.value))))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 lg:flex-shrink-0 lg:justify-end" }, isMissionDiscoveryActive ? /* @__PURE__ */ React.createElement(
+      /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 max-w-3xl" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${discoveryStatusMeta.statusBadgeClass}` }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `w-2 h-2 rounded-full mr-2 ${discoveryStatusMeta.dotClass} ${isMissionDiscoveryActive ? "animate-pulse" : ""}` }), discoveryStatusMeta.shortValue), /* @__PURE__ */ React.createElement("h2", { id: "discovery-status-title", className: `mt-3 text-xl font-semibold ${headingClass}` }, discoveryStatusMeta.bannerTitle), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, discoveryNarrative), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, compareReportsButton(), /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" })), discoveryStatusFacts.length > 0 && /* @__PURE__ */ React.createElement("dl", { "data-testid": "discovery-status-facts", className: "mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" }, discoveryStatusFacts.map((fact) => /* @__PURE__ */ React.createElement("div", { key: fact.label, className: "flex gap-1.5" }, /* @__PURE__ */ React.createElement("dt", { className: mutedTextClass }, fact.label), /* @__PURE__ */ React.createElement("dd", { className: `font-medium ${headingClass}` }, fact.value))))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 lg:flex-shrink-0 lg:justify-end" }, isMissionDiscoveryActive ? /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -16815,7 +17008,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           const openReplyPanel = replyPanels.some((panel) => panel.key === chatReplyPanels[msg.id]) ? chatReplyPanels[msg.id] : null;
           const replyPanelId = (key) => `chat-reply-${msg.id}-${key}`;
           const nextActions = msg.has_follow_on ? visibleFollowOnActions(msg) : [];
-          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true, cards: inline ? cards : void 0, reply: msg, question })), msg.report_timestamp && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-x-4 gap-y-1" }, [msg.report_timestamp, msg.compare_report_timestamp].filter(Boolean).sort().map((stamp, i) => /* @__PURE__ */ React.createElement(
+          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true, cards: inline ? cards : void 0, reply: msg, question })), msg.report_timestamp && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-x-4 gap-y-1" }, msg.compare_report_timestamp && compareReportsButton(msg.report_timestamp, msg.compare_report_timestamp, "Verify index changes"), [msg.report_timestamp, msg.compare_report_timestamp].filter(Boolean).sort().map((stamp, i) => /* @__PURE__ */ React.createElement(
             "button",
             {
               key: stamp,
@@ -16960,7 +17153,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             className: `rounded-full border px-3 py-1 text-xs text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${goalQuestionButtonClass}`
           },
           question
-        )))), incognitoUnavailable && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-xs" }, "Incognito status unavailable. Check it before sending sensitive text."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": "chat-incognito-note", className: `mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? "text-emerald-200" : "text-emerald-800"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-secret mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoState.reason === "policy_unreadable" ? incognitoState.explanation : "Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.")), (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-2 text-xs" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
+        )))), incognitoUnavailable && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-xs" }, "Incognito status unavailable. Check it before sending sensitive text."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": "chat-incognito-note", className: `mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? "text-emerald-200" : "text-emerald-800"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-secret mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoState.reason === "policy_unreadable" ? incognitoState.explanation : "Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.")), (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
           "select",
           {
             id: "chat-report-source",

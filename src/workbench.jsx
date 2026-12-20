@@ -125,7 +125,7 @@ function savedInvestigation(raw) {
     return null;
 }
 
-function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness}) {
+function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness, compareReports}) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [modules, showModules] = useState(false);
@@ -213,6 +213,7 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
                 <h2 className="text-xl font-semibold">Investigate</h2>
                 <p className={muted}>Saved discovery evidence{latest ? ' · ' + formatMissionDateTime(latest.at) : ''}</p></div>
             <div className="flex flex-wrap items-center gap-4">
+                {compareReports}
                 <ExampleLink step="investigate" />
                 <button className={button} onClick={() => {setFilter(''); reload(n => n+1);}}>Reload evidence</button>
             </div>

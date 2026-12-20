@@ -1569,9 +1569,18 @@ class WebAppLocalAuthTests(unittest.TestCase):
             self._register_discovery_session_fixture(stamp, key, tenant)
             path = web_app._discovery_scope_output_dir(key) / f"v2_intelligence_blueprint_{stamp}.json"
             path.write_text(json.dumps({"overview": {"total_indexes": 11}, "readiness_score": score}))
+        pair_url = f"/api/discovery/compare/activity?first={latest}&second="
         self.client.cookies.clear()
+        self.assertEqual(self.client.get(pair_url + old).status_code, 401)
         login = self.client.post("/api/auth/login", json={"username": "reader", "password": "AnalystPassword123!"})
         self.assertEqual(login.status_code, 200)
+        pair_result = self.client.get(pair_url + old, headers={"X-Discovery-Workspace": scope})
+        self.assertEqual(pair_result.status_code, 200)
+        self.assertEqual([s["readiness"] for s in pair_result.json()["sources"]], [0, 85])
+        self.assertIsNone(pair_result.json()["shared"])
+        self.assertEqual(self.client.get(pair_url + old, headers={"X-Discovery-Workspace": "other"}).status_code, 409)
+        for rejected in (foreign, latest, "../bad"):
+            self.assertEqual(self.client.get(pair_url + rejected).status_code, 404)
         payload = {"workspace_key": scope, "report_timestamp": old, "message": "What was the readiness score?",
                    "history": [{"role": "assistant", "content": "The current score is 85."}]}
         name = f"v2_intelligence_blueprint_{old}.json"
@@ -1612,6 +1621,7 @@ class WebAppLocalAuthTests(unittest.TestCase):
             for stamp in (foreign, old):
                 if stamp == old:
                     (web_app._discovery_scope_output_dir(scope) / name).unlink()
+                self.assertEqual(self.client.get(pair_url + stamp).status_code, 404)
                 unavailable = self.client.post("/chat", json={**paired, "compare_report_timestamp": stamp}).json()
                 self.assertEqual(unavailable["error"], web_app.chat_reports.UNAVAILABLE)
                 self.assertNotIn("response", unavailable)

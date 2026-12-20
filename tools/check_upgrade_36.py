@@ -1,4 +1,4 @@
-"""Check v3.5.0 → committed 3.6 → v3.5.0 → 3.6 on synthetic, private data.
+"""Check v3.5.0 → committed release → v3.5.0 → committed release on synthetic, private data.
 
 Run with python tools/check_upgrade_36.py from a clone with the original
 v3.5.0 tag, application requirements and chromadb installed.
@@ -6,8 +6,9 @@ v3.5.0 tag, application requirements and chromadb installed.
 
 import hashlib
 import json
+import runpy
 
-from check_upgrade_35 import RELEASE_35, main
+from check_upgrade_35 import RELEASE_35, ROOT, main
 from check_rollback_windows import inspect_manifest
 
 
@@ -57,4 +58,5 @@ def check_assets(install, phase, name, provider, directory):
 
 
 if __name__ == "__main__":
-    main("3.5.0", RELEASE_35, "3.6.0", "HEAD", check_assets)
+    version = runpy.run_path(str(ROOT / "src" / "app_version.py"))["APP_VERSION"]
+    main("3.5.0", RELEASE_35, version, "HEAD", check_assets)

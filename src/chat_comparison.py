@@ -58,6 +58,22 @@ def _indexes(bp, checked, active):
     empty = freshness.get("empty_indexes", [])
     if not isinstance(silent, list) or not isinstance(empty, list) or len(silent) + len(empty) != checked - active:
         return None
+    sample = samples[0]
+    for key, expected in (("stale_indexes", silent), ("empty_indexes", empty),
+                          ("indexes_without_recent_events", silent + empty)):
+        if key in sample and (not isinstance(sample[key], list) or sorted(sample[key]) != sorted(expected)):
+            return None
+    if any(not isinstance(k, str) or not k or len(k) > 256 for k in [*raw, *silent, *empty]):
+        return None
+    if set(raw).intersection(silent + empty) or any(v == 0 for v in raw.values()):
+        return None
+    if legacy_untyped(bp):
+        # The legacy ledger can establish reported membership, never a typed zero.
+        if (sample.get("truncated") or "indexes_without_recent_events" not in sample
+                or len(raw) != active or len(set(silent + empty)) != checked - active
+                or any(freshness.get(key) != sample.get(key) for key in ("earliest_time", "latest_time"))):
+            return None
+        return {**raw, **dict.fromkeys(silent + empty)}
     result = activity(bp)
     rows = {n: row for n, row in result["indexes"].items() if "events" in row}
     if (not result["measured"] or len(rows) != checked or result["totals"].get("active", 0) != active
@@ -70,7 +86,9 @@ def _indexes(bp, checked, active):
 class Run:
     report: Snapshot
     facts: list[str] = field(default_factory=list, init=False)
-    counts: dict[str, int] | None = field(default=None, init=False)
+    counts: dict[str, int | None] | None = field(default=None, init=False)
+    untyped: bool = field(default=False, init=False)
+    window: list[int] | None = field(default=None, init=False)
     inventory_limited: bool = field(default=False, init=False)
 
     def __post_init__(self):
@@ -92,11 +110,19 @@ class Run:
             measured = metrics.get("freshness", {})
             n = _count(measured.get("checked_indexes"))
             a = _count(measured.get("active_indexes"))
-            if legacy_untyped(bp):
-                self.coverage = "index types unverified"
-            elif measured.get("status") == "measured" and n and a is not None and a <= n:
+            self.untyped = legacy_untyped(bp)
+            if measured.get("status") == "measured" and n and a is not None and a <= n:
                 self.coverage = f"{a} of {n} active ({a / n:.2%})"
+                if self.untyped:
+                    self.coverage += " as reported"
                 self.counts = _indexes(bp, n, a)
+                if self.counts is not None and ("earliest_time" in measured or "latest_time" in measured):
+                    bounds = [str(measured.get(key, "")) for key in ("earliest_time", "latest_time")]
+                    if all(re.fullmatch(r"[0-9]{1,10}", t) for t in bounds) and int(bounds[1]) - int(bounds[0]) == 86400:
+                        self.window = list(map(int, bounds))
+                    else:
+                        self.counts = None
+                        self.coverage = "incompatible activity window"
         except (AttributeError, KeyError, TypeError, ValueError):
             # Older reports and partial collection can lack the per-index ledger.
             self.counts = None
@@ -113,6 +139,52 @@ class Run:
                 "snippet": "\n".join(self.facts)}
 
 
+def activity_evidence(first: Snapshot, second: Snapshot) -> dict:
+    """Project the two saved ledgers only. Missing rows have no event count."""
+    old, new = [Run(s) for s in sorted((first, second), key=lambda s: s.timestamp)]
+
+    def source(run):
+        volume = run.report.blueprint["overview"].get("data_volume_24h_mb")
+        return {
+            "timestamp": run.report.timestamp, "file": run.report.filename,
+            "inventory": run.inventory, "readiness": run.score,
+            "volume_mb": volume if type(volume) in (float, int) and 0 <= volume < float("inf") else None,
+            "coverage": run.coverage, "complete": run.counts is not None,
+            "window": run.window, "untyped": run.untyped,
+        }
+
+    result = {"sources": [source(old), source(new)], "rows": [], "shared": None}
+    a, b = old.counts, new.counts
+    if a is None or b is None:
+        return result
+    common = a.keys() & b.keys()
+    result["shared"] = {
+        "checked": len(common),
+        "active": [sum(bool(values[k]) for k in common) for values in (a, b)],
+        "only": [len(values) - len(common) for values in (a, b)],
+    }
+    for name in sorted(a.keys() | b.keys()):
+        left, right = a.get(name), b.get(name)
+        if name not in a:
+            state = "later_only"
+        elif name not in b:
+            state = "earlier_only"
+        elif left and not right:
+            state = "went_quiet"
+        elif right and not left:
+            state = "became_active"
+        elif left and right and left != right:
+            state = "volume"
+        else:
+            state = "same"
+        result["rows"].append({"name": name, "earlier": left, "later": right, "state": state})
+    return result
+
+
+def _observed(value):
+    return "none reported" if value is None else f"{value:,} events"
+
+
 def _matched(old, new, question):
     a, b = old.counts, new.counts
     if a is None or b is None:
@@ -123,33 +195,48 @@ def _matched(old, new, question):
     tokens = set(re.findall(r"[\w.-]+", question.rstrip(".?!")))
     selected = (a.keys() | b.keys()) & tokens
     for name in sorted(selected)[:5]:
-        values = [f"{counts[name]:,} events" if name in counts else "not checked" for counts in (a, b)]
+        values = [_observed(counts[name]) if name in counts else "not checked" for counts in (a, b)]
         lines.append(f"{_names([name])} · {values[0]} → {values[1]}.")
         old.facts.append(f"{_names([name])} · {values[0]}")
         new.facts.append(f"{_names([name])} · {values[1]}")
     for run, values in [(old, a), (new, b)]:
-        run.facts.append(f"Common set · {sum(values[k] > 0 for k in common)} active of {len(common)}")
+        run.facts.append(f"Common set · {sum(bool(values[k]) for k in common)} active of {len(common)}")
     if not common:
         return lines + ["There is no shared set to compare. A change in the overall rate cannot establish a change in activity."]
     went_quiet = {k for k in common if a[k] and not b[k]}
     became_active = {k for k in common if b[k] and not a[k]}
-    first = sum(a[k] > 0 for k in common)
-    last = sum(b[k] > 0 for k in common)
+    first = sum(bool(a[k]) for k in common)
+    last = sum(bool(b[k]) for k in common)
     lines.append(f"Active in the shared set · {first} ({first / len(common):.2%}) → {last} ({last / len(common):.2%}).")
+    legacy = old.untyped or new.untyped
+    if legacy:
+        lines.append("Index types unverified. A missing positive count in a checked legacy row is not a measured zero.")
     if not went_quiet and not became_active:
-        lines.append("No shared index switched between active and quiet.")
+        lines.append("The same shared indexes reported events in both runs." if legacy
+                     else "No shared index switched between active and quiet.")
         if a.keys() != b.keys():
             lines.append("Any difference in the overall activity rate comes from which indexes were checked.")
     for group, label, old_state, new_state in [(went_quiet, "Active to quiet", "active", "quiet"),
                                                (became_active, "Quiet to active", "quiet", "active")]:
         if group:
+            if legacy:
+                label = "Events only earlier" if group is went_quiet else "Events only later"
+                old_state, new_state = ("reported", "none reported") if group is went_quiet else ("none reported", "reported")
             lines.append(f"{label} · {len(group)} ({_names(group)}).")
+            for k in sorted(group)[:5]:
+                if k not in selected:
+                    transition = (f"{_observed(a[k])} → {_observed(b[k])}" if legacy
+                                  else f"{a[k]:,} → {b[k]:,} events")
+                    lines.append(f"{_names([k])} · {transition}.")
             old.facts.append(f"{_names(group)} · {old_state}")
             new.facts.append(f"{_names(group)} · {new_state}")
-    changed = {k for k in common if a[k] != b[k]}
-    lines.append(f"Recorded event counts differed for {len(changed)} shared indexes.")
+    changed = {k for k in common if a[k] != b[k] and (a[k] or b[k])}
+    if legacy:
+        lines.append(f"{len(changed - went_quiet - became_active)} shared indexes had different positive event counts.")
+    else:
+        lines.append(f"Recorded event counts differed for {len(changed)} shared indexes.")
     if re.search(r"\b(which|names?|details?|volume|counts?)\b", question, re.I):
-        for k in sorted(changed - selected, key=lambda k: (-abs(b[k] - a[k]), k))[:5]:
+        for k in sorted(changed - selected - went_quiet - became_active, key=lambda k: (-abs(b[k] - a[k]), k))[:5]:
             lines.append(f"{_names([k])} · {a[k]:,} → {b[k]:,} events.")
             for run, value in [(old, a[k]), (new, b[k])]:
                 run.facts.append(f"{_names([k])} · {value:,} events")
