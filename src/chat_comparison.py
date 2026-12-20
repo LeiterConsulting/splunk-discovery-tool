@@ -37,7 +37,11 @@ def _names(values):
     return ", ".join(f"`{name}`" for name in safe[:5]) or "names unavailable"
 
 
-def _indexes(bp, checked, active, untyped):
+def _untyped(bp):
+    return not isinstance(bp.get("discovered_inventory", {}).get("index_types"), dict)
+
+
+def _indexes(bp, checked, active, *, records=None):
     """Only infer transitions from complete, disjoint sets of named outcomes."""
     metrics = bp["discovery_metrics"]
     freshness = metrics["freshness"]
@@ -70,24 +74,28 @@ def _indexes(bp, checked, active, untyped):
         return None
     # Keep only the fields that witnessed each outcome. Do not pass arbitrary
     # ledger properties to the browser, even under an authorized report scope.
-    records = {name: {"recent_event_counts": {name: value}} for name, value in raw.items()}
+    fields = {name: {"recent_event_counts": {name: value}} for name, value in raw.items()}
     for field_name, names in (("stale_indexes", silent), ("empty_indexes", empty)):
         for name in names:
-            records[name] = {key: [name] for key in (field_name, "indexes_without_recent_events") if key in sample}
+            fields[name] = {key: [name] for key in (field_name, "indexes_without_recent_events") if key in sample}
             if field_name not in sample:
-                records[name]["freshness." + field_name] = [name]
-    if untyped:
+                fields[name]["freshness." + field_name] = [name]
+    if _untyped(bp):
         # The legacy ledger can establish reported membership, never a typed zero.
         if (sample.get("truncated") or "indexes_without_recent_events" not in sample
                 or any(freshness.get(key) != sample.get(key) for key in ("earliest_time", "latest_time"))):
             return None
-        return {**raw, **dict.fromkeys(silent + empty)}, records
-    result = activity(bp)
-    rows = {n: row for n, row in result["indexes"].items() if "events" in row}
-    if (not result["measured"] or len(rows) != checked or result["totals"].get("active", 0) != active
-            or not all(isinstance(k, str) and k and type(v["events"]) is int for k, v in rows.items())):
-        return None
-    return {k: v["events"] for k, v in rows.items()}, records
+        values = {**raw, **dict.fromkeys(silent + empty)}
+    else:
+        result = activity(bp)
+        rows = {n: row for n, row in result["indexes"].items() if "events" in row}
+        if (not result["measured"] or len(rows) != checked or result["totals"].get("active", 0) != active
+                or not all(isinstance(k, str) and k and type(v["events"]) is int for k, v in rows.items())):
+            return None
+        values = {k: v["events"] for k, v in rows.items()}
+    if records is not None:
+        records.update(fields)
+    return values
 
 
 @dataclass
@@ -119,14 +127,12 @@ class Run:
             measured = metrics.get("freshness", {})
             n = _count(measured.get("checked_indexes"))
             a = _count(measured.get("active_indexes"))
-            self.untyped = not isinstance(bp.get("discovered_inventory", {}).get("index_types"), dict)
+            self.untyped = _untyped(bp)
             if measured.get("status") == "measured" and n and a is not None and a <= n:
                 self.coverage = f"{a} of {n} active ({a / n:.2%})"
                 if self.untyped:
                     self.coverage += " as reported"
-                verified = _indexes(bp, n, a, self.untyped)
-                if verified is not None:
-                    self.counts, self.records = verified
+                self.counts = _indexes(bp, n, a, records=self.records)
                 if self.counts is not None and ("earliest_time" in measured or "latest_time" in measured):
                     bounds = [str(measured.get(key, "")) for key in ("earliest_time", "latest_time")]
                     if all(re.fullmatch(r"[0-9]{1,10}", t) for t in bounds) and int(bounds[1]) - int(bounds[0]) == 86400:

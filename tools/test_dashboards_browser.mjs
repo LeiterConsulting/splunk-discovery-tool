@@ -439,6 +439,12 @@ async function verifyHistoricalChat(page) {
     }}), {times:1});
     await pair.getByTestId('pair-0').selectOption(EARLIER_RUN);
     await pair.getByRole('button', {name:'Verify example'}).click();
+    assert((await pair.innerText()).includes('1 total · 0 up · 1 down · 0 unchanged'));
+    assert(await pair.getByTestId('pair-records').evaluate(row => {
+        const panel = row.closest('dialog');
+        return row.getBoundingClientRect().top >= panel.querySelector('header').getBoundingClientRect().bottom - 1
+            && row.getBoundingClientRect().top < panel.getBoundingClientRect().bottom;
+    }), 'Expanded fields should be visible without another scroll.');
     const saved = await pair.getByTestId('pair-records').innerText();
     assert(saved.includes(EARLIER_BLUEPRINT) && saved.includes(OPERATOR_FIXTURE_TIMESTAMP));
     assert(saved.includes('42') && saved.includes('indexes_without_recent_events') && saved.includes('zero unconfirmed'));

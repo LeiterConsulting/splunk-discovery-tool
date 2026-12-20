@@ -71,6 +71,19 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
     const [filter, choose] = React.useState('all');
     const [page, setPage] = React.useState(0);
     const [expanded, expand] = React.useState(null);
+    const records = React.useRef(null);
+    React.useLayoutEffect(() => {
+        const row = records.current;
+        if (!row) return;
+        const parent = row.closest('dialog');
+        const box = parent.getBoundingClientRect();
+        const top = box.top + parent.querySelector('header').offsetHeight + 8;
+        const rect = row.getBoundingClientRect();
+        if (rect.bottom > box.bottom || rect.top < top) {
+            parent.scrollTop += rect.top - top - Math.min(row.previousElementSibling.offsetHeight,
+                Math.max(0,box.bottom - top - rect.height - 8));
+        }
+    }, [expanded]);
     const [sort, setSort] = React.useState('activity');
     const delta = row => row.earlier == null || row.later == null ? null : row.later - row.earlier;
     const legacy = sources.some(s => s.untyped);
@@ -90,6 +103,9 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
         return sort === 'drop' ? x-y : y-x;
     });
     const switches = byState.events_earlier.length + byState.events_later.length;
+    const positive = shared?.checked ? shared.active[0] - byState.events_earlier.length : 0;
+    const increases = byState.volume.filter(r => delta(r) > 0).length;
+    const net = byState.volume.reduce((sum,r) => sum + delta(r),0);
     const num = n => n == null ? 'None reported' : n.toLocaleString('en-US');
     const line = dark ? 'border-gray-600' : 'border-gray-200';
     const tint = dark ? 'bg-indigo-950 text-indigo-100' : 'bg-indigo-50 text-indigo-950';
@@ -109,7 +125,8 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                     {switches > 0 && <> {byState.events_earlier.length} {legacy ? 'reported events only earlier' : 'went quiet'} · {byState.events_later.length} {legacy ? 'only later' : 'became active'}.</>}</p>
                 {byState.all.slice(0, Math.min(switches, 3)).map(row =>
                     <p key={row.name} className="break-all font-semibold">{row.name} · {describe(row.earlier)} → {describe(row.later)}</p>)}
-                <p>{byState.volume.length} {byState.volume.length === 1 ? 'stayed active with a different count' : 'stayed active with different counts'}.</p>
+                {positive > 0 && <p>Positive counts in both reports · {positive} total · {increases} up · {byState.volume.length-increases} down · {positive-byState.volume.length} unchanged.
+                    {' '}Net change across these indexes only · <strong>{net > 0 ? '+' : ''}{num(net)} events</strong>.</p>}
             </>}
             {shared && <p data-testid="pair-coverage">Coverage · {shared.only[0]} checked only earlier, {shared.only[1]} only later.
                 {!!(shared.only[0]+shared.only[1]) && (shared.checked && !switches
@@ -154,7 +171,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                     <tbody>{visible.slice(page*10, page*10+10).map(row =>
                         <React.Fragment key={row.name}>
                         <tr className={'border-t ' + line}>
-                            <th scope="row" className="p-2 break-all font-medium">{row.name}
+                            <th scope="row" className="p-2 break-all font-medium text-xs sm:text-sm">{row.name}
                                 <button type="button" className="block underline ui-link py-1" aria-expanded={expanded === row.name}
                                     aria-label={(expanded === row.name ? 'Hide records for ' : 'Verify ') + row.name}
                                     onClick={() => expand(expanded === row.name ? null : row.name)}>
@@ -164,7 +181,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                                 {delta(row) != null && delta(row) !== 0 &&
                                     <div className="font-semibold">{delta(row) > 0 ? '+' : ''}{num(delta(row))} events</div>}</td>
                         </tr>
-                        {expanded === row.name && <tr data-testid="pair-records"><td colSpan={4} className={'rounded-lg p-3 ' + tint}>
+                        {expanded === row.name && <tr data-testid="pair-records" ref={records}><td colSpan={4} className={'rounded-lg p-3 ' + tint}>
                             <h4 className="font-semibold break-all">Saved records for {row.name}</h4>
                             <p>Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked.</p>
                             <div className="grid gap-3 sm:grid-cols-2 mt-2">
