@@ -1,12 +1,12 @@
 {
   "source": {
-    "legacy_html_sha256": "92af5e944294c58559a013e7418110026a7ed66fc0139f073a0f8fab0bba0a53",
-    "app_source_sha256": "2f0c1569ee3f7ff22e3d986452dc1ef075be4aae20730d2a56cc23fc98471468",
+    "legacy_html_sha256": "558619b6a4fced0c7bc500bd7f10144c01e5b53289b787b1155212748e692de3",
+    "app_source_sha256": "17d04049abffe43bc1ac8daca8d816fa8d31f99643e7a2516e45e3998abd2479",
     "tailwind_config_sha256": "bfa2eb7e5e0537c6997e37c0a0df325dbbd04c370678ef5b61d2b35102f68a26"
   },
   "artifacts": {
     "index_html_sha256": "b76ef4daa4e74aabc15fffd6dcc412e84e1a6f9f2fc3208b49b00d5c0b841722",
-    "app_js_sha256": "5e56ac0975e64b3f6853d079e5acefcb8ea1c9a310f732a3f04a1263bdb81800",
+    "app_js_sha256": "506587fe90ed4e6036a269fd62d663f8366d83434ba038411504b4adff5491a0",
     "app_css_sha256": "6fd7a7062a3b0947964bc2a8cc5f4f11aa52b7c75d97895f8e09ebd91043607f"
   },
   "runtime": {

@@ -111,6 +111,39 @@ class DependencyTests(unittest.TestCase):
         with self.assertRaises(LabError):
             dependency_page(Mock(side_effect=[self.user, self.page]), "alex", {"alex"}, args)
 
+    def test_alert_flags_project_the_complete_collection_without_condition_text(self):
+        data = self.obj["content"]
+        data.update({"alert.track": False, "alert_type": "always", "alert_threshold": "",
+                     "alert_condition": "private predicate", "actions": "private action",
+                     "is_scheduled": True, "disabled": True, "search": "index=orders | stats count"})
+
+        def read(kind="saved_search_details"):
+            get = Mock(side_effect=[self.user, self.page])
+            item = dependency_page(get, "alex", {"alex"}, dict(self.args, kind=kind))["results"][0]
+            get.assert_called_with("/servicesNS/-/-/saved/searches", count="100", offset="0",
+                                   sort_key="name", sort_dir="asc")
+            self.assertNotIn("private", json.dumps(item))
+            return item
+
+        ordinary = read()
+        self.assertEqual(ordinary["alert_flags"], {"tracked": False, "condition": False,
+                                                  "threshold": False, "scheduled": True})
+        self.assertTrue(ordinary["disabled"])
+        ordinary.pop("alert_flags")
+        self.assertEqual(ordinary, read("saved_searches"))
+        for field, value, signal in [("alert_threshold", 0, "threshold"), ("alert_threshold", "0", "threshold"),
+                                     ("alert.track", "1", "tracked"), ("alert_type", "custom", "condition")]:
+            with patch.dict(data, {field: value}):
+                self.assertTrue(read()["alert_flags"][signal])
+        for field in ("alert_type", "alert.track", "alert_threshold", "is_scheduled", "disabled"):
+            with patch.dict(data), self.assertRaises(LabError):
+                del data[field]
+                read()
+        for field, value in [("alert.track", "auto"), ("is_scheduled", "unknown"), ("alert_type", ""),
+                             ("alert_threshold", False), ("alert_threshold", [])]:
+            with patch.dict(data, {field: value}), self.assertRaises(LabError):
+                read()
+
     def test_unsupported_inputs_or_disabled_users_make_no_reads(self):
         get = Mock()
         for allowed, args in [([], {}), (["*"], {}), (["alex"], {"kind": "saved/searches"}),

@@ -134,16 +134,17 @@ _CURATED_VALIDATION_PACKS: List[Dict[str, Any]] = [
         "priority_objective": "cem",
         "required_role": "analyst",
         "execution_mode": "mcp_search",
-        "description": "Reviews enabled alerts and scheduled searches to estimate how much alert coverage exists.",
+        "description": "Reviews enabled alert candidates among caller-visible saved searches.",
         "query": (
             "| rest /servicesNS/-/-/saved/searches splunk_server=local "
-            "| eval is_alert=if(alert_type!=\"always\" OR is_scheduled=1, 1, 0) "
+            "| rename alert.track AS alert_track "
+            "| eval is_alert=if(alert_type!=\"always\" OR alert_track=1 OR len(alert_threshold)>0, 1, 0) "
             "| where disabled=0 AND is_alert=1 "
             "| eval detection_hint=case(match(lower(title), \"anomal|threat|ioc|malware|privilege|audit|network|firewall|lateral\"), \"security_or_compliance\", 1=1, \"other\") "
             "| stats count by detection_hint alert_type"
         ),
         "expected_evidence": [
-            "Enabled alerts with security or compliance-oriented titles indicate some operational detection coverage.",
+            "Enabled candidates with security or compliance terms in their titles warrant a review of firing history.",
         ],
         "limitations": [
             "Alert counts and titles do not prove alert quality, tuning depth, or outcome-based coverage percentages.",

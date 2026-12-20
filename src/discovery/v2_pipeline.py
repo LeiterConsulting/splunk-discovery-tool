@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from discovery import alerts as alert_evidence
 from workbench.environment import capture
 from discovery.local_analyzer import (
     KIND_HOST,
@@ -635,6 +636,9 @@ class DiscoveryV2Pipeline:
             f"- Total on-disk index size (all retained data): {index_size_text}",
             f"- Version: {overview.get('splunk_version', 'unknown')}",
         ])
+        if "alerts" in ko_counts or "knowledge_objects:alerts" in step_status:
+            counts = alert_evidence.summary(payload.get("object_dependencies"))
+            lines.append("- " + alert_evidence.describe(counts))
         if any(truncated.values()):
             lines.append("- Counts marked ≥ reached the discovery row limit and are lower bounds.")
         metrics = payload.get("discovery_metrics") or {}

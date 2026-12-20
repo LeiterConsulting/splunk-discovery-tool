@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from chat_reports import SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
+from discovery import alerts
 from discovery.index_activity import activity, legacy_untyped
 
 
@@ -168,6 +169,8 @@ def _objects(old, new):
             f"{counts['same']} matched. Observed only earlier · {counts['earlier_only']}. Only later · {counts['latest_only']}.")
     if counts["coverage"]:
         text += f" Inspection coverage differed for {counts['coverage']} matches. This alone cannot establish an edit."
+    if diff.get("different_alert_basis"):
+        text += " Alert rows were excluded because the reports used different alert selection criteria."
     if "alerts" in diff["kinds"]:
         text += " MCP alert rows overlap saved searches. They do not establish alert activity or completeness."
     if "lookups" in diff["kinds"]:
@@ -204,7 +207,12 @@ def _topics(old, new, question):
         else:
             lines.append(f"{label} by exact title · {len(before & after)} in both, {len(before - after)} only earlier, "
                          f"{len(after - before)} only later. A missing title does not prove resolution.")
-    if re.search(r"\b(?:objects?|dependencies|dashboards?|definitions?|saved searches|macros?)\b", question, re.I):
+    if re.search(r"\balerts?\b", question, re.I):
+        for label, run in (("Earlier", old), ("Later", new)):
+            fact = alerts.describe(alerts.summary(run.report.blueprint.get("object_dependencies")))
+            lines.append(f"{label} · {fact}")
+            run.facts.append(fact)
+    if re.search(r"\b(?:objects?|dependencies|dashboards?|definitions?|saved searches|macros?|alerts?)\b", question, re.I):
         lines.append(_objects(old, new))
     return lines
 

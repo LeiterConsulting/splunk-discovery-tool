@@ -1,12 +1,12 @@
 # Discovery Companion for Splunk
 
-Both qualification labs run **0.4.4, build 15** from this checkout. The [live gateway comparison](../docs/QUALIFICATION_3_5.md#dashboard-coverage-and-object-pairing) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
+Both qualification labs run **0.4.5, build 16** from this checkout. The [live gateway comparison](../docs/QUALIFICATION_3_5.md#dashboard-coverage-and-object-pairing) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
 
 This optional app provides [dependency evidence](#optional-dependency-evidence) and five separately managed MCP tools with an administrator status page for [Index Freshness](../docs/INDEX_FRESHNESS.md). It supports one search head with local event indexes. The Splunk app ID remains `discovery_companion_lab` so existing registrations, local settings and the duplicate-submission ledger survive upgrades. The supported search scope is local. Distributed searches, search head clusters and Splunk Cloud are outside this verification.
 
 ## Install or upgrade
 
-For dependency evidence only, build the 0.4.4 archive using [Package and verify](#package-and-verify), perform the backup and installation in steps 1–2, then follow [Optional dependency evidence](#optional-dependency-evidence). Steps 3–5 enable Index Freshness separately.
+For dependency evidence only, build the 0.4.5 archive using [Package and verify](#package-and-verify), perform the backup and installation in steps 1–2, then follow [Optional dependency evidence](#optional-dependency-evidence). Steps 3–5 enable Index Freshness separately.
 
 1. Get the [release archive, registration file and SHA256SUMS](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0). Verify the archive digest. Retain the previous package, local configuration and ledger before upgrading. Pause new requests and finish pending runs first.
 2. Install the archive in Splunk Web under **Apps → Manage Apps → Install app from file**. Use the upgrade option if the app is already installed. Keep the pilot off during setup. The archive contains no credentials, site certificate or lab address.
@@ -70,7 +70,18 @@ Version 0.4.1 adds one independently controlled GET endpoint for [Investigate](.
 3. With an empty allowlist, verify that calling the tool returns `dependencies_disabled` without any rows. In `local/discovery_companion_lab.conf`, preserve the other stanzas and add only the approved token usernames under `[dependencies]` with `allowed_users = example_analyst`. A wildcard grants no access. The handler checks the session identity against Splunk current context and requires `search`. It reads views, referenced shared panels, saved searches, macros, data models, index metadata and lookup file metadata under the caller's ACLs.
 4. In the saved, TLS-verified Discovery connection, check for `discovery_companion_lab_get_object_dependencies` and `splunk_get_user_info`. Run a fresh report. Compare each expanded list against an independent native inventory for that caller, preserving duplicates across apps and owners. Test an unapproved caller for denial. To withdraw access, clear the dependency allowlist and disable that one catalog ID. Verify new runs use the standard inventory.
 
-The endpoint is `GET /services/discovery_companion_lab/v1/dependencies`. The three string inputs are `schema_version=1`, `kind` (one of `views`, `view_details`, `saved_searches`, `macros`, `data_models`, `indexes`, `lookup_files`) and `offset` (0 through 900 in steps of 100). There is no caller-defined path, SPL, search job or write action. Responses carry version, principal, kind, numeric offset, total and results. Each view, saved search, macro or data model row contains an opaque deduplication key, app, name, disabled state, inspection state and typed references. Source XML, raw definitions and owner fields stay on Splunk. Discovery drops the page principal and raw keys when writing the graph. For local comparison, new reports retain a scoped digest for each object, bound to the verified endpoint, caller and object type.
+The endpoint is `GET /services/discovery_companion_lab/v1/dependencies`. The three string inputs are `schema_version=1`, `kind` (one of `views`, `view_details`, `saved_searches`, `saved_search_details`, `macros`, `data_models`, `indexes`, `lookup_files`) and `offset` (0 through 900 in steps of 100). There is no caller-defined path, SPL, search job or write action. Responses carry version, principal, kind, numeric offset, total and results. Each view, saved search, macro or data model row contains an opaque deduplication key, app, name, disabled state, inspection state and typed references. Source XML, raw definitions and owner fields stay on Splunk. Discovery drops the page principal and raw keys when writing the graph. For local comparison, new reports retain a scoped digest for each object, bound to the verified endpoint, caller and object type.
+
+**Version 0.4.5** adds `saved_search_details` to the same registration. It reads the same paginated, caller-scoped `/servicesNS/-/-/saved/searches` collection as `saved_searches`. The response adds four booleans in `alert_flags`. The original kind keeps its previous schema.
+
+| Field | Native evidence |
+| --- | --- |
+| `tracked` | `alert.track` is enabled |
+| `condition` | `alert_type` is set to a value other than `always` |
+| `threshold` | `alert_threshold` has a value, including zero |
+| `scheduled` | `is_scheduled` is enabled |
+
+Discovery uses the first three fields to identify [alert candidates](../docs/INVESTIGATE.md#alert-coverage). It reports scheduling and disabled state independently. The response excludes threshold values, condition text and action settings. If a required setting is absent or unreadable, the handler rejects the page. No new endpoint, role, wildcard or tool registration is needed.
 
 Version 0.4.4 extends the optional tool on its existing registration. Review the additional fixed reads with the administrator before deployment. Preserve the caller allowlist and existing catalog ID. Older clients can continue using `views`.
 

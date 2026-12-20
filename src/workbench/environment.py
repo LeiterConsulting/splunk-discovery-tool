@@ -8,17 +8,14 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from discovery_dependencies import VIEW_REASONS, project, references as references
-from discovery.companion_objects import _digest, application_name as _app
+from discovery import alerts
+from discovery.companion_objects import _digest, application_name as _app, search_signature
 from discovery.index_activity import activity as activity, legacy_untyped
 from discovery.local_analyzer import KIND_KNOWLEDGE_OBJECT, result_kind
 
 SNAPSHOT = re.compile(r"v2_intelligence_blueprint_\d{8}_\d{6}\.json")
 MAX_OBJECTS = 6000
 MAX_REFERENCES = 12000
-
-
-def _search_signature(obj):
-    return (obj["app"], obj["name"], obj["disabled"], obj["inspected"], tuple(sorted(map(tuple, obj["refs"]))))
 
 
 def _pair_alerts(objects, aliases, sources):
@@ -97,7 +94,7 @@ def capture(results, *, dependencies=None, saved_complete=False, alerts_complete
         if expanded is None:
             continue
         if kind == "saved_searches" and saved_complete and (
-                Counter(map(_search_signature, original)) != Counter(map(_search_signature, expanded))):
+                Counter(map(search_signature, original)) != Counter(map(search_signature, expanded))):
             source["status"] = "inconsistent"
             continue
         # Reject a stale or inconsistent inventory instead of silently dropping listed objects.
@@ -115,10 +112,12 @@ def capture(results, *, dependencies=None, saved_complete=False, alerts_complete
             continue
         objects = [o for o in objects if o["kind"] != kind] + expanded
         source["verified"] = len(expanded)
+        if kind == "alerts" and page.get("policy") == alerts.POLICY:
+            source.update(policy=alerts.POLICY, listed=page.get("standard_rows"))
         if page.get("identity_scope"):
             source["identity_scope"] = page["identity_scope"]
 
-    if alerts_complete and saved_complete and not limited:
+    if alerts_complete and saved_complete and not limited and "alerts" not in sources:
         _pair_alerts(objects, aliases, sources)
     budget = MAX_REFERENCES
     for obj in objects:
@@ -179,6 +178,7 @@ def relationships(graph):
                     else:
                         stack.append((candidates[0], via + [target]))
         rows.append({k: obj[k] for k in ("app", "kind", "name", "disabled")} |
+                    ({"alert_flags": obj["alert_flags"]} if obj["kind"] == "alerts" and "alert_flags" in obj else {}) |
                     {"direct": sorted(direct), "via": {k: v for k, v in inferred.items() if k not in direct},
                      "sources": sorted(other), "gaps": sorted(gaps)})
     return rows, limited
@@ -198,6 +198,10 @@ def inventory_coverage(graph):
         counts["listed"] += 1
         counts["scoped"] += _app(obj) not in (None, "(unassigned)")
         counts["inspected"] += obj.get("inspected") is True
+    measured = alerts.summary(graph)
+    if measured is not None:
+        # A verified empty list is meaningful even when there are no object rows.
+        coverage.setdefault("alerts", {"listed": 0, "scoped": 0, "inspected": 0})["candidates"] = measured
     for kind, entry in graph.get("sources", {}).items():
         if entry.get("status") != "ok":
             reason = {"unverified": "the connection, caller or tool contract could not be verified",
@@ -249,10 +253,12 @@ def inspect_report(report):
     lookup_step = status.get("knowledge_objects:lookups", {})
     if lookup_step.get("metadata") in ("inconsistent", "limited", "unavailable", "unverified"):
         warnings.append("Lookup file metadata could not be verified. Only the standard inventory is shown.")
+    coverage, notes = inventory_coverage(graph)
+    if status.get("knowledge_objects:alerts") and "candidates" not in coverage.get("alerts", {}):
+        warnings.append("Alert coverage is unverified. The gateway listing can include ordinary saved searches.")
     steps = [k for k in status if k.startswith("knowledge_objects:")]
     if not steps or any(status[k].get("status") != "ok" or status[k].get("truncated") for k in steps):
         warnings.append("Knowledge object discovery was incomplete or unverified.")
-    coverage, notes = inventory_coverage(graph)
     warnings.extend(notes)
     if lookup_step.get("metadata") == "ok" and "lookups" in coverage:
         coverage["lookups"]["standard"] = lookup_step.get("standard_rows")

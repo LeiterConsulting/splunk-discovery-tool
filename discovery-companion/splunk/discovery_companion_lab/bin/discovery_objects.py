@@ -1,13 +1,14 @@
 """Caller-only metadata projection. Fixed GET paths, no search dispatch or arbitrary REST."""
 import hashlib
 import json
+import math
 import re
 
 from discovery_dependencies import MAX_ROWS, MAX_VIEW, PAGE_SIZE, project_detail
 from discovery_lab import LabError
 
 PATHS = {"views": "data/ui/views", "view_details": "data/ui/views", "saved_searches": "saved/searches",
-         "macros": "admin/macros", "data_models": "datamodel/model",
+         "saved_search_details": "saved/searches", "macros": "admin/macros", "data_models": "datamodel/model",
          "lookup_files": "data/lookup-table-files", "indexes": "data/indexes"}
 
 
@@ -41,6 +42,25 @@ def _panels(request):
     return resolve
 
 
+def _flag(value):
+    return {"1": True, "true": True, "0": False, "false": False}.get(str(value).lower())
+
+
+def _alert_flags(data):
+    # Project only settings, never action payloads, conditions or thresholds.
+    # A zero threshold is configured. Missing fields cannot prove absence.
+    tracked = _flag(data.get("alert.track"))
+    scheduled = _flag(data.get("is_scheduled"))
+    kind = data.get("alert_type")
+    threshold = data.get("alert_threshold")
+    if (None in (tracked, scheduled) or not isinstance(kind, str) or not kind.strip()
+            or not (isinstance(threshold, str) or type(threshold) is int
+                    or (type(threshold) is float and math.isfinite(threshold)))):
+        raise LabError(503, "incomplete_inventory")
+    return {"tracked": tracked, "condition": kind.strip().lower() != "always",
+            "threshold": bool(str(threshold).strip()), "scheduled": scheduled}
+
+
 def dependency_page(request, user, allowed, args):
     if not user or user not in allowed:
         raise LabError(403, "dependencies_disabled")
@@ -71,7 +91,7 @@ def dependency_page(request, user, allowed, args):
         name, data = entry["name"], entry["content"]
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise LabError(503, "incomplete_inventory")
-        disabled = {"1": True, "true": True, "0": False, "false": False}.get(str(data.get("disabled")).lower())
+        disabled = _flag(data.get("disabled"))
         if kind == "indexes":
             datatype = data.get("datatype")
             if datatype not in ("event", "metric"):
@@ -94,7 +114,12 @@ def dependency_page(request, user, allowed, args):
             results.append({"key": key, "app": app, "name": name})
             continue
         extra = {}
-        if kind == "view_details":
+        if kind == "saved_search_details":
+            if disabled is None:
+                raise LabError(503, "incomplete_inventory")
+            state, refs, _ = project_detail("saved_searches", data)
+            extra["alert_flags"] = _alert_flags(data)
+        elif kind == "view_details":
             state, refs, reason = project_detail("views", data, lambda name, declared: panels(app, name, declared))
             extra["reason"] = reason
         else:

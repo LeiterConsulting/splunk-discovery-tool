@@ -186,7 +186,7 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
                         <table className="w-full text-left my-2">
                             <thead><tr><th>Type</th><th>Listed</th><th>App known</th><th>Search inspected</th></tr></thead>
                             <tbody>{Object.entries(data.coverage || {}).map(([kind,c]) =>
-                                <tr key={kind} className={'border-t ' + line}><td>{kind === 'lookups' ? 'lookup files' : kind.replaceAll('_',' ')}</td>
+                                <tr key={kind} className={'border-t ' + line}><td>{c.candidates ? 'alert candidates' : kind === 'lookups' ? 'lookup files' : kind.replaceAll('_',' ')}</td>
                                     <td>{c.listed}{c.standard != null && <span className={'block text-xs ' + muted}>Companion · {c.standard} in standard list</span>}</td>
                                     <td>{c.scoped}</td><td>{kind === 'lookups' ? 'File metadata only' : c.inspected}
                                         {c.reasons && <ul className={'text-xs ' + muted}>
@@ -199,7 +199,7 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
                                         </span>}</td></tr>)}</tbody>
                         </table>
                     </div>
-                    {data.coverage?.alerts && <p className={muted}>The MCP server selects the alert rows. They can overlap saved searches and do not verify alert activity or complete coverage.</p>}
+                    {data.coverage?.alerts && <AlertCoverage counts={data.coverage.alerts.candidates} muted={muted} />}
                     <p className={muted}>Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.</p>
                 </details>
                 <div className="mt-3 flex gap-2 flex-wrap">{(index ? [index] : names).map(i =>
@@ -233,12 +233,22 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
     </section>;
 }
 
+function AlertCoverage({counts, muted}) {
+    if (!counts) return <p className={muted}>Alert coverage is unverified. This MCP listing can include ordinary saved searches.</p>;
+    return <div className="my-3" data-testid="alert-coverage">
+        <p className="font-medium">{counts.total} alert candidates · {counts.enabled} enabled · {counts.disabled} disabled</p>
+        <p>{counts.scheduled} scheduled · {counts.enabled_scheduled} both enabled and scheduled</p>
+        <p className={muted}>These saved searches have alert tracking, a non-default condition or a threshold.
+            Firing history was not checked.</p>
+    </div>;
+}
+
 function CoverageSummary({coverage, muted}) {
     const entries = Object.entries(coverage || {}).filter(([type]) =>
         ['views','saved_searches','alerts','macros','data_models'].includes(type));
     if (!entries.length) return <p className={muted}>Definition coverage unavailable</p>;
     return <p className={muted}>Definitions inspected across this report · {entries.map(([type,c]) =>
-        c.inspected + '/' + c.listed + ' ' + type.replaceAll('_',' ')).join(' · ')}</p>;
+        c.inspected + '/' + c.listed + ' ' + (c.candidates ? 'alert candidates' : type.replaceAll('_',' '))).join(' · ')}</p>;
 }
 
 function ReportComparison({data, app, index, request, ui, pendingIndex}) {
@@ -256,7 +266,7 @@ function ReportComparison({data, app, index, request, ui, pendingIndex}) {
         finally { setBusy(false); }
     };
     const states = {changed:'Evidence changed', coverage:'Inspection coverage differed', latest_only:'Seen only in latest', earlier_only:'Seen only in earlier'};
-    const fields = {direct:'direct indexes', via:'indirect links', disabled:'enabled state', sources:'sources', gaps:'evidence gaps'};
+    const fields = {direct:'direct indexes', via:'indirect links', disabled:'enabled state', sources:'sources', gaps:'evidence gaps', alert_flags:'alert criteria or schedule'};
     return <details className="mb-4">
         <summary className="cursor-pointer font-semibold">Compare object evidence</summary>
         <p className={ui.muted}>Latest report · {ui.date(latest.at)} · {app || 'All applications'} · {index || 'All indexes'}</p>
@@ -271,7 +281,8 @@ function ReportComparison({data, app, index, request, ui, pendingIndex}) {
         {result && <>
             <p role="status">{result.counts.same || 0} with matching evidence · {Object.entries(states)
                 .map(([k,label]) => label + ' ' + (result.counts[k] || 0)).join(' · ')}</p>
-            <p className={ui.muted}>Compared {result.kinds.map(k => k === 'lookups' ? 'lookup file metadata' : k.replaceAll('_',' ')).join(', ')}. Excluded without comparable identity · {result.omitted[0]} earlier · {result.omitted[1]} latest.</p>
+            <p className={ui.muted}>Compared {result.kinds.map(k => k === 'lookups' ? 'lookup file metadata' : k.replaceAll('_',' ')).join(', ')}. Excluded from comparison · {result.omitted[0]} earlier · {result.omitted[1]} latest.</p>
+            {result.different_alert_basis && <p className={ui.muted}>Alert rows were excluded because these reports used different alert selection criteria.</p>}
             {result.kinds.includes('alerts') && <p className={ui.muted}>MCP alert rows also appear under saved searches. Their presence does not verify alert activity.</p>}
             <p className={ui.muted}>Visibility and definition coverage can change. A missing match cannot establish deletion or safety.</p>
             {result.limited && <p role="status">Inspection reached a limit. Comparison is partial.</p>}
@@ -291,8 +302,13 @@ function DependencyEvidence({row, muted}) {
     return <>
         <div className="min-w-0">
             <p className="font-medium">{row.name}</p>
-            <div className={'text-xs ' + muted}>App · {row.app} · {isSearch ? 'Saved search' : row.kind === 'lookups' ? 'Lookup file' : row.kind === 'alerts' ? 'MCP alert listing' : row.kind.replaceAll('_',' ')}
-                {row.disabled ? ' · disabled' : isSearch && (row.disabled === false ? ' · enabled' : ' · enablement unknown')}</div>
+            <div className={'text-xs ' + muted}>App · {row.app} · {isSearch ? 'Saved search' : row.kind === 'lookups' ? 'Lookup file' : row.alert_flags ? 'Alert candidate' : row.kind === 'alerts' ? 'MCP alert listing' : row.kind.replaceAll('_',' ')}
+                {row.disabled ? ' · disabled' : (isSearch || row.alert_flags) && (row.disabled === false ? ' · enabled' : ' · enablement unknown')}
+                {row.alert_flags && (row.alert_flags.scheduled ? ' · scheduled' : ' · unscheduled')}</div>
+            {row.alert_flags && <div className={'text-xs ' + muted}>
+                {[row.alert_flags.tracked && 'Tracking', row.alert_flags.condition && 'Non-default condition',
+                    row.alert_flags.threshold && 'Threshold'].filter(Boolean).join(' · ')}
+            </div>}
             {isSearch && <div className={'text-xs ' + muted}>Owner unavailable in this report</div>}
         </div>
         <div className="min-w-0">

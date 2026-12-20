@@ -20,7 +20,7 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 import aiohttp
 
 from mcp_tool_args import adapt_tool_arguments
-from discovery import companion_objects
+from discovery import alerts, companion_objects
 from discovery.environment_profile import detect_deployment_type, normalize_installed_app_rows
 from discovery.local_analyzer import (
     KIND_ANALYTICS,
@@ -1418,9 +1418,10 @@ class DiscoveryEngine:
                 await asyncio.gather(*tasks, return_exceptions=True)
 
         self._update_knowledge_object_counts()
-        self.dependency_inventory.update(await companion_objects.collect(
-            self, kinds=("views", "macros", "data_models", "saved_searches"), detailed_views=True,
-        ))
+        kinds = ("views", "macros", "data_models")
+        if "saved_searches" not in self.dependency_inventory:
+            kinds += ("saved_searches",)
+        self.dependency_inventory.update(await companion_objects.collect(self, kinds=kinds, detailed_views=True))
 
     def _step_status_result(self, step: int, name: str, status: str, error: str) -> DiscoveryResult:
         label = self._step_label(name)
@@ -2494,7 +2495,12 @@ class DiscoveryEngine:
             self._knowledge_object_params(ko_type),
             row_limit=self._knowledge_limit(),
         )
-        results = self._rows_or_raise(outcome)
+        results = await companion_objects.alert_inventory(self, outcome) if ko_type == "alerts" else None
+        if results is None:
+            results = self._rows_or_raise(outcome)
+            if ko_type == "alerts":
+                # Only the verified projection may supply normalized signals.
+                results = [{k: v for k, v in row.items() if k != "alert_flags"} for row in results]
         if ko_type == "lookups":
             results = await companion_objects.inventory(self, "lookup_files", outcome)
         for row in results:
@@ -2917,6 +2923,11 @@ class DiscoveryEngine:
         is_disabled = is_truthy_flag(ko_info.get("disabled"))
 
         if ko_type == "alerts":
+            flags = ko_info.get("alert_flags")
+            if alerts.valid_flags(flags) and alerts.is_candidate(flags):
+                state = "disabled" if is_disabled else "enabled"
+                scheduling = "scheduled" if flags["scheduled"] else "unscheduled"
+                return [f"Alert candidate · '{ko_name}' · {state}, {scheduling}. Firing history unknown."]
             # Some MCP versions list ordinary searches here. Neither cron nor
             # enabled state proves that an alert action exists or ran.
             flag = str(ko_info.get("disabled")).lower()

@@ -4,6 +4,7 @@ from collections import Counter
 
 from fastapi import HTTPException
 
+from discovery import alerts
 from discovery_dependencies import COMPARISON_KINDS
 from .environment import MAX_OBJECTS, environment, relationships
 
@@ -62,6 +63,11 @@ def compare_graphs(before, after, app="", index=""):
         if any(not isinstance(g, dict) or len(g["objects"]) > MAX_OBJECTS for g in (before, after)):
             raise HTTPException(409, unavailable)
         kinds = [k for k in COMPARISON_KINDS if _identity(before, k) and _identity(before, k) == _identity(after, k)]
+        # A switch from gateway-specific listings to normalized candidates
+        # does not establish an addition, removal or configuration change.
+        different_alert_basis = (alerts.summary(before) is None) != (alerts.summary(after) is None)
+        if different_alert_basis and "alerts" in kinds:
+            kinds.remove("alerts")
         if not kinds:
             raise HTTPException(409, unavailable)
         previous, omitted_before, limit_before = _selected(before, kinds, app, index)
@@ -88,9 +94,9 @@ def compare_graphs(before, after, app="", index=""):
             state = ("coverage" if old["inspection"] != new["inspection"]
                      and old["disabled"] == new["disabled"] else "changed")
         counts[state] += 1
-        fields = [field for field in ("direct", "via", "disabled", "sources", "gaps")
-                  if old and new and old[field] != new[field]]
+        fields = [field for field in ("direct", "via", "disabled", "sources", "gaps", "alert_flags")
+                  if old and new and old.get(field) != new.get(field)]
         items.append({"app": row["app"], "kind": row["kind"], "name": row["name"], "state": state, "fields": fields})
     items.sort(key=lambda item: (item["app"], item["kind"], item["name"]))
     return {"kinds": kinds, "counts": counts, "items": items, "limited": limit_before or limit_after,
-            "omitted": [omitted_before, omitted_after]}
+            "omitted": [omitted_before, omitted_after], "different_alert_basis": different_alert_basis}

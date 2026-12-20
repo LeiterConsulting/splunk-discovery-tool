@@ -197,7 +197,7 @@ class LocalDataAnalyzer:
                 "total_sourcetypes": len(sourcetypes),
                 "total_hosts": len(buckets.get(KIND_HOST, [])),
                 "total_sources": len(buckets.get(KIND_SOURCE, [])),
-                "total_knowledge_objects": len(knowledge_objects),
+                "total_knowledge_objects": len(knowledge_objects) - ko_by_type.get("alerts", 0),
                 "knowledge_objects_by_type": dict(ko_by_type),
                 "authenticated_user_records": len(buckets.get(KIND_USER, [])),
                 "total_kv_collections": len(buckets.get(KIND_KV_COLLECTION, [])),

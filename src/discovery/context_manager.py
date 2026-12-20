@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from discovery import alerts as alert_evidence
 from discovery.local_analyzer import is_truthy_flag, metadata_recent_time_utc
 
 logger = logging.getLogger(__name__)
@@ -201,6 +202,8 @@ class DiscoveryContextManager:
             context["hosts"] = self._get_host_context()
         if any(term in query_lower for term in ["alert", "alerts", "correlation", "saved search"]):
             context["alerts"] = self._get_alert_context()
+            graph = self._discovery_data.get("object_dependencies")
+            context["alert_coverage"] = alert_evidence.describe(alert_evidence.summary(graph))
         if any(term in query_lower for term in ["dashboard", "dashboards", "visualization"]):
             context["dashboards"] = self._get_dashboard_context()
         if any(term in query_lower for term in ["user", "users", "account", "accounts", "permission", "role"]):
@@ -314,30 +317,15 @@ class DiscoveryContextManager:
         if "alerts" in self._cached_contexts:
             return self._cached_contexts["alerts"]
 
-        alerts: List[Dict[str, Any]] = []
-        for entry in self._iter_entries():
-            data = entry.get("data", {}) if isinstance(entry.get("data", {}), dict) else {}
-            title = str(data.get("name") or data.get("title") or "").strip()
-            if not title:
-                continue
-            description = str(entry.get("title") or entry.get("description") or title)
-            ko_type = str(data.get("ko_type") or data.get("type") or "").lower()
-            if ko_type not in {"saved_searches", "alerts", "correlation_search", "savedsearches"} and "alert" not in description.lower() and "fraud" not in description.lower():
-                continue
-            if str(data.get("disabled", "0")) == "1":
-                continue
-            joined_findings = " ".join(entry.get("findings", [])) if isinstance(entry.get("findings", []), list) else ""
-            severity = "medium"
-            lowered = f"{title} {description} {joined_findings}".lower()
-            if any(token in lowered for token in ["security", "fraud", "threat", "critical"]):
-                severity = "high"
-            alerts.append({
-                "name": title,
-                "severity": severity,
-                "cron": data.get("cron_schedule", ""),
-            })
-
-        self._cached_contexts["alerts"] = alerts[:15]
+        graph = (self._discovery_data or {}).get("object_dependencies")
+        if alert_evidence.summary(graph) is None:
+            return []
+        # The ledger is sampled. Neither saved-search titles nor a legacy
+        # gateway listing can establish alert membership or severity.
+        rows = [{"name": o["name"], "app": o["app"], "disabled": o["disabled"],
+                 "scheduled": o["alert_flags"]["scheduled"]}
+                for o in graph["objects"] if o["kind"] == "alerts"]
+        self._cached_contexts["alerts"] = rows[:15]
         return self._cached_contexts["alerts"]
 
     def _get_dashboard_context(self) -> List[str]:
@@ -516,10 +504,12 @@ class DiscoveryContextManager:
                     lines.append(f"  - {host['name']}: {host['events']:,} events")
 
         if "alerts" in context:
-            lines.append(f"\n🚨 Alerts ({len(context['alerts'])} configured):")
+            lines.append(context.get("alert_coverage") or alert_evidence.describe(None))
             for alert in context["alerts"][:5]:
                 if isinstance(alert, dict):
-                    lines.append(f"  - {alert['name']} (severity: {alert['severity']})")
+                    state = "disabled" if alert["disabled"] else "enabled"
+                    schedule = "scheduled" if alert["scheduled"] else "unscheduled"
+                    lines.append(f"  - {alert['app']} · {alert['name']} · {state}, {schedule}")
 
         if "dashboards" in context:
             lines.append(f"\n📊 Dashboards ({len(context['dashboards'])} available):")

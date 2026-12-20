@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from chat_agent import CHAT_PURPOSE
+from discovery import alerts
 from discovery.index_activity import legacy_untyped
 from knowledge_library.ranking import BM25, query_terms, tokenize
 
@@ -241,6 +242,15 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
     advice = ADVICE_VERB.search(question)
     section = _section(question)
     interpret = advice or re.search(r"\b(?:why|how(?! many)|explain|interpret|mitigate|prioritize|which of|implications?)\b", question, re.I)
+    alert_topic = re.search(r"\balerts?\b", question, re.I)
+    alert_fact = None
+    if alert_topic:
+        alert_fact = ("object_dependencies · alert coverage", alerts.describe(alerts.summary(bp.get("object_dependencies"))))
+    if alert_fact and not section and not interpret and re.search(
+        r"\b(?:how many|count|total|coverage|overview|summary|inventory|enabled|disabled|scheduled|active|fired)\b",
+        question, re.I,
+    ):
+        return _answer(snapshot, alert_fact[1] + " [1]", [alert_fact])
     readiness = re.search(r"\b(?:readiness|readiness_score|score|score_basis)\b", question, re.I)
     explain_score = readiness and re.search(r"\b(?:why|explain|basis|score_basis|breakdown|calculated)\b", question, re.I)
     if not section and not advice and explain_score:
@@ -268,6 +278,8 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
         return _answer(snapshot, f"**{title}**\n\n" + "\n".join(lines), items)
 
     evidence = [overview]
+    if alert_fact:
+        evidence.append(alert_fact)
     freshness = _freshness_evidence(bp) if FRESHNESS_TOPIC.search(question) else None
     if freshness:
         evidence.append(freshness)
@@ -279,8 +291,13 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
     # only one of them in its advice. Avoid unrelated search titles matching "inventory".
     aggregate = readiness or re.search(r"\b(?:inventory|index count|total indexes)\b", question, re.I)
     recorded = ""
-    if advice and freshness and aggregate and not explain_score and section in ("", "recommendations"):
-        recorded = f"{facts} [1]\n\n{freshness[1]} [2]"
+    if advice and alert_fact and not freshness and not explain_score and section in ("", "recommendations"):
+        evidence = [alert_fact]
+        recorded = f"{alert_fact[1]} [1]"
+    elif advice and freshness and aggregate and not explain_score and section in ("", "recommendations"):
+        recorded = f"{facts} [1]\n\n{freshness[1]} [{evidence.index(freshness) + 1}]"
+        if alert_fact:
+            recorded += f"\n\n{alert_fact[1]} [2]"
     else:
         passages = _passages(bp, "" if advice else section)
         topics = ADVICE_VERB.sub(" ", question + " " + previous[:400])

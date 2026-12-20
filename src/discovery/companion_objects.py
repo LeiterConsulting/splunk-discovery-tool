@@ -8,7 +8,8 @@ import re
 import time
 from collections import Counter
 
-from discovery_dependencies import DEPENDENCY_KINDS, MAX_REFS, MAX_ROWS, PAGE_SIZE, TOOL, VIEW_REASONS
+from discovery import alerts
+from discovery_dependencies import project, DEPENDENCY_KINDS, MAX_REFS, MAX_ROWS, PAGE_SIZE, TOOL, VIEW_REASONS
 
 FIELDS = {"schema_version", "offset", "kind"}
 PAGE_FIELDS = {"schema_version", "principal", "kind", "offset", "total", "results"}
@@ -123,7 +124,12 @@ def _object(kind, item, seen, scope):
     if kind == "view_details":
         fields.add("reason")
         kind = "views"
+    elif kind == "saved_search_details":
+        fields.add("alert_flags")
+        kind = "saved_searches"
     _require(isinstance(item, dict) and set(item) == fields)
+    if "alert_flags" in fields:
+        _require(alerts.valid_flags(item["alert_flags"]) and type(item["disabled"]) is bool)
     key = item["key"]
     _require(isinstance(key, str) and re.fullmatch("[a-f0-9]{64}", key) and key not in seen)
     seen.add(key)
@@ -147,6 +153,7 @@ def _object(kind, item, seen, scope):
             _require(re.fullmatch(r"[\w.:/@-]+", pair[1]))
     return {"kind": kind, "app": item["app"], "name": item["name"], "refs": refs,
             **({"object_id": _digest([scope, kind, key])} if scope else {}),
+            **({"alert_flags": item["alert_flags"]} if "alert_flags" in fields else {}),
             **({"reason": item["reason"]} if item.get("reason") else {}),
             "disabled": item["disabled"], "inspected": state == "inspected", "inspection": state}
 
@@ -260,3 +267,52 @@ async def collect(engine, *, kinds=DEPENDENCY_KINDS, principal=None, detailed_vi
                 continue
         inventory[kind] = await read(kind)
     return inventory
+
+
+def search_signature(obj):
+    return (obj["app"], obj["name"], obj["disabled"], obj["inspected"], tuple(sorted(map(tuple, obj["refs"]))))
+
+
+def _standard_signature(row):
+    state, refs = project("saved_searches", row)
+    disabled = {"1": True, "true": True, "0": False, "false": False}.get(str(row.get("disabled")).lower())
+    return search_signature({"app": application_name(row), "name": row.get("name") or row.get("title"),
+                             "disabled": disabled, "inspected": state == "inspected", "refs": refs})
+
+
+async def alert_inventory(engine, outcome):
+    """Use the full saved-search projection, never a union of incompatible gateway filters."""
+    step = engine._step_status[outcome.name]
+    saved = engine._step_status.get("knowledge_objects:saved_searches", {})
+    if saved.get("status") != "ok" or "saved_searches" not in engine._inventory:
+        step["metadata"] = "unverified"
+        return None
+    page = (await collect(engine, kinds=("saved_search_details",))).get("saved_search_details", {})
+    step["metadata"] = page.get("status", "unsupported")
+    if page.get("status") != "ok" or not page.get("identity_scope"):
+        return None
+    standard = Counter(map(_standard_signature, engine._inventory["saved_searches"]))
+    projected = Counter(map(search_signature, page["objects"]))
+    if standard - projected or (not saved.get("truncated") and projected != standard):
+        step["metadata"] = "inconsistent"
+        return None
+
+    scope = page["identity_scope"]
+    searches, candidates, rows = [], [], []
+    for item in page["objects"]:
+        parent = dict(item)
+        flags = parent.pop("alert_flags")
+        searches.append(parent)
+        if not alerts.is_candidate(flags):
+            continue
+        # Derive the alias from the verified parent even for duplicate app/name pairs.
+        candidates.append(dict(item, kind="alerts", object_id=_digest([scope, "alerts", parent["object_id"]])))
+        rows.append({k: item[k] for k in ("app", "name", "disabled", "alert_flags")})
+    standard_rows = len(outcome.rows) if outcome.status == "ok" else None
+    engine.dependency_inventory["saved_searches"] = dict(page, objects=searches)
+    engine.dependency_inventory["alerts"] = dict(page, objects=candidates, policy=alerts.POLICY,
+                                                  standard_rows=standard_rows)
+    step.update(standard_status=outcome.status, standard_rows=standard_rows, standard_truncated=outcome.truncated,
+                policy=alerts.POLICY, status="ok", tool=TOOL, rows=len(rows), row_limit=MAX_ROWS,
+                truncated=False, error="", saved_searches=len(searches))
+    return rows
