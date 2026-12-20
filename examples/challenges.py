@@ -128,7 +128,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     data = challenges([args.case] if args.case else CASES)
     if args.json:
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+        # Escape Unicode so a redirected Windows console still emits valid UTF-8 JSON.
+        print(json.dumps(data, indent=2))
     else:
         for case in data.values():
             print(case["manifest"]["title"], "·", len(case["exchanges"]), "checks verified")

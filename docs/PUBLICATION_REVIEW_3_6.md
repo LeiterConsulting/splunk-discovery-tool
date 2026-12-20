@@ -116,6 +116,10 @@ browser storage and the app saving a selection. The revised check waits for
 the selected filters, changes the underlying report fixture, then requires a
 visible warning and removal of the stale scope.
 
+Windows also exposed a JSON encoding issue in the standalone investigation
+examples. Redirected output now escapes Unicode. A test using Windows-1252
+checks that a JSON reader recovers the full original text of all three cases.
+
 The original unit test environment skipped eleven Knowledge Base tests
 because Chroma was optional. The hosted jobs now install the same Chroma
 version as the rollback exercise before running the Discovery suite.

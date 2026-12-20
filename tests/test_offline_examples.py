@@ -416,9 +416,12 @@ class WebTrafficTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), self.example.expected)
 
-            standalone = script.replace("examples.web_traffic", "examples.challenges")
+            # Simulate a Windows pipe even on UTF-8 hosts. Read the bytes as a JSON consumer would.
+            standalone = 'import sys; sys.stdout.reconfigure(encoding="cp1252")\n' + script.replace(
+                "examples.web_traffic", "examples.challenges"
+            )
             result = subprocess.run(
-                [sys.executable, "-ISB", "-c", standalone], cwd=temp, capture_output=True, text=True, timeout=15
+                [sys.executable, "-ISB", "-c", standalone], cwd=temp, capture_output=True, timeout=15
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), challenges())
