@@ -330,9 +330,9 @@ async function main() {
             await getJson(baseUrl, `/reports/${alphaReport}`);
             await page.reload({ waitUntil: 'domcontentloaded' });
             const workspaceSplash = page.locator('[data-testid="welcome-splash-modal"]');
-            await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
             const workspaceBadge = page.getByTestId('active-mcp-workspace');
             await workspaceBadge.filter({ hasText: alpha.scope_label }).waitFor();
+            assert(!await workspaceSplash.isVisible(), 'Configured workspaces should skip the welcome screen.');
             await page.getByTestId('workspace-tab-discovery').click({ force: true });
             const alphaRow = page.getByTestId('discovery-report-row').filter({ hasText: alphaReport });
             await alphaRow.first().waitFor({ state: 'visible' });
@@ -383,8 +383,8 @@ async function main() {
             assert(assign.ok(), 'Could not seed the previous MCP assignment.');
 
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
             await workspaceBadge.filter({ hasText: alpha.scope_label }).waitFor();
+            assert(!await workspaceSplash.isVisible(), 'A saved assignment should open without a welcome screen.');
             await page.getByRole('button', { name: 'Open settings' }).click();
             await profileCard(page, 'Workspace Beta').locator('button', { hasText: /^\s*Load\s*$/ }).click();
             await workspaceBadge.filter({ hasText: beta.scope_label }).waitFor();
@@ -458,7 +458,6 @@ async function main() {
                 return route.fulfill({ json });
             });
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
             await page.getByTestId('workspace-tab-index-freshness').click();
             const freshness = page.getByTestId('freshness-workspace');
             const indexSearch = freshness.getByLabel('Search indexes');
@@ -471,8 +470,8 @@ async function main() {
             await buttonWithText(page, 'Run check').click();
             await buttonWithText(page, 'Check original request').waitFor();
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await workspaceSplash.getByRole('button', { name: 'Get Started' }).click();
             await page.getByTestId('freshness-result').filter({ hasText: 'Recovered through Status' }).waitFor();
+            assert(!await workspaceSplash.isVisible(), 'Recovery should be visible immediately.');
             assert(starts === 1 && statuses === 1, 'Recovery must not repeat Start.');
             await indexSearch.fill('other');
             assert(await buttonWithText(page, 'Run check').isDisabled());

@@ -724,6 +724,22 @@ async function runWelcomeSplashRegression(baseUrl) {
         await page.getByRole('button', { name: 'Open settings' }).waitFor({ timeout: 30000 });
         const splashStillVisible = await welcomeSplash.isVisible().catch(() => false);
         assert(!splashStillVisible, 'Welcome splash should stay hidden after selecting do-not-show-again.');
+        // A configured MCP profile needs no browser preference, even while the model is unset.
+        await page.evaluate(() => localStorage.removeItem('dt4sms_welcome_splash_dismissed_v1'));
+        await page.route('**/connection-info', async route => {
+            const response = await route.fetch();
+            const json = await response.json();
+            await route.fulfill({response, json:{...json, status:'partial', mcp:{configured:true}}});
+        });
+        await page.reload({waitUntil:'networkidle'});
+        assert(!await welcomeSplash.isVisible(), 'Configured users should go straight to their workspace.');
+        await page.getByRole('button', {name:'Open settings'}).click();
+        await page.getByTestId('settings-tab-appearance').click();
+        await page.getByTestId('settings-reset-welcome-splash').click();
+        await page.reload({waitUntil:'networkidle'});
+        await welcomeSplash.getByRole('button', {name:'Get Started'}).click();
+        await page.reload({waitUntil:'networkidle'});
+        assert(!await welcomeSplash.isVisible(), 'Show Again Next Time should be consumed once.');
         assert(pageErrors.length === 0, `Welcome splash regression encountered page errors: ${pageErrors.join(' | ')}`);
 
         return { persistedDismissal: true };

@@ -4,9 +4,172 @@ Discovery 3.5.0 includes the workflows introduced in the 3.2 through 3.5 checkpo
 
 See the [investigation timeline](screenshots/investigate-timeline.png) and [Index impact module](screenshots/investigate-modules.png) with synthetic data.
 
+## Run an SPL card
+
+In the 3.6 development build, choose **Latest + live** and ask “List indexes
+with events in the last hour.” This shows up to 25 ranked groups. Use **Check
+another index** for an internal or lower-ranked index that may be missing.
+Open **Search that ran** and check the workspace and time on the card.
+
+1. **Run now** captures a rolling window ending at this click. Review the
+   suggested duration or choose your own. **Replay original window** reuses recorded UTC bounds.
+   Events indexed later can change even the same search over the same bounds.
+   For `earliest=0`, the card suggests **Last 30d** unless the question or
+   search description supplies a narrower interval. This limit applies only
+   to Run now. The original text is still available for copying.
+   For a plain suggested index search ending in `| sort 0 - _time | head 1`,
+   **Use Splunk’s newest-first order** previews a shorter query.
+   [Splunk returns the most recent events first in historical searches](https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/9.3/search-commands/head).
+   Clear the checkbox to retain the explicit sort. Both options return the
+   newest matching event within the chosen interval.
+2. The card turns over to show the result and actual times. One aggregate
+   can use a single value, a numeric time series can use a line and categories
+   can use bars. Use **Table** to check the values. Suggestions use field
+   types, the SPL and any compatible dashboard panel hint, locally.
+3. **Expand** becomes more prominent for dense charts, clipped labels or
+   tables that need more room. The compact line uses every retained point
+   with fewer markers. The larger view lets you inspect individual points
+   with the arrow keys. The table supports sorting, filtering and paging.
+   Close the dialog or press **Esc** to return with the same view and filters.
+   The chart and its time column use UTC. To verify a point, type its minute
+   (for example, `20:57`) into the filter, switch to **Table** and compare
+   the count. Include the date if the minute occurs on multiple days.
+   Expand the timestamp to see the original value and offset. Clearing a
+   filter restores the returned rows without running the search again.
+4. **Show SPL** and **Show result** switch sides without another search.
+   **Stop waiting** stops the client from waiting. Splunk may finish the job.
+   **Save to Library** saves the query separately. **Use in Chat** and, when
+   available, **Plan in Constellation** prepare an unsent request using the
+   search and its time bounds. Review it before sending.
+
+The picker favors a bounded range in the SPL and preserves recorded search
+bounds. For suggestions it looks for a rolling duration in the question that
+produced this reply, then in the text immediately above the search. In a
+comparison each labeled card can use its own duration. **Choose time** means
+the card needs a decision. A timechart with no other time information can
+suggest a window based on its bucket size. For instance, five-minute buckets
+suggest six hours. Plain newest-event searches without a window suggest
+24 hours. An inferred duration is editable and never starts a search.
+
+**In this chat** counts recorded searches, manual runs and inventory checks
+separately. Select a draft to return to its card. Each card shows the latest
+manual outcome and the UTC observation time when a result was received.
+**Limited** means coverage may be incomplete. **Unconfirmed** means Discovery
+could not confirm the outcome. Check Splunk before retrying.
+
+The result lives in the open card. Closing the search panel, changing workspaces
+or reloading can discard it. Reload also clears manual status. A restored
+draft by itself cannot tell the next analyst whether anyone ran it.
+Try the [two-person shift exercise](SHIFT_CHANGE_EXERCISE.md) to practice
+passing on the evidence. Running a card does not add the rows to the
+transcript, Knowledge Base or a model prompt. Saved-report Chat stays
+report-only. An explicit run from a report viewer or library card is a new
+live observation. The standalone examples remain offline.
+
+Analysts and administrators can run supported event searches starting with
+`index=`, `search index=` or a scoped `| tstats` through a gateway that accepts
+the search, both bounds and a row limit. Replace placeholders first. Macros,
+subsearches, unsupported commands and conflicting times are refused. A simple
+relative `earliest` with an optional `latest=now`, or a matching pair of fixed
+timestamps, is sent as fixed MCP bounds. Limits are 30
+days, 45 seconds of waiting, 500 retained rows and 40 columns. Large or
+sensitive fields may be withheld. A limit warning stays visible in the expanded
+view. Expanding cannot retrieve missing rows. An empty result alone establishes
+neither index coverage nor health.
+
+### Which index is largest?
+
+This SPL card offers two different checks.
+
+```spl
+| dbinspect index=*
+| stats sum(sizeOnDiskMB) as sizeOnDiskMB by index
+| sort 0 - sizeOnDiskMB
+| head 10
+```
+
+- **Check total index sizes** ranks the visible inventory by Splunk's
+  [currentDBSizeMB](https://help.splunk.com/en/splunk-enterprise/leverage-rest-apis/rest-api-reference/10.4/introspection-endpoints/introspection-endpoint-descriptions).
+  Use this for current stored size. It reads up to 500 inventory entries
+  independently of the picker. Check the coverage notice before drawing
+  conclusions. Federated entries show the local value only.
+- **Run now** runs the displayed SPL over the selected window. With no other
+  time context, the card suggests the widest supported window of 30 days.
+  [dbinspect](https://help.splunk.com/en/splunk-enterprise/spl-search-reference/10.4/search-commands/dbinspect)
+  reports whole buckets, including possible replicated copies. A bucket
+  overlapping the last 15 minutes can hold older events. Its full size
+  cannot tell you how much data arrived in those 15 minutes.
+
+Each action sends one separate request. Choose **Show SPL** to return to the
+same search and picker. Raw bucket listings and other unsupported pipelines
+keep their review and copy controls with a reason on the front of the card.
+
 ## 3.2 · Environment intelligence
 
 Choose an application to see referenced indexes and their last reported activity. Choose an index to trace potential impact across objects. Clear the application filter to see other consumers. Search names, types or literal sources. History uses each run's 24-hour window and can overlap. The totals count only indexes with recorded evidence. Quiet means previously populated, empty means no historical events were recorded, and unknown covers absent, truncated and failed activity checks. Activity on an index cannot establish that a particular app, sourcetype or dashboard is working.
+
+### Return to an investigation
+
+In the 3.6 development build, type part of an index name. Select **Use** beside
+the match, press **Enter** for a single or exact match, or pick from the full
+filtered list. Check **Selected** before proceeding. **Esc** cancels the filter
+and keeps your previous choice. Choosing an index never submits a Splunk search.
+
+After a reload, **Overview** checks your account and privacy settings before
+showing any resume shortcuts. If a check fails, use **Retry account check**
+on Overview or **Incognito unknown · Retry** in the header.
+
+Choose **Resume investigation** in the same browser tab.
+Discovery checks the latest readable report for this workspace before applying
+the saved application, index, list, reference path, enabled state and evidence
+filters. If the report or available choices changed,
+choose the scope again. **Clear filters** removes the shortcut. To keep a note
+or compare observations across sessions, use **Save investigation** instead.
+
+**Resume chat** reopens the workspace’s retained conversation. Neither shortcut
+reruns SPL. Both stay hidden when access is unconfirmed or Incognito is on or
+unavailable.
+
+### Review potential impact
+
+In the 3.6 development build, open **Investigate → Environment** and choose an index.
+The report date and application filter appear above **Potential impact**.
+**Reload evidence** rereads saved reports. To capture changes in Splunk, run
+Discovery on the selected connection first.
+
+1. Start with **Consumers**. Each matching saved search or view appears once.
+   Filter by **Direct**, **Via macro** or **Other indirect**. A search can both
+   name an index and call a macro that references it, so the path counts can overlap.
+   The review shows one example path of each applicable type. Follow the labeled
+   hops back to the selected index.
+2. Filter by **Enabled state** and **Available evidence**. Check enabled objects
+   first, then review disabled objects and unknown states separately. A disabled
+   intermediate definition can still appear in a static path.
+3. Open **Supporting definitions** for macros and data models. **Alert listings**
+   can describe the same searches already in Consumers. Adding those lists to
+   the consumer count would overstate the evidence.
+4. Review **Coverage gaps** even if the consumer list is empty. This list covers
+   the selected application and text filter across all indexes. A missing or
+   partial definition, a shell without a static query and an unresolved reference
+   need different follow-up. An object with a partially readable query can appear
+   in both Consumers and Coverage gaps. A gap alone establishes no index link.
+
+All counts cover the full selected list. The review displays ten rows per page.
+Changing the application, index, object filter or list starts a new selection.
+**Reset list** clears only the filters within that list.
+
+**Owner** refers to the account on the object. The app, report author and viewer
+cannot establish that fact. **Run evidence** requires a dated execution on the
+same saved search. A schedule, a dashboard reference or activity in the index
+cannot establish that the search ran. A recorded run does not establish dashboard
+use or business impact. Where evidence is unknown, check permissions and recent
+activity in Splunk with the app administrator before a change.
+
+Companion 0.4.6 keeps raw ownership on Splunk and supplies no execution history.
+Its reports normally show **Unknown** for both. **Try a synthetic impact review**
+opens a [standalone exercise](../examples/fixtures/potential-impact/) with one
+dated execution, known and missing owners and an unsent note. No actual index,
+object name or connection is passed to the guide.
 
 ### Index activity and lookup files
 

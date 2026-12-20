@@ -1,0 +1,42 @@
+{
+  "generated_at": "2026-01-01T11:00:00Z",
+  "discovered_inventory": {"indexes": ["web_demo"], "index_types": {"web_demo": "event"}},
+  "discovery_step_status": {
+    "knowledge_objects:saved_searches": {"status": "ok"},
+    "knowledge_objects:views": {"status": "ok"},
+    "knowledge_objects:macros": {"status": "ok"}
+  },
+  "object_dependencies": {
+    "limited": false,
+    "objects": [
+      {
+        "app": "demo", "kind": "saved_searches", "name": "Error watch",
+        "disabled": false, "inspected": true, "refs": [["index", "web_demo"]],
+        "acl": {"owner": "web_ops"}, "last_execution_at": "2026-01-01T10:55:00Z"
+      },
+      {
+        "app": "demo", "kind": "views", "name": "Web health",
+        "disabled": false, "inspected": true, "refs": [["saved_searches", "Error watch"]],
+        "acl": {"owner": "demo_admin"}
+      },
+      {
+        "app": "demo", "kind": "saved_searches", "name": "Daily errors",
+        "disabled": false, "inspected": true, "refs": [["macros", "web_source"]]
+      },
+      {
+        "app": "demo", "kind": "saved_searches", "name": "Legacy volume",
+        "disabled": true, "inspected": true, "refs": [["index", "web_demo"]],
+        "acl": {"owner": "web_ops"}
+      },
+      {
+        "app": "demo", "kind": "views", "name": "Team overview",
+        "disabled": false, "inspected": false, "reason": "missing", "refs": [],
+        "acl": {"owner": "demo_admin"}
+      },
+      {
+        "app": "demo", "kind": "macros", "name": "web_source",
+        "disabled": false, "inspected": true, "refs": [["index", "web_demo"]]
+      }
+    ]
+  }
+}

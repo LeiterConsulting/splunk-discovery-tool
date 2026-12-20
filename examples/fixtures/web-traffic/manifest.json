@@ -1,0 +1,20 @@
+{
+  "apiVersion": "discovery.example/v1",
+  "id": "web-traffic",
+  "version": "1.0.0",
+  "title": "Trace and measure web traffic",
+  "mode": "offline",
+  "synthetic": true,
+  "workflows": {
+    "discover": "What references the web_demo index?",
+    "investigate": "Which services returned errors in this hour?",
+    "create": "How do three grouped rows become a four-panel dashboard?"
+  },
+  "inputs": {
+    "report": "report.json",
+    "events": "events.csv",
+    "request": "sample-request.json",
+    "response": "sample-response.json"
+  },
+  "expected": "expected-results.json"
+}

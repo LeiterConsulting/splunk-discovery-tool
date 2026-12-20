@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 
-from chat_reports import SECTIONS, TOTALS, Snapshot
+from capabilities.tools.dashboard_service import dashboard_chat_intent
+from chat_reports import DASHBOARD_GUIDANCE, SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
 from discovery import alerts
 from discovery.index_activity import activity, legacy_untyped
@@ -222,7 +223,9 @@ def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
     old, new = [Run(s) for s in sorted((primary, other), key=lambda s: s.timestamp)]
     lines = ["**Saved report comparison**",
              f"Earlier [1] · {old.report.label}  \nLater [2] · {new.report.label}"]
-    if re.search(r"\b(?:live search|right now|run (?:a |the )?(?:search|query)|create (?:a )?dashboard)\b", question, re.I):
+    if dashboard_chat_intent(question):
+        lines.append(DASHBOARD_GUIDANCE)
+    elif re.search(r"\b(?:live search|right now|run (?:a |the )?(?:search|query))\b", question, re.I):
         lines.append("These are saved observations. Choose **Latest + live** for current conditions or dashboard planning.")
     else:
         score = f"Readiness · {_display(old.score)} → {_display(new.score)}"

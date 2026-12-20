@@ -4162,6 +4162,7 @@ Environment summary.
                     "message": "stubbed",
                     "details": {
                         "received_mcp_url_override": self.payload.get("mcp_url_override"),
+                        "web_target": self.payload.get("web_base_override"),
                     },
                 }
 
@@ -4195,6 +4196,12 @@ Environment summary.
                 json={"link_type": "search", "query": "index=_internal"},
             )
             self.assertEqual(analyst_deeplink.status_code, 200)
+            self.assertEqual(analyst_deeplink.json()["details"]["web_target"], "https://tenant-b.example.com:8000")
+            stale_link = self.client.post(
+                "/api/capabilities/deeplinks/build", headers={"X-Discovery-Workspace": "other-connection"},
+                json={"link_type": "search", "query": "index=_internal"},
+            )
+            self.assertEqual(stale_link.status_code, 409)
             self.assertEqual(
                 analyst_deeplink.json()["details"]["received_mcp_url_override"],
                 "https://tenant-b.example.com/mcp",
@@ -4217,13 +4224,17 @@ Environment summary.
             self.assertEqual(viewer_chat.status_code, 200)
             self.assertEqual(viewer_chat.json()["mcp_url"], "")
             self.assertIsNone(viewer_chat.json()["active_mcp_config_name"])
+            viewer_check = self.client.post("/api/chat/index-check", json={
+                "context": "not-a-ranking", "earliest": "1797775292", "latest": "1797778892", "index": "_internal",
+            })
+            self.assertEqual(viewer_check.status_code, 403)
+            self.assertEqual(self.client.post("/api/chat/handoff", json={"context": "example"}).status_code, 403)
 
             viewer_deeplink = self.client.post(
                 "/api/capabilities/deeplinks/build",
                 json={"link_type": "search", "query": "index=_internal"},
             )
-            self.assertEqual(viewer_deeplink.status_code, 200)
-            self.assertEqual(viewer_deeplink.json()["details"]["received_mcp_url_override"], "")
+            self.assertEqual(viewer_deeplink.status_code, 403)
 
             admin_logout = self.client.post("/api/auth/logout")
             self.assertEqual(admin_logout.status_code, 200)

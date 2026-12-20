@@ -1,0 +1,11 @@
+{
+  "discover": {
+    "direct": ["Error watch", "Legacy volume"],
+    "macro": ["Daily errors"],
+    "other": ["Web health"],
+    "disabled": ["Legacy volume"],
+    "unknown_owner": ["Daily errors"],
+    "executions": {"Error watch": "2026-01-01T10:55:00Z"},
+    "uninspected": ["Team overview"]
+  }
+}

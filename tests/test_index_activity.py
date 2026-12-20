@@ -32,6 +32,26 @@ class InventoryTests(unittest.IsolatedAsyncioTestCase):
         self.engine._step_status[kind] = {}
         return await inventory(self.engine, kind, outcome, "analyst")
 
+    async def test_live_picker_needs_confirmed_enabled_event_indexes(self):
+        self.engine._step_status["indexes"] = {}
+        rows = [
+            {"name": "disabled", "datatype": "event", "disabled": "1"},
+            {"name": "metric", "datatype": "metric", "disabled": "0"},
+            {"name": "unknown", "disabled": "0"},
+            {"name": "missing_flag", "datatype": "event"},
+            {"title": "_internal", "datatype": "event", "disabled": False},
+        ]
+        self.engine._refresh_available_tools = AsyncMock()
+        self.engine._fetch_spec = AsyncMock(side_effect=[
+            StepOutcome("indexes", "ok", rows), StepOutcome("users", "ok", [{"name": "analyst"}]),
+            StepOutcome("indexes", "error"),
+        ])
+        with patch("discovery.companion_objects.collect", return_value={}) as collect:
+            self.assertEqual(await self.engine.event_index_choices(), ["_internal"])
+            collect.assert_awaited_once_with(self.engine, kinds=("indexes",), principal="analyst")
+            with self.assertRaises(ValueError):
+                await self.engine.event_index_choices()
+
     async def test_omitted_metric_added_and_untyped_preserved(self):
         metadata = [{"name": name, "datatype": kind, "disabled": False, "totalEventCount": count}
                     for name, kind, count in [("e", "event", 4), ("m", "metric", None), ("x", "unknown", None)]]

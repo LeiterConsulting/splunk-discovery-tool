@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": "web-traffic-1",
+  "method": "tools/call",
+  "params": {
+    "name": "splunk_run_query",
+    "arguments": {
+      "query": "index=web_demo | stats count AS requests sum(is_error) AS failures BY service",
+      "earliest_time": "1767261600",
+      "latest_time": "1767265200",
+      "row_limit": 100
+    }
+  }
+}

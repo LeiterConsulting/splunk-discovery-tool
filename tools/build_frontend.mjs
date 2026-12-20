@@ -149,6 +149,10 @@ async function buildStylesheet() {
 
 async function main() {
   const html = renderLegacyHtml();
+  // Fail before replacing any assets if the synthetic MCP exchange or answers drifted.
+  const walkthrough = normalizeLineEndings(execFileSync(getBuildPython(), ['-B', '-S', '-m', 'examples.walkthrough'], {
+    cwd: repoRoot, encoding: 'utf8',
+  }));
   const appSource = extractInlineScript(html);
   const appCode = await buildAppScript(appSource);
   const appCss = await buildStylesheet();
@@ -163,6 +167,7 @@ async function main() {
       index_html_sha256: sha256Text(staticIndex),
       app_js_sha256: sha256Text(appCode),
       app_css_sha256: sha256Text(appCss),
+      walkthrough_sha256: sha256Text(walkthrough),
     },
     runtime: {
       script_refs: runtimeScriptRefs,
@@ -203,6 +208,7 @@ async function main() {
 
   writeFileSync(join(staticRoot, 'app.js'), appCode, 'utf8');
   writeFileSync(join(staticRoot, 'app.css'), appCss, 'utf8');
+  writeFileSync(join(staticRoot, 'show-how-it-works.html'), walkthrough, 'utf8');
   writeFileSync(join(staticRoot, 'index.html'), staticIndex, 'utf8');
   writeFileSync(join(staticRoot, 'build-manifest.json'), `${JSON.stringify(buildManifest, null, 2)}\n`, 'utf8');
 

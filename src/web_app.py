@@ -56,7 +56,7 @@ from capabilities.tools.dashboard_service import (
     build_plan_messages as build_dashboard_plan_messages,
     coerce_brief_draft,
     dashboard_requests_one_page,
-    detect_dashboard_create_intent,
+    dashboard_chat_intent,
     fallback_brief_draft,
     identity_digest,
     new_proposal_id,
@@ -76,6 +76,7 @@ from capabilities.tools.dashboards import (
     call_tool as call_dashboard_mcp_tool,
     check_tool_schema,
     derive_web_base,
+    normalize_web_base,
     normalize_brief,
     normalize_inspection_scope,
     supports_source_inspection,
@@ -151,6 +152,9 @@ from chat_goals import clean_id as clean_goal_id
 from chat_goals import clean_text as clean_goal_text
 from chat_goals import pending_turns as pending_goal_turns
 import chat_reports
+import chat_handoff
+import chat_search
+import spl_cards
 import chat_comparison
 from chat_agent import (
     CHAT_EVIDENCE_RULES,
@@ -4841,6 +4845,8 @@ def _describe_time_window(earliest_time: str, latest_time: str) -> str:
     earliest = str(earliest_time or "").strip().lower()
     latest = str(latest_time or "").strip().lower()
     known_windows = {
+        ("-15m", "now"): "the last 15 minutes",
+        ("-1h", "now"): "the last hour",
         ("-24h", "now"): "the last 24 hours",
         ("-7d", "now"): "the last 7 days",
         ("-30d", "now"): "the last 30 days",
@@ -6189,6 +6195,7 @@ def extract_primary_visualization(tool_calls: Optional[List[Dict[str, Any]]]) ->
                 "top_dimensions": summary.get("top_dimensions"),
                 "numeric_fields": summary.get("numeric_fields"),
                 "row_count": summary.get("row_count"),
+                "group_count": summary.get("group_count"),
                 "findings": summary.get("findings"),
             },
         )
@@ -6526,13 +6533,13 @@ def maybe_record_rag_spl_query_feedback(
     normalized_tool_name = str(tool_name or "").strip().lower()
     arguments = tool_arguments if isinstance(tool_arguments, dict) else {}
     query = str(arguments.get("query") or "").strip()
-    if normalized_tool_name != "splunk_run_query" or not query:
+    if normalized_tool_name not in MCP_QUERY_TOOL_NAMES or not query:
         return
 
     feedback = {
         "row_count": len(_extract_mcp_result_rows(mcp_response)),
-        "earliest_time": str(arguments.get("earliest_time") or "").strip(),
-        "latest_time": str(arguments.get("latest_time") or "").strip(),
+        "earliest_time": str(arguments.get("earliest_time", arguments.get("earliest", ""))).strip(),
+        "latest_time": str(arguments.get("latest_time", arguments.get("latest", ""))).strip(),
     }
     status = "success"
 
@@ -6565,13 +6572,19 @@ def detect_basic_inventory_intent(user_message: str, memory: Optional[Dict[str, 
     def _mentions(tokens: List[str]) -> bool:
         return any(token in message for token in tokens)
 
+    # Inventory lists configured indexes. It cannot answer time-scoped activity questions.
+    inventory = _mentions(["list indexes", "show indexes", "what indexes", "available indexes"])
+    activity = bool(re.search(r"\bindexes\b", message)) and bool(
+        re.search(r"\b(events?|active|busiest|volume|counts?|activity|received|receiving|ingested|reporting)\b", message)
+        or (inventory and (requested_windows(message) or re.search(r"\b(today|yesterday|last|past|previous)\b", message)))
+    )
     candidates: List[Tuple[str, bool, List[Optional[str]]]] = [
         ("timechart_index_trend", bool(remembered_index) and _mentions(["timechart", "trend over time", "volume over time", "show trend"]), [remembered_index]),
         ("breakdown_index", bool(remembered_index) and _mentions(["break it down", "breakdown", "break down", "by sourcetype", "by host"]), [remembered_index]),
         ("baseline_index_check", bool(remembered_index) and _mentions(["baseline count", "baseline check", "confirm data availability", "data availability"]), [remembered_index]),
         ("host_pivot", bool(remembered_host) and _mentions(["pivot on host", "investigate host", "related anomalies", "host anomalies"]), [remembered_host, remembered_index]),
-        ("list_indexes", _mentions(["list indexes", "show indexes", "what indexes", "available indexes"]), []),
-        ("top_indexes", _mentions(["top indexes", "largest indexes", "most active indexes", "indexes by volume", "events by index", "event count by index", "count by index"]), []),
+        ("top_indexes", activity or _mentions(["top indexes", "largest indexes", "events by index", "event count by index", "count by index"]), []),
+        ("list_indexes", inventory and not activity, []),
         ("top_errors", _mentions(["top errors", "most errors", "error summary", "error breakdown"]), []),
         ("latest_auth_failures", _mentions(["auth failures", "authentication failures", "failed logins", "login failures"]), []),
         ("count_index_events", bool(explicit_index) and _mentions(["how many events in index", "event count for index", "count events in index", "events in index"]), [explicit_index]),
@@ -6602,7 +6615,7 @@ _ROUTE_WORDS: Dict[str, frozenset] = {
     "baseline_index_check": frozenset("baseline check confirm availability available whether exists exist count counts".split()),
     "host_pivot": frozenset("pivot investigate related anomalies anomaly identify unusual".split()),
     "list_indexes": frozenset("list available".split()),
-    "top_indexes": frozenset("top largest biggest most active busiest volume count counts".split()),
+    "top_indexes": frozenset("top largest biggest most active busiest volume count counts list activity received receiving ingested reporting had rank ranked".split()),
     "top_errors": frozenset("top most errors error summary breakdown".split()),
     "latest_auth_failures": frozenset("auth authentication failures failure failed logins login latest".split()),
     "count_index_events": frozenset("how many count number total".split()),
@@ -6688,19 +6701,34 @@ def extract_host_or_ip_from_message(user_message: str) -> Optional[str]:
     return None
 
 
-def extract_time_range_from_message(user_message: str) -> Tuple[str, str]:
-    """Extract a simple relative time range from plain language follow-on prompts."""
-    if not isinstance(user_message, str):
-        return "", ""
+_CHAT_WINDOW = re.compile(
+    r"(?<![\w-])(?:(?:last|past|previous)\s+(\d{1,8}\s*)?"
+    r"(minutes?|hours?|days?|weeks?|months?|[mhdw])|-?(\d{1,8})\s*(minutes?|hours?|days?|weeks?|months?|[mhdw]))\b(?!@)", re.I,
+)
 
-    message = user_message.lower()
-    if any(token in message for token in ["last 24 hours", "past 24 hours", "-24h"]):
-        return "-24h", "now"
-    if any(token in message for token in ["last 7 days", "past 7 days", "last week", "-7d"]):
-        return "-7d", "now"
-    if any(token in message for token in ["last 30 days", "past 30 days", "last month", "-30d"]):
-        return "-30d", "now"
-    return "", ""
+
+def requested_windows(message: str) -> List[str]:
+    """Keep explicit rolling windows in order. Never infer a range from fenced SPL."""
+    words = re.sub(r"```.*?```", "", message, flags=re.S).lower() if isinstance(message, str) else ""
+    windows = []
+    for match in _CHAT_WINDOW.finditer(words):
+        number, unit, short_number, short_unit = match.groups()
+        size = int(number or short_number or 1)
+        unit = unit or short_unit
+        minutes = size * (43200 if unit.startswith("month") else {"m": 1, "h": 60, "d": 1440, "w": 10080}[unit[0]])
+        if not 1 <= minutes <= 43200:
+            return []
+        window = {15: "-15m", 60: "-1h", 1440: "-24h", 10080: "-7d", 43200: "-30d"}.get(minutes)
+        if not window:
+            window = f"-{size * 7}d" if unit.startswith("w") else f"-{size}{unit[0]}"
+        if window not in windows:
+            windows.append(window)
+    return windows
+
+
+def extract_time_range_from_message(user_message: str) -> Tuple[str, str]:
+    windows = requested_windows(user_message)
+    return (windows[0], "now") if len(windows) == 1 else ("", "")
 
 
 def parse_tool_call_payload(raw_json: str) -> Optional[Dict[str, Any]]:
@@ -7664,7 +7692,7 @@ Rules:
 8) Do not claim all or every host, target, or source is covered unless the results include the expected list; say what was observed instead.
 9) Event totals and index sizes do not show whether data is recent. Judge freshness only from latest-event times or time-bounded searches.
 
-Tool call format (required when querying; SPL in code fences is never executed):
+Tool call format (required when querying; SPL in code fences never runs automatically):
 <TOOL_CALL>{{"tool": "{query_tool_name}", "args": {{"query": "| tstats count where index=* by index", "earliest_time": "-24h", "latest_time": "now"}}}}</TOOL_CALL>
 """
 
@@ -11001,14 +11029,16 @@ def _workspace_precondition(request: Request) -> Optional[JSONResponse]:
     path = request.url.path
     if not (
         path in {
-            "/reports", "/chat", "/chat/stream", "/start-discovery", "/stop-discovery",
+            "/reports", "/chat", "/chat/stream", "/api/chat/index-check", "/api/chat/handoff", "/api/chat/run-spl",
+            "/api/chat/index-sizes",
+            "/start-discovery", "/stop-discovery",
             "/discovery-status", "/api/capabilities", "/verify-task", "/get-remediation"
         }
         or path.startswith((
             "/reports/", "/report/", "/download/", "/api/reports/", "/api/discovery/", "/api/v2/",
             "/api/environment-memory", "/api/knowledge-library/", "/api/capabilities/rag/", "/api/dashboards/",
             "/api/modules/", "/api/summary/", "/api/incognito/export", "/api/incognito/preview", "/api/chat/goals", "/verification-history/",
-            "/api/capabilities/exports/",
+            "/api/capabilities/exports/", "/api/capabilities/deeplinks/",
             "/api/capabilities/rag_chromadb/reindex",
         ))
     ):
@@ -13736,12 +13766,44 @@ def _raise_for_capability_result(result: Dict[str, Any]):
     raise HTTPException(status_code=status_code, detail=detail)
 
 
+def _search_web_target(runtime_config):
+    """Resolve the user's Splunk Web destination without borrowing another profile's link."""
+    if not _mcp_workspace(runtime_config):
+        return None, "unavailable"
+    name = getattr(runtime_config, "active_mcp_config_name", None)
+    target, source = _dashboard_web_base(name, runtime_config.mcp)
+    if source == "configured":
+        # An explicit per-connection Web mapping can name a separate Web tier.
+        return normalize_web_base(target), "connection"
+    # The legacy override has no connection identifier. Keep same-host custom
+    # ports and paths, but never route an assigned account to the global host.
+    capability = (getattr(runtime_config, "capabilities", {}) or {}).get("splunk_deeplink_tools")
+    legacy = normalize_web_base((getattr(capability, "config", {}) or {}).get("web_base_url"))
+    if legacy and target and urlsplit(legacy).hostname == urlsplit(target).hostname:
+        return legacy, "same_host"
+    return target, source
+
+
+def _scope_search_links(state, runtime_config, *, admin=False):
+    if not isinstance(state, dict):
+        return
+    base, source = _search_web_target(runtime_config)
+    for key in ("runtime_state", "last_web_probe", "verified_web_base_url", "sample_search_url"):
+        state.pop(key, None)
+    state.update(resolved_web_base_url=base, base_url_source=source,
+                 candidate_web_base_urls=[base] if base else [])
+    if not admin and isinstance(state.get("config"), dict):
+        state["config"] = {**state["config"], "web_base_url": base or ""}
+
+
 @app.get("/api/capabilities")
 async def get_capabilities(request: Request):
     """Get current capability registry state and persisted config."""
     capabilities = capability_manager.list_capabilities(discovery_dir=request_discovery_dir(request))
     auth_user = getattr(request.state, "auth_user", None)
-    if is_auth_enabled() and not _is_admin_or_open(auth_user if isinstance(auth_user, dict) else None):
+    admin = _is_admin_or_open(auth_user if isinstance(auth_user, dict) else None)
+    _scope_search_links(capabilities.get("splunk_deeplink_tools"), resolve_effective_runtime_config(request=request), admin=admin)
+    if not admin:
         # Connection names are admin-only, so other users do not see the per-connection addresses.
         dashboards = capabilities.get(DASHBOARD_CAPABILITY)
         if isinstance(dashboards, dict) and isinstance(dashboards.get("config"), dict):
@@ -14224,19 +14286,18 @@ async def capability_connection_support(
     return support
 
 
-def _capability_requirements_text(requirements: Any) -> str:
-    """The Splunk-side apps a capability needs, as a Markdown list with their download links."""
+def _dashboard_setup_links(requirements: Any) -> str:
+    """Only use the installation links from the local registry."""
     lines = []
     for requirement in requirements if isinstance(requirements, list) else []:
         if not isinstance(requirement, dict) or not str(requirement.get("name") or "").strip():
             continue
         name = str(requirement["name"]).strip()
-        description = str(requirement.get("description") or "").strip()
         url = str(requirement.get("url") or "").strip()
         label = str(requirement.get("link_label") or name).strip()
-        link = f" [{label}]({url})" if url.startswith("https://") else ""
-        lines.append(f"- **{name}**: {description}{link}".rstrip())
-    return "\n".join(lines)
+        if url.startswith("https://"):
+            lines.append(f"[{label}]({url})")
+    return " · ".join(lines)
 
 
 def dashboard_incognito_block(owner: str, config: Any) -> str:
@@ -14479,6 +14540,10 @@ async def build_dashboard_proposal(
     )
     if source:
         draft = {**draft, "source": source}
+        earliest, latest = extract_time_range_from_message(request_text)
+        if earliest:
+            # The selected search owns its scope, even when planning falls back.
+            draft["time_range"] = {"earliest": earliest, "latest": latest}
     notes = ([authoring_notice] if authoring_notice else []) + _dashboard_plan_notes(draft, known)
     if drafted_by == "ai" and draft.get("findings"):
         # Other reports and retrieved passages can guide planning, but do not
@@ -14556,6 +14621,68 @@ def _dashboard_selected_source(searches: List[str]) -> Optional[Dict[str, str]]:
     return source if assess_spl_safety(source["query"])["allowed"] else None
 
 
+_PANEL_OFFER = (
+    "I can also write **SPL for individual panels** you can paste into Dashboard Studio. "
+    "Would you like a starter set for event volume, trend, hosts and source types? "
+    "Or tell me what you want to track and which index or search to use."
+)
+
+
+def _dashboard_chat_blocked(view: Dict[str, Any]) -> str:
+    """A missing MCP tool alone cannot establish whether a Splunk app is installed."""
+    support = view["support"]
+    reason = view["blocked_reason"]
+    intro = "**Constellation** is an optional Splunk app that turns a reviewed plan into an editable Dashboard Studio dashboard."
+    if support.get("state") in {"potential", "incompatible"}:
+        # Keep local access and privacy restrictions ahead of any setup advice.
+        if reason == _dashboard_support_problem(support) and support["state"] == "potential":
+            reason = (
+                "This connection does not offer the dashboard tools yet. An admin can install or update "
+                "Constellation and enable its tools in Splunk MCP Server for your account."
+            )
+        links = _dashboard_setup_links(view["requirements"])
+        if links:
+            reason += "\n\n" + links
+    return f"{intro}\n\n{reason}\n\n{_PANEL_OFFER}"
+
+
+def _panel_starter_reply(message: str, history: Any) -> str:
+    """Answer a direct acceptance with local, editable examples. Never dispatch a search."""
+    if not re.fullmatch(
+        r"(?:yes|yes please|sure|ok(?:ay)?|please do|go ahead|let'?s do it|(?:use )?index=[\w.-]+|"
+        r"(?:(?:show|give|write|draft|generate)(?: me)? )?(?:the )?(?:(?:tile|panel|starter) )?(?:spl|searches|starter set)"
+        r"(?: for (?:the )?(?:tiles|panels))?)"
+        r"(?:[ ,]+(?:please|(?:for |using |use )?index=[\w.-]+))?[.!]?", message.strip(), re.I,
+    ):
+        return ""
+    turns = _dashboard_history(history)
+    if len(turns) < 2 or turns[-1]["role"] != "assistant" or not turns[-1]["content"].endswith(_PANEL_OFFER):
+        return ""
+    if turns[-2]["role"] != "user":
+        return ""
+    previous = turns[-2]["content"]
+    # Only reuse an unambiguous, literal index. Never paste or mutate a supplied pipeline.
+    index = extract_index_from_message(message)
+    if not index and not _dashboard_searches(previous) and not re.search(r"[|*]|\b(?:or|and)\b", previous, re.I):
+        index = extract_index_from_message(previous)
+    scoped = index and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,119}", index)
+    name = index if scoped else "YOUR_EVENT_INDEX"
+    earliest, _ = extract_time_range_from_message(previous)
+    window = earliest if re.fullmatch(r"-[1-9][0-9]{0,3}[smhdw]", earliest or "") else "-1h"
+    lead = "Here are four **event index** starters for Dashboard Studio. I haven’t run these searches or saved a dashboard."
+    if not scoped:
+        lead += " Replace `YOUR_EVENT_INDEX` with an event index you can search."
+    lead += " Check the time range and add your event filters to each base search before comparing the panels."
+    base = f"index={name} earliest={window} latest=now"
+    panels = [
+        ("Total events · single value", "stats count AS events"),
+        ("Event volume over time · line", "timechart count AS events"),
+        ("Ten busiest hosts · bar", "stats count AS events by host | sort 10 - events"),
+        ("Source types · table", "stats count AS events by sourcetype | sort - events"),
+    ]
+    return "\n\n".join([lead] + [f"**{title}**\n\n```spl\n{base}\n| {query}\n```" for title, query in panels])
+
+
 async def handle_dashboard_chat_request(
     user_message: str,
     history: Any,
@@ -14567,22 +14694,20 @@ async def handle_dashboard_chat_request(
     *,
     knowledge_dir: Optional[Path] = None,
 ) -> Optional[Tuple[str, Optional[Dict[str, Any]]]]:
-    """Answer a chat request to create a dashboard with a plan card, or say why no dashboard can be created.
-
-    Returns None when the message does not ask for a dashboard or the capability is off, so chat answers as usual.
-    """
-    if not detect_dashboard_create_intent(user_message):
+    """Check the current user's connection before promising a dashboard or drafting a plan."""
+    intent = dashboard_chat_intent(user_message)
+    if not intent:
         return None
     view, binding = await dashboard_readiness(config, auth_user)
-    if not view["enabled"]:
-        return None
     if not view["can_create"] or binding is None:
-        reply = view["blocked_reason"]
-        if view["support"].get("state") in {"potential", "incompatible"}:
-            requirements = _capability_requirements_text(view["requirements"])
-            if requirements:
-                reply = f"{reply}\n\n{requirements}"
-        return reply, None
+        return _dashboard_chat_blocked(view), None
+    if intent == "availability":
+        return (
+            "**Constellation** is available on this Splunk connection. I can turn a search or a finding "
+            "into a panel plan for you to review. Only **Create Dashboard** submits it to Splunk. "
+            "You can then edit the draft in Constellation.\n\nWhat should the dashboard help you decide?",
+            None,
+        )
     searches = _dashboard_searches(user_message)
     if not searches and re.search(r"\b(?:this|that|the (?:current|prior|previous|above))\s+(?:search|query|SPL)\b", user_message, re.I):
         for entry in reversed(_dashboard_history(history)):
@@ -14610,11 +14735,11 @@ async def handle_dashboard_chat_request(
             one_page=dashboard_requests_one_page(user_message),
         )
     except DashboardRequestError as exc:
-        return str(exc), None
-    reply = "Review this dashboard plan and make any changes you need."
+        return f"I couldn't prepare the Constellation plan. {exc}\n\n{_PANEL_OFFER}", None
+    reply = "Here’s a plan for **Constellation**. Review the source, time range and panels before creating the dashboard."
     source = proposal["brief"]["source"]
     if source["kind"] == "index" and not source["index"]:
-        reply = "Choose an index under Browse Splunk data, then review the suggested panels."
+        reply = "For this **Constellation** plan, choose an index under Browse Splunk data, then review the suggested panels."
     return f"{reply} Discovery sends the plan to Splunk only when you click Create.", proposal
 
 
@@ -15078,6 +15203,9 @@ async def get_capability_connection_support(name: str, request: Request, refresh
 async def build_splunk_deeplink(request: Request, build_request: CapabilityDeeplinkBuildRequest):
     """Build a Splunk deeplink using the optional deeplink capability pack."""
     runtime_config = resolve_effective_runtime_config(request=request)
+    base, source = _search_web_target(runtime_config)
+    if not base:
+        raise HTTPException(status_code=403, detail="No Splunk Web destination is available for this connection.")
     result = capability_manager.build_deeplink(
         "splunk_deeplink_tools",
         build_request.link_type,
@@ -15087,9 +15215,16 @@ async def build_splunk_deeplink(request: Request, build_request: CapabilityDeepl
             "latest": build_request.latest,
             "app": build_request.app,
             "mcp_url_override": runtime_config.mcp.url,
+            "web_base_override": base,
         },
     ).to_dict()
     _raise_for_capability_result(result)
+    _scope_search_links(result.get("state"), runtime_config)
+    link = (result.get("details") or {}).get("deeplink")
+    if link:
+        if link.get("base_url") != base or not link.get("url", "").startswith(base + "/"):
+            raise HTTPException(status_code=409, detail="The Splunk Web destination changed. Recheck the connection.")
+        link["base_url_source"] = source
     return result
 
 
@@ -19166,6 +19301,188 @@ def _chat_discovery_dir(http_request: Request, payload: Dict[str, Any], config: 
     return _discovery_scope_output_dir(scope, create=False)
 
 
+class ChatIndexCheck(BaseModel, extra="forbid"):
+    context: str = Field(min_length=1, max_length=16384)
+    earliest: str = Field(pattern=r"^[1-9][0-9]{0,9}$")
+    latest: str = Field(pattern=r"^[1-9][0-9]{0,9}$")
+    index: Optional[str] = Field(default=None, max_length=120)
+
+
+def _chat_search_binding(config, user):
+    workspace = _mcp_workspace(config)
+    if not workspace or (user and user.get("role") != "admin" and (
+        not user.get("mcp_config_name") or user["mcp_config_name"] != workspace["active_mcp_config_name"]
+    )):
+        return None
+    return [owner_key(user), workspace["scope_key"], identity_digest(_build_mcp_runtime_identity(config))]
+
+
+async def _chat_event_indexes(config):
+    mcp = config.mcp
+    engine = DiscoveryEngine(mcp.url, mcp.token, None, verify_ssl=mcp.verify_ssl, ca_bundle_path=mcp.ca_bundle_path)
+    try:
+        names = await asyncio.wait_for(engine.event_index_choices(), timeout=25)
+        return [name for name in names if INDEX_RE.fullmatch(name)]
+    except (ValueError, asyncio.TimeoutError, httpx.HTTPError):
+        raise HTTPException(503, "Could not load the current Splunk index list. Try again.") from None
+    finally:
+        await engine.aclose()
+
+
+def _chat_search_context(request):
+    user = require_analyst_or_admin_user(request)
+    config = resolve_effective_runtime_config(request=request, auth_user=user)
+    binding = _chat_search_binding(config, user)
+    if not binding or request.headers.get("X-Discovery-Workspace") != binding[1]:
+        raise HTTPException(409, "Reopen Chat in the original Splunk workspace.")
+    return config, binding
+
+
+def _handoff_private(config, owner):
+    policy = incognito_store.load_policy()
+    state = incognito_store.resolve_state(owner, llm_provider_kind(config), policy)
+    return state.active or state.locked or policy.force_for_cloud or policy.unreadable
+
+
+@app.post("/api/chat/run-spl")
+async def run_spl_card(request: Request, card: spl_cards.CardSearch):
+    """Run one explicit search against the account and workspace shown on this card."""
+    config, binding = _chat_search_context(request)
+    args = spl_cards.prepare(card, int(time.time()))
+    with chat_search.capture() as calls:
+        try:
+            body = await asyncio.wait_for(execute_mcp_tool_call(
+                {"params": {"name": "splunk_run_query", "arguments": args}}, config,
+                record_feedback=False, card_run=True,
+            ), timeout=spl_cards.TIMEOUT)
+        except asyncio.TimeoutError:
+            raise HTTPException(504, "Stopped waiting after 45 seconds. Check Splunk before retrying.") from None
+    if body.get("blocked"):
+        raise HTTPException(409, "This connection cannot preserve the search, window and row limit. No search ran.")
+    if _chat_search_context(request)[1] != binding:
+        raise HTTPException(409, "The connection changed. Reopen the card in the current workspace.")
+    buckets = spl_cards.BUCKET_SEARCH.fullmatch(args["query"])
+    result = spl_cards.result_data(body, calls[0] if len(calls) == 1 else None, bucket_search=buckets)
+    if buckets:
+        result["storage"] = "buckets"
+    return JSONResponse({**result, "earliest": args["earliest_time"], "latest": args["latest_time"],
+                         "query": args["query"]}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/chat/index-sizes")
+async def current_card_index_sizes(request: Request):
+    """A separate, explicit inventory read with no user-supplied SPL or time arguments."""
+    config, binding = _chat_search_context(request)
+    try:
+        reply = await asyncio.wait_for(execute_mcp_tool_call(
+            {"params": {"name": "splunk_get_indexes", "arguments": {"count": spl_cards.ROW_LIMIT}}},
+            config, record_feedback=False, card_run=True,
+        ), timeout=spl_cards.TIMEOUT)
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "Timed out while reading current index sizes.") from None
+    if _chat_search_context(request)[1] != binding:
+        raise HTTPException(409, "The connection changed. Reopen the card in the current workspace.")
+    if "inventory" not in reply:
+        raise HTTPException(409, "Current sizes require access to a bounded index inventory on this connection.")
+    return JSONResponse(spl_cards.inventory_data(reply["inventory"], reply["tool"]),
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/chat/index-check")
+async def check_chat_index(request: Request, check: ChatIndexCheck):
+    """List selectable event indexes or count one, always on the ranking's connection and window."""
+    config, binding = _chat_search_context(request)
+    original = chat_search.original_ranking(check.context, binding, config_manager.derived_fernet("chat-ranking-v1"))
+    if not original or original[:2] != (check.earliest, check.latest):
+        raise HTTPException(409, "This ranking no longer matches the connection or interval. Run Top indexes again.")
+    start, end, ranked = original
+    if check.index is not None and not INDEX_RE.fullmatch(check.index):
+        raise HTTPException(400, "Select a single listed event index.")
+    choices = await _chat_event_indexes(config)
+    if check.index is None:
+        return {"indexes": choices}
+    if check.index not in choices:
+        raise HTTPException(409, "This event index is no longer available. Reopen the picker to refresh the list.")
+
+    query = f"| tstats count as event_count where index={check.index}"
+    args = {"query": query, "earliest_time": start, "latest_time": end, "row_limit": 2}
+    with chat_search.capture() as turn:
+        result = await execute_mcp_tool_call(
+            {"params": {"name": "splunk_run_query", "arguments": args}}, config, record_feedback=False
+        )
+    if result.get("blocked"):
+        raise HTTPException(409, "This connection could not send the exact search and original time range.")
+    if not turn or turn[-1]["state"] == "unconfirmed":
+        raise HTTPException(502, "Splunk did not confirm a count. Check access and retry the same window.")
+    step = turn[-1]
+    receipt = chat_handoff.seal(
+        config_manager.derived_fernet("chat-handoff-v1"), binding, [step],
+        ranking=check.context, direct=True, private=_handoff_private(config, binding[0]),
+    )
+    return {"index": check.index, "in_ranking": check.index in ranked, "query": query,
+            "handoff_context": receipt,
+            "earliest": start, "latest": end, "state": step["state"], "event_count": step.get("event_count")}
+
+
+class ChatHandoff(BaseModel, extra="forbid"):
+    context: str = Field(min_length=1, max_length=24576)
+    check: Optional[str] = Field(default=None, min_length=1, max_length=4096)
+    first_check: Optional[str] = Field(default=None, min_length=1, max_length=4096)
+    masked: bool = Field(default=True, strict=True)
+    note: str = Field(default="", max_length=360)
+
+
+@app.post("/api/chat/handoff")
+async def preview_chat_handoff(request: Request, payload: ChatHandoff):
+    """Prepare the exact clipboard text without searching, prompting a model or saving a note."""
+    config, binding = _chat_search_context(request)
+    evidence = chat_handoff.open_evidence(
+        config_manager.derived_fernet("chat-handoff-v1"), binding, payload.context, payload.check, payload.first_check
+    )
+    if not evidence:
+        raise HTTPException(409, "This evidence no longer matches the current connection. Repeat the investigation.")
+    private = evidence["private"] or _handoff_private(config, binding[0])
+    if private and not payload.masked:
+        raise HTTPException(409, "Incognito requires a masked handoff without Splunk Web links.")
+    if not chat_handoff.safe_text(payload.note):
+        raise HTTPException(400, "Use a short plain-text note without links, credentials or raw events.")
+    workspace = _mcp_workspace(config)
+    label = workspace["scope_label"]
+    steps = evidence["observations"]
+    index = steps[-1]["index"]
+    if not all(chat_handoff.safe_text(s) for s in (label, index or "")):
+        raise HTTPException(409, "This connection or index name cannot be shared safely.")
+    directory = request_discovery_dir(request, config)
+    consumer = await asyncio.to_thread(chat_handoff.consumer_hint, directory, index, payload.masked)
+    links = [None] * len(steps)
+    if not payload.masked and _capability_is_ready("splunk_deeplink_tools"):
+        for i, step in enumerate(steps):
+            try:
+                built = await build_splunk_deeplink(request, CapabilityDeeplinkBuildRequest(
+                    query=step["query"], earliest=step["start"], latest=step["end"],
+                ))
+            except HTTPException:
+                continue  # The exact SPL and UTC interval remain usable without the optional pack.
+            links[i] = built["details"]["deeplink"]["url"]
+    note = payload.note.strip()
+    if payload.masked:
+        for term in (workspace["mcp_host"], urlsplit(config.mcp.url).hostname, workspace["active_mcp_config_name"], index):
+            if term:
+                note = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", "[withheld]", note, flags=re.I)
+        # The masked renderer withholds identifiers and links. Check the only
+        # free-text field separately, before adding the fixed instructions.
+        # A structured export still checks vault availability for an empty note.
+        session = _incognito_masking_session(request, "shift handoff")
+        try:
+            [note] = await asyncio.to_thread(session.mask_export, [note])
+        except IncognitoBlocked as blocked:
+            raise _shareable_export_blocked(blocked) from None
+    content = chat_handoff.render(evidence, label=label, masked=payload.masked, note=note, consumer=consumer, links=links)
+    return JSONResponse({"content": content, "masked": payload.masked, "private": private,
+                         "note_masked": payload.masked and note != payload.note.strip(),
+                         "links": sum(bool(link) for link in links)}, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/chat/stream")
 async def chat_with_splunk_stream(http_request: Request, request: dict):
     """Stream chat responses with real-time status updates via SSE."""
@@ -20700,6 +21017,8 @@ def summarize_tool_outcome(tool_name: str, outcome: Dict[str, Any]) -> Dict[str,
 
     rows = list(outcome.get("rows") or [])
     summary: Dict[str, Any] = {"type": tool_name, "status": status, "row_count": len(rows), "findings": []}
+    if outcome.get("truncated"):
+        summary["findings"].append("Incomplete results. Totals and absence are unconfirmed.")
     if rows:
         total_rows = outcome.get("total_rows")
         if outcome.get("truncated") and isinstance(total_rows, int) and total_rows > len(rows):
@@ -20748,20 +21067,15 @@ def _row_value(row: Dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
-def extract_event_count(outcome: Dict[str, Any]) -> Optional[int]:
-    """Count from a one-row count search, or None when the search failed."""
+def format_event_count(outcome: Dict[str, Any]) -> str:
     if outcome.get("status") == "error":
-        return None
-    rows = outcome.get("rows") or []
-    if rows and isinstance(rows[0], dict):
-        for key in ("event_count", "count", "COUNT"):
-            if key in rows[0]:
-                return _safe_int(rows[0].get(key))
-    return 0
-
-
-def format_event_count(count: Optional[int]) -> str:
-    return "unavailable (the search failed)" if count is None else f"{count:,}"
+        return "unavailable (the search failed)"
+    if outcome.get("truncated"):
+        return "incomplete results (count unknown)"
+    if outcome.get("has_result_rows") and not outcome.get("rows"):
+        return "no rows returned (count unknown)"
+    count = chat_search.event_count(outcome)
+    return "unavailable (no valid count)" if count is None else f"{count:,} events measured"
 
 
 def format_tool_call_tag(tool_name: str, args: Dict[str, Any]) -> str:
@@ -20918,7 +21232,7 @@ async def run_chat_turn(
 ):
     """Answer one chat message under the asker's incognito state."""
     session = open_incognito_session(goal_owner, "chat", config=runtime_config, discovery_dir=discovery_dir)
-    with incognito_session_scope(session):
+    with incognito_session_scope(session), chat_search.capture() as turn:
         result = await chat_with_splunk_logic(
             request,
             status_callback,
@@ -20928,6 +21242,27 @@ async def run_chat_turn(
             auth_user=auth_user,
         )
     remember_chat_environment(discovery_dir, result)
+    evidence = chat_search.for_reply(turn, result)
+    if evidence:
+        result["search_evidence"] = evidence
+    steps = chat_search.steps_for_reply(turn, result, requested_windows(request.get("message")))
+    if steps:
+        result["search_evidence_steps"] = steps
+        binding = _chat_search_binding(runtime_config, auth_user) if runtime_config else None
+        if binding and result.get("spl_query") == chat_search.INDEX_RANKING:
+            context = chat_search.ranking_context(
+                turn, steps, binding, config_manager.derived_fernet("chat-ranking-v1")
+            )
+            if context:
+                result["ranking_context"] = context
+        if binding and len(steps) == len(turn):
+            receipt = chat_handoff.seal(
+                config_manager.derived_fernet("chat-handoff-v1"), binding, steps,
+                ranking=result.get("ranking_context"), ranked=turn[0].get("_ranked"),
+                private=session.active if session else False,
+            )
+            if receipt:
+                result["handoff_context"] = receipt
     return attach_incognito_result(session, result)
 
 
@@ -21108,9 +21443,10 @@ async def chat_with_splunk_logic(
             discovery_age_warning = "⚠️ No discovery data found. Run a discovery first to get environment context."
 
         dashboard_timeline: List[Dict[str, Any]] = []
-        dashboard_reply = None
-        if detect_dashboard_create_intent(user_message) and _capability_is_ready(DASHBOARD_CAPABILITY):
-            await push_status(dashboard_timeline, "📊 Preparing a dashboard plan", 0)
+        starters = _panel_starter_reply(user_message, history)
+        dashboard_reply = (starters, None) if starters else None
+        if dashboard_chat_intent(user_message):
+            await push_status(dashboard_timeline, "Checking Constellation on this Splunk connection", 0)
             dashboard_reply = await handle_dashboard_chat_request(
                 user_message, history, report_knowledge, environment_record, config, auth_user, environment_known_index,
                 knowledge_dir=report_dir if turn_settings.get("enable_rag_context") else None,
@@ -21747,9 +22083,26 @@ async def chat_with_splunk_logic(
         if bool(turn_settings.get("enable_splunk_augmentation", True)) and not should_bypass_basic_inventory_intent(request):
             basic_intent = detect_basic_inventory_intent(user_message, chat_memory)
         if basic_intent:
+            windows = requested_windows(user_message)
+            requested_start = windows[0] if windows else ""
+            if basic_intent not in {"list_templates", "list_indexes"} and (
+                re.search(r"\b(today|yesterday)\b|\blatest=(?!now\b)|\bearliest=[^\s]*@", user_message, re.I)
+                or (not windows and re.search(r"\b(last|past|previous)\s+(?:\d+\s*)?(?:minutes?|hours?|days?|weeks?|months?|[mhdw])\b|earliest=|\b\d+[mhdwy]\b", user_message, re.I))
+                or len(windows) > (2 if basic_intent in {"baseline_index_check", "count_index_events"} else 1)
+            ):
+                return {"response": "Choose a rolling window of up to 30 days ending now, such as the last hour. No search ran.", "tool_calls": []}
             basic_status_timeline: List[Dict[str, Any]] = []
             basic_tool_calls: List[Dict[str, Any]] = []
             await push_status(basic_status_timeline, "🧭 Interpreting request with deterministic route", 0)
+
+            # Use the same upper bound for all steps, including paired baseline counts.
+            window_end = int(time.time())
+
+            async def run_inventory_search(arguments):
+                return await execute_mcp_tool_call(
+                    {"method": "tools/call", "params": {"name": query_tool_name, "arguments": arguments}},
+                    config, window_end=window_end,
+                )
 
             if basic_intent == "list_indexes":
                 indexes_tool_name = resolve_tool_name("splunk_get_indexes", available_mcp_tools)
@@ -21769,9 +22122,9 @@ async def chat_with_splunk_logic(
                 basic_tool_calls.append({"iteration": 1, "tool": indexes_tool_name, "args": args, "spl_query": None, "result": result, "summary": {"type": indexes_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(names)} indexes"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
             elif basic_intent == "list_sourcetypes":
-                args = {"query": "| tstats count where index=* by sourcetype | sort - count | head 50", "earliest_time": "-7d", "latest_time": "now"}
+                args = {"query": "| tstats count where index=* by sourcetype | sort - count | head 50", "earliest_time": requested_start or "-7d", "latest_time": "now"}
                 await push_status(basic_status_timeline, "🧾 Loading sourcetypes", 1)
-                result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                result = await run_inventory_search(args)
                 parsed = extract_results_from_mcp_response(result)
                 rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                 sourcetypes = []
@@ -21781,13 +22134,13 @@ async def chat_with_splunk_logic(
                         if isinstance(value, str) and value.strip():
                             sourcetypes.append(value.strip())
                 sourcetypes = list(dict.fromkeys(sourcetypes))
-                response_text = "Top sourcetypes (last 7d):\n" + "\n".join([f"- {value}" for value in sourcetypes[:50]]) if sourcetypes else "No sourcetypes were returned for the selected time range."
-                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(sourcetypes)} sourcetypes"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
+                response_text = f"Top sourcetypes ({_describe_time_window(args['earliest_time'], args['latest_time'])}):\n" + "\n".join([f"- {value}" for value in sourcetypes[:50]]) if sourcetypes else "No sourcetypes were returned for the selected time range."
+                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "group_count": len(sourcetypes), "findings": [f"Found {len(sourcetypes)} sourcetypes"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
             elif basic_intent == "top_indexes":
-                args = {"query": "| tstats count where index=* by index | sort - count | head 25", "earliest_time": "-7d", "latest_time": "now"}
+                args = {"query": chat_search.INDEX_RANKING, "earliest_time": requested_start or "-7d", "latest_time": "now"}
                 await push_status(basic_status_timeline, "📊 Loading top indexes", 1)
-                result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                result = await run_inventory_search(args)
                 parsed = extract_results_from_mcp_response(result)
                 rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                 lines: List[str] = []
@@ -21797,13 +22150,14 @@ async def chat_with_splunk_logic(
                         count_value = _row_value(row, "count", "COUNT", default="n/a")
                         if idx_name is not None:
                             lines.append(f"- {idx_name}: {count_value}")
-                response_text = "Top indexes by event count (last 7d):\n" + "\n".join(lines[:25]) if lines else "No index volume data was returned for the selected time range."
-                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(lines)} index rows"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
+                response_text = f"Top indexes by event count ({_describe_time_window(args['earliest_time'], args['latest_time'])}):\n" + "\n".join(lines[:25]) if lines else "No index volume data was returned for the selected time range."
+                response_text += "\n\nThis ranking shows up to 25 groups. The wildcard can omit internal indexes. A missing index has no measured count here."
+                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "group_count": len(lines), "findings": [f"Found {len(lines)} index rows"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
             elif basic_intent == "top_errors":
-                args = {"query": "search index=* (error OR failed OR exception) | stats count by sourcetype | sort - count | head 20", "earliest_time": "-24h", "latest_time": "now"}
+                args = {"query": "search index=* (error OR failed OR exception) | stats count by sourcetype | sort - count | head 20", "earliest_time": requested_start or "-24h", "latest_time": "now"}
                 await push_status(basic_status_timeline, "🚨 Loading top error sources", 1)
-                result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                result = await run_inventory_search(args)
                 parsed = extract_results_from_mcp_response(result)
                 rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                 lines = []
@@ -21812,44 +22166,43 @@ async def chat_with_splunk_logic(
                         source_type = _row_value(row, "sourcetype", "SOURCETYPE", default="unknown")
                         count_value = _row_value(row, "count", "COUNT", default="n/a")
                         lines.append(f"- {source_type}: {count_value}")
-                response_text = "Top error-producing sourcetypes (last 24h):\n" + "\n".join(lines[:20]) if lines else "No error-focused results were returned for the selected time range."
-                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(lines)} error rows"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
+                response_text = f"Top error-producing sourcetypes ({_describe_time_window(args['earliest_time'], args['latest_time'])}):\n" + "\n".join(lines[:20]) if lines else "No error-focused results were returned for the selected time range."
+                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "group_count": len(lines), "findings": [f"Found {len(lines)} error rows"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
             elif basic_intent == "latest_auth_failures":
-                args = {"query": "search index=* (\"failed login\" OR \"authentication failed\" OR \"login failed\" OR \"invalid user\" OR action=failure) | sort - _time | head 20 | table _time host user src src_ip action status message sourcetype", "earliest_time": "-7d", "latest_time": "now"}
+                args = {"query": "search index=* (\"failed login\" OR \"authentication failed\" OR \"login failed\" OR \"invalid user\" OR action=failure) | sort - _time | head 20 | table _time host user src src_ip action status message sourcetype", "earliest_time": requested_start or "-7d", "latest_time": "now"}
                 await push_status(basic_status_timeline, "🔐 Loading latest authentication failures", 1)
-                result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                result = await run_inventory_search(args)
                 parsed = extract_results_from_mcp_response(result)
                 rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                 entries = []
                 for row in rows if isinstance(rows, list) else []:
                     if isinstance(row, dict):
                         entries.append(f"- {row.get('_time', 'unknown time')} | host={row.get('host', 'n/a')} | user={row.get('user', 'n/a')} | src={row.get('src', row.get('src_ip', 'n/a'))}")
-                response_text = "Latest authentication failure events:\n" + "\n".join(entries[:20]) if entries else "No authentication failure events were returned in the last 7 days."
+                response_text = "Latest authentication failure events:\n" + "\n".join(entries[:20]) if entries else "No authentication failure events were returned in the selected window."
                 basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(entries)} auth failure events"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
-            elif basic_intent == "count_index_events":
-                target_index = extract_index_from_message(user_message)
+            elif basic_intent in {"count_index_events", "baseline_index_check"}:
+                baseline = basic_intent == "baseline_index_check"
+                target_index = extract_index_from_message(user_message) or _remembered_entity(chat_memory, "index")
                 if not target_index:
-                    response_text = "I could not identify the index name. Try a prompt like: 'how many events in index=main'."
+                    response_text = "I need an index for this count. Try including index=main."
                 else:
-                    count_query = f"| tstats count as event_count where index={target_index}"
-                    args_24h = {"query": count_query, "earliest_time": "-24h", "latest_time": "now"}
-                    args_7d = {"query": count_query, "earliest_time": "-7d", "latest_time": "now"}
-                    await push_status(basic_status_timeline, f"📏 Counting events for index={target_index}", 1)
-                    res_24h = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args_24h}}, config)
-                    res_7d = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args_7d}}, config)
-                    outcome_24h = classify_tool_result(res_24h)
-                    outcome_7d = classify_tool_result(res_7d)
-                    count_24h = extract_event_count(outcome_24h)
-                    count_7d = extract_event_count(outcome_7d)
-                    response_text = (
-                        f"Event counts for index `{target_index}`:\n"
-                        f"- Last 24h: {format_event_count(count_24h)}\n"
-                        f"- Last 7d: {format_event_count(count_7d)}"
-                    )
-                    basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args_24h, "spl_query": args_24h.get("query"), "result": res_24h, "summary": summarize_tool_outcome(query_tool_name, outcome_24h)})
-                    basic_tool_calls.append({"iteration": 2, "tool": query_tool_name, "args": args_7d, "spl_query": args_7d.get("query"), "result": res_7d, "summary": summarize_tool_outcome(query_tool_name, outcome_7d)})
+                    heading = "Baseline check" if baseline else "Event counts"
+                    lines = [f"{heading} for index `{target_index}`:"]
+                    for step, start in enumerate(windows or ["-24h", "-7d"], 1):
+                        args = {"query": f"| tstats count as event_count where index={target_index}",
+                                "earliest_time": start, "latest_time": "now"}
+                        await push_status(basic_status_timeline, f"Counting events for index={target_index} ({start} to now)", step)
+                        result = await run_inventory_search(args)
+                        outcome = classify_tool_result(result)
+                        lines.append(f"- Last {start[1:]}: {format_event_count(outcome)}")
+                        basic_tool_calls.append({
+                            "iteration": step, "tool": query_tool_name, "args": args, "spl_query": args["query"],
+                            "result": result, "summary": summarize_tool_outcome(query_tool_name, outcome),
+                        })
+                    response_text = "\n".join(lines)
+
             elif basic_intent == "timechart_index_trend":
                 target_index = extract_index_from_message(user_message) or _remembered_entity(chat_memory, "index")
                 explicit_earliest, explicit_latest = extract_time_range_from_message(user_message)
@@ -21860,21 +22213,21 @@ async def chat_with_splunk_logic(
                 if not target_index:
                     response_text = "I need an index anchor for the trend view. Try including an index, for example: 'Show a timechart for index=main over the last 24 hours'."
                 else:
-                    span = "1h" if earliest_time in {"-24h", "-7d"} else "1d"
+                    span = "1m" if earliest_time.endswith("m") or earliest_time == "-1h" else ("1d" if earliest_time == "-30d" else "1h")
                     args = {
                         "query": f"search index={target_index} | timechart span={span} count",
                         "earliest_time": earliest_time,
                         "latest_time": latest_time,
                     }
                     await push_status(basic_status_timeline, f"📈 Building timechart for index={target_index}", 1)
-                    result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                    result = await run_inventory_search(args)
                     parsed = extract_results_from_mcp_response(result)
                     rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                     lines = []
                     for row in rows if isinstance(rows, list) else []:
                         if isinstance(row, dict):
                             timestamp = row.get("_time") or row.get("time") or row.get("TIME") or "unknown"
-                            count_value = _row_value(row, "count", "COUNT", "value", default=0)
+                            count_value = _row_value(row, "count", "COUNT", "value", default="unavailable")
                             lines.append(f"- {timestamp}: {count_value}")
                     response_text = (
                         f"Event volume trend for index `{target_index}` ({_describe_time_window(earliest_time, latest_time)}):\n"
@@ -21910,7 +22263,7 @@ async def chat_with_splunk_logic(
                         "latest_time": latest_time,
                     }
                     await push_status(basic_status_timeline, f"🧩 Breaking down index={target_index}", 1)
-                    result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                    result = await run_inventory_search(args)
                     parsed = extract_results_from_mcp_response(result)
                     rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                     lines = []
@@ -21918,7 +22271,7 @@ async def chat_with_splunk_logic(
                         if isinstance(row, dict):
                             sourcetype = row.get("sourcetype") or row.get("SOURCETYPE") or "unknown"
                             host = row.get("host") or row.get("HOST") or "unknown"
-                            count_value = _row_value(row, "count", "COUNT", default=0)
+                            count_value = _row_value(row, "count", "COUNT", default="unavailable")
                             lines.append(f"- sourcetype={sourcetype} | host={host} | count={count_value}")
                     response_text = (
                         f"Top sourcetype and host breakdown for index `{target_index}` ({_describe_time_window(earliest_time, latest_time)}):\n"
@@ -21938,35 +22291,6 @@ async def chat_with_splunk_logic(
                         }
                     })
 
-            elif basic_intent == "baseline_index_check":
-                target_index = extract_index_from_message(user_message) or _remembered_entity(chat_memory, "index")
-                if not target_index:
-                    response_text = "I need an index anchor for the baseline check. Try including an index, for example: 'Run a baseline count check for index=main'."
-                else:
-                    count_query = f"| tstats count as event_count where index={target_index}"
-                    args_24h = {"query": count_query, "earliest_time": "-24h", "latest_time": "now"}
-                    args_7d = {"query": count_query, "earliest_time": "-7d", "latest_time": "now"}
-                    await push_status(basic_status_timeline, f"📏 Running baseline checks for index={target_index}", 1)
-                    res_24h = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args_24h}}, config)
-                    res_7d = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args_7d}}, config)
-                    outcome_24h = classify_tool_result(res_24h)
-                    outcome_7d = classify_tool_result(res_7d)
-                    count_24h = extract_event_count(outcome_24h)
-                    count_7d = extract_event_count(outcome_7d)
-                    if count_7d is None:
-                        availability = "Could not be determined because the 7-day search failed"
-                    elif count_7d > 0:
-                        availability = "Data is available"
-                    else:
-                        availability = "No data was found in the last 7 days"
-                    response_text = (
-                        f"Baseline check for index `{target_index}`:\n"
-                        f"- Last 24h: {format_event_count(count_24h)}\n"
-                        f"- Last 7d: {format_event_count(count_7d)}\n"
-                        f"- Assessment: {availability}."
-                    )
-                    basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args_24h, "spl_query": args_24h.get("query"), "result": res_24h, "summary": summarize_tool_outcome(query_tool_name, outcome_24h)})
-                    basic_tool_calls.append({"iteration": 2, "tool": query_tool_name, "args": args_7d, "spl_query": args_7d.get("query"), "result": res_7d, "summary": summarize_tool_outcome(query_tool_name, outcome_7d)})
             elif basic_intent == "host_pivot":
                 target_host = extract_host_or_ip_from_message(user_message) or _remembered_entity(chat_memory, "host")
                 target_index = extract_index_from_message(user_message) or _remembered_entity(chat_memory, "index")
@@ -21985,7 +22309,7 @@ async def chat_with_splunk_logic(
                         "latest_time": latest_time,
                     }
                     await push_status(basic_status_timeline, f"🖥️ Pivoting on host={target_host}", 1)
-                    result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                    result = await run_inventory_search(args)
                     parsed = extract_results_from_mcp_response(result)
                     rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                     lines = []
@@ -21993,7 +22317,7 @@ async def chat_with_splunk_logic(
                         if isinstance(row, dict):
                             sourcetype = row.get("sourcetype") or row.get("SOURCETYPE") or "unknown"
                             source = row.get("source") or row.get("SOURCE") or "unknown"
-                            count_value = _row_value(row, "count", "COUNT", default=0)
+                            count_value = _row_value(row, "count", "COUNT", default="unavailable")
                             lines.append(f"- sourcetype={sourcetype} | source={source} | count={count_value}")
                     response_text = (
                         f"Host pivot for `{target_host}` ({_describe_time_window(earliest_time, latest_time)}):\n"
@@ -22024,13 +22348,13 @@ async def chat_with_splunk_logic(
                     response_text = "I could not identify the host/IP. Try: 'last seen host=router-01' or include an IP address."
                 else:
                     attempts = [
-                        {"query": f"search index=* host=\"{target_host}\" (heartbeat OR alive OR uptime OR status=up OR status=online) | sort - _time | head 1 | table _time host sourcetype source message", "earliest_time": "-7d", "latest_time": "now"},
-                        {"query": f"search index=* host=\"{target_host}\" | sort - _time | head 1 | table _time host sourcetype source message", "earliest_time": "-30d", "latest_time": "now"}
+                        {"query": f"search index=* host=\"{target_host}\" (heartbeat OR alive OR uptime OR status=up OR status=online) | sort - _time | head 1 | table _time host sourcetype source message", "earliest_time": requested_start or "-7d", "latest_time": "now"},
+                        {"query": f"search index=* host=\"{target_host}\" | sort - _time | head 1 | table _time host sourcetype source message", "earliest_time": requested_start or "-30d", "latest_time": "now"}
                     ]
                     found_row = None
                     for attempt_idx, args in enumerate(attempts, 1):
                         await push_status(basic_status_timeline, f"📡 Checking last-seen for {target_host}", attempt_idx)
-                        result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                        result = await run_inventory_search(args)
                         parsed = extract_results_from_mcp_response(result)
                         rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                         basic_tool_calls.append({"iteration": attempt_idx, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Attempt {attempt_idx}: {len(rows) if isinstance(rows, list) else 0} rows"], "actual_results": rows[:5] if isinstance(rows, list) else []}})
@@ -22049,9 +22373,9 @@ async def chat_with_splunk_logic(
                         response_text = f"No events found for `{target_host}` in the attempted heartbeat/last-seen windows."
 
             elif basic_intent == "list_hosts":
-                args = {"query": "| tstats count where index=* by host | sort - count | head 50", "earliest_time": "-7d", "latest_time": "now"}
+                args = {"query": "| tstats count where index=* by host | sort - count | head 50", "earliest_time": requested_start or "-7d", "latest_time": "now"}
                 await push_status(basic_status_timeline, "🖥️ Loading hosts", 1)
-                result = await execute_mcp_tool_call({"method": "tools/call", "params": {"name": query_tool_name, "arguments": args}}, config)
+                result = await run_inventory_search(args)
                 parsed = extract_results_from_mcp_response(result)
                 rows = parsed.get("results", []) if isinstance(parsed, dict) else []
                 hosts = []
@@ -22061,8 +22385,8 @@ async def chat_with_splunk_logic(
                         if isinstance(value, str) and value.strip():
                             hosts.append(value.strip())
                 hosts = list(dict.fromkeys(hosts))
-                response_text = "Top hosts (last 7d):\n" + "\n".join([f"- {value}" for value in hosts[:50]]) if hosts else "No hosts were returned for the selected time range."
-                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(hosts)} hosts"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
+                response_text = f"Top hosts ({_describe_time_window(args['earliest_time'], args['latest_time'])}):\n" + "\n".join([f"- {value}" for value in hosts[:50]]) if hosts else "No hosts were returned for the selected time range."
+                basic_tool_calls.append({"iteration": 1, "tool": query_tool_name, "args": args, "spl_query": args.get("query"), "result": result, "summary": {"type": query_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "group_count": len(hosts), "findings": [f"Found {len(hosts)} hosts"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
             else:
                 knowledge_tool_name = resolve_tool_name("splunk_get_knowledge_objects", available_mcp_tools)
@@ -22082,7 +22406,9 @@ async def chat_with_splunk_logic(
                 response_text = "Template-like knowledge objects:\n" + "\n".join([f"- {value}" for value in templates[:60]]) if templates else "No template-like knowledge objects were returned."
                 basic_tool_calls.append({"iteration": 1, "tool": knowledge_tool_name, "args": args, "spl_query": None, "result": result, "summary": {"type": knowledge_tool_name, "row_count": len(rows) if isinstance(rows, list) else 0, "findings": [f"Found {len(templates)} template-like objects"], "actual_results": rows[:8] if isinstance(rows, list) else []}})
 
-            response_text = finalize_route_tool_calls(response_text, basic_tool_calls)
+            response_text = finalize_route_tool_calls(
+                response_text, basic_tool_calls, annotate_reply=basic_intent not in {"baseline_index_check", "count_index_events"},
+            )
             await push_status(basic_status_timeline, "✅ Finalizing response", max(1, len(basic_tool_calls)))
             visualization_spec, capability_usage = augment_capability_usage_with_visualization(basic_tool_calls)
             response_text, capability_usage = enrich_response_with_live_reusable_query_reference(
@@ -22422,7 +22748,7 @@ async def chat_with_splunk_logic(
                     print(f"🔄 [Step {iteration}] Executing: {tool_name}")
                     mcp_result = await execute_mcp_tool_call(tool_call, config)
                     outcome = classify_tool_result(mcp_result)
-                    if outcome["status"] == "no_data" or outcome.get("zero_counts"):
+                    if not outcome.get("truncated") and (outcome["status"] == "no_data" or outcome.get("zero_counts")):
                         empty_sweeps.setdefault(sweep_signature, iteration)
                     result_summary = summarize_tool_outcome(tool_name, outcome)
                     query_text = tool_args.get("query") if isinstance(tool_args.get("query"), str) else None
@@ -22689,7 +23015,11 @@ def _looks_like_unknown_tool_error(message: str, code: Any = None) -> bool:
     return "tool" in lowered and "not found" in lowered
 
 
-async def execute_mcp_tool_call(tool_call, config):
+class _UnsupportedSearchWindow(ValueError):
+    """The selected gateway cannot express the requested time range."""
+
+
+async def execute_mcp_tool_call(tool_call, config, *, window_end=None, record_feedback=True, card_run=False):
     """Execute one tools/call request against the MCP server.
 
     Every caller (the LLM loop, deterministic routes, follow-on actions) goes
@@ -22766,8 +23096,26 @@ async def execute_mcp_tool_call(tool_call, config):
                     debug_log(f"Dropped arguments not accepted by {tool_name}: {', '.join(dropped)}", "info")
             return prepared
 
+        rolling_start = None
+        if window_end is not None and resolved_tool_name in MCP_QUERY_TOOL_NAMES:
+            requested_args, rolling_start = chat_search.pin_window(requested_args, window_end)
         executed_tool_name = resolved_tool_name
         executed_args = _prepare_arguments(resolved_tool_name, requested_args)
+
+        if card_run:
+            schema = get_cached_mcp_tool_metadata(config)["schemas"].get(resolved_tool_name)
+            limit = next((executed_args[k] for k in ("row_limit", "count", "limit", "max_results")
+                          if k in executed_args), None)
+            if (not isinstance(schema, dict)
+                    or not schema.get("properties") or str(limit) != str(spl_cards.ROW_LIMIT)
+                    or executed_args.get("app") != requested_args.get("app")):
+                raise _UnsupportedSearchWindow
+            if requested_tool_name == "splunk_get_indexes":
+                if (resolved_tool_name not in {"splunk_get_indexes", "get_indexes"}
+                        or len(executed_args) != 1 or not set(executed_args).issubset(schema["properties"])):
+                    raise _UnsupportedSearchWindow
+            elif resolved_tool_name not in MCP_QUERY_TOOL_NAMES:
+                raise _UnsupportedSearchWindow
 
         if executed_tool_name in MCP_QUERY_TOOL_NAMES:
             query_text = executed_args.get("query")
@@ -22780,6 +23128,7 @@ async def execute_mcp_tool_call(tool_call, config):
                 }
             safety = assess_spl_safety(query_text)
             if not safety.get("allowed"):
+                chat_search.attempt(executed_tool_name, executed_args, blocked=True)
                 debug_log(f"Blocked SPL before execution: {safety.get('reason')}", "warning")
                 return {
                     "error": "Blocked a search that is not read-only",
@@ -22789,7 +23138,17 @@ async def execute_mcp_tool_call(tool_call, config):
                     "blocked": True,
                 }
 
+        observation = None
+
         async def _post_tool_call(tool_name: str, args: Dict[str, Any]):
+            nonlocal observation
+            if tool_name in MCP_QUERY_TOOL_NAMES:
+                if not chat_search.keeps_window(requested_args, args) or args.get("query") != requested_args.get("query"):
+                    chat_search.attempt(tool_name, requested_args, blocked=True)
+                    raise _UnsupportedSearchWindow
+                observation = chat_search.attempt(tool_name, args)
+                if observation and rolling_start:
+                    observation["rolling_start"] = rolling_start
             payload = {
                 "jsonrpc": "2.0",
                 "id": _next_mcp_request_id(),
@@ -22805,7 +23164,8 @@ async def execute_mcp_tool_call(tool_call, config):
             except Exception:
                 return None
 
-        debug_log(f"MCP tools/call {executed_tool_name}", "query", {"tool": executed_tool_name, "arguments": executed_args})
+        if not card_run:
+            debug_log(f"MCP tools/call {executed_tool_name}", "query", {"tool": executed_tool_name, "arguments": executed_args})
         response = await _post_tool_call(executed_tool_name, executed_args)
         body = _decode(response)
         rpc_error = parse_jsonrpc_error(body)
@@ -22816,7 +23176,7 @@ async def execute_mcp_tool_call(tool_call, config):
         elif response.status_code != 200 and body is None and _looks_like_unknown_tool_error(response.text or ""):
             unknown_tool_text = (response.text or "")[:300]
 
-        if unknown_tool_text:
+        if unknown_tool_text and not card_run:
             debug_log(f"Refreshing MCP tools after unknown-tool signal: {unknown_tool_text}", "warning")
             refreshed_tools = set(await discover_mcp_tools(config, force_refresh=True) or ()) - DASHBOARD_TOOLS - freshness.TOOL_NAMES
             retried_tool_name = resolve_tool_name(requested_tool_name, refreshed_tools)
@@ -22828,6 +23188,12 @@ async def execute_mcp_tool_call(tool_call, config):
                 rpc_error = parse_jsonrpc_error(body)
 
         if response.status_code == 200 and isinstance(body, dict) and rpc_error is None:
+            if card_run and requested_tool_name == "splunk_get_indexes":
+                return {"inventory": body, "tool": executed_tool_name}
+            if executed_tool_name in MCP_QUERY_TOOL_NAMES:
+                chat_search.received(body, observation)
+            if not record_feedback:
+                return body
             result_obj = body.get("result") if isinstance(body.get("result"), dict) else {}
             if result_obj.get("isError"):
                 outcome = classify_tool_result(body)
@@ -22848,9 +23214,12 @@ async def execute_mcp_tool_call(tool_call, config):
                 "status_code": response.status_code,
                 "fatal": response.status_code in {401, 403},
             }
-            maybe_record_rag_spl_query_feedback(executed_tool_name, executed_args, error_payload=error_payload, runtime_config=config)
+            if record_feedback:
+                maybe_record_rag_spl_query_feedback(executed_tool_name, executed_args, error_payload=error_payload, runtime_config=config)
             return error_payload
 
+        if card_run:
+            return {"error": "Card search failed", "status_code": response.status_code}
         error_detail = (response.text or "")[:300] if response.text else "No error details"
         debug_log(f"MCP call failed with HTTP {response.status_code}: {error_detail[:200]}", "error")
         # Auth problems and a missing endpoint will not be fixed by retrying.
@@ -22860,9 +23229,13 @@ async def execute_mcp_tool_call(tool_call, config):
             "status_code": response.status_code,
             "fatal": response.status_code in {401, 403, 404},
         }
-        maybe_record_rag_spl_query_feedback(executed_tool_name, executed_args, error_payload=error_payload, runtime_config=config)
+        if record_feedback:
+            maybe_record_rag_spl_query_feedback(executed_tool_name, executed_args, error_payload=error_payload, runtime_config=config)
         return error_payload
 
+    except _UnsupportedSearchWindow:
+        return {"error": "This MCP tool cannot preserve the requested time range. No search was sent.",
+                "status_code": 400, "fatal": False, "blocked": True}
     except httpx.TimeoutException as e:
         timeout_seconds = _mcp_call_timeout(executed_tool_name)
         debug_log(f"MCP call timed out after {timeout_seconds:.0f}s: {type(e).__name__}", "error")
@@ -22873,9 +23246,13 @@ async def execute_mcp_tool_call(tool_call, config):
             "fatal": False,
         }
     except httpx.HTTPError as e:
+        if card_run:
+            return {"error": "Card search transport error", "status_code": 502}
         debug_log(f"MCP HTTP error: {type(e).__name__} - {e}", "error")
         return {"error": f"HTTP error: {type(e).__name__}", "detail": str(e), "fatal": False}
     except Exception as e:
+        if card_run:
+            return {"error": "Unconfirmed card search", "status_code": 502}
         debug_log(f"MCP tool call failed: {type(e).__name__} - {e}", "error")
         import traceback
         traceback.print_exc()

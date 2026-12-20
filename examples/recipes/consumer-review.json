@@ -1,0 +1,21 @@
+{
+  "apiVersion": "discovery.tool/v1",
+  "kind": "Module",
+  "metadata": {
+    "id": "consumer-review",
+    "version": "1.0.0",
+    "name": "Review index consumers",
+    "description": "List potential consumers and flag gaps before an index review."
+  },
+  "inputs": {"scope": {"type": "index", "label": "Index"}},
+  "workflow": [
+    {"id": "objects", "block": "impact", "version": 1, "inputs": {"index": "$inputs.scope"}},
+    {"id": "totals", "block": "summarize", "version": 1, "inputs": {"objects": "$steps.objects"}}
+  ],
+  "interface": [
+    {"component": "summary", "version": 1, "title": "Coverage", "bind": "$steps.totals"},
+    {"component": "dependencies", "version": 1, "title": "Potential consumers", "bind": "$steps.objects"}
+  ],
+  "policies": {"mode": "read_only", "max_rows": 20, "timeout_ms": 1000},
+  "agent": {"guidance": "dependency_scope", "action": "none", "recommend": "never"}
+}

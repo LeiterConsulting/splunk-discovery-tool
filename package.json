@@ -11,6 +11,7 @@
     "test:environment-memory-browser": "node tools/test_environment_memory_browser.mjs",
     "test:dashboards-browser": "node tools/test_dashboards_browser.mjs",
     "test:workbench-browser": "node tools/test_workbench_browser.mjs",
+    "test:examples-browser": "node tools/test_examples_browser.mjs",
     "test:ui-contrast-browser": "node tools/test_ui_contrast_browser.mjs",
     "test:account-functions": "node tools/run_account_function_tests.mjs"
   },

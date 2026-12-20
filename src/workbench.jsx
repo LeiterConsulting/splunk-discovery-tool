@@ -47,6 +47,7 @@ function IndexPicker({indexes, value, onChange, field, label='Index', searchLabe
     const matches = term ? indexes.filter(name => name.toLowerCase().includes(term)) : indexes;
     const exact = term && matches.filter(name => name.toLowerCase() === term);
     const target = term && (matches.length === 1 ? matches[0] : exact.length === 1 && exact[0]);
+    const suggestions = target ? [target] : matches.slice(0, 3);
     const pinned = value && !matches.includes(value);
     const choose = name => {
         setQuery('');
@@ -82,25 +83,59 @@ function IndexPicker({indexes, value, onChange, field, label='Index', searchLabe
                 {matches.map(option)}
             </select>
         </div>
-        <div id={statusId} className="text-xs font-normal break-all" role="status">
-            {term && <div className="mt-1">{matches.length ? matches.length + ' of ' + indexes.length + ' indexes' : 'No matching indexes'}
-                {target && ' · Press Enter to choose ' + target}
-                {pinned && ' · Still selected: ' + value}
-                {' · Choose a match or '}
-                <button type="button" className="underline" onClick={() => setQuery('')}>clear search</button>
-                {' (Esc) to continue.'}</div>}
+        <div id={statusId} role="status" className="mt-1 text-xs font-normal break-words">
+            {pending ? <>
+                {matches.length ? matches.length + ' of ' + indexes.length + ' indexes' : 'No matching indexes'}
+                {value && ' · Still selected: ' + value}
+                {target ? ' · Press Enter to choose ' + target : matches.length > 0 && ' · Choose a match below or from the list'}
+            </> : value && <>Selected · <strong className="break-all">{value}</strong></>}
         </div>
+        {pending && <div className="mt-1 flex flex-wrap items-center gap-2">
+            {suggestions.map(name => <button type="button" key={name}
+                className="max-w-full rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white break-all hover:bg-indigo-700"
+                onClick={() => {choose(name); picker.current.focus();}}>Use {name}</button>)}
+            <button type="button" className="py-2 text-xs underline" onClick={() => {
+                setQuery('');
+                picker.current.focus();
+            }}>clear search<span aria-hidden="true"> (Esc)</span></button>
+        </div>}
     </div>;
 }
 
-function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness}) {
+const defaultImpact = {group:'consumers',route:'',state:'',evidence:''};
+function savedImpact(value) {
+    const valid = (key, options) => options.includes(value?.[key]) ? value[key] : defaultImpact[key];
+    const group = valid('group', ['consumers','supporting','alerts','gaps']);
+    return {
+        group,
+        route:group === 'gaps' ? '' : valid('route',['direct','macro','other']),
+        state:valid('state',['enabled','disabled','unknown']),
+        evidence:valid('evidence',group === 'gaps' ? ['partial','uninspected','no_search','unresolved']
+            : ['known','unknown','run','no_run','incomplete']),
+    };
+}
+
+function savedInvestigation(raw) {
+    try {
+        const saved = raw && JSON.parse(raw);
+        if (typeof saved?.snapshot === 'string' && /^[a-f0-9]{64}$/.test(saved.snapshot)
+            && typeof saved.app === 'string' && typeof saved.index === 'string'
+            && (saved.app || saved.index)) return saved;
+    } catch { /* Ignore invalid tab state. */ }
+    return null;
+}
+
+function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness}) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [modules, showModules] = useState(false);
     const impactHeading = useRef(null);
     const [attempt, reload] = useState(0);
-    const [app, setApp] = useState('');
-    const [index, setIndex] = useState('');
+    const [app, commitApp] = useState('');
+    const [index, commitIndex] = useState('');
+    const [impact, setImpact] = useState(defaultImpact);
+    const setApp = value => {commitApp(value); setImpact(defaultImpact);};
+    const setIndex = value => {commitIndex(value); setImpact(defaultImpact);};
     const [pendingIndex, setPendingIndex] = useState(false);
     const [filter, setFilter] = useState('');
     const [limit, setLimit] = useState(30);
@@ -108,14 +143,49 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
         let live = true;
         setError('');
         setData(null);
-        workbenchCall(request).then(v => { if (live) setData(v); }).catch(e => { if (live) setError(e.message); });
+        workbenchCall(request).then(v => {
+            if (!live) return;
+            setApp('');
+            setIndex('');
+            setData(v);
+        }).catch(e => { if (live) setError(e.message); });
         return () => { live = false; };
     }, [attempt]);
     useEffect(() => { setLimit(30); }, [index, app, filter]);
     const latest = data?.history[0];
-    const rows = (data?.objects || []).filter(o => (!app || o.app === app)
-        && (!index || o.direct.includes(index) || Object.hasOwn(o.via, index))
+    const [loadedScope, setLoadedScope] = useState(null);
+    const [restored, setRestored] = useState(false);
+    const [staleFilters, setStaleFilters] = useState(false);
+    // Only restore committed filters after the server has authorized this same report.
+    // Never persist notes, typed input, search text or a pending module action.
+    useEffect(() => {
+        setStaleFilters(false);
+        if (!data || !scopeKey || !latest?.snapshot) {
+            setLoadedScope(null);
+            setRestored(false);
+            return;
+        }
+        const raw = freshnessNavigation(scopeKey);
+        const saved = savedInvestigation(raw);
+        if (saved && saved.snapshot === latest.snapshot && (!saved.app || data.apps.includes(saved.app))
+            && (!saved.index || data.indexes.includes(saved.index))) {
+            setApp(saved.app);
+            setIndex(saved.index);
+            if (saved.index) setImpact(savedImpact(saved.impact));
+            setRestored(true);
+        } else if (raw) {
+            setStaleFilters(!!saved);
+            freshnessNavigation(scopeKey, null);
+        }
+        setLoadedScope(scopeKey);
+    }, [data, scopeKey]);
+    useEffect(() => {
+        if (!scopeKey || scopeKey !== loadedScope || !latest?.snapshot) return;
+        freshnessNavigation(scopeKey, app || index ? JSON.stringify({snapshot:latest.snapshot,app,index,impact}) : null);
+    }, [scopeKey, loadedScope, latest, app, index, impact]);
+    const scopeRows = (data?.objects || []).filter(o => (!app || o.app === app)
         && (o.name + ' ' + o.kind + ' ' + o.sources.join(' ')).toLowerCase().includes(filter.toLowerCase()));
+    const rows = scopeRows.filter(o => !index || o.direct.includes(index) || Object.hasOwn(o.via, index));
     const names = [...new Set(rows.flatMap(o => [...o.direct,...Object.keys(o.via)]))].sort();
     const base = 'inline-flex items-center justify-center rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ';
     const button = base + themeButton;
@@ -142,7 +212,10 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
             <div><div className={'text-xs font-semibold ' + muted}>{workspaceLabel}</div>
                 <h2 className="text-xl font-semibold">Investigate</h2>
                 <p className={muted}>Saved discovery evidence{latest ? ' · ' + formatMissionDateTime(latest.at) : ''}</p></div>
-            <button className={button} onClick={() => {setApp(''); setIndex(''); setFilter(''); reload(n => n+1);}}>Reload evidence</button>
+            <div className="flex flex-wrap items-center gap-4">
+                <ExampleLink step="investigate" />
+                <button className={button} onClick={() => {setFilter(''); reload(n => n+1);}}>Reload evidence</button>
+            </div>
         </header>
         {error && <p role="alert" className={surface}>{error}</p>}
         {!data && !error && <div role="status">Reading local reports…</div>}
@@ -153,6 +226,13 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
         {latest && <div className="flex gap-2">
             <button aria-pressed={!modules} className={modules ? button : primary} onClick={() => showModules(false)}>Environment</button>
             <button aria-pressed={modules} className={modules ? primary : button} onClick={() => showModules(true)}>Modules</button>
+        </div>}
+        {staleFilters && !modules && !app && !index && <p className={surface} role="status">
+            The report or available filters changed. Choose a new scope to continue.
+        </p>}
+        {restored && !modules && (app || index) && <div className={surface + ' flex flex-wrap items-center justify-between gap-2'} role="status">
+            <span>Restored filters in this tab · {app || 'All applications'} · {index || 'All indexes'}</span>
+            <button className={button} onClick={() => {select('', ''); setRestored(false);}}>Clear filters</button>
         </div>}
         {latest && <div hidden={!modules}>
             <ModulePanel key={latest.report} active={modules} {...{request,data,ui,draftChat,app,index,inspectIndex,pendingIndex}} />
@@ -207,15 +287,18 @@ function Workbench({headerHeight, formatMissionDateTime, request, workspaceLabel
                         {i} · {activityLabel(latest.indexes[i]?.state)}</button>)}</div>
                 <p className={'mt-3 text-xs ' + muted}>Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.</p>
             </div>
+            {index && <ImpactReview key={JSON.stringify([latest.snapshot,app,index,filter])}
+                {...{data,latest,app,index,filter,rows,scopeRows,impactHeading,ui,pendingIndex,openDiscovery,impact,setImpact}} />}
             <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness,pendingIndex}} />
-            <div className={surface}>
-                <h3 ref={impactHeading} tabIndex={-1} className="font-semibold">{index ? 'Potential impact on ' + index : 'Dependencies'}</h3>
+            {!index && <div className={surface}>
+                <h3 className="font-semibold">Dependencies</h3>
+                <p className={muted}>Choose an index above to review potential consumers, ownership, execution evidence and coverage gaps.</p>
                 {!rows.length && <p className={muted}>No matching references in the available evidence.</p>}
                 {rows.slice(0,limit).map((o,n) => <div key={n} className={'mt-3 pt-3 border-t grid sm:grid-cols-2 gap-2 break-words ' + line}>
                     <DependencyEvidence row={o} muted={muted} />
                 </div>)}
                 {limit < rows.length && <button className={button} onClick={() => setLimit(limit+30)}>Show more objects</button>}
-            </div>
+            </div>}
             <div className={surface}>
                 {data.history.length > 1 && <ReportComparison
                     key={JSON.stringify([latest.snapshot,app,index])} {...{data,app,index,request,ui,pendingIndex}} />}
@@ -296,6 +379,171 @@ function ReportComparison({data, app, index, request, ui, pendingIndex}) {
     </details>;
 }
 
+const impactKinds = {saved_searches:'Saved search', views:'Dashboard / view', macros:'Macro', data_models:'Data model', alerts:'Alert listing'};
+const impactDefinitions = {inspected:'Inspected', partial:'Partial inspection', uninspected:'Uninspected',
+    no_search:'No static search', metadata:'Metadata only'};
+const impactState = row => row.disabled === false ? 'Enabled' : row.disabled === true ? 'Disabled' : 'State unknown';
+const impactPaths = (row, index) => Object.hasOwn(row.impact?.paths || {}, index) ? row.impact.paths[index] : {};
+
+function ImpactReview({data,latest,app,index,filter,rows,scopeRows,impactHeading,ui,pendingIndex,openDiscovery,impact,setImpact}) {
+    const {surface,muted,pill,field,button,primary,date,line} = ui;
+    const {group,route,state,evidence} = impact;
+    const changeFilter = key => value => setImpact(previous => ({...previous,[key]:value}));
+    const [page, setPage] = useState(1);
+    const list = useRef(null);
+    const consumers = rows.filter(r => ['saved_searches','views'].includes(r.kind));
+    const gaps = scopeRows.filter(r => r.kind !== 'lookups' && r.gaps.length);
+    const groups = {
+        consumers:['Consumers', consumers],
+        supporting:['Supporting definitions', rows.filter(r => !['saved_searches','views','alerts'].includes(r.kind))],
+        alerts:['Alert listings', rows.filter(r => r.kind === 'alerts')],
+        gaps:['Coverage gaps', gaps],
+    };
+    const coverage = group === 'gaps';
+    const source = groups[group][1];
+    const direct = r => r.direct.includes(index);
+    const macro = r => !!impactPaths(r,index).macro;
+    const indirect = r => !!impactPaths(r,index).other;
+    const paths = [['direct','Direct',direct], ['macro','Via macro',macro], ['other','Other indirect',indirect]];
+    const states = [['enabled','Enabled',r => r.disabled === false], ['disabled','Disabled',r => r.disabled === true],
+        ['unknown','State unknown',r => r.disabled == null]];
+    const facts = coverage ? [
+        ['partial','Partial inspection',r => r.impact.definition === 'partial'],
+        ['uninspected','Uninspected',r => r.impact.definition === 'uninspected'],
+        ['no_search','No static search',r => r.impact.definition === 'no_search'],
+        ['unresolved','Inspected with gaps',r => r.impact.definition === 'inspected'],
+    ] : [
+        ['known','Owner recorded',r => !!r.impact.owner], ['unknown','Owner unknown',r => !r.impact.owner],
+        ['run','Run recorded',r => !!r.impact.execution], ['no_run','Run unknown',r => !r.impact.execution],
+        ['incomplete','With gaps',r => !!r.gaps.length],
+    ];
+    const filters = [
+        ...(coverage ? [] : [['Reference path', paths, route, changeFilter('route')]]),
+        ['Enabled state', states, state, changeFilter('state')],
+        [coverage ? 'Definition coverage' : 'Available evidence', facts, evidence, changeFilter('evidence')],
+    ];
+    const matching = filters.reduce((items, [,options,value]) =>
+        value ? items.filter(options.find(([key]) => key === value)[2]) : items, source);
+    // Surface actionable gaps and enabled consumers first. Pagination never changes the counts.
+    const priority = r => coverage ? (['uninspected','partial','inspected','no_search'].indexOf(r.impact.definition))
+        : r.disabled === false ? 0 : r.disabled === true ? 2 : 1;
+    const shown = [...matching].sort((a,b) => priority(a) - priority(b)
+        || a.app.localeCompare(b.app) || a.name.localeCompare(b.name));
+    const size = 10;
+    const pages = Math.ceil(shown.length / size);
+    const start = (page - 1) * size;
+    const reset = name => {
+        setImpact({...defaultImpact,group:name}); setPage(1);
+    };
+    const go = n => {
+        setPage(n);
+        requestAnimationFrame(() => {
+            list.current?.focus({preventScroll:true});
+            list.current?.scrollIntoView({block:'center'});
+        });
+    };
+    const controls = pages > 1 && <div className="flex flex-wrap gap-2 items-center">
+        <button className={button} disabled={page === 1} onClick={() => go(page-1)}>Previous</button>
+        <label className="flex items-center gap-2">Page
+            <select aria-label="Impact page" className={field + ' mt-0'} value={page} onChange={e => go(Number(e.target.value))}>
+                {Array.from({length:pages},(_,i) => <option key={i}>{i+1}</option>)}
+            </select> of {pages}
+        </label>
+        <button className={button} disabled={page === pages} onClick={() => go(page+1)}>Next</button>
+    </div>;
+    return <section className={surface} aria-label="Potential impact" data-testid="impact-review">
+        <div className="flex justify-between flex-wrap gap-2 items-center">
+            <h3 ref={impactHeading} tabIndex={-1} className="font-semibold text-lg break-all">Potential impact on {index}</h3>
+            <a href="/static/show-how-it-works.html#discover/impact" target="_blank" rel="noopener noreferrer"
+                className="ui-link text-sm font-medium">Try a synthetic impact review ↗</a>
+        </div>
+        <p className={muted}>Saved report · {date(latest.at)} · {app || 'All applications'}{filter && ' · Filtered by “' + filter + '”'}</p>
+        <p className={'mt-1 text-xs ' + muted}>Reload evidence reads saved reports. Definitions can change between captures.{' '}
+            <button className="underline" onClick={openDiscovery}>Open Discovery for a new report</button></p>
+        {pendingIndex && <p role="status" className={pill('quiet')}>Still reviewing {index}. Choose a match above to change indexes.</p>}
+        <div className={'my-3 grid gap-2 sm:grid-cols-3 rounded-lg p-3 ' + (ui.dark ? 'bg-slate-900':'bg-slate-50')} data-testid="impact-summary">
+            <div><strong>{consumers.length} potential {consumers.length === 1 ? 'consumer' : 'consumers'}</strong>
+                <p className={muted}>{consumers.filter(direct).length} direct · {consumers.filter(macro).length} via macro · {consumers.filter(indirect).length} other indirect</p></div>
+            <div><strong>{consumers.filter(r => r.disabled === false).length} enabled</strong>
+                <p className={muted}>{consumers.filter(r => r.disabled === true).length} disabled · {consumers.filter(r => r.disabled == null).length} state unknown</p></div>
+            <div><strong>{consumers.filter(r => !!r.impact.owner).length} with owner recorded</strong>
+                <p className={muted}>{consumers.filter(r => !!r.impact.execution).length} with a dated run</p></div>
+        </div>
+        <p className={muted}>Each matching saved search or view counts once. Path counts can overlap. A reference or schedule cannot prove execution or business impact.</p>
+        <p className={'mt-1 ' + muted}>Coverage across {app || 'all applications'}{filter && ' with this filter'} · {gaps.filter(r => ['partial','uninspected'].includes(r.impact.definition)).length} partial or uninspected · {gaps.filter(r => r.impact.definition === 'no_search').length} without a static search · {gaps.filter(r => r.impact.definition === 'inspected').length} with unresolved references. Other consumers may be missing.</p>
+        <div className="flex flex-wrap gap-2 my-3" role="group" aria-label="Impact lists">
+            {Object.entries(groups).map(([key,[title,items]]) =>
+                <button key={key} className={group === key ? primary : button} aria-pressed={group === key}
+                    onClick={() => reset(key)}>{title} · {items.length}</button>)}
+        </div>
+        {coverage && <p className={muted}>These gaps cover the current application and text filters, including objects with no verified path to {index}. Inspect their definitions before assuming a dependency.</p>}
+        {group === 'alerts' && <p className={muted}>Alert listings can duplicate saved searches. Their settings cannot establish whether an alert fired.</p>}
+        {group === 'supporting' && <p className={muted}>Macros and data models can supply a search with its index. A definition alone cannot show who used it.</p>}
+        <div className="flex flex-wrap gap-3 items-end my-3">
+            {filters.map(([label,options,value,change]) => <label className="min-w-0 flex-1" style={{flexBasis:'10rem'}} key={label}>{label}
+                <select aria-label={label} className={field} value={value} onChange={e => {change(e.target.value); setPage(1);}}>
+                    <option value="">All ({source.length})</option>
+                    {options.map(([key,title,test]) => <option value={key} key={key}>{title} ({source.filter(test).length})</option>)}
+                </select>
+            </label>)}
+            {(route || state || evidence) && <button className={button} onClick={() => reset(group)}>Reset list</button>}
+        </div>
+        <div ref={list} tabIndex={-1} className="flex flex-wrap justify-between items-center gap-2 my-3">
+            <p className={muted} role="status" data-testid="impact-status">{shown.length
+                ? 'Showing ' + (start+1) + '–' + Math.min(start+size,shown.length) + ' of ' + shown.length
+                : source.length ? 'No matches for these filters.' : coverage ? 'No gaps recorded in this selection.'
+                : 'No matching references in the available evidence.'}</p>
+            {controls}
+        </div>
+        {shown.slice(start,start+size).map((row,i) => <ImpactRow key={[group,route,state,evidence,page,i].join(':')}
+            {...{row,index,data,ui}} />)}
+        {pages > 1 && <div className={'border-t pt-3 ' + line}>
+            <button className={button} onClick={() => go(page)}>Back to page controls</button>
+            {page < pages && <button className={button + ' ml-2'} onClick={() => go(page+1)}>Next page</button>}
+        </div>}
+        <p className={'text-xs mt-3 break-all ' + muted}>Source · {latest.report} · Missing ownership or run evidence means unknown. Check the object permissions and run history in Splunk before making changes.</p>
+    </section>;
+}
+
+function ImpactRow({row,index,data,ui}) {
+    const {impact,kind,app,name} = row;
+    const direct = row.direct.includes(index);
+    const paths = impactPaths(row,index);
+    const type = impactKinds[kind] || kind.replaceAll('_',' ');
+    return <article data-testid="impact-row" className={'py-3 border-t grid sm:grid-cols-2 gap-2 break-words ' + ui.line}>
+        <div className="min-w-0">
+            <h4 className="font-semibold">{name}</h4>
+            <p className={ui.muted}>{type} · {app} · {impactState(row)}</p>
+            <p>Owner · {impact.owner || 'Unknown'}</p>
+            <p>Run evidence · {impact.execution ? new Date(impact.execution).toISOString().slice(0,19).replace('T',' ') + ' UTC' : 'Unknown'}</p>
+        </div>
+        <div className="min-w-0">
+            {direct && <p><strong>Direct</strong> · {index}</p>}
+            {Object.entries(paths).map(([key,hops]) => <p key={key}>
+                <strong>{key === 'macro' ? 'Via macro' : 'Indirect'}</strong> · {hops.map(n => {
+                    const node = data.objects[n];
+                    return (impactKinds[node.kind] || node.kind) + ' “' + node.name + '”'
+                        + (node.app === app ? '' : ' (' + node.app + ')')
+                        + (node.disabled === false ? '' : ' [' + impactState(node) + ']');
+                }).join(' → ')} → {index}
+            </p>)}
+            {!direct && !Object.keys(paths).length && <p>No verified path to {index}</p>}
+            <p className={ui.muted}>{impactDefinitions[impact.definition]}
+                {row.alert_flags && (row.alert_flags.scheduled ? ' · Scheduled alert candidate' : ' · Unscheduled alert candidate')}</p>
+            {row.alert_flags && <AlertSignals flags={row.alert_flags} muted={ui.muted} />}
+            {row.gaps.length > 0 && <p className={ui.muted}>{row.gaps.join(' · ')}</p>}
+            {row.sources.length > 0 && <details><summary className="cursor-pointer">Related sources</summary>
+                <p className={ui.muted}>{row.sources.join(' · ')}</p></details>}
+        </div>
+    </article>;
+}
+
+function AlertSignals({flags, muted}) {
+    return <div className={'text-xs ' + muted}>
+        {[flags.tracked && 'Tracking', flags.condition && 'Non-default condition', flags.threshold && 'Threshold'].filter(Boolean).join(' · ')}
+    </div>;
+}
+
 function DependencyEvidence({row, muted}) {
     const via = Object.entries(row.via);
     const isSearch = row.kind === 'saved_searches';
@@ -305,11 +553,8 @@ function DependencyEvidence({row, muted}) {
             <div className={'text-xs ' + muted}>App · {row.app} · {isSearch ? 'Saved search' : row.kind === 'lookups' ? 'Lookup file' : row.alert_flags ? 'Alert candidate' : row.kind === 'alerts' ? 'MCP alert listing' : row.kind.replaceAll('_',' ')}
                 {row.disabled ? ' · disabled' : (isSearch || row.alert_flags) && (row.disabled === false ? ' · enabled' : ' · enablement unknown')}
                 {row.alert_flags && (row.alert_flags.scheduled ? ' · scheduled' : ' · unscheduled')}</div>
-            {row.alert_flags && <div className={'text-xs ' + muted}>
-                {[row.alert_flags.tracked && 'Tracking', row.alert_flags.condition && 'Non-default condition',
-                    row.alert_flags.threshold && 'Threshold'].filter(Boolean).join(' · ')}
-            </div>}
-            {isSearch && <div className={'text-xs ' + muted}>Owner unavailable in this report</div>}
+            {row.alert_flags && <AlertSignals flags={row.alert_flags} muted={muted} />}
+            {isSearch && <div className={'text-xs ' + muted}>{row.impact ? 'Owner · ' + (row.impact.owner || 'Unknown') : 'Review ownership in Environment'}</div>}
         </div>
         <div className="min-w-0">
             {!!row.direct.length && <div>Direct · {row.direct.join(', ')}</div>}

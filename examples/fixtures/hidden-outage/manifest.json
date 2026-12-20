@@ -1,0 +1,16 @@
+{
+  "apiVersion": "discovery.example/v1",
+  "id": "hidden-outage",
+  "version": "1.0.0",
+  "title": "The hidden outage",
+  "mode": "offline",
+  "synthetic": true,
+  "workflows": {
+    "investigate": "Can a busy day hide a quiet hour?"
+  },
+  "inputs": {
+    "activity": "activity.csv",
+    "lesson": "lesson.json"
+  },
+  "expected": "expected-results.json"
+}

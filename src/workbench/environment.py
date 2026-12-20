@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from discovery_dependencies import VIEW_REASONS, project, references as references
@@ -44,7 +45,41 @@ def _pair_alerts(objects, aliases, sources):
     sources["alerts"] = {"status": "ok", "identity_scope": scope, "listed": len(alerts), "verified": len(alerts)}
 
 
-def capture(results, *, dependencies=None, saved_complete=False, alerts_complete=False):
+def _object_facts(data, kind, as_of):
+    """Read only evidence on this object. Never join a sampled ledger by title."""
+    owners = [data.get("owner"), data.get("eai:acl.owner")]
+    for key in ("acl", "eai:acl"):
+        if isinstance(data.get(key), dict):
+            owners.append(data[key].get("owner"))
+    owners = [v for v in owners if v is not None and v != ""]
+    owner = None
+    if owners and isinstance(owners[0], str) and all(v == owners[0] for v in owners):
+        value = owners[0]
+        if (re.fullmatch(r"[\w.@+-]{1,128}", value)
+                and value.casefold() not in {"nobody", "unknown", "none", "null", "owner", "-"}):
+            owner = value
+
+    def timestamp(value):
+        if isinstance(value, str) and 19 <= len(value) <= 40:
+            try:
+                date = datetime.fromisoformat(value)
+                if date.tzinfo is not None:
+                    return date.astimezone(timezone.utc)
+            except (ValueError, OverflowError):
+                pass
+        return None
+
+    # A schedule, dispatch window or modification date supplies no run evidence.
+    observed = timestamp(as_of)
+    dates = [timestamp(data[k]) for k in ("last_execution_at", "last_run") if k in data]
+    execution = None
+    if (kind == "saved_searches" and observed and dates and dates[0] and dates[0] <= observed
+            and all(v == dates[0] for v in dates)):
+        execution = dates[0].isoformat()
+    return {"owner": owner, "execution": execution}
+
+
+def capture(results, *, dependencies=None, saved_complete=False, alerts_complete=False, review_at=None):
     """Merge only complete, identity-checked Companion pages. Keep raw definitions out of the graph."""
     objects, pending = [], []
     matches = defaultdict(list)
@@ -66,6 +101,9 @@ def capture(results, *, dependencies=None, saved_complete=False, alerts_complete
         obj = {"app": app or "(unassigned)", "name": name[:200], "kind": kind,
                "disabled": {"1": True, "true": True, "0": False, "false": False}.get(disabled),
                "inspected": state == "inspected", "refs": refs}
+        if review_at is not None:
+            # Only the in-memory workbench fallback for a legacy ledger uses this.
+            obj["facts"] = _object_facts(data, kind, review_at)
         if state in ("limited", "partial"):
             obj["inspection"] = state
         objects.append(obj)
@@ -128,7 +166,7 @@ def capture(results, *, dependencies=None, saved_complete=False, alerts_complete
     return {"objects": objects, "limited": limited, **({"sources": sources} if sources else {})}
 
 
-def relationships(graph):
+def relationships(graph, *, review_at=None):
     lookup = defaultdict(list)
     saved_ids = defaultdict(list)
     sources = graph.get("sources", {})
@@ -145,18 +183,23 @@ def relationships(graph):
             saved_ids[obj["object_id"]].append(obj)
     if len(saved_ids) != saved.get("verified"):
         saved_ids.clear()
+    # Overview-only paths are offsets in this exact response, never stable IDs.
+    # Keep the original compact relationships for reports, modules and chat.
+    positions = {id(obj): i for i, obj in enumerate(objects)}
     rows = []
     limited = graph["limited"]
     budget = 50000
     for obj in objects:
-        stack = [(obj, [])]
+        stack = [(obj, [], (), False)]
+        routes = {}
         seen = set()
         direct, inferred, other, gaps = set(), {}, set(), set()
         while stack:
-            node, via = stack.pop()
-            if id(node) in seen:
+            node, via, path, macro = stack.pop()
+            visit = (id(node), macro)
+            if visit in seen:
                 continue
-            seen.add(id(node))
+            seen.add(visit)
             if node.get("reason") in VIEW_REASONS:
                 gaps.add(VIEW_REASONS[node["reason"]])
             elif not node["inspected"] and node["kind"] != "lookups":
@@ -171,6 +214,9 @@ def relationships(graph):
                 if kind == "index":
                     if via:
                         inferred[target] = " → ".join(via)
+                        if review_at is not None:
+                            # A direct match must not hide a separate macro path.
+                            routes.setdefault(target, {}).setdefault("macro" if macro else "other", path)
                     else:
                         direct.add(target)
                 elif kind in ("host", "sourcetype", "source"):
@@ -187,7 +233,11 @@ def relationships(graph):
                     if len(visible) == 1 and visible[0]["name"] == target:
                         origin = visible[0]["app"]
                         other.add(f"Saved search · {target} (app {origin})")
-                        stack.append((visible[0], via + [f"{target} ({origin})"]))
+                        position = positions[id(visible[0])]
+                        if review_at is not None and (position in path or len(path) >= 5):
+                            gaps.add(f"Saved search · {target} (cycle or depth limit)")
+                        else:
+                            stack.append((visible[0], via + [f"{target} ({origin})"], path + (position,), macro))
                     else:
                         reason = {"not_visible": "not visible in this app", "ambiguous": "multiple matches"}.get(
                             binding, "visibility unverified")
@@ -200,11 +250,29 @@ def relationships(graph):
                     if obj["app"] == "(unassigned)" or len(candidates) != 1 or len(via) >= 5 or candidates[0] is obj:
                         gaps.add(f"{kind} · {target}")
                     else:
-                        stack.append((candidates[0], via + [target]))
+                        position = positions[id(candidates[0])]
+                        if review_at is not None and position in path:
+                            gaps.add(f"{kind} · {target} (cycle)")
+                        else:
+                            stack.append((candidates[0], via + [target], path + (position,),
+                                          macro or (review_at is not None and kind == "macros")))
         rows.append({k: obj[k] for k in ("app", "kind", "name", "disabled")} |
                     ({"alert_flags": obj["alert_flags"]} if obj["kind"] == "alerts" and "alert_flags" in obj else {}) |
                     {"direct": sorted(direct), "via": {k: v for k, v in inferred.items() if k not in direct},
                      "sources": sorted(other), "gaps": sorted(gaps)})
+        if review_at is not None:
+            if obj["kind"] == "lookups":
+                definition = "metadata"
+            elif obj.get("inspected") is True:
+                definition = "inspected"
+            elif obj.get("reason") in ("no_search", "view_shell"):
+                definition = "no_search"
+            elif obj.get("inspection") in ("partial", "limited"):
+                definition = "partial"
+            else:
+                definition = "uninspected"
+            facts = _object_facts(obj, obj["kind"], review_at)
+            rows[-1]["impact"] = {**facts, "definition": definition, "paths": routes}
     return rows, limited
 
 
@@ -257,14 +325,19 @@ def inventory_coverage(graph):
     return coverage, warnings
 
 
-def inspect_report(report):
+def inspect_report(report, *, include_impact=False):
     graph = report.get("object_dependencies")
+    review_at = (report.get("generated_at") or "") if include_impact else None
+    legacy = graph is None
     warnings = []
     if graph is None:
-        graph = capture(report.get("finding_ledger", []))
+        graph = capture(report.get("finding_ledger", []), review_at=review_at)
         if report.get("finding_ledger_summary", {}).get("knowledge_object", {}).get("truncated"):
             warnings.append("Older report includes only a sample of knowledge objects.")
-    rows, limited = relationships(graph)
+    rows, limited = relationships(graph, review_at=review_at)
+    if include_impact and legacy:
+        for obj, row in zip(graph["objects"], rows, strict=True):
+            row["impact"].update(obj["facts"])
     if limited:
         warnings.append("Dependency analysis reached a size or traversal limit.")
     status = report.get("discovery_step_status", {})
@@ -294,7 +367,7 @@ def inspect_report(report):
             "warnings": warnings}
 
 
-def environment(directory: Path, *, comparison=None):
+def environment(directory: Path, *, comparison=None, include_impact=False):
     view = {"objects": [], "indexes": [], "apps": [], "warnings": [], "history": []}
     if not directory.is_dir() or directory.is_symlink():
         return view
@@ -314,7 +387,7 @@ def environment(directory: Path, *, comparison=None):
             report = json.loads(raw)
             item = {"report": path.name, "at": report["generated_at"], "snapshot": digest.hexdigest(), **activity(report)}
             if not view["history"]:
-                info = inspect_report(report)
+                info = inspect_report(report, include_impact=include_impact)
                 info["warnings"].extend(view["warnings"])
                 view.update(info)
                 view["indexes"] = sorted(set(view["indexes"]) | set(item["indexes"]))

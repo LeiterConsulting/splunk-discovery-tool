@@ -34,6 +34,77 @@ def fixture():
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_impact_keeps_typed_paths_and_shared_targets_without_double_counting(self):
+        values = [ko("outer", search="index=a `macro` | savedsearch target", disabled=False),
+                  ko("macro", "macros", definition="| savedsearch target", disabled=True),
+                  ko("target", search="index=a index=b")]
+        report = {"object_dependencies": capture(values)}
+        original = json.dumps(report)
+        ordinary = inspect_report(report)["objects"][0]
+        self.assertNotIn("impact", ordinary)
+        rows = inspect_report(report, include_impact=True)["objects"]
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["direct"], ["a"])
+        self.assertEqual(set(rows[0]["via"]), {"b"})
+        for index in ("a", "b"):
+            paths = rows[0]["impact"]["paths"][index]
+            self.assertEqual(list(paths["macro"]), [1, 2])
+            self.assertEqual(list(paths["other"]), [2])
+        self.assertFalse(rows[0]["disabled"])
+        self.assertTrue(rows[1]["disabled"])
+        self.assertIsNone(rows[2]["disabled"])
+        self.assertEqual(original, json.dumps(report))
+
+    def test_impact_does_not_guess_ambiguous_foreign_or_cyclic_paths(self):
+        graph = capture([ko("review", search="`missing` `dup` `cycle`"),
+                         ko("missing", "macros", app="elsewhere", definition="index=a"),
+                         ko("dup", "macros", definition="index=b"),
+                         ko("dup", "macros", definition="index=c"),
+                         ko("cycle", "macros", definition="`again`"),
+                         ko("again", "macros", definition="`cycle`")])
+        row = inspect_report({"object_dependencies": graph}, include_impact=True)["objects"][0]
+        self.assertFalse(row["impact"]["paths"])
+        self.assertFalse(row["via"])
+        self.assertEqual(len(row["gaps"]), 3)
+
+    def test_owner_and_execution_require_explicit_consistent_local_evidence(self):
+        fields = {"owner": "demo_ops", "last_run": "2026-12-17T12:00:00+01:00"}
+        record = ko("one", search="index=a", **fields)
+        self.assertNotIn("demo_ops", json.dumps(capture([record])))
+        report = {"generated_at": "2026-12-17T12:00:00Z", "finding_ledger": [record]}
+        def facts():
+            return inspect_report(report, include_impact=True)["objects"][0]["impact"]
+        self.assertEqual(facts()["owner"], "demo_ops")
+        self.assertEqual(facts()["execution"], "2026-12-17T11:00:00+00:00")
+        report["object_dependencies"] = capture([record])
+        obj = report["object_dependencies"]["objects"][0]
+        obj.update(author="admin", cron_schedule="* * * * *", updated=fields["last_run"])
+        self.assertIsNone(facts()["owner"])
+        self.assertIsNone(facts()["execution"])
+        obj.update(acl={"owner": "demo_ops"}, last_execution_at=fields["last_run"])
+        self.assertEqual(facts()["owner"], "demo_ops")
+        self.assertTrue(facts()["execution"])
+        obj.update(owner="different", last_run="2026-12-16T10:00:00Z")
+        self.assertIsNone(facts()["owner"])
+        self.assertIsNone(facts()["execution"])
+        del obj["owner"], obj["last_run"]
+        for bad in ("nobody", "eai:acl.owner", "test\nowner", False, {}, "a"*129):
+            obj["acl"]["owner"] = bad
+            self.assertIsNone(facts()["owner"])
+        for bad in ("2026-12-17T11:00:00", "2026-12-18T00:00:00Z", "now", None, False, "1"*52):
+            obj["last_execution_at"] = bad
+            self.assertIsNone(facts()["execution"])
+
+    def test_inspection_is_independent_of_visible_references(self):
+        graph = capture([ko("shell", "views"), ko("partial", "views", search="index=a", xml="<dashboard>"),
+                         ko("hidden", "views"), ko("lookup", "lookups")])
+        graph["objects"][0]["reason"] = "view_shell"
+        rows = inspect_report({"object_dependencies": graph}, include_impact=True)["objects"]
+        self.assertEqual([row["impact"]["definition"] for row in rows],
+                         ["no_search", "partial", "uninspected", "metadata"])
+        self.assertEqual(rows[1]["direct"], ["a"])
+        self.assertFalse(rows[2]["direct"])
+
     def test_inventory_success_does_not_imply_definition_coverage(self):
         report = fixture()
         report["object_dependencies"] = capture([ko("view", "views", app=""),
@@ -114,6 +185,7 @@ class WorkspaceTests(unittest.TestCase):
         result = self.client.get(URL, headers=self.headers)
         self.assertIn("no-store", result.headers["cache-control"])
         self.assertEqual(len(result.json()["objects"]), 4)
+        self.assertEqual(result.json()["objects"][1]["impact"]["paths"], {"billing":{"macro":[0]}})
         self.path.rename(Path("output") / NAME)
         self.assertFalse(self.client.get(URL, headers=self.headers).json()["history"])
 

@@ -1,0 +1,44 @@
+{
+  "claim": "“We saw traffic today, so the feed ran all day.”",
+  "checks": [
+    {
+      "id": "day",
+      "label": "Daily total",
+      "note": "A single count combines every hour in the day. Look at the hourly breakdown before making a claim about continuity."
+    },
+    {
+      "id": "limited",
+      "label": "First six rows",
+      "note": "The response says truncated. Each question mark is an hour outside the returned rows. You cannot infer any of those counts."
+    },
+    {
+      "id": "hourly",
+      "label": "All rows",
+      "note": "The complete example returns 23 hourly groups. There is no group starting at 14:00 UTC. Check that interval directly."
+    },
+    {
+      "id": "gap",
+      "label": "Check 14:00",
+      "note": "A separate search covers 14:00 up to 15:00 UTC. Its single row explicitly reports zero matching events for that hour."
+    }
+  ],
+  "choices": [
+    {
+      "id": "steady",
+      "label": "The feed ran continuously.",
+      "hint": "The daily total hides the distribution. Check the hourly rows with a higher limit."
+    },
+    {
+      "id": "outage",
+      "label": "The source was definitely down for an hour.",
+      "hint": "An empty hour can also reflect normal silence or ingestion delay. Which evidence would distinguish those?"
+    },
+    {
+      "id": "gap",
+      "label": "One hour had zero matching events. The cause is open.",
+      "hint": ""
+    }
+  ],
+  "interpretation": "The 1,380 events came from 23 hours. Only the direct check measured zero for 14:00–15:00 UTC. The sample cannot establish an outage.",
+  "next_check": "Compare the expected reporting cadence, ingestion lag and source health for that hour. Recheck the same window after the normal delay."
+}

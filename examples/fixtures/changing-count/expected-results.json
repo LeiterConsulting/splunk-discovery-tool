@@ -1,0 +1,28 @@
+{
+  "investigate": {
+    "checks": {
+      "first": {
+        "results": [
+          {
+            "event_count": 118
+          }
+        ]
+      },
+      "repeat": {
+        "results": [
+          {
+            "event_count": 120
+          }
+        ]
+      },
+      "arrivals": {
+        "results": [
+          {
+            "late_events": 2
+          }
+        ]
+      }
+    },
+    "answer": "late"
+  }
+}

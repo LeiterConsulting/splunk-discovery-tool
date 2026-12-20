@@ -74,10 +74,12 @@ def compute_artifact_fingerprint(static_dir: Path = STATIC_DIR) -> Dict[str, str
     index_text = _read_text(static_dir / "index.html")
     app_text = _read_text(static_dir / "app.js")
     css_text = _read_text(static_dir / "app.css")
+    walkthrough = _read_text(static_dir / "show-how-it-works.html")
     return {
         "index_html_sha256": compute_text_sha256(index_text) if index_text else "",
         "app_js_sha256": compute_text_sha256(app_text) if app_text else "",
         "app_css_sha256": compute_text_sha256(css_text) if css_text else "",
+        "walkthrough_sha256": compute_text_sha256(walkthrough) if walkthrough else "",
     }
 
 
@@ -105,6 +107,7 @@ def get_frontend_sync_status(static_dir: Path = STATIC_DIR) -> Dict[str, Any]:
             static_dir / "index.html",
             static_dir / "app.js",
             static_dir / "app.css",
+            static_dir / "show-how-it-works.html",
             static_dir / "build-manifest.json",
         )
         if not path.exists() or not path.is_file()

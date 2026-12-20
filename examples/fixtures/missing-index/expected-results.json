@@ -1,0 +1,42 @@
+{
+  "investigate": {
+    "checks": {
+      "rank": {
+        "results": [
+          {
+            "index": "web_demo",
+            "count": 120
+          },
+          {
+            "index": "proxy_demo",
+            "count": 80
+          }
+        ]
+      },
+      "scope": {
+        "results": [
+          {
+            "index": "web_demo",
+            "count": 120
+          },
+          {
+            "index": "proxy_demo",
+            "count": 80
+          },
+          {
+            "index": "jobs_demo",
+            "count": 12
+          }
+        ]
+      },
+      "direct": {
+        "results": [
+          {
+            "event_count": 240
+          }
+        ]
+      }
+    },
+    "answer": "scope"
+  }
+}

@@ -21,6 +21,7 @@ if str(SRC_DIR) not in sys.path:
 
 from capabilities.install_manager import CapabilityManager
 from capabilities.models import CapabilityConfig
+from capabilities.rag.asset_manager import KnowledgeAssetManager
 from capabilities.rag.indexer import ArtifactSourceIndexer
 from capabilities.registry import CapabilityRegistry
 from capabilities.tools import DeterministicExportProvider, SplunkDeepLinkProvider, VisualizationPreviewProvider
@@ -1178,6 +1179,32 @@ class CapabilityFrameworkTests(unittest.TestCase):
             finally:
                 os.chdir(original_cwd)
 
+    def test_chat_search_library_distinguishes_windows_and_reuses_exact_match(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            manager = KnowledgeAssetManager(base / "assets", base / "manifest.json")
+            query = "| tstats count as event_count where index=orders"
+
+            def save(start):
+                return manager.import_text_asset(
+                    "Orders", "spl_query_library", "## Query\n" + query,
+                    attributes={"spl_query": query, "earliest": start, "latest": "now", "origin_kind": "chat_search"},
+                )
+
+            day, week = save("-24h"), save("-7d")
+            self.assertNotEqual(day.asset_id, week.asset_id)
+            self.assertNotEqual(day.content_path, week.content_path)
+            self.assertEqual(save("-24h").asset_id, day.asset_id)
+            manager = KnowledgeAssetManager(base / "assets", base / "manifest.json")
+            self.assertEqual(manager.list_assets()["asset_count"], 2)
+            for asset, start in ((day, "-24h"), (week, "-7d")):
+                attrs = manager.get_asset(asset.asset_id).attributes
+                self.assertEqual((attrs["spl_query"], attrs["earliest"], attrs["latest"]), (query, start, "now"))
+                self.assertTrue((base / "assets" / asset.content_path).is_file())
+            validated = manager.record_spl_query_feedback(query, "success", {"earliest_time": "-7d", "latest_time": "now"})
+            self.assertEqual(validated.asset_id, week.asset_id)
+            self.assertIsNone(manager.record_spl_query_feedback(query, "success", {"earliest_time": "-1h", "latest_time": "now"}))
+
     def test_rag_chromadb_spl_library_duplicate_save_refreshes_existing_asset(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
@@ -1881,6 +1908,22 @@ class CapabilityFrameworkTests(unittest.TestCase):
         self.assertEqual(provider.resolve_web_base_url(), "https://splunk.example.local:8000")
         self.assertEqual(provider.resolve_base_url_source(), "mcp.url")
 
+    def test_search_and_probe_apply_locale_once_under_proxy_prefix(self):
+        definition = CapabilityRegistry().get_definition("splunk_deeplink_tools")
+        for path, expected in [("", "/en-US"), ("/en-US/", "/en-US"), ("/proxy", "/proxy/en-US"),
+                               ("/proxy/fr-FR", "/proxy/fr-FR")]:
+            base = "https://web.example.test:8000"
+            provider = SplunkDeepLinkProvider(
+                CapabilityConfig(name="splunk_deeplink_tools", config={"web_base_url": base + path}), definition,
+            )
+            with self.subTest(path=path):
+                link = provider.build_search_link("| tstats count", earliest="1797773340", latest="1797776940")
+                self.assertEqual(link["url"].split("?")[0], base + expected + "/app/search/search")
+                self.assertEqual(link["base_url"], base + path.rstrip("/"))
+                with patch.object(provider, "_probe_url", return_value={"reachable": True}):
+                    probe = provider.probe_web_base_url()
+                    self.assertEqual(probe["probe_url"], base + expected + "/account/login")
+
     def test_deeplink_provider_prefers_override_and_encodes_search_params(self):
         definition = CapabilityRegistry().get_definition("splunk_deeplink_tools")
         config = CapabilityConfig(
@@ -1912,6 +1955,12 @@ class CapabilityFrameworkTests(unittest.TestCase):
         self.assertEqual(params["earliest"][0], "-2h")
         self.assertEqual(params["latest"][0], "now")
         self.assertEqual(deeplink["base_url_source"], "capability_config.web_base_url")
+
+        exact = '| makeresults\n| eval label="a  b"'
+        redirected = provider.build_search_link(exact, earliest="-1h", latest="now", base_url_override="https://active.example.com/web")
+        parsed = urlsplit(redirected["url"])
+        self.assertEqual(parsed.hostname, "active.example.com")
+        self.assertEqual(parse_qs(parsed.query), {"q": [exact], "earliest": ["-1h"], "latest": ["now"]})
 
     def test_deeplink_provider_probe_falls_back_to_http_candidate(self):
         definition = CapabilityRegistry().get_definition("splunk_deeplink_tools")
@@ -2076,7 +2125,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
                 {"_time": "2026-04-19 15:00:00.000 EDT", "count": "57"},
                 {"_time": "2026-04-19 16:00:00.000 EDT", "count": "39"},
             ],
-            payload={"query_shape": "time_series"},
+            payload={"query_shape": "time_series", "row_count": 12},
         )
         bar_preview = provider.build_preview(
             [
@@ -2091,6 +2140,8 @@ class CapabilityFrameworkTests(unittest.TestCase):
         self.assertEqual(line_preview["x_field"], "_time")
         self.assertEqual(line_preview["y_field"], "count")
         self.assertEqual(len(line_preview["points"]), 3)
+        self.assertEqual(line_preview["source_row_count"], 3)
+        self.assertEqual(line_preview["total_row_count"], 12)
         self.assertEqual(bar_preview["chart_type"], "bar")
         self.assertEqual(bar_preview["x_field"], "sourcetype")
         self.assertEqual(bar_preview["y_field"], "count")
@@ -2100,6 +2151,15 @@ class CapabilityFrameworkTests(unittest.TestCase):
             "XmlWinEventLog:Microsoft-Windows-Sysmon/Operational",
         )
         self.assertTrue(bar_preview["points"][1]["label"].endswith("..."))
+        rows = [{"index": f"sample{n}", "count": n} for n in range(10)]
+        # Duplicated labels and unchartable rows must not inflate the denominator.
+        ranked = provider.build_preview(rows + [rows[0], {"count": 2}], payload={"query_shape": "aggregation"})
+        self.assertEqual(ranked["category_count"], 10)
+        self.assertIn("8 of 10 categories shown", ranked["summary_text"])
+        sample = provider.build_preview(rows[:8], payload={"row_count": 10, "group_count": 10})
+        self.assertIn("8 of 10 categories shown", sample["summary_text"])
+        unknown = provider.build_preview(rows[:8], payload={"row_count": 10})
+        self.assertIn("8 of 10 rows", unknown["summary_text"])
 
         # Index time and other Splunk bookkeeping fields are numbers, but charting them says nothing about the data.
         with self.assertRaises(ValueError):

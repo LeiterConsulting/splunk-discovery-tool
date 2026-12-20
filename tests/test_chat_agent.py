@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 import os
 import sys
@@ -308,7 +309,222 @@ class ChatAgentHelperTests(unittest.TestCase):
         self.assertIn("splunk_get_indexes", lines[1])
 
 
+class SearchWindowTests(unittest.TestCase):
+    def run_search(self, message, replies, schema=None):
+        config = copy.deepcopy(web_app.config_manager.get())
+        config.mcp.url = "https://example.invalid"
+        config.mcp.token = "fixture"
+        metadata = {"schemas": {"splunk_run_query": schema}, "descriptions": {}, "tools": []}
+        with chat_harness(ScriptedLLM([]), web_app.execute_mcp_tool_call), \
+                patch.object(web_app, "open_incognito_session", return_value=None), \
+                patch.object(web_app, "maybe_record_rag_spl_query_feedback"), \
+                patch.object(web_app, "get_cached_mcp_tool_metadata", return_value=metadata), \
+                patch.object(web_app.httpx, "AsyncClient") as client:
+            post = client.return_value.__aenter__.return_value.post
+            post.side_effect = [SimpleNamespace(status_code=200, json=lambda value=item: value) for item in replies]
+            result = asyncio.run(web_app.run_chat_turn({
+                "message": message, "history": [], "chat_session_id": "test-bounds",
+            }, runtime_config=config))
+            return result, [call.kwargs["json"]["params"]["arguments"] for call in post.await_args_list]
+
+    def test_web_destination_respects_connection_mapping_and_ignores_unrelated_defaults(self):
+        legacy = SimpleNamespace(config={"web_base_url": "https://other.example.com:8000"})
+        config = SimpleNamespace(
+            active_mcp_config_name="demo",
+            mcp=SimpleNamespace(url="https://demo.example.com:8089/mcp", token="fixture"),
+            capabilities={"splunk_deeplink_tools": legacy},
+        )
+        state = {"sample_search_url": "https://other.example.com", "config": legacy.config,
+                 "runtime_state": {"verified_web_base_url": "https://other.example.com"}}
+        with patch.object(web_app, "_dashboard_settings", return_value={}):
+            web_app._scope_search_links(state, config)
+            self.assertEqual(state["resolved_web_base_url"], "https://demo.example.com:8000")
+            self.assertNotIn("other.example.com", repr(state))
+            self.assertEqual(legacy.config["web_base_url"], "https://other.example.com:8000")
+        for configured, expected in (("https://proxy.example.com/team/", "https://proxy.example.com/team"),
+                                     ("http://proxy.example.com", None)):
+            with patch.object(web_app, "_dashboard_settings", return_value={"splunk_web_urls": {"demo": configured}}):
+                self.assertEqual(web_app._search_web_target(config)[0], expected)
+
+    def test_time_scoped_inventory_requests_measure_activity(self):
+        for question in ("List indexes with events in the last hour", "Which indexes were busiest in the past hour?",
+                         "List indexes in the last hour", "What indexes had activity over the last hour?"):
+            result, wire = self.run_search(question, [_rows_result([{"index":"main","count":1}])])
+            actual, = wire
+            self.assertEqual(actual["query"], web_app.chat_search.INDEX_RANKING)
+            self.assertEqual(int(actual["latest_time"]) - int(actual["earliest_time"]), 3600)
+            self.assertIn("omit internal indexes", result["response"])
+
+    def test_window_on_wire_matches_request_and_explanation(self):
+        for text, start in (("last hour", "-1h"), ("past 15 minutes", "-15m"), ("last week", "-7d"),
+                            ("last 24 hours", "-24h"), ("-4h", "-4h"), ("2d", "-2d"), ("", "-7d")):
+            with self.subTest(text=text):
+                result, wire = self.run_search("top indexes " + text, [_rows_result([{"index": "a", "count": 5}])])
+                actual, = wire
+                step, = result["search_evidence_steps"]
+                self.assertEqual(step["rolling_start"], start)
+                seconds = int(start[1:-1]) * {"m": 60, "h": 3600, "d": 86400}[start[-1]]
+                self.assertEqual(int(actual["latest_time"]) - int(actual["earliest_time"]), seconds)
+                self.assertEqual(step["bounds"], {key: actual[key] for key in ("earliest_time", "latest_time")})
+                self.assertEqual(step.get("requested_windows", []), [start] if text else [])
+                self.assertIn(web_app._describe_time_window(start, "now"), result["response"])
+        for unsupported in ("yesterday", "last 90 days", "last hour and last week", "earliest=-1h@h"):
+            result, wire = self.run_search("top indexes " + unsupported, [])
+            self.assertFalse(wire)
+            self.assertIn("No search ran", result["response"])
+        result, wire = self.run_search("top indexes last hour", [], {"type": "object", "properties": {"query": {}}})
+        self.assertFalse(wire)
+        self.assertEqual(result["search_evidence"]["state"], "blocked")
+        self.assertNotIn("ranking_context", result)
+        self.assertNotIn("handoff_context", result)
+
+    def test_direct_check_reuses_only_the_authenticated_fixed_ranking(self):
+        ranking, wire = self.run_search("top indexes last hour", [
+            _rows_result([{"index": "sample" + str(i), "count": 100-i} for i in range(10)])
+        ])
+        self.assertNotIn("_ranked", repr(ranking["search_evidence_steps"]))
+        self.assertTrue(ranking["handoff_context"])
+        args = dict(context=ranking["ranking_context"], earliest=wire[0]["earliest_time"], latest=wire[0]["latest_time"])
+        config = copy.deepcopy(web_app.config_manager.get())
+        config.mcp.url = "https://example.invalid"
+        config.mcp.token = "fixture"
+        header = {"X-Discovery-Workspace": web_app._mcp_workspace(config)["scope_key"]}
+        request = SimpleNamespace(headers=header)
+        schema = {"properties": {"query": {}, "earliest": {}, "latest": {}, "count": {"type": "integer"}}}
+
+        def check(**changes):
+            payload = web_app.ChatIndexCheck(**{**args, **changes})
+            return asyncio.run(web_app.check_chat_index(request, payload))
+
+        with chat_harness(ScriptedLLM([]), web_app.execute_mcp_tool_call, tools=("run_splunk_query",)), \
+                patch.object(web_app, "require_analyst_or_admin_user", return_value=None) as auth, \
+                patch.object(web_app, "resolve_effective_runtime_config", return_value=config), \
+                patch.object(web_app, "_chat_event_indexes", return_value=["_internal", "sample9"]) as choices, \
+                patch.object(web_app, "maybe_record_rag_spl_query_feedback") as feedback, \
+                patch.object(web_app, "get_cached_mcp_tool_metadata", return_value={"schemas": {"run_splunk_query": schema}}), \
+                patch.object(web_app.httpx, "AsyncClient") as client:
+            post = client.return_value.__aenter__.return_value.post
+            with self.assertRaises(web_app.ValidationError):
+                check(query="override")
+            for change in (dict(latest=str(int(args["latest"])+1)), dict(context="invalid"),
+                           dict(index="*"), dict(index="a | stats count"), dict(index="_internal\n")):
+                with self.assertRaises(web_app.HTTPException):
+                    check(**change)
+            with patch.dict(header, {"X-Discovery-Workspace": "other"}), self.assertRaises(web_app.HTTPException):
+                check(index="_internal")
+            auth.return_value = {"role": "admin", "id": "other"}
+            with self.assertRaises(web_app.HTTPException):
+                check(index="_internal")
+            auth.return_value = None
+            config.mcp.token = "changed"
+            with self.assertRaises(web_app.HTTPException):
+                check(index="_internal")
+            config.mcp.token = "fixture"
+            choices.assert_not_called()
+            self.assertEqual(check()["indexes"], ["_internal", "sample9"])
+            with self.assertRaises(web_app.HTTPException):
+                check(index="no_longer_enabled")
+            post.assert_not_called()
+            for name, rows, extra, state, count in (
+                ("_internal", [{"event_count": 431}], {}, "returned", "431"),
+                ("sample9", [{"event_count": "0"}], {}, "returned", "0"),
+                ("_internal", [{"event_count": 0}], {"partial": True}, "partial", None),
+                ("_internal", [], {}, "empty", None),
+                ("_internal", [{"event_count": 0}] * 2, {}, "at_limit", None),
+            ):
+                post.return_value = SimpleNamespace(status_code=200, json=lambda: _rows_result(rows, **extra))
+                got = check(index=name)
+                self.assertTrue(got["handoff_context"])
+                self.assertEqual((got["state"], got["event_count"], got["in_ranking"]), (state, count, name == "sample9"))
+                self.assertEqual(post.call_args.kwargs["json"]["params"]["arguments"], {
+                    "query": "| tstats count as event_count where index=" + name,
+                    "earliest": args["earliest"], "latest": args["latest"], "count": 2,
+                })
+            post.return_value = SimpleNamespace(status_code=200, json=lambda: _tool_error_result("private"))
+            with self.assertRaises(web_app.HTTPException) as failure:
+                check(index="_internal")
+            self.assertNotIn("private", failure.exception.detail)
+            schema["properties"].pop("latest")
+            post.reset_mock()
+            with self.assertRaises(web_app.HTTPException):
+                check(index="_internal")
+            post.assert_not_called()
+            feedback.assert_not_called()
+
+    def test_ranking_keeps_category_total_when_summary_samples_eight_rows(self):
+        rows = [{"index": f"sample{i}", "count": 100-i} for i in range(10)]
+        reply, _ = self.run_search("top indexes last hour", [_rows_result(rows)])
+        summary = reply["tool_calls"][0]["summary"]
+        self.assertEqual(len(summary["actual_results"]), 8)
+        self.assertEqual(summary["group_count"], 10)
+
+    def test_baseline_keeps_both_windows_and_does_not_turn_unknown_into_zero(self):
+        good = _rows_result([{"event_count": "1260"}])
+        for first, state, phrase in (
+            (_rows_result([], preview=True, total_rows=1), "partial", "incomplete"),
+            (_rows_result([{"event_count": 0}], complete=False), "partial", "incomplete"),
+            (_rows_result([]), "empty", "no rows returned"),
+            (_rows_result([{"event_count": False}]), "unconfirmed", "unavailable"),
+            (_rows_result([{"event_count": "bad"}]), "unconfirmed", "unavailable"),
+            (_rows_result([{}]), "unconfirmed", "unavailable"),
+            (_tool_error_result("failed"), "unconfirmed", "unavailable"),
+            (_rows_result([{"event_count": "0"}]), "returned", "0 events measured"),
+        ):
+            with self.subTest(state=state, phrase=phrase):
+                result, wire = self.run_search("baseline check for index=main", [first, good])
+                end = int(wire[0]["latest_time"])
+                self.assertEqual([step["latest_time"] for step in wire], [str(end)] * 2)
+                self.assertEqual([end - int(step["earliest_time"]) for step in wire], [86400, 604800])
+                day, week = result["search_evidence_steps"]
+                self.assertEqual(bool(result.get("handoff_context")), state != "unconfirmed")
+                self.assertEqual([day["state"], week["state"]], [state, "returned"])
+                self.assertEqual(day["rolling_start"], "-24h")
+                self.assertEqual(week["rolling_start"], "-7d")
+                self.assertEqual([x["bounds"]["earliest_time"] for x in (day, week)],
+                                 [x["earliest_time"] for x in wire])
+                self.assertEqual(week["event_count"], "1260")
+                self.assertIn("Last 24h: " + phrase, result["response"])
+                self.assertIn("Last 7d: 1,260 events measured", result["response"])
+                self.assertEqual(day.get("event_count"), "0" if state == "returned" else None)
+        result, wire = self.run_search("baseline check for index=main last hour", [good])
+        self.assertEqual([int(x["latest_time"]) - int(x["earliest_time"]) for x in wire], [3600])
+        self.assertNotIn("7d", result["response"])
+
+
 class McpToolArgumentTests(unittest.TestCase):
+    def test_chat_search_explains_only_the_actual_dispatch_and_rejects_writes(self):
+        config = SimpleNamespace(mcp=SimpleNamespace(url="https://example.invalid", token="", verify_ssl=True))
+        catalog = {"schemas": {"splunk_run_query": {"type": "object", "properties": {
+            "query": {}, "earliest": {}, "latest": {}, "count": {"type": "integer", "maximum": 2},
+        }}}}
+
+        async def chat(request, *args, **kwargs):
+            await web_app.execute_mcp_tool_call({"params": {"name": "splunk_run_query", "arguments": {
+                "query": request["text"], "earliest_time": "-1h", "latest_time": "now",
+                "row_limit": 20, "other": "excluded",
+            }}}, config)
+            return {"spl_query": request["text"]}
+
+        with patch.object(web_app, "open_incognito_session", return_value=None), \
+                patch.object(web_app, "chat_with_splunk_logic", chat), \
+                patch.object(web_app, "discover_mcp_tools", return_value={"splunk_run_query"}), \
+                patch.object(web_app, "get_cached_mcp_tool_metadata", return_value=catalog), \
+                patch.object(web_app, "maybe_record_rag_spl_query_feedback"), \
+                patch.object(web_app.httpx, "AsyncClient") as client:
+            post = client.return_value.__aenter__.return_value.post
+            reply = _rows_result([{}, {}], truncated=True, total_rows=3)
+            post.return_value = SimpleNamespace(status_code=200, json=lambda: reply)
+            result = asyncio.run(web_app.run_chat_turn({"text": "index=test | stats count by host"}))
+            wire = post.call_args.kwargs["json"]["params"]
+            self.assertEqual(result["search_evidence"], {
+                "tool": wire["name"], "state": "partial", "rows": 2,
+                "bounds": {k: v for k, v in wire["arguments"].items() if k != "query"},
+            })
+            self.assertEqual(result["search_evidence"]["bounds"], {"earliest": "-1h", "latest": "now", "count": 2})
+            blocked = asyncio.run(web_app.run_chat_turn({"text": "index=test | outputlookup example.csv"}))
+            self.assertEqual(blocked["search_evidence"]["state"], "blocked")
+            post.assert_awaited_once()
+
     def test_aliases_are_renamed_to_schema_names(self):
         schema = {"type": "object", "properties": {"index_name": {"type": "string"}}, "required": ["index_name"]}
         args, dropped = adapt_tool_arguments({"index": "main"}, schema)

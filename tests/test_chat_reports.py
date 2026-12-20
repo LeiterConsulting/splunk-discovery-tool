@@ -61,6 +61,11 @@ class SavedReportTests(unittest.IsolatedAsyncioTestCase):
         reply = await chat_reports.answer(self.snapshot, "Run a search", "", model)
         self.assertIn("Latest + live", reply["response"])
         self.assertFalse(reply["tool_calls"])
+        reply = await chat_reports.answer(self.snapshot, "Turn this report into a dashboard", "", model)
+        self.assertIn("Latest + live", reply["response"])
+        self.assertIn("Constellation", reply["response"])
+        self.assertIn("SPL for individual panels", reply["response"])
+        self.assertFalse(reply["tool_calls"])
         model.assert_not_awaited()
 
     async def test_unknown_is_not_zero(self):

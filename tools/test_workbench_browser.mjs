@@ -27,9 +27,84 @@ const errors = [];
 const shot = async name => {
     if (shots) await page.screenshot({path:path.join(shots,name+'.png'),fullPage:true});
 };
+
+// Stop startup between each response. The first usable Chat target must
+// still open Chat after the account controls and privacy indicator appear.
+async function checkStartup(resume) {
+    const auth = '**/api/auth/status';
+    const privacy = '**/api/incognito/status';
+    const pending = page.getByTestId('workspace-checks');
+    const chat = page.getByRole('button',{name:'Open chat',exact:true});
+    const signOut = page.getByTestId('header-logout-button');
+    const account = {auth_enabled:true,authenticated:true,user:{role:'analyst',username:'long-name-'.repeat(12)}};
+    const position = async () => {
+        const box = await chat.boundingBox();
+        assert(box && box.width >= 32);
+        assert(await page.evaluate(({x,y,width,height}) =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            document.elementFromPoint(x+width/2,y+height/2)?.closest('button')?.ariaLabel === 'Open chat', box));
+        return box;
+    };
+    for (const [width,privacyFirst] of [[1280,false],[390,true],[1024,true],[320,false],[768,false],[1536,true]]) {
+        await page.setViewportSize({width,height:900});
+        let sendAccount, sendPrivacy;
+        const heldAuth = new Promise(resolve=>{sendAccount=resolve;});
+        const heldPrivacy = new Promise(resolve=>{sendPrivacy=resolve;});
+        const accountRoute = async route => {await heldAuth; await route.fulfill({json:account});};
+        const privacyRoute = async route => {await heldPrivacy; await route.fulfill({json:{state:{active:false}}});};
+        await page.route(auth,accountRoute);
+        await page.route(privacy,privacyRoute);
+        try {
+            await page.reload({waitUntil:'domcontentloaded'});
+            await pending.waitFor();
+            assert.equal(await resume.count(),0);
+            assert.equal(await signOut.count(),0);
+            const first = await position();
+            if (privacyFirst) {
+                sendPrivacy();
+                await page.getByTestId('header-incognito').waitFor();
+            } else {
+                sendAccount();
+                await signOut.waitFor();
+            }
+            assert.deepEqual(await position(),first);
+            assert(await pending.isVisible());
+            assert.equal(await resume.count(),0);
+            sendAccount();
+            sendPrivacy();
+            await resume.waitFor();
+            await signOut.waitFor();
+            assert.equal(await pending.count(),0);
+            assert.deepEqual(await position(),first);
+            assert(await page.getByTestId('active-mcp-workspace').evaluate(el=>el.clientWidth>0));
+            await shot('ready-'+width);
+        } finally {
+            sendAccount();
+            sendPrivacy();
+            await page.unroute(auth,accountRoute);
+            await page.unroute(privacy,privacyRoute);
+        }
+    }
+    await page.setViewportSize({width:1380,height:960});
+    // A failed account request must not inherit standalone privileges.
+    await page.route(auth,route=>route.fulfill({status:503,json:{}}),{times:1});
+    await page.reload();
+    const retry=page.getByRole('button',{name:'Retry account check'});
+    await retry.waitFor();
+    await page.getByTestId('header-incognito').waitFor();
+    assert.equal(await resume.count(),0);
+    await retry.click();
+    await resume.waitFor();
+    await page.route(auth,route=>route.fulfill({json:{...account,user:{...account.user,role:'viewer'}}}),{times:1});
+    await page.reload();
+    await signOut.waitFor();
+    await page.getByTestId('header-incognito').waitFor();
+    assert.equal(await resume.count(),0);
+}
+
 try {
     const sample = {
-        generated_at:'2026-12-17T13:15:00',
+        generated_at:'2026-12-17T13:15:00Z',
         discovery_step_status:{'analytics:recent_metric_activity':{status:'ok'},'analytics:recent_index_activity':{status:'ok'},'knowledge_objects:views':{status:'ok'}},
         discovery_metrics:{metric_activity:{status:'measured',checked_indexes:2,active_indexes:1},freshness:{status:'measured',stale_indexes:['billing','silent'],empty_indexes:['new']}},
         discovered_inventory:{indexes:['unmeasured','perf','gauge'],index_types:{
@@ -38,7 +113,8 @@ try {
             {kind:'knowledge_object',data:{name:'Payments overview',app:'Commerce',ko_type:'views','eai:data':'<query>`payments`</query>'}},
             {kind:'knowledge_object',data:{name:'payments',app:'Commerce',ko_type:'macros',definition:'index=billing'}},
             {kind:'knowledge_object',data:{name:'Login rate',app:'Security',ko_type:'saved_searches',search:'index=auth'}},
-            {kind:'knowledge_object',data:{name:'Payment alerts',app:'Commerce',ko_type:'saved_searches',disabled:'0',search:'index=billing'}},
+            {kind:'knowledge_object',data:{name:'Payment alerts',app:'Commerce',ko_type:'saved_searches',disabled:'0',search:'index=billing',
+                acl:{owner:'test_ops'},last_execution_at:'2026-12-17T13:00:00Z'}},
             {kind:'knowledge_object',data:{name:'Daily balances',app:'Commerce',ko_type:'saved_searches',disabled:'0',search:'`payments`'}},
             {kind:'knowledge_object',data:{name:'Old balances',app:'Commerce',ko_type:'saved_searches',disabled:'1',search:'index=silent'}},
             ...Array.from({length:107},(_,i)=>({kind:'knowledge_object',data:{
@@ -73,15 +149,104 @@ try {
         await welcome.waitFor({timeout:1800}).catch(()=>{});
         if(await welcome.isVisible()) await welcome.getByRole('button',{name:'Get Started'}).click();
         await page.getByTestId('workspace-tab-investigate').click();
-        await work.getByText('Inferred · billing via payments').first().waitFor();
+        await work.getByLabel('Search environment indexes').waitFor();
     };
+    // The demo server has no user. Give this browser an isolated navigation key.
+    const connection = '**/connection-info';
+    let storageKey = 'workbench-test-user';
+    const withKey = async route => {
+        const response = await route.fetch();
+        const json = await response.json();
+        json.workspace.storage_key = storageKey;
+        json.mcp = {configured:true};
+        json.status = 'partial';
+        await route.fulfill({response,json});
+    };
+    await page.route(connection,withKey);
     await open();
+    await work.getByText('Inferred · billing via payments').first().waitFor();
+    const impact = work.getByTestId('impact-review');
+    const impactRows = impact.getByTestId('impact-row');
+    const impactSelect = (label,value) => impact.getByLabel(label,{exact:true}).selectOption(value);
     const environmentSearch = work.getByLabel('Search environment indexes');
     await environmentSearch.fill('ILL');
-    await environmentSearch.press('Enter');
-    await work.getByText('Potential impact on billing').waitFor();
+    assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'');
+    await button('Use billing').click();
+    await work.getByText('Selected · billing').waitFor();
     assert.equal(await environmentSearch.inputValue(),'');
-    await work.getByLabel('Index',{exact:true}).selectOption('');
+    await work.getByText('Potential impact on billing').waitFor();
+    assert.match(await impact.getByTestId('impact-summary').innerText(),/3 potential consumers[\s\S]*1 direct · 2 via macro[\s\S]*2 enabled[\s\S]*1 state unknown[\s\S]*1 with owner recorded[\s\S]*1 with a dated run/);
+    assert.equal(await impactRows.count(),3);
+    await impactSelect('Reference path','macro');
+    assert.equal(await impactRows.count(),2);
+    await impactSelect('Enabled state','enabled');
+    assert.equal(await impactRows.count(),1);
+    await impact.getByText('Daily balances',{exact:true}).waitFor();
+    await impact.getByText(/Macro “payments” \[State unknown\] → billing/).waitFor();
+    await impactSelect('Available evidence','known');
+    await impact.getByText('No matches for these filters.').waitFor();
+    await impact.getByText('Reset list').click();
+    await impactSelect('Available evidence','run');
+    assert.equal(await impactRows.count(),1);
+    await impact.getByText('Owner · test_ops').waitFor();
+    await impact.getByText('Run evidence · 2026-12-17 13:00:00 UTC').waitFor();
+    await impact.getByText('Supporting definitions · 1').click();
+    await impact.getByText('payments',{exact:true}).waitFor();
+    await work.getByLabel('Index',{exact:true}).selectOption('large');
+    await impactSelect('Enabled state','disabled');
+    assert.equal(await impactRows.count(),10);
+    await impactSelect('Impact page','11');
+    await impact.getByText('Showing 101–107 of 107').waitFor();
+    assert.equal(await impactRows.count(),7);
+    await impact.getByText('Previous',{exact:true}).click();
+    await impact.getByText('Showing 91–100 of 107').waitFor();
+    await impactSelect('Enabled state','enabled');
+    await impact.getByText('Showing 1–1 of 1').waitFor();
+    await impact.getByText(/Coverage gaps ·/).click();
+    await impactSelect('Definition coverage','unresolved');
+    await impact.getByText('Check me',{exact:true}).waitFor();
+    await work.getByLabel('Index',{exact:true}).selectOption('billing');
+    await impact.getByText('Consumers · 3').waitFor();
+    await shot('impact-review');
+    assert.equal(await environmentSearch.inputValue(),'');
+    const resume = page.getByTestId('resume-work').getByRole('button',{name:'Resume investigation'});
+    await impactSelect('Reference path','macro');
+    await impactSelect('Enabled state','enabled');
+    await impactSelect('Available evidence','unknown');
+    await checkStartup(resume);
+    storageKey = 'different-workspace';
+    await page.reload({waitUntil:'networkidle'});
+    assert.equal(await resume.count(),0);
+    storageKey = 'workbench-test-user';
+    await page.reload();
+    await resume.click();
+    await work.getByText(/Restored filters in this tab/).waitFor();
+    assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'billing');
+    for (const [key,value] of [['Reference path','macro'],['Enabled state','enabled'],['Available evidence','unknown']]) {
+        assert.equal(await impact.getByLabel(key,{exact:true}).inputValue(),value);
+    }
+    await impact.getByText(/Coverage gaps ·/).click();
+    await impactSelect('Definition coverage','unresolved');
+    await page.reload();
+    await resume.click();
+    await work.getByText(/Restored filters in this tab/).waitFor();
+    assert.equal(await impact.getByLabel('Definition coverage').inputValue(),'unresolved');
+    await impact.getByText('Consumers · 3').click();
+    assert.equal(await impact.getByLabel('Reference path').inputValue(),'');
+    await page.evaluate(() => sessionStorage.setItem('dt-investigation:workbench-test-user',
+        JSON.stringify({snapshot:'0'.repeat(64),app:'',index:'billing'})));
+    await page.reload();
+    await resume.click();
+    await work.getByText(/report or available filters changed/).waitFor();
+    assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'');
+    await environmentSearch.fill('ILL');
+    await environmentSearch.press('Enter');
+    await page.reload();
+    await resume.click();
+    await work.getByRole('button',{name:'Clear filters'}).click();
+    assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('dt-investigation:workbench-test-user')),null);
+    await page.unroute(connection,withKey);
     await work.getByRole('button',{name:/silent · Quiet 1 reference · 0 enabled saved searches/}).waitFor();
     await work.getByRole('button',{name:/billing · Quiet 4 references · 2 enabled saved searches/}).click();
     await work.getByLabel(/Private note/).fill('Ask the billing team about the gap');
@@ -449,7 +614,7 @@ try {
     await outcomeVisible();
     await result.getByText('Inferred · billing via payments').waitFor();
     await result.getByText('Direct · billing').waitFor();
-    assert.equal(await result.getByText('Owner unavailable in this report').count(),2);
+    assert.equal(await result.getByText('Review ownership in Environment').count(),2);
     await shot('quiet');
     await button('Review in Environment').click();
     await work.getByText('Potential impact on billing').waitFor();
@@ -585,6 +750,13 @@ try {
     await work.getByText(/Evidence by object type/).click();
     await work.getByText('Companion · 1 in standard list').waitFor();
     await work.getByText('1 over limit').waitFor();
+    await work.getByLabel('Index',{exact:true}).selectOption('billing');
+    await impact.getByText('Consumers · 1').waitFor();
+    await impact.getByText(/Coverage gaps ·/).click();
+    await impactSelect('Definition coverage','partial');
+    await impact.getByText('Large view',{exact:true}).waitFor();
+    await impactRows.getByText('No verified path to billing',{exact:true}).waitFor();
+    await work.getByLabel('Index',{exact:true}).selectOption('');
     await work.getByText('Compare object evidence').click();
     await button('Compare with latest').click();
     await work.getByText(/lack matching Companion identities/).waitFor();

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{script_hash}}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Show How It Works · Splunk Discovery Tool</title>
+  <link rel="icon" href="data:,">
+  <style>{{styles}}</style>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v10H3zM14 3h7v5h-7zM3 17h7v4H3zM14 12h7v9h-7z"/></symbol>
+    <symbol id="files" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3zM3 11h18"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="local" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="1.5"/><path d="M2 20h20M9 10l2 2 4-4"/></symbol>
+    <symbol id="mode" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></symbol>
+    <symbol id="close-icon" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap top">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="m8 9 8 7-8 7m9 0h7" fill="none" stroke="var(--on-accent)" stroke-width="2.6"/></svg>
+        <span>Splunk Discovery Tool</span>
+        <strong>Show How It Works</strong>
+      </div>
+      <div class="tools">
+        <span class="offline"><svg class="icon"><use href="#local"/></svg>Offline · Synthetic data</span>
+        <button id="theme" aria-label="Use dark theme"><svg class="icon"><use href="#mode"/></svg></button>
+      </div>
+    </div>
+    <nav class="wrap" aria-label="Walkthrough">
+      <a href="#discover"><span>01</span> Discover</a>
+      <a href="#investigate"><span>02</span> Investigate</a>
+      <a href="#create"><span>03</span> Create</a>
+    </nav>
+  </header>
+  <noscript>Enable JavaScript to explore this offline example.</noscript>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <div class="eyebrow"><span id="topic">Web traffic</span> <span id="step"></span></div>
+        <h1 tabindex="-1"></h1>
+      </div>
+      <button id="browse" aria-haspopup="dialog"><svg class="icon"><use href="#files"/></svg>Example files</button>
+    </div>
+    <div id="examples" role="group" aria-label="Investigation examples" hidden>
+      <a class="button" href="#investigate">Web traffic</a>
+    </div>
+
+    <section data-workflow="discover" aria-label="Discover" hidden>
+      <article>
+        <h2>Index dependencies</h2>
+        <p>Choose a search or dashboard to trace its source.</p>
+        <div class="map">
+          <div class="node origin"><svg class="icon"><use href="#database"/></svg><small>Event index</small><b id="index"></b></div>
+          <div class="wire branch" aria-hidden="true"></div>
+          <button class="node" id="via"><svg class="icon"><use href="#search"/></svg><small>Saved search</small><b></b></button>
+          <button class="node" id="direct"><svg class="icon"><use href="#search"/></svg><small>Saved search</small><b></b></button>
+          <div class="wire link" aria-hidden="true"></div>
+          <button class="node" id="dashboard"><svg class="icon"><use href="#grid"/></svg><small>Dashboard</small><b></b></button>
+        </div>
+        <div class="legend"><span id="direct-count"></span><span id="inferred-count"></span></div>
+        <details>
+          <summary>How does Discovery find these links?</summary>
+          <p>Discovery can ask Splunk for object definitions through the Model Context Protocol (MCP).
+            The MCP connection determines what the Splunk user can see. Discovery follows explicit references
+            in those definitions. A hidden or missing definition leaves a gap in the map.</p>
+        </details>
+      </article>
+      <aside>
+        <div aria-live="polite">
+          <div class="eyebrow" id="relationship"></div>
+          <h2 id="object-name"></h2>
+          <p id="object-path"></p>
+          <pre id="object-code" class="snippet"></pre>
+        </div>
+        <p>A definition shows a dependency. It cannot tell you who used the object or when it last ran.</p>
+        <button data-file="report">Inspect report</button>
+      </aside>
+    </section>
+
+    <article id="impact" hidden>
+      <div class="row"><div class="eyebrow">Separate exercise · Synthetic report</div>
+        <button data-file="impact" class="minimal">Inspect impact report</button></div>
+      <h2 tabindex="-1" id="impact-title"></h2>
+      <p>Which enabled search needs an owner check? Trace its path and decide what you can say about execution.</p>
+      <div id="impact-list"></div>
+      <details>
+        <summary>Check my answer and review an unsent note</summary>
+        <p>Daily errors uses the web_source macro. Its owner and execution history are unknown.
+          Only Error watch has a dated run. That run cannot tell us if anyone opened Web health.
+          Legacy volume is disabled. Team overview needs inspection before we can tell whether it uses web_demo.</p>
+        <p><b>Unsent note</b> · The report shows three enabled potential consumers of web_demo.
+          Can the app administrator confirm who owns Daily errors, check its recent runs and review
+          the missing Team overview definition before the change?</p>
+      </details>
+    </article>
+
+    <section data-workflow="investigate" aria-label="Investigate" hidden>
+      <article>
+        <div class="row"><h2>Try a search</h2><button class="minimal" data-copy="spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button></div>
+        <div class="controls">
+          <label>Search variation
+            <select id="variation">
+              <option value="service">Group by service</option>
+              <option value="rate">Calculate failure rate</option>
+              <option value="time">Group by 15 minutes</option>
+              <option value="limited">Limit to two rows</option>
+            </select>
+          </label>
+          <fieldset id="window">
+            <legend>Time window · Use arrow keys to change</legend>
+            <div>
+              <label><input type="radio" name="window" value="hour" checked>Full hour</label>
+              <label><input type="radio" name="window" value="first">First 30 min</label>
+              <label><input type="radio" name="window" value="last">Last 30 min</label>
+            </div>
+          </fieldset>
+        </div>
+        <pre id="spl" class="snippet"></pre>
+        <p id="scope" aria-live="polite"></p>
+        <p id="coverage" role="status"></p>
+        <table>
+          <caption>Bars show each row’s share of its column. Select a row to see its events.</caption>
+          <thead><tr><th id="dimension" scope="col">Service</th><th scope="col">Requests</th><th scope="col">Failures</th><th scope="col">Rate</th></tr></thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+        <div class="actions">
+          <button data-file="events">All events</button>
+          <button data-file="request">MCP request</button>
+          <button data-file="response">MCP response</button>
+        </div>
+        <details id="search-help">
+          <summary>How does this SPL work?</summary>
+          <p><code>index=web_demo</code> selects the synthetic traffic. Each event represents one request.
+            The time window includes its start and excludes its end. Copy SPL copies only the query.</p>
+          <p id="commands"></p>
+          <p><code>count</code> counts events. <code>sum(is_error)</code> counts failures because
+            this field is 1 for a failure and 0 for a success. Check those assumptions before adapting the search.</p>
+        </details>
+        <details id="mcp-help">
+          <summary>What goes through MCP?</summary>
+          <p>In this example, <code>tools/call</code> passes SPL, time bounds and a row limit to
+            <code>splunk_run_query</code>. The request and response have the same ID.
+            No connection or user is involved. A live gateway can use different argument names
+            and runs under the authenticated Splunk identity.</p>
+          <p id="exchange"></p>
+          <p>Check completion, warnings and limits on a live search. A successful response alone cannot prove coverage.</p>
+        </details>
+      </article>
+      <aside>
+        <div class="eyebrow">From events to rows</div>
+        <div aria-live="polite">
+          <h2 id="service-name"></h2>
+          <p id="calculation"></p>
+          <div id="events" aria-hidden="true"></div>
+          <div class="legend"><span>Success</span><span>Failure</span></div>
+        </div>
+        <p id="grouping"></p>
+        <details id="interpretation" open>
+          <summary>What can I conclude?</summary>
+          <p id="finding"></p>
+          <p id="next-check"></p>
+        </details>
+      </aside>
+    </section>
+
+    <section data-workflow="challenge" aria-label="Investigation exercise" hidden>
+      <article>
+        <div class="row">
+          <h2>Compare the evidence</h2>
+          <div class="share-check">
+            <button class="minimal" data-copy="check-link">Copy link</button>
+            <button data-copy="check-note"><svg class="icon"><use href="#copy"/></svg>Copy handoff</button>
+          </div>
+        </div>
+        <p id="check-warning" role="status" hidden></p>
+        <div id="checks" role="group" aria-label="Evidence checks" aria-describedby="checks-help"></div>
+        <div id="baseline" role="group" aria-label="Compare with" aria-describedby="checks-help"></div>
+        <span id="checks-help" hidden>Use the arrow keys to switch checks in either group.</span>
+        <div class="actions" id="evidence-actions" role="group" aria-label="Selected check">
+          <button data-file="activity">Sample batches</button>
+          <button data-file="request">MCP request</button>
+          <button data-file="response">MCP response</button>
+          <button data-copy="case-spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button>
+        </div>
+        <div id="observation" aria-live="polite" aria-atomic="true"></div>
+        <p id="case-note"></p>
+        <details id="raw-comparison">
+          <summary>Compare raw MCP requests and responses</summary>
+          <div id="exchanges"></div>
+        </details>
+        <details>
+          <summary>How can I reproduce this check?</summary>
+          <p>Each sample row represents a batch of identical events. Count its <code>events</code> only when
+            <code>_time</code> falls inside the window (start included, end excluded) and <code>_indextime</code>
+            is at or before the observation. Times in the files are Unix seconds.</p>
+          <p>Match the request and response IDs to trace each simulated MCP call. The observation time belongs
+            to the exercise. A live result also depends on the user's access, search completion and warnings.</p>
+          <button data-file="bundle">Inspect full example</button>
+        </details>
+        <textarea id="manual-copy" aria-label="Copy this text" rows="5" readonly hidden></textarea>
+      </article>
+      <aside>
+        <div class="eyebrow">Challenge the claim</div>
+        <h2 id="claim"></h2>
+        <p>Compare the checks. Which conclusion does the evidence support?</p>
+        <div id="choices" role="group" aria-labelledby="claim"></div>
+        <div id="explanation" role="status" aria-atomic="true"></div>
+        <button id="review-check" hidden></button>
+        <button class="minimal" id="retry">Start over</button>
+      </aside>
+    </section>
+
+    <section data-workflow="create" aria-label="Create" hidden>
+      <article>
+        <div class="row"><h2>Web traffic</h2><span class="tag">Preview only</span></div>
+        <p>This preview always uses the full hour grouped by service. Choose a panel to trace its values.</p>
+        <div id="panels"></div>
+        <details>
+          <summary>How would I build this in Splunk?</summary>
+          <p>With Constellation enabled, start in chat or a report. Inspect the source through MCP and
+            check that the grouped fields match the plan. Review the four panels before selecting
+            Create Dashboard. Follow the returned links to open the Studio dashboard and edit the draft in Constellation.</p>
+        </details>
+      </article>
+      <aside>
+        <div aria-live="polite">
+          <div class="eyebrow">Panel calculation</div>
+          <h2 id="panel-title"></h2>
+          <p id="panel-description"></p>
+          <pre id="formula" class="snippet"></pre>
+        </div>
+        <p>Panel JSON shows the values behind this preview. It is a teaching example, separate from a Dashboard Studio definition. Nothing is saved.</p>
+        <div class="actions">
+          <button data-file="panels">Panel JSON</button>
+          <button data-file="request">Source query</button>
+        </div>
+      </aside>
+    </section>
+    <footer>
+      <a class="button" id="back"><svg class="icon"><use href="#arrow"/></svg><span></span></a>
+      <a class="button primary" id="next"><span></span><svg class="icon"><use href="#arrow"/></svg></a>
+    </footer>
+    <p class="note">This walkthrough uses local files only. It never connects to Splunk, MCP or an AI provider.</p>
+  </main>
+  <dialog aria-labelledby="files-title">
+    <div class="row"><h2 id="files-title">Example files</h2>
+      <button id="close" aria-label="Close example files" autofocus><svg class="icon"><use href="#close-icon"/></svg></button>
+    </div>
+    <p id="source"></p>
+    <div class="row">
+      <select aria-label="Example file"></select>
+      <button data-copy="file"><svg class="icon"><use href="#copy"/></svg><span id="copy-file-label">Copy</span></button>
+    </div>
+    <div id="batches" hidden>
+      <p>Each row is a batch. Compare when the events occurred with when they were indexed. Unix seconds appear below each UTC time.</p>
+      <div id="batch-scroll" tabindex="0" role="region" aria-label="Sample batches">
+        <table aria-label="Event and index times">
+          <thead><tr><th scope="col">Index</th><th scope="col">Event time · _time</th><th scope="col">Indexed at · _indextime</th><th scope="col">Events</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <button id="toggle-csv" class="minimal" aria-expanded="false" aria-controls="file manual-csv">Show original CSV</button>
+      <textarea id="manual-csv" aria-label="Original CSV for manual copying" rows="5" readonly hidden></textarea>
+    </div>
+    <pre id="file" class="snippet" tabindex="0"></pre>
+    <p class="note">Reuse the example under the MIT license included in this list.</p>
+  </dialog>
+  <div id="feedback" role="status"></div>
+  <script type="application/json" id="example">{{example}}</script>
+  <script>{{script}}</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "discover": {
+    "index": "web_demo",
+    "direct": ["Error watch", "Request volume"],
+    "inferred": [{"name": "Web health", "via": "Error watch"}]
+  },
+  "investigate": {
+    "earliest": "2026-01-01T10:00:00Z",
+    "latest": "2026-01-01T11:00:00Z",
+    "rows": [
+      {"service": "cart", "requests": 40, "failures": 2},
+      {"service": "catalog", "requests": 20, "failures": 1},
+      {"service": "checkout", "requests": 60, "failures": 6}
+    ],
+    "requests": 120,
+    "failures": 9,
+    "failure_rate_pct": 7.5
+  },
+  "create": {
+    "preview_only": true,
+    "panels": [
+      {"title": "Requests", "type": "single", "value": 120},
+      {"title": "Failures", "type": "single", "value": 9},
+      {"title": "Failures by service", "type": "bar", "values": {"checkout": 6, "cart": 2, "catalog": 1}},
+      {"title": "Failure rate (%)", "type": "bar", "values": {"checkout": 10.0, "cart": 5.0, "catalog": 5.0}}
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "apiVersion": "discovery.example/v1",
+  "id": "potential-impact",
+  "version": "1.0.0",
+  "title": "Review potential impact",
+  "mode": "offline",
+  "synthetic": true,
+  "workflows": {"discover": "Which consumers should I check before changing web_demo?"},
+  "inputs": {"report": "report.json"},
+  "expected": "expected-results.json"
+}

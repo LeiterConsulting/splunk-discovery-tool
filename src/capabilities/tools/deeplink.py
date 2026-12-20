@@ -13,8 +13,13 @@ from capabilities.models import CapabilityConfig, CapabilityDefinition
 class SplunkDeepLinkProvider:
     """Build Splunk Web links from capability config and MCP connection context."""
 
-    _probe_path = "/en-US/account/login"
     _probe_user_agent = "DT4SMS Deeplink Probe/1.0"
+
+    @staticmethod
+    def _localized_base(base: str) -> str:
+        """Preserve reverse proxy paths and the selected Splunk Web locale."""
+        last = urlsplit(base).path.rsplit("/", 1)[-1]
+        return base if re.fullmatch(r"[a-z]{2}-[A-Z]{2}", last) else base + "/en-US"
 
     def __init__(self, config: CapabilityConfig, definition: CapabilityDefinition, mcp_url: Optional[str] = None):
         self.config = config
@@ -96,8 +101,8 @@ class SplunkDeepLinkProvider:
             },
             quote_via=quote,
         )
-        path = f"/en-US/app/{quote(app_name, safe='')}/search"
-        url = f"{base_url}{path}?{query_string}"
+        path = f"/app/{quote(app_name, safe='')}/search"
+        url = f"{self._localized_base(base_url)}{path}?{query_string}"
 
         return {
             "type": "search",
@@ -164,7 +169,7 @@ class SplunkDeepLinkProvider:
 
         attempts = []
         for index, candidate in enumerate(candidates):
-            probe_url = f"{candidate}{self._probe_path}"
+            probe_url = f"{self._localized_base(candidate)}/account/login"
             attempt = {
                 "base_url": candidate,
                 "probe_url": probe_url,
@@ -197,11 +202,11 @@ class SplunkDeepLinkProvider:
 
     @staticmethod
     def normalize_search_query(spl_query: Any) -> str:
-        query = re.sub(r"\s+", " ", str(spl_query or "")).strip()
+        query = str(spl_query or "").strip()
         if not query:
             return ""
         lowered = query.lower()
-        if lowered.startswith("search ") or query.startswith("|"):
+        if re.match(r"search\s", lowered) or query.startswith("|"):
             return query
         return f"search {query}"
 
@@ -319,8 +324,8 @@ class SplunkDeepLinkProvider:
             return urlunsplit((final_parsed.scheme, final_parsed.netloc, requested_path, "", "")).rstrip("/")
 
         final_path = final_parsed.path.rstrip("/")
-        marker_index = final_path.lower().find(cls._probe_path.lower())
-        base_path = final_path[:marker_index] if marker_index >= 0 else ""
+        login = re.search(r"/[a-z]{2}-[A-Z]{2}/account/login$", final_path)
+        base_path = final_path[:login.start()] if login else ""
         return urlunsplit((final_parsed.scheme, final_parsed.netloc, base_path.rstrip("/"), "", "")).rstrip("/")
 
     def _probe_url(self, probe_url: str, timeout_seconds: float = 1.5, verify_ssl: bool = True) -> Dict[str, Any]:

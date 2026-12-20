@@ -493,12 +493,27 @@ async function main() {
         await card.locator('button.ui-link', { hasText: 'Check Again' }).first().click();
         await waitForSupport(card, 'potential');
 
+        assert((await card.getByTestId('capability-health').innerText()).includes('Tools unavailable'),
+            'A locally enabled package must reflect missing tools on the current connection.');
+        assert(!/installed and ready/i.test(await card.innerText()),
+            'The local health message must not contradict the connection badge.');
+        await card.getByTitle('View details').click();
+        const unavailableDetail = page.getByRole('dialog', {name: 'Splunk Dashboards'});
+        const statusText = await unavailableDetail.innerText();
+        assert(statusText.includes('Tools unavailable') && !/installed and ready|available now/i.test(statusText),
+            'The detail dialog must distinguish installation from authoring on this connection.');
+        await unavailableDetail.getByRole('button', {name:'Close', exact:true}).first().click();
+
         // While the tools are missing, a chat request explains what to install instead of drafting a plan.
-        let reply = await sendChat(page, 'Create a dashboard of web errors');
+        let reply = await sendChat(page, 'Could I get a dashboard for index=web over the last hour?');
         const potentialReply = await reply.innerText();
         assert(potentialReply.includes('does not offer the dashboard tools yet'), `The chat reply should explain the missing tools, got: ${potentialReply}`);
         assert(await reply.locator('a[href="https://github.com/LeiterConsulting/constellation/releases"]').count() === 1, 'The chat reply should link to Constellation releases.');
         assert(await page.getByTestId('chat-dashboard').count() === 0, 'No plan card should appear while the tools are missing.');
+        assert(potentialReply.includes('SPL for individual panels') && potentialReply.indexOf('Constellation') < potentialReply.indexOf('SPL for individual panels'));
+        const starters = await sendChat(page, 'Yes, please');
+        assert(((await starters.innerText()).match(/index=web earliest=-1h latest=now/g) || []).length === 4,
+            'A quick acceptance should return four panel searches for the requested index and hour.');
         assert(!fakeMcp.state.calls.some((call) => call.name.startsWith('constellation_')), 'Missing tools should prevent the authoring check.');
         await verifyHistoricalChat(page);
         await page.getByRole('button', { name: 'Close chat' }).first().click();
@@ -809,7 +824,9 @@ async function main() {
             const state = JSON.parse(localStorage.getItem(key));
             state.chatMessages = [1,2,3].map(n => ({
                 type:'assistant', id:'sample-'+n, content:'Grouped operational results '+n,
-                ...(n===2 ? {spl_in_text:query} : {spl_query:query}),
+                ...(n===2 ? {spl_in_text:query} : {spl_query:query, search_evidence:{
+                    tool:'splunk_run_query', state:'returned', rows:n, bounds:{earliest_time:'-7d', latest_time:'now'},
+                }}),
                 visualization_spec:{chart_type:'bar',x_field:'label',y_field:'count',point_count:n,
                     points:['a','b','c'].slice(0,n).map((label,i)=>({label,value:i+1}))}
             }));
@@ -825,6 +842,7 @@ async function main() {
         assert(await invite.count()===1,'Offer one comparison with at least three plotted labels.');
         await invite.getByRole('button',{name:'Draft dashboard request'}).click();
         const draftInput = page.getByLabel('Chat message input');
+        assert((await draftInput.inputValue()).includes('-7d to now'), 'Preserve the executed search window.');
         assert((await draftInput.inputValue()).includes(source),'The unsent draft should preserve the executed source.');
         await draftInput.fill('');
         await page.getByRole('button', { name: 'Close chat' }).first().click();

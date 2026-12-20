@@ -2441,6 +2441,22 @@ class DiscoveryEngine:
     # Discovery steps
     # ------------------------------------------------------------------
 
+    async def event_index_choices(self) -> List[str]:
+        """Read just the live index inventory, with caller-checked types when Companion is available."""
+        await self._refresh_available_tools()
+        indexes = await self._fetch_spec("indexes")
+        if indexes.status != "ok":
+            raise ValueError("Index inventory unavailable")
+        users = await self._fetch_spec("users")
+        caller = users.rows[0] if users.status == "ok" and len(users.rows) == 1 else {}
+        rows = await companion_objects.inventory(
+            self, "indexes", indexes, str(caller.get("name") or caller.get("username") or "")
+        )
+        return sorted({
+            row["name"] for row in rows if isinstance(row.get("name"), str)
+            and row.get("datatype") == "event" and str(row.get("disabled")).lower() in ("0", "false")
+        }, key=str.casefold)
+
     async def _discover_indexes(self) -> List[Dict[str, Any]]:
         """Discover detailed information about all indexes."""
         if "indexes" in self._inventory:

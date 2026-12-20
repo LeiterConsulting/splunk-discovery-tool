@@ -1,0 +1,39 @@
+{
+  "claim": "“Neither jobs_demo nor _internal had any events.”",
+  "checks": [
+    {
+      "id": "rank",
+      "label": "Top two",
+      "note": "The search ranks matching indexes by count. The head command keeps two rows before MCP receives the result."
+    },
+    {
+      "id": "scope",
+      "label": "Remove head",
+      "note": "jobs_demo appears in third place. In this example index=* covers the visible non-internal indexes. It still leaves out _internal."
+    },
+    {
+      "id": "direct",
+      "label": "Name _internal",
+      "note": "The same user can search _internal by name. This check counts events in just that index over the original time window."
+    }
+  ],
+  "choices": [
+    {
+      "id": "limit",
+      "label": "MCP dropped two rows.",
+      "hint": "Compare the row limit with head 2 in the SPL. Then remove head."
+    },
+    {
+      "id": "scope",
+      "label": "Ranking hid one index. The wildcard missed the other.",
+      "hint": ""
+    },
+    {
+      "id": "quiet",
+      "label": "Both indexes were quiet.",
+      "hint": "Look at the third row after removing head. Then check _internal by name."
+    }
+  ],
+  "interpretation": "jobs_demo had 12 events below the cutoff. The direct count found 240 in _internal. Absence from a ranked list cannot establish zero activity.",
+  "next_check": "Check the user’s index access and search the specific index over the same window. Verify completion before interpreting an empty result."
+}

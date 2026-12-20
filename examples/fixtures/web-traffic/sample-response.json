@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": "web-traffic-1",
+  "result": {
+    "isError": false,
+    "structuredContent": {
+      "status_code": 200,
+      "results": [
+        {"service": "cart", "requests": 40, "failures": 2},
+        {"service": "catalog", "requests": 20, "failures": 1},
+        {"service": "checkout", "requests": 60, "failures": 6}
+      ]
+    }
+  }
+}

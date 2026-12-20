@@ -974,6 +974,29 @@ class KnowledgeLibraryApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertIn("turned off", response.json()["detail"])
 
+    def test_unset_download_preference_keeps_existing_discovery_and_docs_offline(self):
+        self._write_discovery(make_blueprint())
+        service = web_app.knowledge_library_service
+        fill_doc_index(service.docs)
+        path = self.config_manager.config_path
+        for settings in ({}, {"library": {}}, {"library": None}, {"library": {"allow_online_sources": None}}):
+            with self.subTest(settings=settings), mock.patch.object(service, "start_refresh") as start:
+                # Exercise an upgrade in the temporary installation, including a nondefault setting.
+                path.write_bytes(self.config_manager._encrypt({"server": {"port": 8999}, **settings}))
+                web_app.config_manager = ConfigManager(str(path))
+                self.assertEqual(web_app.config_manager.get().server.port, 8999)
+                status = self.client.get("/api/knowledge-library/status").json()
+                self.assertTrue(status["profile"]["available"])
+                self.assertIs(status["settings"]["allow_online_sources"], False)
+                self.assertIsNone(status["refresh"]["auto_started"])
+                for sources in (None, ["docs"]):
+                    refresh = self.client.post("/api/knowledge-library/refresh", json={"sources": sources})
+                    self.assertEqual(refresh.status_code, 409)
+                local = self.client.post("/api/knowledge-library/search", json={"query": "replication factor"})
+                self.assertEqual(local.status_code, 200)
+                self.assertTrue(local.json()["results"])
+                start.assert_not_called()
+
     def test_turning_on_online_sources_saves_and_starts_the_first_download(self):
         with mock.patch.object(web_app.knowledge_library_service, "start_refresh", return_value={}) as start:
             response = self.client.post("/api/knowledge-library/settings", json={"allow_online_sources": True})

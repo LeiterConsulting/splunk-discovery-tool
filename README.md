@@ -2,15 +2,23 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Current version](https://img.shields.io/badge/version-3.5.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)
+[![Review version](https://img.shields.io/badge/version-3.6.0-blue.svg)](docs/PUBLICATION_REVIEW_3_6.md)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
+
+**Local review build 3.6.0** includes Show How It Works, reusable MIT examples and interactive SPL cards. See the [publication review](docs/PUBLICATION_REVIEW_3_6.md) and [upgrade and rollback instructions](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) before testing this checkout.
 
 **Current release [3.5.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)** (December 19, 2026) brings saved reports into Chat. Pick a report or compare two from the same connection, then follow the citations back to the evidence. Use [Investigate](docs/INVESTIGATE.md) to trace index consumers, review coverage and run local modules.
 
 [Discovery Companion 0.4.6 for Splunk](discovery-companion/README.md) adds caller-scoped dependency evidence and bounded Index Freshness checks. [Constellation](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards from Chat and Report. Both integrations are optional and work independently.
 
 See the [release notes](CHANGELOG.md#350---2026-12-19), [upgrade and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back) and [verification results and limits](docs/PUBLICATION_REVIEW_3_5.md).
+
+**Try [Show How It Works](examples/README.md) offline.** Open [show-how-it-works.html](src/static/show-how-it-works.html) from your checkout in a browser. Trace an index dependency, explore 120 synthetic requests and preview a four-panel dashboard. Try the two-row limit to see how a missing service changes the answer. The page works without an installation, account or server.
+
+Under **Investigate**, [challenge three conclusions](examples/README.md#challenge-a-conclusion) about a missing index, a changing count and a possible outage. Compare the SPL, MCP exchanges and synthetic events before deciding what the evidence supports.
+
+**Build your own investigation.** Start with [12 MIT-licensed examples](examples/recipes/README.md), or try [shifting a five-minute alert by two minutes](examples/recipes/README.md#would-a-five-minute-alert-catch-the-burst). The [portable kit](examples/README.md#export-a-portable-kit) runs on standard-library Python 3.11+ without a Discovery account or a Splunk connection.
 
 ## ✨ What's Included
 
@@ -21,7 +29,7 @@ See the [release notes](CHANGELOG.md#350---2026-12-19), [upgrade and rollback pr
 - **Chat goals**: set a goal, and the AI model breaks it into questions, tracks which ones your answers settle, and suggests what to ask next. The Goal Library keeps goals, tracked questions, and saved chats
 - **Settings tuned to the model**: model profiles, ranking, and auto-tuning for hosted and local models. Chat Settings start from the model's tuning and show each value as Auto or Custom
 - **Knowledge library**: the environment profile from discovery, Splunk Security Content, Splunkbase records, and help.splunk.com documentation for your Splunk version and installed apps, downloaded for offline search, with a coverage scorecard and library packs for servers without internet access
-- **Splunk Dashboards** (optional capability): ask in chat or select Create Dashboard on a report, inspect the source, and review the panel outline. Constellation creates a private Splunk Dashboard Studio dashboard and an editable draft as your Splunk user. Connections without the dashboard tools show setup links. [Setup and verified compatibility](docs/SPLUNK_DASHBOARDS.md)
+- **Splunk Dashboards** (optional capability): ask in chat or select Review dashboard plan on a report, inspect the source, and review the panel outline. Constellation creates a private Splunk Dashboard Studio dashboard and an editable draft as your Splunk user. Connections without the dashboard tools show setup links. [Setup and verified compatibility](docs/SPLUNK_DASHBOARDS.md)
 - **Knowledge Base** (optional capability): managed knowledge assets, the SPL Library, and context previews. Discovery and AI summaries update its index after saving, and a Reindex needed notice shows when other sources change
 - **Index Freshness** shows event counts, age, and verified job evidence for an approved local index. Reloading a pending check looks up the original job. No AI model is involved.
 - **Check capabilities** on a saved MCP server in Settings checks the catalog, token identity and Companion readiness without switching servers or running a search.
@@ -75,11 +83,11 @@ git pull
 .\install.ps1 -Restart
 ```
 
-Settings, keys, and `output/` stay in the install folder. Before moving between 3.1.0 and 3.5.0, follow the [backup and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back). It covers the encrypted profile vault, user assignments, reports and Knowledge Base.
+Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the procedure for [3.5.0 and the 3.6 review build](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
 
 ## ⚙️ First-Time Configuration
 
-1. Open the app at the startup URL shown in the console (default `http://localhost:8003`) and select **Set Up Connections** on the welcome screen, or open Settings (gear icon)
+1. Open the startup URL shown in the console (default `http://localhost:8003`). Choose **Set Up Connections** on the welcome screen or open **Settings**. In the 3.6 development build, a configured MCP connection skips the introduction. To revisit it, choose **Settings → Appearance → Show Welcome Screen**.
 2. On **Settings > Connections**:
    - **Add MCP Server**: the MCP URL (for example `https://<splunk-host>:8089/services/mcp`), token, SSL verification, and an optional CA bundle file. Select **Test Connection**, then save
    - **Add AI Model**: provider, API key, endpoint URL (when required), and model. Select **Fetch Models** for a ranked list with a recommendation, then **Test Connection & Auto-Configure**, then save
@@ -107,6 +115,7 @@ The header holds the connection status, Chat, sign-in, and Settings. Each tab ke
 
 - **Overview**: Discovery status, key numbers, the top three next steps, what changed in your Splunk data, the runbook, and report packages
 - **Findings**: The full next-step lists for admins, analysts, and executives, the environment profile, key evidence, and patterns
+- **Investigate** lets you [review potential impact](docs/INVESTIGATE.md#review-potential-impact), follow references through macros and saved searches, and identify gaps in the latest report.
 - **Discovery**: Run discovery, follow each stage, and open saved reports and summaries
 - **Knowledge Base**: Library health (how well public Splunk references, Splunkbase, and versioned docs cover your environment, with gaps to fix), searchable Splunk documentation for your versions and installed apps, managed knowledge assets, the SPL Library, reusable query evidence, and context previews
 - **Capabilities**: Optional add-ons for the knowledge base, exports, charts, Splunk search links, and Splunk dashboards. Each can be installed, turned on or off, tested, and removed (by admins when sign-in is on)
@@ -114,6 +123,10 @@ The header holds the connection status, Chat, sign-in, and Settings. Each tab ke
 - **Chat and Summary**: Investigation chat, which opens as a Chat tab or in a window, plus the runbook and summary views when you need more detail
 
 ## 💬 Chat, Goals, and Chat Settings
+
+In the **3.6 development build**, open a [live SPL card](docs/INVESTIGATE.md#run-an-spl-card) to check the connection and time range. **Run now** flips the card to a result. **Replay original window** uses the recorded times when available. Switch views, inspect the table or expand the card without running the search again. **Show SPL** returns to the query.
+
+On a [bucket size card](docs/INVESTIGATE.md#which-index-is-largest), **Run now** sums storage for buckets overlapping the selected window. Use **Check total index sizes** to rank the indexes visible to your connection by their current stored size.
 
 Chat helps you understand what Splunk collected, who uses the data, where coverage is uncertain, and what to check next. Choose a **Source** above the message box when saved runs are available.
 
@@ -124,6 +137,36 @@ Chat helps you understand what Splunk collected, who uses the data, where covera
 Two-report answers use the selected files directly, without a live search or model call. They separate overall rates from activity on indexes checked in both 24-hour windows. An index seen in just one window has no comparable activity in the other. Ask about a specific index, event counts, object definitions or saved recommendations for more detail. Missing identities or incomplete measurements limit what can be inferred.
 
 A saved run stays selected after a reload in the same workspace. Switching sources starts separate model context and keeps the visible transcript. In report-only mode Chat reads the registered intelligence blueprint for that run. It can quote recorded facts directly and send selected excerpts to the configured model for interpretation under the existing Incognito policy. It skips live tools, other reports and the general Knowledge Base. Return to **Latest + live** to check whether a finding still applies.
+
+To check a live answer, open **Search that ran** or **Searches (2)**. Each search has its own SPL, time range, row count and coverage note. For example, a baseline can return one row measuring 1,260 events in a week and an incomplete daily result. The daily count is unknown. A measured zero requires an explicit count.
+
+For a new inventory search such as “top indexes last hour,” **Open original in Splunk** uses the recorded start and end times. **Rerun last 1h in Splunk** moves the window forward to now. Results can change even with fixed times as more data arrives. Older searches with relative times offer a rerun only. Copying SPL alone leaves out the time picker and gateway row limits.
+
+The reply and **In this chat** show preview counts before you open a chart. **Chart · 8 of 10** means the chart displays eight of the ten returned groups or time buckets. **Chart · 8 shown** means the total is unknown. Neither label establishes complete coverage. The ranking searches `index=*` and displays up to 25 groups. An internal index can have events even when it is absent from the list.
+
+After a reload, **Overview → Continue where you left off** can reopen the current connection’s chat or [restore investigation filters](docs/INVESTIGATE.md#return-to-an-investigation) without repeating a Splunk search.
+
+To check a specific index in **Latest + live**, ask **top indexes last hour**. Select **Check another index**, search for an enabled event index such as `_internal`, choose it and review the SPL and UTC interval. **Count in original window** uses the same connection and exact timestamps. **Open direct check in Splunk** lets you repeat the check when Splunk Web links are enabled. A missing or partial count leaves activity unknown. A measured zero applies only to the events visible to this account.
+
+The picker requires live index type and enabled status from the gateway or Discovery Companion. It excludes metrics, disabled indexes and unknown types. Run a new ranking if the original reply predates this feature or the connection credentials changed.
+
+### Hand an index investigation to the next shift
+
+In **Latest + live**, ask **top indexes last hour** or **baseline check for index=_internal**. Choose **Copy for handoff** beside the reply’s search controls. A preview shows the recorded observations, fixed UTC intervals, SPL, limits and a suggested next check. A potential consumer comes from a dated report definition. Confirm that it actually ran before reporting an impact.
+
+Use **Check another index** to investigate an omission. Repeating a direct count for the same index on that ranking keeps the first and latest measurements together. Selecting another index starts a new comparison. Missing rows never count as a measured zero. A baseline keeps the daily and weekly windows separate.
+
+1. Leave **Mask names and omit links** checked for a copy with stand-ins. When permitted, clear it to share the real connection, names and available Splunk Web links with an authorized colleague. Each link contains the original search and identifies the server.
+2. Optionally add a brief operator note and select **Update preview**. Keep credentials, sensitive data and raw events out of the note.
+3. Review the exact text and select **Copy handoff**. The recipient uses their own Splunk permissions. A later search over the same timestamps may find new arrivals.
+
+Incognito requires a masked handoff. This also applies to observations originally taken under Incognito. Only new recorded index searches support this action. The note stays out of chat history and is discarded when the preview closes.
+
+After a reload, **Overview** checks account access and Incognito before offering **Resume chat** or **Resume investigation**. Investigation filters apply in the same tab for the same account, connection and report. Select **Clear filters** to start over. Incognito disables this recovery.
+
+**Save to Library** keeps separate Chat entries for the same SPL over different windows. Selecting a chart point opens details for that point. Its search actions use the full source query.
+
+A dashboard suggestion requires a single eligible search with a supported window. A warning about partial, empty, capped or unconfirmed results stays visible when you reopen Chat. Review the scope before making a dashboard from any ranking.
 
 - **Layout**: chat opens as a Chat tab. On wide screens, a side column next to the conversation holds the goal and **In this chat**. The window button in the chat header shows chat in a window instead, and the app remembers your choice
 - **Answers**: replies are formatted with headings, lists, tables, and code. The search that ran, the steps taken, charts, and evidence sit behind buttons under each reply, and a suggested next action runs as soon as you select it. Each reply has **Copy**, the download button in the chat header saves the whole chat as Markdown, and **Stop** ends an answer early
@@ -172,9 +215,10 @@ See [docs/INCOGNITO_MODE.md](docs/INCOGNITO_MODE.md) for what is replaced, how r
 
 Discovery Tool and Constellation each run independently. Together, they can turn the investigation in your current chat or an open discovery report into a Splunk Dashboard Studio dashboard. The optional integration uses a Constellation build with dashboard tools registered in the Splunk environment's MCP Server. [Constellation repository](https://github.com/LeiterConsulting/constellation) · [Splunk MCP Server](https://splunkbase.splunk.com/app/7931)
 
-- **Ask in chat** ("Create a dashboard that tracks failed logins in index main") or select **Create Dashboard** on a report. The app drafts a plan with the data source, time range, pages, and panels, and shows the Splunk connection and Splunk user it will use
+- **Check availability in chat** with “Can you build dashboards here?” Discovery checks your current connection. If it cannot create a dashboard, it explains the Constellation option first, then offers SPL for individual Dashboard Studio panels. Accept the starter set with “Yes, please” or “Use index=main”. Review the searches before running them.
+- **Ask for a plan** with “Turn these results into a dashboard” or select **Review dashboard plan** on a report. The app drafts a plan with the data source, time range, pages, and panels, and shows the Splunk connection and Splunk user it will use
 - **Review first**. Use **Browse Splunk data** to choose a live index and sourcetype with that connection, or select **Edit Plan** for manual edits. **Create Dashboard** submits the plan and returns links to the dashboard and its Constellation draft after Splunk confirms creation
-- **Check each Splunk connection** to see whether it offers the Constellation dashboard tools. When the tools are missing, the Capabilities tab shows Splunk Dashboards as a potential capability and links to setup resources
+- **Check each Splunk connection** to see whether it offers the Constellation dashboard tools. When the tools are missing, Capabilities shows **Tools unavailable** for that connection and links to setup resources
 - **Your own Splunk user**: with sign-in on, admins and analysts create dashboards only through their own assigned connection. Dashboards cannot be created while incognito mode is on, because Constellation sends the plan to its own AI model with the real names
 
 See [docs/SPLUNK_DASHBOARDS.md](docs/SPLUNK_DASHBOARDS.md) for setup, results, and troubleshooting.
@@ -190,7 +234,7 @@ Library health on the Knowledge Base tab scores how well reference sources cover
 
 - **Sources**: Splunk Security Content data sources, Splunkbase records for your installed apps, and the help.splunk.com documentation index
 - **Documentation**: **Download documentation** saves the help.splunk.com manuals for your platform version and installed apps (up to 8,000 pages) into a local search index. Downloads are slow on purpose and stop when the site refuses requests. Chat uses the pages only when Search the Knowledge Base is on
-- **Online sources are off by default**. An admin turns on **Download sources from the internet** under Sources. Requests go only to `api.github.com`, `raw.githubusercontent.com`, `splunkbase.splunk.com`, and `help.splunk.com` over HTTPS
+- **Online sources are off by default** on new installations and upgrades with no saved preference. An upgrade preserves a saved opt-in. Local reports and previously imported documentation remain searchable with downloads off. An admin can enable **Download sources from the internet** under Sources. Requests go only to `api.github.com`, `raw.githubusercontent.com`, `splunkbase.splunk.com`, and `help.splunk.com` over HTTPS
 - **Servers without internet access**: **Export library pack** on a connected server and **Import library pack** on the offline one (up to 100 MB, checked before anything is saved)
 - The documentation has its own index, so it never needs a Knowledge Base reindex. When the Knowledge Base is installed and turned on, discovery updates its index after saving reports and the report catalog; AI summaries update it again after saving. Documents you import are indexed when you import them. **Reindex needed** can still appear before the first index, after other file changes, after an automatic update fails, or when the index uses an older format. Select **Reindex** to rebuild or retry. An indexing failure does not discard saved discovery results; the discovery log or summary progress explains that the update needs attention
 
@@ -442,6 +486,8 @@ python tools/check_frontend_sync.py
 npx playwright install chromium
 npm run test:browser
 ```
+
+- To check the portable walkthrough, its links from the compiled app and the synthetic results offline, run `npm run test:examples-browser` and `python -m unittest tests.test_offline_examples`.
 
 - To check saving, loading, testing, and deleting MCP configurations in Settings (including names with quotes, slashes, and `#`), and the Troubleshoot tab, run:
 

@@ -113,14 +113,18 @@ class VisualizationPreviewProvider:
             return None
 
         point_count = len(points)
+        total = metadata.get("row_count")
+        if type(total) is not int or total < len(rows):
+            total = len(rows)
         return {
             "title": str(metadata.get("title") or "Trend Preview"),
-            "summary_text": f"Generated a line preview from {point_count} points using {time_field} and {value_field}.",
+            "summary_text": f"{point_count} points shown from {total} rows using {time_field} and {value_field}.",
             "chart_type": "line",
             "query_shape": str(metadata.get("query_shape") or "time_series"),
             "x_field": time_field,
             "y_field": value_field,
             "point_count": point_count,
+            "total_row_count": total,
             "source_row_count": len(rows),
             "points": points,
         }
@@ -163,9 +167,22 @@ class VisualizationPreviewProvider:
             for label, value in ranked_points
         ]
 
+        # The chat summary can contain just a sample. Only grouped queries
+        # know the full category count. Plain result rows can repeat a label.
+        groups = metadata.get("group_count")
+        total = metadata.get("row_count")
+        if type(groups) is int and groups >= len(aggregates) and type(total) is int and groups <= total:
+            category_count = groups
+        elif type(total) is int and total > len(rows):
+            category_count = None
+        else:
+            category_count = len(aggregates)
+        summary = (f"{len(points)} of {category_count} categories shown, ranked by {value_field}."
+                   if category_count else f"{len(points)} categories shown from {len(rows)} of {total} rows.")
         return {
             "title": str(metadata.get("title") or "Breakdown Preview"),
-            "summary_text": f"Generated a bar preview from {len(points)} ranked categories using {value_field}.",
+            "summary_text": summary,
+            "category_count": category_count,
             "chart_type": "bar",
             "query_shape": str(metadata.get("query_shape") or "aggregation"),
             "x_field": ", ".join(label_fields[:2]),

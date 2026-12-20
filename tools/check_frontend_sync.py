@@ -11,8 +11,10 @@ SRC_DIR = REPO_ROOT / "src"
 
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
+sys.path.insert(0, str(REPO_ROOT))
 
-from frontend_delivery import get_frontend_sync_status  # noqa: E402
+from examples.walkthrough import render  # noqa: E402
+from frontend_delivery import compute_text_sha256, get_frontend_sync_status  # noqa: E402
 
 
 def main() -> int:
@@ -22,6 +24,9 @@ def main() -> int:
     args = parser.parse_args()
 
     status = get_frontend_sync_status()
+    if status["artifact_fingerprint"]["walkthrough_sha256"] != compute_text_sha256(render()):
+        status["ok"] = False
+        status["issues"].append("Rebuild Show How It Works from the current guide and fixtures.")
 
     if args.json:
         sys.stdout.write(f"{json.dumps(status, indent=2)}\n")

@@ -100,7 +100,7 @@ class FrontendDeliveryTests(unittest.TestCase):
         self.assertIn("asset_type: SPL_LIBRARY_ASSET_TYPE,", template_source)
         self.assertIn("const reportSplQueries = Array.isArray(reportContent?.spl_queries) ? reportContent.spl_queries : [];", template_source)
         self.assertIn("{ key: 'spl_library', label: `SPL Library (${ragSplLibraryAssetCount})` },", template_source)
-        self.assertIn("renderSplQueryActionButtons(msg.spl_query, {", template_source)
+        self.assertIn("renderSplQueryActionButtons(step.query, {", template_source)
         self.assertIn("renderSplQueryActionButtons(task.verification_spl, {", template_source)
         self.assertIn("reusable_queries: Array.isArray(usage?.reusable_queries)", template_source)
         self.assertIn("const renderCapabilityReusableQueryCards = (usage) => {", template_source)
@@ -187,8 +187,11 @@ class FrontendDeliveryTests(unittest.TestCase):
     def test_open_in_splunk_avoids_current_tab_redirect(self):
         template_source = (ROOT / "src" / "frontend_legacy_template.html").read_text(encoding="utf-8")
 
-        self.assertIn("const launchedWindow = window.open('', '_blank');", template_source)
-        self.assertIn("launchedWindow.location.href = directUrl;", template_source)
+        self.assertIn("const openedWindow = options.openAfterBuild ? window.open('', '_blank') : null;", template_source)
+        self.assertIn("openedWindow.location.href = deeplink.url;", template_source)
+        self.assertIn("openedWindow.opener = null;", template_source)
+        self.assertNotIn("buildDirectSplunkSearchUrl", template_source)
+        self.assertIn("deeplinkOptions: range", template_source)
         self.assertIn("Unable to open Splunk in a new tab. Allow pop-ups for this site and retry.", template_source)
         self.assertNotIn("window.location.assign(directUrl);", template_source)
 
@@ -394,10 +397,10 @@ class FrontendDeliveryTests(unittest.TestCase):
         template_source = (ROOT / "src" / "frontend_legacy_template.html").read_text(encoding="utf-8")
 
         self.assertIn("const WELCOME_SPLASH_PREFERENCE_KEY = 'dt4sms_welcome_splash_dismissed_v1';", template_source)
-        self.assertIn("const loadWelcomeSplashDismissed = () => {", template_source)
-        self.assertIn("const persistWelcomeSplashDismissed = (dismissed) => {", template_source)
-        self.assertIn("const [isWelcomeSplashOpen, setIsWelcomeSplashOpen] = useState(() => !hasDismissedWelcomeSplash);", template_source)
-        self.assertIn("const [hasDismissedWelcomeSplash, setHasDismissedWelcomeSplash] = useState(loadWelcomeSplashDismissed);", template_source)
+        self.assertIn("const loadWelcomePreference = () => {", template_source)
+        self.assertIn("const persistWelcomePreference = (preference) => {", template_source)
+        self.assertIn("const [isWelcomeSplashOpen, setIsWelcomeSplashOpen] = useState(null);", template_source)
+        self.assertIn("needsConnectionSetup(connectionInfo)", template_source)
         self.assertIn("const renderWelcomeSplashModal = () => {", template_source)
         self.assertIn("data-testid=\"welcome-splash-modal\"", template_source)
         self.assertIn("data-testid=\"welcome-splash-dismiss-checkbox\"", template_source)
@@ -580,7 +583,8 @@ class FrontendDeliveryTests(unittest.TestCase):
         self.assertIn("saveChatLayoutPreference('page');", template_source)
         self.assertIn("saveChatLayoutPreference('window');", template_source)
         # Replies render Markdown, and their extras sit behind one row of toggles.
-        self.assertIn("renderMarkdownDocument(msg.content, { compact: true })", template_source)
+        self.assertIn("renderMarkdownDocument(msg.content, { compact: true, cards:inline?cards:undefined", template_source)
+        self.assertIn('data-testid="chat-spl-card"', template_source)
         self.assertIn("toggleChatReplyPanel(msg.id, panel.key);", template_source)
         # Opening "What the AI saw" loads the saved record of what was sent.
         self.assertIn("if (panel.key === 'incognito' && !isOpen && msg.incognito?.ledger_id) {", template_source)
@@ -588,6 +592,8 @@ class FrontendDeliveryTests(unittest.TestCase):
         for test_id in (
             "chat-side-column",
             "chat-conversation-panel",
+            "chat-search-totals",
+            "chat-card-status",
             "chat-turn-list",
             "chat-turn",
             "chat-data-focus",

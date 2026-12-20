@@ -42,7 +42,7 @@ def routes(resolve, assets):
     @router.get("")
     def overview(request: Request):
         context = resolve(request)
-        view = environment(context.directory)
+        view = environment(context.directory, include_impact=True)
         return response({**view, "suggestions": cases.suggestions(view)})
 
     @router.post("/knowledge")

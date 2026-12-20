@@ -1,0 +1,16 @@
+{
+  "apiVersion": "discovery.example/v1",
+  "id": "changing-count",
+  "version": "1.0.0",
+  "title": "The changing count",
+  "mode": "offline",
+  "synthetic": true,
+  "workflows": {
+    "investigate": "How can the same hour return two counts?"
+  },
+  "inputs": {
+    "activity": "activity.csv",
+    "lesson": "lesson.json"
+  },
+  "expected": "expected-results.json"
+}

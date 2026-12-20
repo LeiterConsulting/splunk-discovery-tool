@@ -330,6 +330,12 @@ class DashboardIntentTests(unittest.TestCase):
             "ok, please make a dashboard showing firewall denies",
             "I want a dashboard of license usage",
             "Turn this into a dashboard",
+            "Turn these results into a dashboard",
+            "I’d like a dashboard for this",
+            "Could we build a web traffic dashboard?",
+            "Can I get a dashboard for this search?",
+            "Can you help me create a dashboard for failed logins?",
+            "Design a four-panel operations dashboard",
             "Thanks. Let's build a new dashboard for the contoso web tier.",
         ):
             self.assertTrue(detect_dashboard_create_intent(message), message)
@@ -342,6 +348,11 @@ class DashboardIntentTests(unittest.TestCase):
             "Show me the dashboard list",
             "The report says: create a dashboard of web errors",
             "Create a dashboard tutorial for new analysts",
+            "Can you build dashboards here?",
+            "Make a list of dashboard owners",
+            "Can you create dashboard panels in SPL?",
+            "Don't build a dashboard.",
+            "The example reads\n```text\nCreate a dashboard of errors\n```",
             "",
             None,
         ):

@@ -1,6 +1,6 @@
-"""Exercise committed 3.5 and the released 3.1.0 in one disposable install.
+"""Exercise the released 3.5.0 and 3.1.0 in one disposable install.
 
-Run from a clone with the v3.1.0 tag, Discovery dependencies and chromadb.
+Run from a clone with both tags, Discovery dependencies and chromadb.
 Only the temporary clone sees the synthetic accounts and data.
 """
 
@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "068c6bfcee79b7f496b26a38a2bd0bfac103a15b"
+RELEASE_35 = "808636af151e25cae74bd2f5c306987fa022147d"
 PROFILES = ("north", "south")
 
 
@@ -30,7 +31,7 @@ def add_evidence(app, workspace, directory, provider, name, generation):
     provider.reindex()
 
 
-def exercise(install, phase):
+def exercise(install, phase, previous, target, extra_check=None):
     # A fresh interpreter prevents cached modules or Chroma clients crossing versions.
     os.chdir(install)
     sys.dont_write_bytecode = True
@@ -40,7 +41,7 @@ def exercise(install, phase):
     import web_app as app
     from app_version import APP_VERSION
 
-    assert APP_VERSION == ("3.1.0" if phase in ("seed", "rollback") else "3.5.0")
+    assert APP_VERSION == (previous if phase in ("seed", "rollback") else target)
     config = app.config_manager
     if phase == "seed":
         assert config.update_security(auth_enabled=True)
@@ -79,6 +80,8 @@ def exercise(install, phase):
             )
             if phase in ("seed", "extend"):
                 add_evidence(app, workspace, directory, provider, name, 2 if extended else 1)
+            if extra_check:
+                extra_check(install, phase, name, provider, directory)
             sessions = client.get("/api/discovery/sessions").json()["sessions"]
             assert len(sessions) == (2 if extended else 1)
             for row in sessions:
@@ -91,17 +94,18 @@ def exercise(install, phase):
                 for marker in (report, f"{name}asset{generation}"):
                     result = provider.get_context(marker, 6, directory)
                     assert marker in result["context_text"] and other not in result["context_text"]
-                    assert result["index_summary"]["index_schema_version"] == (2 if phase == "seed" else 3)
+                    old_index = phase == "seed" and previous == "3.1.0"
+                    assert result["index_summary"]["index_schema_version"] == (2 if old_index else 3)
     print(f"{phase} ({APP_VERSION}) passed", flush=True)
 
 
-def main():
+def main(previous="3.1.0", baseline=BASELINE, target="3.5.0", revision=RELEASE_35, extra_check=None):
     if not __debug__:
         raise SystemExit("This check needs Python assertions enabled.")
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    tag = subprocess.check_output(["git", "rev-parse", "v3.1.0^{commit}"], cwd=ROOT, text=True).strip()
-    if tag != BASELINE:
-        raise SystemExit("Expected the original v3.1.0 release tag.")
+    head = subprocess.check_output(["git", "rev-parse", revision], cwd=ROOT, text=True).strip()
+    tag = subprocess.check_output(["git", "rev-parse", f"v{previous}^{{commit}}"], cwd=ROOT, text=True).strip()
+    if tag != baseline:
+        raise SystemExit(f"Expected the original v{previous} release tag.")
     with tempfile.TemporaryDirectory(prefix="discovery-upgrade-") as tmp:
         install = Path(tmp).resolve() / "install"
         subprocess.run(["git", "clone", "-q", "--no-local", "--no-checkout", str(ROOT), str(install)], check=True)
@@ -109,7 +113,7 @@ def main():
         for phase in ("seed", "upgrade", "extend", "rollback", "reopen"):
             revision = tag if phase in ("seed", "rollback") else head
             subprocess.run(["git", "checkout", "-q", "--detach", revision], cwd=install, check=True)
-            worker = context.Process(target=exercise, args=(install, phase))
+            worker = context.Process(target=exercise, args=(install, phase, previous, target, extra_check))
             worker.start()
             worker.join()
             if worker.exitcode:

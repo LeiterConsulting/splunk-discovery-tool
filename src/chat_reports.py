@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from chat_agent import CHAT_PURPOSE
+from capabilities.tools.dashboard_service import dashboard_chat_intent
 from report_review import review
 from discovery import alerts
 from discovery.index_activity import legacy_untyped
@@ -22,6 +23,11 @@ FRESHNESS_TOPIC = re.compile(
     re.I,
 )
 UNAVAILABLE = "This report is unavailable on this connection. Choose another report or return to Latest + live."
+DASHBOARD_GUIDANCE = (
+    "This chat is limited to saved evidence. **Constellation** can turn a reviewed plan into a Splunk dashboard. "
+    "Choose **Latest + live** to check whether this connection supports it, or open the report in the Report Library "
+    "to look for a dashboard plan. I can also help write SPL for individual panels in live chat."
+)
 SECTIONS = {
     "risk_register": ("Risks", "risk", ("severity", "impact", "mitigation")),
     "coverage_gaps": ("Coverage gaps", "gap", ("priority", "why_it_matters")),
@@ -232,7 +238,9 @@ Do not add file names, URLs, citations or tool calls. Discovery adds verified so
 
 async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> dict:
     """Keep recorded numbers and standard lists exact. Use the model for interpretation only."""
-    if re.search(r"\b(?:right now|live (?:data|query|splunk|search)|run (?:a |the )?(?:search|query)|create (?:a )?dashboard)\b", question, re.I):
+    if dashboard_chat_intent(question):
+        return _answer(snapshot, DASHBOARD_GUIDANCE, [])
+    if re.search(r"\b(?:right now|live (?:data|query|splunk|search)|run (?:a |the )?(?:search|query))\b", question, re.I):
         return _answer(snapshot, "This chat is using a saved report. Choose **Latest + live** to check Splunk or plan a dashboard.", [])
 
     bp = snapshot.blueprint

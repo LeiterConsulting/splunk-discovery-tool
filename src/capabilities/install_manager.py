@@ -828,6 +828,7 @@ class CapabilityManager:
                 earliest=payload.get("earliest"),
                 latest=payload.get("latest"),
                 app=payload.get("app"),
+                base_url_override=payload.get("web_base_override"),
             )
         except Exception as exc:
             return CapabilityActionResult(

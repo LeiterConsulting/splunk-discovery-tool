@@ -2546,7 +2546,8 @@ Verification SPL: | tstats count where index=_internal by sourcetype
             async def generate_response(self, messages, max_tokens, temperature):
                 raise AssertionError("Deterministic basic route should not call the LLM")
 
-        async def stub_execute_mcp_tool_call(tool_call, config):
+        async def stub_execute_mcp_tool_call(tool_call, config, *, window_end):
+            self.assertIsInstance(window_end, int)
             query = tool_call.get("params", {}).get("arguments", {}).get("query")
             return {
                 "jsonrpc": "2.0",
@@ -3246,7 +3247,8 @@ Verification SPL: | tstats count where index=_internal by sourcetype
         async def stub_discover_mcp_tools(_config):
             return {"splunk_run_query"}
 
-        async def stub_execute_mcp_tool_call(tool_call, _config):
+        async def stub_execute_mcp_tool_call(tool_call, _config, *, window_end):
+            self.assertIsInstance(window_end, int)
             self.assertEqual(
                 tool_call["params"]["arguments"]["query"],
                 "search index=main | timechart span=1h count",
@@ -3310,7 +3312,8 @@ Verification SPL: | tstats count where index=_internal by sourcetype
         async def stub_discover_mcp_tools(_config):
             return {"splunk_run_query"}
 
-        async def stub_execute_mcp_tool_call(_tool_call, _config):
+        async def stub_execute_mcp_tool_call(_tool_call, _config, *, window_end):
+            self.assertIsInstance(window_end, int)
             return {
                 "result": {
                     "structuredContent": {

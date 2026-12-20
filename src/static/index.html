@@ -454,18 +454,45 @@
             z-index: 1;
         }
 
+        /* Anchor Chat and Settings at the right edge. Only the connection label
+           should shrink when a long account or model name arrives. */
+        .dt4sms-shell-topbar { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+        .dt4sms-shell-status-actions { min-width: 0; }
+        .dt4sms-shell-status-actions button {
+            flex: none;
+            height: 2.375rem;
+            justify-content: center;
+            white-space: nowrap;
+        }
+        .dt4sms-shell-status-actions [data-testid="header-connection-status"] {
+            min-width: 0;
+            flex: 0 1 auto;
+            justify-content: flex-start;
+        }
+        .dt4sms-shell-status-actions [data-testid="active-mcp-workspace"] { min-width: 0; }
+        .dt4sms-header-account { flex: none; width: 18.5rem; justify-content: flex-end; }
+        .dt4sms-header-account [data-testid="header-logout-button"] { width: 6.25rem; }
+        .dt4sms-shell-status-actions .dt4sms-shell-primary-action { width: 5.25rem; }
+        .dt4sms-shell-status-actions .dt4sms-header-settings { width: 2.375rem; }
+        @media (min-width: 1536px) {
+            .dt4sms-header-account { width: 25.5rem; }
+        }
+        @media (max-width: 1279px) {
+            .dt4sms-header-account { width: 15rem; }
+        }
         @media (max-width: 1023px) {
-            .dt4sms-shell-topbar { flex-wrap: wrap; }
-            .dt4sms-shell-status-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; }
-            .dt4sms-shell-status-actions [data-testid="header-connection-status"] {
-                min-width: 0;
-                flex: 1 1 5rem;
-            }
+            .dt4sms-shell-topbar { grid-template-columns: minmax(0, 1fr); }
+            .dt4sms-shell-status-actions [data-testid="header-connection-status"] { flex: 1 1 5rem; }
+        }
+        @media (max-width: 767px) {
+            .dt4sms-header-account { width: 3.75rem; }
+            .dt4sms-header-account [data-testid="header-logout-button"] { width: 2.375rem; }
         }
         @media (max-width: 639px) {
-            .dt4sms-shell-status-actions { width: 100%; gap: .375rem; }
-            .dt4sms-shell-status-actions button { padding-inline: .5rem; min-height: 2.25rem; }
+            .dt4sms-shell-status-actions { gap: .375rem; }
+            .dt4sms-shell-status-actions button { padding-inline: .5rem; }
             .dt4sms-shell-status-actions [data-testid="active-mcp-workspace"] { max-width: 100%; }
+            .dt4sms-shell-status-actions .dt4sms-shell-primary-action { width: 2.375rem; }
         }
 
         [data-theme='neo'] .dt4sms-shell-brand-icon {
@@ -586,6 +613,21 @@
         [data-theme='neo'] .dt4sms-neo-workspace .dt4sms-neo-item,
         [data-theme='neo'] .dt4sms-neo-workspace .dt4sms-neo-chip {
             border-color: rgba(var(--c-green-300), 0.16) !important;
+        }
+        .spl-flip {animation: spl-card-reveal .26s ease-out}
+        @keyframes spl-card-reveal {
+            from {transform: perspective(900px) rotateY(-68deg); opacity: .2}
+            to {transform: perspective(900px) rotateY(0); opacity: 1}
+        }
+        @media (prefers-reduced-motion: reduce) { .spl-flip {animation: none} }
+        .spl-modal[open] {
+            position: fixed; inset: 0; margin: auto; width: min(92vw, 66rem);
+            max-width: 100vw; max-height: 91vh; max-height: 91dvh; overflow: auto;
+            overscroll-behavior: contain; text-align: left;
+        }
+        .spl-modal::backdrop {background: rgba(15, 23, 42, .6)}
+        @media (max-width: 640px) {
+            .spl-modal[open] {width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 0}
         }
     </style>
 </head>

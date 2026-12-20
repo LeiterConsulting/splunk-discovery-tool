@@ -286,6 +286,13 @@ def _is_legacy_spl_library_asset(title: Any, tags: Any, content: Any, attributes
     )
 
 
+def _saved_search_scope(attributes: Dict[str, Any]):
+    """Keep distinct Chat windows separate while preserving legacy library refresh behavior."""
+    if attributes.get("origin_kind") != "chat_search":
+        return None
+    return tuple(str(attributes.get(key) or "").strip() for key in ("spl_query", "earliest", "latest"))
+
+
 def _extract_spl_query_identity(asset_type: Any, content: Any, attributes: Any) -> str:
     normalized_attributes = normalize_knowledge_asset_attributes(attributes or {})
     direct_query = _normalize_whitespace(normalized_attributes.get("spl_query"))
@@ -1274,6 +1281,9 @@ class KnowledgeAssetManager:
             asset_id = hashlib.sha1(f"{normalized_title}|{created_at}|{normalized_content[:200]}".encode("utf-8")).hexdigest()
             file_timestamp = created_at.replace(":", "").replace("-", "")[:15]
             filename = f"knowledge_asset_{file_timestamp}_{_slugify(original_filename or normalized_title)}.md"
+            if _saved_search_scope(normalized_attributes):
+                # Distinct windows can be saved within the same second.
+                filename = f"knowledge_asset_{file_timestamp}_{asset_id}.md"
             content_path = self.asset_dir / filename
 
         enrichment = _derive_asset_enrichment(
@@ -1416,6 +1426,10 @@ class KnowledgeAssetManager:
         next_assets: List[ManagedKnowledgeAsset] = []
 
         for asset in assets:
+            scope = _saved_search_scope(asset.attributes)
+            if scope and scope != (query.strip(), feedback_payload.get("earliest_time"), feedback_payload.get("latest_time")):
+                next_assets.append(asset)
+                continue
             if updated_asset is not None or self._get_asset_import_identity(asset) != query_identity:
                 next_assets.append(asset)
                 continue
@@ -1603,7 +1617,10 @@ class KnowledgeAssetManager:
         if not incoming_identity:
             return None
 
+        scope = _saved_search_scope(attributes)
         for asset in assets:
+            if scope != _saved_search_scope(asset.attributes):
+                continue
             existing_identity = self._get_asset_import_identity(asset)
             if existing_identity and existing_identity == incoming_identity:
                 return asset

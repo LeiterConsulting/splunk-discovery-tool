@@ -11,6 +11,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
+## [3.6.0] - Local review
+
+Show How It Works pairs synthetic investigations with reusable source examples.
+See the [review evidence](docs/PUBLICATION_REVIEW_3_6.md) and the
+[upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back).
+
+### Added
+- A [read-only rollback check](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl) flags repeated SPL before switching back to 3.5.0. Editing the same query with different time windows on that older version can overwrite a saved window.
+- [Twelve reusable examples](examples/recipes/README.md) cover Splunk MCP tool discovery, bounded search, evidence, modules, privacy and a Constellation preview. Export the offline MIT kit with its fixtures, tests and a five-minute alert exercise.
+- Investigation sample batches pair readable UTC event and index times with the original Unix seconds. **Copy CSV** preserves the original data.
+- **Show How It Works** compares investigation checks side by side, highlights changes and keeps evidence controls in place. Copy a link or a synthetic [shift handoff](docs/SHIFT_CHANGE_EXERCISE.md) to the selected check.
+- [Run now](docs/INVESTIGATE.md#run-an-spl-card) runs a bounded, read-only search on the active MCP connection. The card flips to the result and suggests a compatible view. Expanding, sorting, filtering and paging reuse the same result.
+- Chat recognizes conversational dashboard requests, explains how to use Constellation on the selected connection and offers four editable panel searches when dashboard creation is unavailable.
+- Overview offers **Resume investigation** and **Resume chat** for the active workspace. Index pickers show matching choices and confirm the selected index.
+- **Show How It Works** supports keyboard navigation across the map, time windows, evidence checks and dashboard panels.
+- **Investigate → Environment** separates potential consumers, supporting definitions, alert listings and coverage gaps. Choose an index to filter paths, enabled states, ownership and recorded runs. The [offline exercise](examples/fixtures/potential-impact/) includes a missing owner and an uninspected view.
+- **Show How It Works → Investigate** adds three reusable offline exercises. Compare a ranked list with an explicit index search, explain a changing count over fixed bounds and check an hourly gap behind a positive daily total.
+- **Copy for handoff** previews an index investigation for the next shift. It keeps the original UTC bounds, observations, SPL and coverage limits together. Masking is on by default. Optional operator notes stay out of chat history, and Incognito excludes real names and Splunk Web links.
+- **Check another index** runs a direct event count beside a new Chat index ranking. The count, original ranking membership and Splunk Web link use the same workspace and fixed UTC interval.
+- [Show How It Works](examples/README.md) introduces a reusable offline example format and synthetic web traffic fixtures. A standalone Python walkthrough checks report references, grouped search results and four dashboard panel values.
+- Open the interactive walkthrough from Overview, Discovery, Investigate or a dashboard plan. Its [portable HTML page](src/static/show-how-it-works.html) also works directly from disk, with an interactive dependency map, per-service event breakdowns and a dashboard preview.
+- Investigate includes twelve offline experiments with grouping, rates, time buckets and capped results. Live Chat search details show the actual MCP tool and recognized time and limit arguments, with warnings for incomplete results.
+
+### Fixed
+- Chat tracks manual SPL runs and inventory checks per draft, separate from recorded searches. It shows when a result was observed and warns that reload clears temporary results and status.
+- SPL charts and tables use the same UTC timestamps. Filter by the chart minute, sort by time and expand a timestamp to inspect the original Splunk value.
+- SPL cards can run a bounded `dbinspect` size summary by index. An all-index summary offers a separate **Check total index sizes** action for current storage. Unsupported pipelines explain the limitation before you try to run them.
+- SPL cards prefill the time picker using the search, its recorded range, the originating question or a panel description. All-time suggestions use a clearly labeled, bounded window. Relative starts such as `earliest=-1h` work without an explicit `latest=now`. The card flags duplicate time ranges before execution.
+- Asking which indexes had events in a specified window retrieves ranked counts. Investigate restores the selected impact filters in the same tab. Handoff previews flag operator notes changed by masking before anyone copies them.
+- Chat and Settings stay in place while the account controls load. Overview checks account access and Incognito first, then offers the available resume shortcuts.
+- Masked shift handoffs keep the coverage warning and SPL instructions intact when an ordinary word also appears in the list of private host names.
+- Configured MCP connections skip the welcome screen. The reply and chat sidebar show chart counts before opening a preview and after reloading.
+- Inventory searches distinguish original UTC bounds from rolling reruns. Paired counts share an end time. Splunk Web links respect locale and reverse proxy paths.
+- Dashboard availability follows the selected connection. Investigate restores committed filters for the same report in the current tab. Ranked chart previews disclose omitted categories.
+- Chat preserves search scope across Splunk Web, chart details and saved SPL. Dashboard suggestions use the corresponding rolling duration. Search links use the signed-in connection. Baselines distinguish a measured zero from missing or incomplete results.
+- Search evidence and coverage warnings survive reloads. Chat withholds dashboard suggestions when a result is capped, incomplete, empty or unconfirmed. Selecting a chart point now opens its source actions safely.
+
 ## [3.5.0] - 2026-12-19
 
 Discovery 3.5.0 brings the 3.2–3.5 review builds together in one release. Start with a saved report, trace which searches and dashboards depend on an index, then compare a second report to see what changed.
@@ -784,6 +821,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.5.0...HEAD
+[3.6.0]: docs/INVESTIGATE.md
 [3.2.0]: docs/INVESTIGATE.md
 [3.3.0]: docs/INVESTIGATE.md
 [3.4.0]: docs/INVESTIGATE.md

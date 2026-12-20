@@ -468,12 +468,13 @@ class DashboardRouteTests(DashboardRouteCase):
         report.write_text(f"# Synthetic report\n\n{block}\n", encoding="utf-8")
         model_plan = web_app.fallback_brief_draft("Create a dashboard of tests", "contoso_web")
         with mock.patch.object(web_app, "draft_dashboard_plan", return_value=(model_plan, "ai")):
-            chat = self.client.post("/chat", json={"message": "Create a dashboard from this search\n\n" + block})
+            chat = self.client.post("/chat", json={"message": "Create a dashboard from this search. Use the time range -7d to now.\n\n" + block})
             report_plan = self.client.post("/api/dashboards/propose", json={"report_name": REPORT_NAME})
         self.assertEqual(chat.status_code, 200, chat.text)
         self.assertEqual(report_plan.status_code, 200, report_plan.text)
         for proposal in (chat.json()["dashboard_proposal"], report_plan.json()["proposal"]):
             self.assertEqual(proposal["brief"]["source"], {"kind": "spl", "query": search})
+        self.assertEqual(chat.json()["dashboard_proposal"]["brief"]["time_range"], {"earliest": "-7d", "latest": "now"})
         self.assertEqual(model_plan["source"]["kind"], "index")
         self.assertIsNone(web_app._dashboard_selected_source([search, "index=other"]))
 
@@ -566,7 +567,11 @@ class DashboardRouteTests(DashboardRouteCase):
         def ask(message):
             return asyncio.run(web_app.handle_dashboard_chat_request(message, [], None, {}, config, None))
 
-        self.assertIsNone(ask("Create a dashboard of web errors"), "Chat answers as usual while the capability is off.")
+        off, proposal = ask("Could I get a web traffic dashboard?")
+        self.assertIsNone(proposal)
+        self.assertIn("Capabilities", off)
+        self.assertLess(off.index("Constellation"), off.index("SPL for individual panels"))
+        self.assertFalse(self.fake.calls)
         self.turn_on()
         self.assertIsNone(ask("How do I create a dashboard?"))
 
@@ -575,14 +580,53 @@ class DashboardRouteTests(DashboardRouteCase):
         self.assertIn("does not offer the dashboard tools yet", text)
         self.assertIn(f"[Constellation releases]({CONSTELLATION_RELEASES})", text)
         self.assertIn(f"[Splunk MCP Server on Splunkbase]({SPLUNK_MCP_SERVER})", text)
+        self.assertLess(text.index("Constellation releases"), text.index("SPL for individual panels"))
+        self.assertNotIn("Constellation is not installed", text)
 
         self.catalog = DASHBOARD_CATALOG
+        with mock.patch.object(web_app, "draft_dashboard_plan") as draft:
+            answer, proposal = ask("Can you build dashboards here?")
+            self.assertIn("Constellation", answer)
+            self.assertIn("available on this Splunk connection", answer)
+            self.assertIsNone(proposal)
+            draft.assert_not_called()
         text, proposal = ask("Create a dashboard of web errors")
+        self.assertIn("Constellation", text)
         self.assertIn("sends the plan to Splunk only when you click Create", text)
         self.assertEqual(proposal["brief"]["title"], "Web errors")
         self.assertEqual(proposal["brief"]["provenance"]["kind"], "conversation")
         self.assertEqual(proposal["splunk_user"], SPLUNK_USER)
         self.assertFalse(self.fake.named(CREATE_TOOL))
+
+    def test_panel_offer_can_be_accepted_without_searching_or_authoring(self):
+        self.turn_on()
+        question = "I'd like a dashboard for index=web over the last 24 hours"
+        blocked = self.client.post("/chat", json={"message": question}).json()
+        history = blocked["conversation_history"]
+        self.assertIn("SPL for individual panels", blocked["response"])
+        with mock.patch.object(web_app, "draft_dashboard_plan") as draft:
+            answer = self.client.post("/chat", json={"message": "Yes, please", "history": history}).json()
+            draft.assert_not_called()
+        self.assertEqual(answer["response"].count("index=web earliest=-24h latest=now"), 4)
+        self.assertEqual(answer["tool_calls"], [])
+        self.assertIsNone(answer["dashboard_proposal"])
+        self.assertFalse(self.fake.calls)
+        self.assertFalse(web_app._panel_starter_reply("yes", []))
+        self.assertFalse(web_app._panel_starter_reply("yes", history + [{"role":"user","content":"Different topic"}]))
+        self.assertFalse(web_app._panel_starter_reply("No, thanks", history))
+        for acceptance in ("use index=other", "yes, use index=other"):
+            self.assertIn("index=other ", web_app._panel_starter_reply(acceptance, history))
+        ambiguous = [{"role":"user", "content":"A dashboard for index=web*"}, history[-1]]
+        self.assertIn("YOUR_EVENT_INDEX", web_app._panel_starter_reply("show me SPL for the tiles", ambiguous))
+
+    def test_unconfirmed_connection_never_implies_a_missing_install(self):
+        self.turn_on()
+        self.catalog = {"ok":False, "tools":[]}
+        reply = self.client.post("/chat", json={"message":"Can I get a dashboard?"}).json()
+        self.assertIn("Could not read the tool list", reply["response"])
+        self.assertIn("SPL for individual panels", reply["response"])
+        self.assertNotIn("Constellation releases", reply["response"])
+        self.assertFalse(self.fake.calls)
 
     def test_report_label(self):
         self.assertEqual(web_app._dashboard_report_label(REPORT_NAME), "Operator Runbook")

@@ -1,11 +1,13 @@
 # Splunk Discovery Tool Developer Reference
 
-This reference is for developers who extend Splunk Discovery Tool or reuse it in their own projects. It describes release 3.0.0.
+This reference is for developers who extend Splunk Discovery Tool or reuse it in their own projects.
+For the 3.6 development examples, start with the [offline recipe catalog](../examples/recipes/README.md)
+and [map each example to its implementation](../examples/README.md#from-examples-to-discovery).
 
 ## 1) Runtime Topology
 
 - Entry point: src/main.py (finds a free port, prints the release version from src/app_version.py, and starts uvicorn)
-- Web app + API + frontend delivery: src/web_app.py (the browser app is built from src/frontend_legacy_template.html into src/static/)
+- Web app and API live in `src/web_app.py`. The frontend build combines `src/frontend_legacy_template.html`, `src/workbench.jsx` and `src/spl_cards.jsx` into `src/static/`. Include new JSX components in the Tailwind source list.
 - Discovery orchestration:
   - Engine (MCP calls and step-level findings): src/discovery/engine.py
   - Current primary pipeline: src/discovery/v2_pipeline.py
@@ -75,6 +77,24 @@ Chat strategy combines deterministic and agentic logic:
 1. Update detect_basic_inventory_intent()
 2. Add handler branch in chat_with_splunk_logic()
 3. Return structured timeline/tool summaries for UI feedback
+
+### Potential impact in Investigate
+
+The workspace-authorized overview requests `environment(..., include_impact=True)`.
+Its object rows have an additional `impact` field. `paths[index]` holds one path
+per observed indirect category, `macro` or `other`. Each hop is a zero-based
+offset into **that response's original objects array**. Resolve paths before
+filtering or sorting. Never persist offsets or compare them between responses.
+The separate `direct` array can include the same index. Existing modules,
+comparisons, notes and chat keep the compact graph projection.
+
+The review reads explicit, consistent owner metadata on the same row and
+accepts timezone-aware `last_execution_at` or `last_run` only on a saved search
+with a timezone-aware capture time at or after that execution. The reader
+ignores placeholders, conflicting values and titles as identity evidence.
+The ledger fallback applies only when the graph is absent. No additional
+fields are collected from Splunk. See [the exercise](../examples/fixtures/potential-impact/)
+and [qualification](QUALIFICATION_3_6.md#m47--understand-potential-impact).
 
 ### Chat goals and settings
 
@@ -217,7 +237,18 @@ Every button should communicate purpose:
 - `/api/capabilities/rag/context/build` returns raw matched chunks plus an operator brief, recommended uses, basic coverage-gap signals, and stable matched-chunk identifiers that map back to asset-detail chunk-browser sections
 - managed knowledge assets currently support pasted text plus `.md`, `.txt`, `.json`, `.log`, `.csv`, `.pdf`, and `.docx` uploads; richer document ingestion is intentionally deferred beyond staged PDF and DOCX extraction
 - Chroma indexing uses a deterministic local hash-based embedding function so optional retrieval works without downloading an external embedding model
-- `splunk_deeplink_tools` derives a Splunk Web base URL from `config.mcp.url` by default, supports a `web_base_url` override in capability config, and currently ships search deeplinks first
+- Discovery resolves `splunk_deeplink_tools` search links on the server for the authenticated MCP workspace. The connection’s HTTPS Splunk Web mapping takes priority. A legacy `web_base_url` can supply a path or port on the same host. Otherwise the target comes from the active MCP host, with port 8089 mapped to 8000. A stale `X-Discovery-Workspace` receives HTTP 409.
+- Chat returns `search_evidence_steps` in dispatch order. Each visible query carries recognized bounds after MCP schema adaptation, its state and available counts. The compatibility field `search_evidence` describes only the matching final dispatch. A `chat_search` SPL Library save uses the exact SPL and both time bounds to distinguish entries. Previous library entries retain their original refresh behavior.
+- Deterministic inventory queries with a simple rolling duration of up to 30 days use one UTC end time per answer. `pin_window` converts the duration to epoch seconds before adapting the request to the tool schema. Days represent 24 hours. A separate `rolling_start` supports a fresh rerun or a rolling dashboard. The client validates the duration against both dispatched bounds on arrival and restore. Missing, calendar-aligned or legacy relative bounds never imply an exact historical interval.
+- A single confirmed Top indexes dispatch carries an opaque `ranking_context` bound to its original UTC timestamps, returned names, Discovery user, workspace and effective MCP identity. The context survives a normal Chat reload. `POST /api/chat/index-check` requires an analyst or admin, the workspace header, this context and matching `earliest` and `latest` strings. Omit `index` to list enabled event indexes. Supply one exact name to revalidate the live inventory and dispatch a fixed `tstats` count with the recorded bounds. The server rejects supplied SPL, changed bounds and stale credentials. The picker uses the standard index inventory and caller-verified Companion metadata when available. The check skips the language model and SPL feedback. Only a single complete numeric aggregate establishes a count. Membership refers to the returned ranking rows, including rows omitted from the chart preview.
+- `POST /api/chat/handoff` accepts the server's opaque `context`, optional `check` and `first_check` from the same ranking, a single-line `note` and a `masked` flag that defaults to true. Only fixed Top indexes or literal index counts qualify. Server records bind the original caller and effective connection, aggregate measurements, observation times, bounds and privacy state. The server checks exact dispatch membership, query identity and time order before comparing two direct counts. An omitted group has no initial count. Report-only replies, arbitrary SPL, raw rows and free-form assistant prose are excluded.
+- The preview reads the current workspace's latest readable dependency snapshot for a dated direct-reference lead. It uses existing Incognito export masking and never includes links in masked mode. Real links come from the active Splunk Web capability. The client requests a fresh preview before copying. A changed preview requires review, and failed verification leaves the clipboard untouched. Preview and copy make no model, search or dashboard calls.
+- Masked handoff previews set `note_masked` when masking changed the trimmed note. The warning belongs to the preview and stays out of the copied text.
+- An explicit `POST /api/chat/run-spl` requires an analyst or administrator, `X-Discovery-Workspace`, and string fields `query`, `earliest` and `latest`. An optional `app` must survive gateway argument adaptation. The server checks a scoped read-only pipeline, resolves a relative duration against one end time or accepts fixed epoch seconds, and requires the MCP tool to preserve the query, window and 500-row limit. The controller waits up to 45 seconds and skips tool retries and retrieval feedback. It rechecks the workspace binding before returning a no-store result.
+- `src/spl_card_policy.py` supplies the frontend build and server with shared rules. The server independently validates every dispatch. The `dbinspect` exception requires one index selector and a sum of `sizeOnDiskMB` by index, with optional sorting and a head limit. The result carries `storage: "buckets"` and keeps only the index and the aggregate.
+- For an all-index bucket summary, **Check total index sizes** calls `POST /api/chat/index-sizes` with the same role and workspace checks. It takes no arguments. Discovery makes one bounded inventory request through `splunk_get_indexes` or its supported alias and rechecks the workspace. The no-store result carries `storage: "inventory"`, an observation time, coverage flags, a federated count and up to 500 rows of `index` and `currentDBSizeMB` sorted by descending size. The client never substitutes this action for running the displayed SPL.
+- `src/spl_cards.py` bounds columns, individual cells and total retained field characters. The response includes the effective query, UTC bounds, tool, observation time, column names, rows, received count, row limit and separate `partial`, `limited` and `omitted` flags. The React card owns this transient result. Its presentation controls must never invoke the search route. Test the contract with `tests.test_spl_cards` and the interaction with `npm run test:examples-browser`.
+- For grouped rankings the chart receives a `group_count` alongside the sampled rows. A generic query can have repeated labels, so its row count alone cannot supply a category count.
 - `splunk_dashboards` is the first capability with `required_mcp_tools` and `splunk_requirements` on its `CapabilityDefinition`. `evaluate_connection_support()` in `src/capabilities/connection_support.py` compares the required tools with a connection's MCP tool list (cached per connection by `get_connection_tool_catalog`, 60 seconds, 30 after a failure) and returns `available`, `potential` (tools missing), `incompatible` (arguments do not match `TOOL_ARGUMENTS`), `checking`, or `unknown`. The UI shows `potential` and `incompatible` with the `splunk_requirements` links
 - Dashboard requests go through `DashboardService` (`src/capabilities/tools/dashboard_service.py`). `resolve_dashboard_binding()` in `src/web_app.py` picks the connection: with sign-in on, only the admin's or analyst's assigned connection, with no fallback. `verify_splunk_user()` reads the Splunk user from `splunk_get_user_info`, and both Constellation calls send it as `expected_user`. The plan's `binding_key` ties it to that connection and user. The request is saved to `DashboardOperationStore` (`output/chat_data/dashboards/operations.json`) before it is sent, the identical request is resent once, only after a `not_found` and while Constellation still admits its ID (24 hours), and polling stops when the connection changes (`_dashboard_binding_is_current`)
 - `dashboard_readiness()` blocks creation while incognito mode is active for the caller or `force_for_cloud` is set, because Constellation sends the plan to its own AI model. Receipts, links, request IDs, and Splunk user names stay out of AI prompts and the server log, and `normalize_receipt()` drops links that do not match the connection's Splunk Web address and the created resource
@@ -255,12 +286,15 @@ Every button should communicate purpose:
    - `npm run test:settings-troubleshoot-browser`
    - `npm run test:environment-memory-browser`
    - `npm run test:dashboards-browser`
+   - `npm run test:workbench-browser`
+   - `npm run test:examples-browser`
    - `npm run test:ui-contrast-browser`
    - `npm run test:auth-browser`
    - `npm run test:account-functions`
    - `python -m ruff check src tests`
    - `python -W error::SyntaxWarning -m compileall -q src tests`
    - `python -m unittest discover -v`
+- For a release candidate, run the [isolated upgrade exercise](QUALIFICATION_3_6.md#repeat-the-isolated-upgrade-test) from a committed checkout with the original release tag. Check [saved SPL windows](QUALIFICATION_3_6.md#before-downgrading-saved-spl) before a downgrade.
 - because the frontend source is maintained in `src/frontend_legacy_template.html` and then transpiled into shipped static assets, CSS selectors and JavaScript regex literals must keep build-safe escaping or strict compile validation will fail
 - `tools/render_frontend_template.py` renders the legacy inline template, and `tools/build_frontend.mjs` transpiles its JSX, builds `src/static/app.css` with Tailwind's JIT engine from `tailwind.config.cjs`, and vendors pinned local assets so runtime delivery no longer depends on CDN-hosted React, Tailwind, Font Awesome, or in-browser Babel
 - every Tailwind color reads its RGB channels from a CSS variable (`--c-<color>-<shade>`) defined per theme (`:root` for Light, `[data-theme='dark']`, `[data-theme='neo']`) at the top of the template's `<style>` block; change colors there rather than adding hex values in markup, then run `npm run test:ui-contrast-browser` to confirm every theme still meets WCAG AA contrast

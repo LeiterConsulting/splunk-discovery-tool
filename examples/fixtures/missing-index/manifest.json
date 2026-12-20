@@ -1,0 +1,16 @@
+{
+  "apiVersion": "discovery.example/v1",
+  "id": "missing-index",
+  "version": "1.0.0",
+  "title": "The missing index",
+  "mode": "offline",
+  "synthetic": true,
+  "workflows": {
+    "investigate": "Why is _internal missing from the list?"
+  },
+  "inputs": {
+    "activity": "activity.csv",
+    "lesson": "lesson.json"
+  },
+  "expected": "expected-results.json"
+}

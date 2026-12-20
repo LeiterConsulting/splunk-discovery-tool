@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-01-01T11:00:00Z",
+  "discovered_inventory": {
+    "indexes": ["web_demo"],
+    "index_types": {"web_demo": "event"}
+  },
+  "discovery_step_status": {
+    "knowledge_objects:saved_searches": {"status": "ok"},
+    "knowledge_objects:views": {"status": "ok"}
+  },
+  "finding_ledger": [
+    {
+      "kind": "knowledge_object",
+      "data": {
+        "app": "demo",
+        "ko_type": "saved_searches",
+        "name": "Error watch",
+        "disabled": "0",
+        "search": "index=web_demo is_error=1 | stats count BY service"
+      }
+    },
+    {
+      "kind": "knowledge_object",
+      "data": {
+        "app": "demo",
+        "ko_type": "saved_searches",
+        "name": "Request volume",
+        "disabled": "0",
+        "search": "index=web_demo | stats count BY service"
+      }
+    },
+    {
+      "kind": "knowledge_object",
+      "data": {
+        "app": "demo",
+        "ko_type": "views",
+        "name": "Web health",
+        "disabled": "0",
+        "eai:data": "<dashboard><label>Web health</label><row><panel><table><search ref=\"Error watch\"/></table></panel></row></dashboard>"
+      }
+    }
+  ],
+  "object_dependencies": {
+    "limited": false,
+    "objects": [
+      {
+        "app": "demo", "kind": "saved_searches", "name": "Error watch",
+        "disabled": false, "inspected": true, "refs": [["index", "web_demo"]]
+      },
+      {
+        "app": "demo", "kind": "saved_searches", "name": "Request volume",
+        "disabled": false, "inspected": true, "refs": [["index", "web_demo"]]
+      },
+      {
+        "app": "demo", "kind": "views", "name": "Web health",
+        "disabled": false, "inspected": true, "refs": [["saved_searches", "Error watch"]]
+      }
+    ]
+  }
+}

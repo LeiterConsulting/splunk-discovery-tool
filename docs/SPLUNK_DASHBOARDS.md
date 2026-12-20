@@ -45,6 +45,29 @@ Admins can also change three timing settings in the capability's configuration:
 | `status_timeout_seconds` (wait for each status reply) | 20 | 5 to 60 |
 | `max_wait_seconds` (keep checking a running request) | 600 | 60 to 3600 |
 
+## Ask what is available
+
+In **Latest + live**, ask “Can you build dashboards here?” Discovery checks
+the current connection and your access. A positive answer means you can
+review a plan. Asking about availability never creates a dashboard.
+
+If the connection lacks the required MCP tools, Chat introduces Constellation
+and links to setup resources. An existing installation may need an update,
+tool registration or permission changes. A disabled Discovery capability,
+Incognito restriction or failed connection check has its own explanation.
+
+You can continue without installing anything. When Chat offers panel searches,
+reply “Yes, please” or “Use index=main”. The four examples show a total, a
+trend, the ten busiest hosts and a source type breakdown. These are editable
+event searches. They use an explicit event index when recognized and otherwise
+show `YOUR_EVENT_INDEX`. Check the time window, add your filters and review
+each query before running it. If you want a particular measure, describe it
+and provide the base search instead.
+
+Saved-report and comparison chat stay within the selected evidence. Switch
+to **Latest + live** for a connection check or start from the relevant report
+in the Report Library.
+
 ## Create a dashboard
 
 - **From chat**: ask in your own words, such as "Create a dashboard that tracks failed logins in index main" or "Turn this into a dashboard". You can also start with **Ask in Chat** on an Overview change and continue the investigation there. Questions about how to build a dashboard get a normal answer

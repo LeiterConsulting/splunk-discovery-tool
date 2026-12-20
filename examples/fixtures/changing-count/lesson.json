@@ -1,0 +1,39 @@
+{
+  "claim": "“The second search must have moved the time window.”",
+  "checks": [
+    {
+      "id": "first",
+      "label": "First count",
+      "note": "The window includes 10:00 and excludes 11:00 UTC. The first search sees only the events indexed by 11:01."
+    },
+    {
+      "id": "repeat",
+      "label": "Repeat count",
+      "note": "Compare the two MCP requests. Both use the same start and end. The second observation was five minutes later."
+    },
+    {
+      "id": "arrivals",
+      "label": "Check arrivals",
+      "note": "Compare event time (_time) with index time (_indextime) in the sample. Two events from 10:59:40 arrived at 11:04. The event at exactly 11:00 stays outside the window."
+    }
+  ],
+  "choices": [
+    {
+      "id": "late",
+      "label": "Two events arrived after the first check.",
+      "hint": ""
+    },
+    {
+      "id": "window",
+      "label": "The end time advanced five minutes.",
+      "hint": "Compare latest_time in both requests. Which timestamp actually changed?"
+    },
+    {
+      "id": "edge",
+      "label": "The event at 11:00 counted on the second run.",
+      "hint": "The upper bound is exclusive on both runs. Check when the earlier events were indexed."
+    }
+  ],
+  "interpretation": "The same event window yielded 118 and then 120 events. Index times explain the increase here. Counts alone cannot prove why a live result changed.",
+  "next_check": "Record both observation times. Compare index times, permissions and search completion before attributing a difference to delayed ingestion."
+}

@@ -86,29 +86,36 @@ def identity_digest(runtime_identity: Optional[str]) -> str:
 
 # ---------------------------------------------------------------- intent
 
-_CREATE_VERBS = r"(?:create|build|make|generate|set\s+up|put\s+together|spin\s+up|draft|produce)"
+_CREATE_VERBS = r"(?:create|build|make|generate|set\s+up|put\s+together|spin\s+up|draft|design|produce)"
 _PANEL_QUANTITY = r"[1-6]|one|two|three|four|five|six"
-_DASHBOARD = rf"(?:(?:one|single|1)[ -]page\s+)?(?:(?:splunk|dashboard\s+studio|studio|constellation)\s+)?(?:(?:{_PANEL_QUANTITY})-panel\s+)?dashboard\b(?!s)"
+# Allow a short subject ("a web traffic dashboard") without treating
+# "create a report about the dashboard" as a request for a new view.
+_DESCRIPTOR = r"(?!(?:for|of|to|from|using|in|on|about|with|and|or|without|not|no|the|existing|my|a|an)\b)[\w-]+"
+_DASHBOARD = rf"(?:{_DESCRIPTOR}\s+){{0,5}}dashboard\b"
 _LEAD_INS = r"(?:(?:ok(?:ay)?|yes|great|thanks|perfect|please|now|so|then|and|alright)[,!.]?\s+)*"
 _ASKS = (
-    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|please\s+|go\s+ahead\s+and\s+"
-    r"|i\s+(?:want|need|would\s+like|'d\s+like)\s+you\s+to\s+|let'?s\s+)?"
+    r"(?:(?:can|could|would|will)\s+(?:you|we)\s+(?:please\s+)?(?:help\s+me\s+(?:to\s+)?)?|help\s+me\s+|go\s+ahead\s+and\s+"
+    r"|(?:(?:i|we)\s+(?:want|need|would\s+like)|(?:i|we)'d\s+like)\s+(?:you\s+)?to\s+|let'?s\s+)?"
 )
 _CREATE_REQUEST_RE = re.compile(
-    rf"^{_LEAD_INS}{_ASKS}{_CREATE_VERBS}\s+(?:me\s+|us\s+)?(?:a|an|the|one|this|that)?\s*"
-    rf"(?:new\s+|quick\s+|simple\s+|small\s+|private\s+)?{_DASHBOARD}",
-    re.IGNORECASE,
+    rf"^{_LEAD_INS}{_ASKS}{_CREATE_VERBS}\s+(?:me\s+|us\s+)?(?:(?:a|an|the|one|this|that)\s+)?{_DASHBOARD}", re.I,
 )
 _WANT_RE = re.compile(
-    rf"^{_LEAD_INS}i\s+(?:want|need|would\s+like|'d\s+like)\s+(?:a|an|one)\s+(?:new\s+)?{_DASHBOARD}",
-    re.IGNORECASE,
+    rf"^{_LEAD_INS}(?:(?:i|we)(?:\s+(?:want|need|would\s+like)|'d\s+(?:like|love))|"
+    rf"(?:can|could|may)\s+(?:i|we)\s+(?:have|get)|give\s+(?:me|us)|i'm\s+looking\s+for)\s+(?:a|an|one)\s+{_DASHBOARD}", re.I,
 )
 _TURN_INTO_RE = re.compile(
-    rf"^{_LEAD_INS}(?:(?:can|could|would)\s+you\s+(?:please\s+)?|please\s+)?(?:turn|convert|make)\s+"
-    rf"(?:this|that|it|these|those|the\s+[\w-]+(?:\s+[\w-]+)?)\s+into\s+(?:a|an)\s+(?:new\s+)?{_DASHBOARD}",
-    re.IGNORECASE,
+    rf"^{_LEAD_INS}{_ASKS}(?:turn|convert|make|put)\s+"
+    rf"(?:this|that|it|these|those|the)(?:\s+[\w-]+){{0,3}}\s+into\s+(?:a|an)\s+{_DASHBOARD}", re.I,
 )
-_ADVICE_RE = re.compile(r"\b(?:how\s+(?:to|do|would|should|can)|steps\s+to|instructions|tutorial|explain)\b", re.IGNORECASE)
+_ADVICE_RE = re.compile(r"\b(?:how\s+(?:to|do|would|should|can)|steps\s+to|instructions|tutorial|explain|ideas?|examples?|templates?)\b", re.I)
+_AVAILABILITY_RE = re.compile(
+    rf"^{_LEAD_INS}(?:(?:can|could|do|does|will)\s+(?:you|we|i|discovery|this(?:\s+(?:connection|app|lab))?)\s+"
+    rf"(?:{_CREATE_VERBS}|support|use|have(?=\s+constellation)|have\s+access\s+to|help\s+(?:me\s+)?with)\s+"
+    r"(?:(?:a|an|splunk|studio|constellation)\s+)*(?:dashboards?|constellation)"
+    r"|(?:is|are)\s+(?:constellation|dashboards?|dashboard\s+(?:creation|authoring))\s+(?:installed|available|enabled|supported|ready)"
+    r"|(?:a\s+)?dashboards?(?=(?:,?\s+please)?[?!.]*$)|what\s+is\s+constellation)\b", re.I,
+)
 _PANEL_COUNT_WORDS = {word: count for count, word in enumerate(("one", "two", "three", "four", "five", "six"), 1)}
 _PANEL_COUNT = re.compile(
     rf"\b(?:exactly|with)\s+(?P<total>{_PANEL_QUANTITY})\s+(?:panels?|charts?|visualizations?)\b"
@@ -120,21 +127,28 @@ _SINGLE_PAGE = re.compile(r"\b(?i:one|1|single)(?:-|\s+)(?:[A-Z][\w-]*[ \t]+){0,
 _DASHBOARD_CODE = re.compile(r"```.*?```|`[^`\n]+`", re.S)
 
 
-def detect_dashboard_create_intent(message: Any) -> bool:
-    """True only when the user's own words ask the app to create a dashboard now.
-
-    Questions about how to build one, requests for ideas, and text pasted from reports do not count.
-    """
-    if not isinstance(message, str) or not message.strip():
-        return False
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", message.strip()):
-        cleaned = sentence.strip().strip("\"'`*").strip()
-        if not cleaned:
+def dashboard_chat_intent(message: Any) -> str:
+    """Separate requests for a reviewable plan from questions about availability."""
+    if not isinstance(message, str) or not re.search(r"\b(?:dashboards?|constellation)\b", message, re.I):
+        return ""
+    prose = _DASHBOARD_CODE.sub(" ", message).replace("’", "'")
+    intent = ""
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", prose.strip()):
+        cleaned = sentence.strip().strip("*").strip()
+        if not cleaned or _ADVICE_RE.search(cleaned):
             continue
         match = _CREATE_REQUEST_RE.match(cleaned) or _WANT_RE.match(cleaned) or _TURN_INTO_RE.match(cleaned)
-        if match and not _ADVICE_RE.search(cleaned[: match.end() + 40]):
-            return True
-    return False
+        if match:
+            if re.match(r"\s+(?:list|inventory|panels?|tiles?|queries|SPL|searches|links?|usage|permissions)\b", cleaned[match.end():], re.I):
+                continue
+            return "plan"
+        if _AVAILABILITY_RE.match(cleaned):
+            intent = "availability"
+    return intent
+
+
+def detect_dashboard_create_intent(message: Any) -> bool:
+    return dashboard_chat_intent(message) == "plan"
 
 
 # ---------------------------------------------------------------- plan drafting
