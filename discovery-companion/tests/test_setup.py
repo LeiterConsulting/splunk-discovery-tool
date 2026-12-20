@@ -35,7 +35,7 @@ class CompanionSetupTests(TestCase):
                 self.assertIn(b"[]\naccess = read : [ * ], write : [ admin ]", acl)
                 self.assertIn(b"[discovery_companion_lab]\naccess = read : [ admin ], write : [ admin ]", acl)
                 self.assertEqual(archive.extractfile(package_lab.APP + "/bin/discovery_dependencies.py").read(),
-                                 package_lab.RULES.read_bytes())
+                                 package_lab.RULES.read_text(encoding="utf-8").encode("utf-8"))
             payload = json.loads(next(Path(output).glob("*-registration.json")).read_text())
             self.assertEqual(len(payload["tools"]), 5)
             projection = json.loads(next(Path(output).glob("*-dependencies.json")).read_text())["tools"]
@@ -44,6 +44,29 @@ class CompanionSetupTests(TestCase):
             self.assertEqual(endpoint["method"], "GET")
             self.assertEqual(endpoint["endpoint"], "/services/discovery_companion_lab/v1/dependencies")
             self.assertEqual(set(endpoint["params"]), {"output_mode", "schema_version", "kind", "offset"})
+
+    def test_checkout_line_endings_do_not_change_package_or_registration_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "app"
+            (source / "default").mkdir(parents=True)
+            rules = Path(temp) / package_lab.RULES.name
+            outputs = []
+            for system, newline in (("unix", "\n"), ("windows", "\r\n")):
+                for name in ("tools.conf", "restmap.conf", "discovery_companion_lab.conf"):
+                    text = (package_lab.SOURCE / "default" / name).read_text(encoding="utf-8")
+                    (source / "default" / name).write_text(text, encoding="utf-8", newline=newline)
+                rules.write_text("def example():\n    return True\n", encoding="utf-8", newline=newline)
+                output = Path(temp) / system
+                with patch.object(package_lab, "SOURCE", source), patch.object(package_lab, "RULES", rules), \
+                        patch.object(sys, "argv", ["package_lab", str(output)]), patch("sys.stdout", io.StringIO()):
+                    package_lab.main()
+                files = {p.name: p.read_bytes() for p in output.iterdir()}
+                self.assertEqual(len(files), 4)
+                for name, data in files.items():
+                    if not name.endswith(".tgz"):
+                        self.assertNotIn(b"\r", data)
+                outputs.append(files)
+            self.assertEqual(outputs[0], outputs[1])
 
     def test_local_transport_requires_identity_and_connects_only_to_loopback(self):
         self.assertEqual(discovery_submit.transport_state(), "unverified")

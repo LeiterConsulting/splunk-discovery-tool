@@ -48,8 +48,8 @@ def dependency_definition():
 def definitions():
     tools = ConfigParser(interpolation=None)
     routes = ConfigParser(interpolation=None)
-    tools.read(SOURCE / "default" / "tools.conf")
-    routes.read(SOURCE / "default" / "restmap.conf")
+    tools.read(SOURCE / "default" / "tools.conf", encoding="utf-8")
+    routes.read(SOURCE / "default" / "restmap.conf", encoding="utf-8")
     for section in tools.sections():
         declaration = tools[section]
         name = section.removeprefix("restmap:")
@@ -92,18 +92,21 @@ def main():
             if source.is_symlink():
                 parser.error("Symlinks are not permitted in the app")
             if source.is_file() and source.suffix in {".py", ".conf", ".meta", ".xml", ".js", ".css"}:
-                data = source.read_bytes()
+                # Only text files are allowed here. Keep checkout settings out of the archive.
+                data = source.read_bytes().replace(b"\r\n", b"\n")
                 entry = tarfile.TarInfo(f"{APP}/{relative.as_posix()}")
                 entry.size = len(data)
                 entry.mode = 0o644
                 bundle.addfile(entry, io.BytesIO(data))
     registration = options.output / f"{APP}-{VERSION}-registration.json"
-    registration.write_text(json.dumps({"external_app_id": APP, "tools": list(definitions())}, indent=2) + "\n")
+    registration.write_text(json.dumps({"external_app_id": APP, "tools": list(definitions())}, indent=2) + "\n",
+                            encoding="utf-8", newline="\n")
     dependency = options.output / f"{APP}-{VERSION}-dependencies.json"
-    dependency.write_text(json.dumps({"external_app_id": APP, "tools": [dependency_definition()]}, indent=2) + "\n")
+    dependency.write_text(json.dumps({"external_app_id": APP, "tools": [dependency_definition()]}, indent=2) + "\n",
+                          encoding="utf-8", newline="\n")
     checksums = options.output / "SHA256SUMS"
     checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                                 for p in (archive, registration, dependency)), encoding="utf-8")
+                                 for p in (archive, registration, dependency)), encoding="utf-8", newline="\n")
     print(archive)
     print(registration)
     print(dependency)
