@@ -114,7 +114,13 @@ in each job passed upgrade, new work, rollback and reopening.
 The first Ubuntu browser run exposed a race between the test replacing
 browser storage and the app saving a selection. The revised check waits for
 the selected filters, changes the underlying report fixture, then requires a
-visible warning and removal of the stale scope. Check the [validation run
+visible warning and removal of the stale scope.
+
+The original unit test environment skipped eleven Knowledge Base tests
+because Chroma was optional. The hosted jobs now install the same Chroma
+version as the rollback exercise before running the Discovery suite.
+They also exercise demo mode, local sign-in and OIDC in Chromium.
+Check the [validation run
 for the proposed revision](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/workflows/repo-validation.yml?query=branch%3Av3)
 before approval. Both installation jobs and both full validation jobs must pass
 on the same commit.
