@@ -59,7 +59,7 @@ This is a reviewer judgment, with a particular emphasis on avoiding unsupported 
 
 ## Release checks and limits
 
-The clean checkout at `3707a13` passed 995 Discovery tests, 33 Companion tests and nine browser and account suites, including contrast checks across 165 surfaces in five themes. The frontend rebuild produced no changes. The release documentation is the only difference from that checkout.
+The clean checkout at `3707a13` passed 995 Discovery tests, 33 Companion tests and nine browser and account suites, including contrast checks across 165 surfaces in five themes. The frontend rebuild produced no changes. The release updates documentation and normalizes Windows line endings in the module browser test. The application and Companion code match the reviewed checkout.
 
 On macOS, fresh installs and the 3.1.0 → 3.5.0 → 3.1.0 → 3.5.0 exercise passed with Apple Silicon Python 3.13.14 and Intel Python 3.13.2. The exercise checked two isolated profiles, same-name reports and additions made after the upgrade. Separate copies of both lab Knowledge Bases preserved all 430 passages by hash and passed all six retrieval checks on each read, including rollback.
 

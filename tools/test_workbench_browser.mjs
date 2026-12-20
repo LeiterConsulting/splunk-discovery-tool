@@ -412,7 +412,9 @@ try {
     await button('Disable module').click();
     await modules.getByText('local-index-impact · Disabled').waitFor();
     await button('Load quiet index example').click();
-    assert.equal(await source.inputValue(),await readFile(path.join(root,'docs/examples/quiet-index-consumers.json'),'utf8'));
+    const example = await readFile(path.join(root,'docs/examples/quiet-index-consumers.json'),'utf8');
+    // Textarea values use LF even when Git checks out the example with CRLF.
+    assert.equal(await source.inputValue(),example.replace(/\r\n/g,'\n'));
     await testScope.waitFor();
     await testScope.selectOption('auth');
     await button('Validate and test').click();
