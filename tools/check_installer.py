@@ -1,0 +1,89 @@
+"""Start and stop a clean, loopback-only installation of committed HEAD."""
+
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def installer(action, env):
+    if os.name == "nt":
+        command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", "install.ps1", "-" + action]
+    else:
+        command = ["bash", "install.sh", "--" + action.lower()]
+    subprocess.run(command, env=env, check=True, timeout=300)
+
+
+def check():
+    from app_version import APP_VERSION
+    from config_manager import ConfigManager
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    config = ConfigManager()
+    if not config.update_server(host="127.0.0.1", port=port) or not config.update_security(auth_enabled=True):
+        raise RuntimeError("Could not configure the temporary installation")
+
+    env = os.environ.copy()
+    env.pop("VIRTUAL_ENV", None)
+    env.pop("PYTHONPATH", None)
+    env["PYTHONUTF8"] = "1"
+    env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    pid = Path(".dt4sms.pid")
+    try:
+        installer("Start", env)
+        manifest = json.loads(Path(".install_manifest.json").read_text(encoding="utf-8-sig"))
+        if manifest["version"] != APP_VERSION or not pid.is_file():
+            raise RuntimeError("Installation metadata does not match this checkout")
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=2) as client:
+            for _ in range(60):
+                try:
+                    if client.get("/").status_code == 200:
+                        break
+                except httpx.TransportError:
+                    pass
+                time.sleep(0.5)
+            else:
+                raise RuntimeError("The installer did not start Discovery on the configured port")
+            if client.get("/api/discovery/sessions").status_code != 401:
+                raise RuntimeError("Anonymous access to discovery sessions was not rejected")
+            for name in ("app.js", "show-how-it-works.html"):
+                response = client.get("/static/" + name)
+                response.raise_for_status()
+                if response.content != (Path("src/static") / name).read_bytes():
+                    raise RuntimeError(f"Served file differs from checkout: {name}")
+    finally:
+        if pid.is_file():
+            installer("Stop", env)
+
+    with socket.socket() as sock:
+        sock.settimeout(2)
+        if pid.exists() or sock.connect_ex(("127.0.0.1", port)) == 0:
+            raise RuntimeError("Installer left a PID file or listener behind")
+    print(f"Discovery {APP_VERSION} passed install, authenticated access boundary, static files and shutdown")
+
+
+def main():
+    original = Path.cwd()
+    with tempfile.TemporaryDirectory(prefix="discovery-install-") as temp:
+        folder = Path(temp).resolve() / "app"
+        subprocess.run(["git", "clone", "-q", "--no-local", str(ROOT), str(folder)], check=True)
+        try:
+            os.chdir(folder)
+            sys.path.insert(0, str(folder / "src"))
+            check()
+        finally:
+            os.chdir(original)
+
+
+if __name__ == "__main__":
+    main()
