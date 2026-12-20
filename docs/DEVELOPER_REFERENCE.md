@@ -1,7 +1,7 @@
 # Splunk Discovery Tool Developer Reference
 
 This reference is for developers who extend Splunk Discovery Tool or reuse it in their own projects.
-For the 3.6 development examples, start with the [offline recipe catalog](../examples/recipes/README.md)
+For the 3.6.0 examples, start with the [offline recipe catalog](../examples/recipes/README.md)
 and [map each example to its implementation](../examples/README.md#from-examples-to-discovery).
 
 ## 1) Runtime Topology

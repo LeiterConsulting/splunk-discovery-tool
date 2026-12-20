@@ -1,12 +1,12 @@
 # Investigate
 
-Discovery 3.5.0 includes the workflows introduced in the 3.2 through 3.5 checkpoints. Open **Investigate** as an analyst or administrator on the selected connection. Discovery uses the latest readable v2 intelligence blueprint and up to eleven earlier snapshots. Reload evidence after running discovery. No MCP or model call is needed to explore a saved report.
+Open **Investigate** as an analyst or administrator on the selected connection. Discovery uses the latest readable v2 intelligence blueprint and up to eleven earlier snapshots. Reload evidence after running discovery. No MCP or model call is needed to explore a saved report.
 
 See the [investigation timeline](screenshots/investigate-timeline.png) and [Index impact module](screenshots/investigate-modules.png) with synthetic data.
 
 ## Run an SPL card
 
-In the 3.6 development build, choose **Latest + live** and ask “List indexes
+Choose **Latest + live** and ask “List indexes
 with events in the last hour.” This shows up to 25 ranked groups. Use **Check
 another index** for an internal or lower-ranked index that may be missing.
 Open **Search that ran** and check the workspace and time on the card.
@@ -110,7 +110,7 @@ Choose an application to see referenced indexes and their last reported activity
 
 ### Return to an investigation
 
-In the 3.6 development build, type part of an index name. Select **Use** beside
+Type part of an index name. Select **Use** beside
 the match, press **Enter** for a single or exact match, or pick from the full
 filtered list. Check **Selected** before proceeding. **Esc** cancels the filter
 and keeps your previous choice. Choosing an index never submits a Splunk search.
@@ -132,7 +132,7 @@ unavailable.
 
 ### Review potential impact
 
-In the 3.6 development build, open **Investigate → Environment** and choose an index.
+Open **Investigate → Environment** and choose an index.
 The report date and application filter appear above **Potential impact**.
 **Reload evidence** rereads saved reports. To capture changes in Splunk, run
 Discovery on the selected connection first.

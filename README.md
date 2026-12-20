@@ -6,7 +6,7 @@
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Current release [3.6.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)** (December 20, 2026) lets you reproduce an investigation from the question through the SPL to the evidence. [Run a search from an SPL card](docs/INVESTIGATE.md#run-an-spl-card), compare its chart and table, and [hand the original search window to the next analyst](docs/SHIFT_CHANGE_EXERCISE.md).
+**Current release [3.6.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)** (December 20, 2026) lets you reproduce an investigation from the question through the SPL to the evidence. [Run a search from an SPL card](docs/INVESTIGATE.md#run-an-spl-card), compare its chart and table, and [hand the original search window to the next analyst](#hand-an-index-investigation-to-the-next-shift).
 
 [Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/splunk-discovery-tool-3.6.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/discovery-examples-3.6.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/SHA256SUMS)
 
@@ -89,7 +89,7 @@ Settings, keys and `output/` stay in the install folder. Back up the encrypted p
 
 ## ⚙️ First-Time Configuration
 
-1. Open the startup URL shown in the console (default `http://localhost:8003`). Choose **Set Up Connections** on the welcome screen or open **Settings**. In the 3.6 development build, a configured MCP connection skips the introduction. To revisit it, choose **Settings → Appearance → Show Welcome Screen**.
+1. Open the startup URL shown in the console (default `http://localhost:8003`). Choose **Set Up Connections** on the welcome screen or open **Settings**. A configured MCP connection skips the introduction. To revisit it, choose **Settings → Appearance → Show Welcome Screen**.
 2. On **Settings > Connections**:
    - **Add MCP Server**: the MCP URL (for example `https://<splunk-host>:8089/services/mcp`), token, SSL verification, and an optional CA bundle file. Select **Test Connection**, then save
    - **Add AI Model**: provider, API key, endpoint URL (when required), and model. Select **Fetch Models** for a ranked list with a recommendation, then **Test Connection & Auto-Configure**, then save
@@ -126,7 +126,7 @@ The header holds the connection status, Chat, sign-in, and Settings. Each tab ke
 
 ## 💬 Chat, Goals, and Chat Settings
 
-In the **3.6 development build**, open a [live SPL card](docs/INVESTIGATE.md#run-an-spl-card) to check the connection and time range. **Run now** flips the card to a result. **Replay original window** uses the recorded times when available. Switch views, inspect the table or expand the card without running the search again. **Show SPL** returns to the query.
+Open a [live SPL card](docs/INVESTIGATE.md#run-an-spl-card) to check the connection and time range. **Run now** flips the card to a result. **Replay original window** uses the recorded times when available. Switch views, inspect the table or expand the card without running the search again. **Show SPL** returns to the query.
 
 On a [bucket size card](docs/INVESTIGATE.md#which-index-is-largest), **Run now** sums storage for buckets overlapping the selected window. Use **Check total index sizes** to rank the indexes visible to your connection by their current stored size.
 
