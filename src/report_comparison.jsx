@@ -70,17 +70,26 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
     const [query, search] = React.useState('');
     const [filter, choose] = React.useState('all');
     const [page, setPage] = React.useState(0);
+    const [expanded, expand] = React.useState(null);
+    const [sort, setSort] = React.useState('activity');
+    const delta = row => row.earlier == null || row.later == null ? null : row.later - row.earlier;
     const legacy = sources.some(s => s.untyped);
-    const names = {went_quiet:legacy ? 'Events only earlier' : 'Active → quiet', became_active:legacy ? 'Events only later' : 'Quiet → active', volume:'Volume changed',
+    const names = {events_earlier:legacy ? 'Events only earlier' : 'Active → quiet', events_later:legacy ? 'Events only later' : 'Quiet → active', volume:'Event count changed',
         same:legacy ? 'No change reported' : 'Same count', earlier_only:'Earlier only', later_only:'Later only'};
     const order = Object.keys(names);
     const byState = React.useMemo(() => {
         const groups = Object.fromEntries(order.map(k => [k, []]));
         rows.forEach(row => groups[row.state].push(row));
+        groups.volume.sort((a,b) => Math.abs(delta(b)) - Math.abs(delta(a)));
         return {all:Object.values(groups).flat(), ...groups};
     }, [rows]);
     const visible = byState[filter].filter(row => row.name.toLowerCase().includes(query.toLowerCase().trim()));
-    const switches = byState.went_quiet.length + byState.became_active.length;
+    if (sort !== 'activity') visible.sort((a,b) => {
+        const x = delta(a), y = delta(b);
+        if (x == null || y == null) return Number(x == null) - Number(y == null);
+        return sort === 'drop' ? x-y : y-x;
+    });
+    const switches = byState.events_earlier.length + byState.events_later.length;
     const num = n => n == null ? 'None reported' : n.toLocaleString('en-US');
     const line = dark ? 'border-gray-600' : 'border-gray-200';
     const tint = dark ? 'bg-indigo-950 text-indigo-100' : 'bg-indigo-50 text-indigo-950';
@@ -97,7 +106,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
             <h3 className="text-lg font-semibold">{headline}</h3>
             {!!shared?.checked && <>
                 <p>Of {shared.checked} indexes checked twice, <strong>{shared.active[0]} reported activity earlier and {shared.active[1]} later.</strong>
-                    {switches > 0 && <> {byState.went_quiet.length} {legacy ? 'reported events only earlier' : 'went quiet'} · {byState.became_active.length} {legacy ? 'only later' : 'became active'}.</>}</p>
+                    {switches > 0 && <> {byState.events_earlier.length} {legacy ? 'reported events only earlier' : 'went quiet'} · {byState.events_later.length} {legacy ? 'only later' : 'became active'}.</>}</p>
                 {byState.all.slice(0, Math.min(switches, 3)).map(row =>
                     <p key={row.name} className="break-all font-semibold">{row.name} · {describe(row.earlier)} → {describe(row.later)}</p>)}
                 <p>{byState.volume.length} {byState.volume.length === 1 ? 'stayed active with a different count' : 'stayed active with different counts'}.</p>
@@ -130,17 +139,51 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                     onChange={e => {choose(e.target.value); setPage(0);}}>
                     {['all', ...order].map(k => <option key={k} value={k}>{names[k] || 'All indexes'} ({byState[k].length})</option>)}
                 </select>
+                <select aria-label="Sort changes" className={field + ' max-w-full'} value={sort}
+                    onChange={e => {setSort(e.target.value); setPage(0);}}>
+                    <option value="activity">Activity changes first</option>
+                    <option value="drop">Largest decrease first</option>
+                    <option value="rise">Largest increase first</option>
+                </select>
             </div>
+            <p className={muted}>Choose Verify to see the saved fields for one index in both reports.</p>
             <div className="overflow-x-auto">
-                <table className="w-full text-left tabular-nums" data-testid="pair-rows">
+                <table className="w-full text-left tabular-nums table-fixed break-words" data-testid="pair-rows">
                     <thead><tr>{['Index','Earlier events','Later events','Change'].map(label =>
                         <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
                     <tbody>{visible.slice(page*10, page*10+10).map(row =>
-                        <tr key={row.name} className={'border-t ' + line}>
-                            <th scope="row" className="p-2 break-all font-medium">{row.name}</th>
+                        <React.Fragment key={row.name}>
+                        <tr className={'border-t ' + line}>
+                            <th scope="row" className="p-2 break-all font-medium">{row.name}
+                                <button type="button" className="block underline ui-link py-1" aria-expanded={expanded === row.name}
+                                    aria-label={(expanded === row.name ? 'Hide records for ' : 'Verify ') + row.name}
+                                    onClick={() => expand(expanded === row.name ? null : row.name)}>
+                                    {expanded === row.name ? 'Hide' : 'Verify'}</button></th>
                             <td className="p-2">{row.state === 'later_only' ? 'Not checked' : num(row.earlier)}</td><td className="p-2">{row.state === 'earlier_only' ? 'Not checked' : num(row.later)}</td>
-                            <td className="p-2">{names[row.state]}</td>
-                        </tr>)}</tbody>
+                            <td className="p-2">{names[row.state]}
+                                {delta(row) != null && delta(row) !== 0 &&
+                                    <div className="font-semibold">{delta(row) > 0 ? '+' : ''}{num(delta(row))} events</div>}</td>
+                        </tr>
+                        {expanded === row.name && <tr data-testid="pair-records"><td colSpan={4} className={'rounded-lg p-3 ' + tint}>
+                            <h4 className="font-semibold break-all">Saved records for {row.name}</h4>
+                            <p>Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked.</p>
+                            <div className="grid gap-3 sm:grid-cols-2 mt-2">
+                                {sources.map((s,i) => {
+                                    const record = row.records[i], value = i ? row.later : row.earlier;
+                                    return <div key={s.file} className="min-w-0 space-y-1">
+                                        <strong>{i ? 'Later' : 'Earlier'} · {chatReportLabel(s.timestamp)}</strong>
+                                        <p className="text-xs break-all">{s.file}</p>
+                                        <p>{windowLabel(s.window)}</p>
+                                        {!record ? <p>Not checked. No measurement for this index.</p> : <>
+                                            <p>{value == null ? 'Listed without recent events. Index type unknown, zero unconfirmed.'
+                                                : value === 0 ? 'Checked event index with zero events.' : num(value) + ' events recorded.'}</p>
+                                            <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(record,null,2)}</pre>
+                                        </>}
+                                    </div>;
+                                })}
+                            </div>
+                        </td></tr>}
+                        </React.Fragment>)}</tbody>
                 </table>
             </div>
             <div className="flex items-center flex-wrap gap-2">

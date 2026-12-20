@@ -11,7 +11,7 @@ from capabilities.tools.dashboard_service import dashboard_chat_intent
 from chat_reports import DASHBOARD_GUIDANCE, SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
 from discovery import alerts
-from discovery.index_activity import activity, legacy_untyped
+from discovery.index_activity import activity
 
 
 def requests_pair(question: str) -> bool:
@@ -37,7 +37,7 @@ def _names(values):
     return ", ".join(f"`{name}`" for name in safe[:5]) or "names unavailable"
 
 
-def _indexes(bp, checked, active):
+def _indexes(bp, checked, active, untyped):
     """Only infer transitions from complete, disjoint sets of named outcomes."""
     metrics = bp["discovery_metrics"]
     freshness = metrics["freshness"]
@@ -65,21 +65,29 @@ def _indexes(bp, checked, active):
             return None
     if any(not isinstance(k, str) or not k or len(k) > 256 for k in [*raw, *silent, *empty]):
         return None
-    if set(raw).intersection(silent + empty) or any(v == 0 for v in raw.values()):
+    if (set(raw).intersection(silent + empty) or any(v == 0 for v in raw.values())
+            or len(raw) != active or len(set(silent + empty)) != checked - active):
         return None
-    if legacy_untyped(bp):
+    # Keep only the fields that witnessed each outcome. Do not pass arbitrary
+    # ledger properties to the browser, even under an authorized report scope.
+    records = {name: {"recent_event_counts": {name: value}} for name, value in raw.items()}
+    for field_name, names in (("stale_indexes", silent), ("empty_indexes", empty)):
+        for name in names:
+            records[name] = {key: [name] for key in (field_name, "indexes_without_recent_events") if key in sample}
+            if field_name not in sample:
+                records[name]["freshness." + field_name] = [name]
+    if untyped:
         # The legacy ledger can establish reported membership, never a typed zero.
         if (sample.get("truncated") or "indexes_without_recent_events" not in sample
-                or len(raw) != active or len(set(silent + empty)) != checked - active
                 or any(freshness.get(key) != sample.get(key) for key in ("earliest_time", "latest_time"))):
             return None
-        return {**raw, **dict.fromkeys(silent + empty)}
+        return {**raw, **dict.fromkeys(silent + empty)}, records
     result = activity(bp)
     rows = {n: row for n, row in result["indexes"].items() if "events" in row}
     if (not result["measured"] or len(rows) != checked or result["totals"].get("active", 0) != active
             or not all(isinstance(k, str) and k and type(v["events"]) is int for k, v in rows.items())):
         return None
-    return {k: v["events"] for k, v in rows.items()}
+    return {k: v["events"] for k, v in rows.items()}, records
 
 
 @dataclass
@@ -87,6 +95,7 @@ class Run:
     report: Snapshot
     facts: list[str] = field(default_factory=list, init=False)
     counts: dict[str, int | None] | None = field(default=None, init=False)
+    records: dict = field(default_factory=dict, init=False)
     untyped: bool = field(default=False, init=False)
     window: list[int] | None = field(default=None, init=False)
     inventory_limited: bool = field(default=False, init=False)
@@ -110,12 +119,14 @@ class Run:
             measured = metrics.get("freshness", {})
             n = _count(measured.get("checked_indexes"))
             a = _count(measured.get("active_indexes"))
-            self.untyped = legacy_untyped(bp)
+            self.untyped = not isinstance(bp.get("discovered_inventory", {}).get("index_types"), dict)
             if measured.get("status") == "measured" and n and a is not None and a <= n:
                 self.coverage = f"{a} of {n} active ({a / n:.2%})"
                 if self.untyped:
                     self.coverage += " as reported"
-                self.counts = _indexes(bp, n, a)
+                verified = _indexes(bp, n, a, self.untyped)
+                if verified is not None:
+                    self.counts, self.records = verified
                 if self.counts is not None and ("earliest_time" in measured or "latest_time" in measured):
                     bounds = [str(measured.get(key, "")) for key in ("earliest_time", "latest_time")]
                     if all(re.fullmatch(r"[0-9]{1,10}", t) for t in bounds) and int(bounds[1]) - int(bounds[0]) == 86400:
@@ -170,14 +181,15 @@ def activity_evidence(first: Snapshot, second: Snapshot) -> dict:
         elif name not in b:
             state = "earlier_only"
         elif left and not right:
-            state = "went_quiet"
+            state = "events_earlier"
         elif right and not left:
-            state = "became_active"
+            state = "events_later"
         elif left and right and left != right:
             state = "volume"
         else:
             state = "same"
-        result["rows"].append({"name": name, "earlier": left, "later": right, "state": state})
+        result["rows"].append({"name": name, "earlier": left, "later": right, "state": state,
+                               "records": [old.records.get(name), new.records.get(name)]})
     return result
 
 
@@ -331,7 +343,12 @@ def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
             limits.append("Inventory differences can reflect visibility or collection scope. They do not prove creation or deletion.")
         if old.report.partial or new.report.partial:
             limits.append("Object definition coverage was partial.")
-        limits.append("Quiet means no events were observed in that saved window. Current activity is unknown.")
+        if not old.window or not new.window:
+            limits.append("At least one exact 24-hour window is unavailable.")
+        if old.untyped or new.untyped:
+            limits.append("Legacy rows without counts cannot prove zero events. Current activity is unknown.")
+        else:
+            limits.append("Quiet means no events were observed in that saved window. Current activity is unknown.")
         lines.append("**Coverage limits**  \n" + " ".join(limits))
         if re.search(r"\b(?:recommend|suggest|next steps?|why)\b", question, re.I):
             lines.append("To investigate the cause, recheck the same index names over equal time windows with the same permissions.")

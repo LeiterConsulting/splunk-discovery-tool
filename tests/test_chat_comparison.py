@@ -15,6 +15,7 @@ def snapshot(stamp, counts, score):
     status = {"status": "ok", "truncated": False}
     return Snapshot(stamp, f"v2_intelligence_blueprint_{stamp}.json", {
         "overview": {"total_indexes": len(counts) + 2},
+        "discovered_inventory": {"index_types": dict.fromkeys(counts, "event")},
         "readiness_score": score,
         "discovery_step_status": {"indexes": status.copy(), "analytics:recent_index_activity": status},
         "discovery_metrics": {"freshness": {"status": "measured", "checked_indexes": len(counts),
@@ -105,20 +106,26 @@ class ChatComparisonTests(unittest.TestCase):
         self.assertEqual(result["shared"], {"checked": 2, "active": [1, 1], "only": [1, 1]})
         self.assertEqual(result["sources"][0]["file"], baseline.filename)
         self.assertEqual(result["rows"][0]["later"], 0)
+        self.assertEqual(result["rows"][0]["records"], [{"recent_event_counts": {"a": 50}},
+                                                        {"freshness.stale_indexes": ["a"]}])
+        self.assertIsNone(result["rows"][2]["records"][1])
         self.assertIsNone(result["rows"][2]["later"])
         self.assertEqual([r["state"] for r in result["rows"]],
-                         ["went_quiet", "became_active", "earlier_only", "later_only"])
+                         ["events_earlier", "events_later", "earlier_only", "later_only"])
         self.assertNotIn("DO NOT SHOW", str(result))
         self.assertEqual(activity_evidence(self.old, self.new)["rows"][0]["state"], "volume")
 
     def test_legacy_reports_establish_what_was_reported_but_cannot_prove_a_zero(self):
         other = snapshot(self.new.timestamp, {"a": 0, "b": 0, "c": 0}, 70)
         bp = other.blueprint
+        del bp["discovered_inventory"]
         bp["finding_ledger"].append({"kind": "index", "data": {"name": "a"}})
         sample = bp["finding_ledger"][0]["data"]["data"]
         self.assertIsNone(activity_evidence(self.old, other)["shared"])
         sample["indexes_without_recent_events"] = ["b", "a", "c"]
+        sample["stale_indexes"] = ["b", "a", "c"]
         pair = activity_evidence(self.old, other)
+        self.assertEqual(pair["rows"][0]["records"][1], {"stale_indexes": ["a"], "indexes_without_recent_events": ["a"]})
         self.assertIsNone(pair["rows"][0]["later"])
         self.assertTrue(pair["sources"][1]["untyped"])
         self.assertEqual(pair["shared"]["active"], [1, 0])
@@ -126,8 +133,17 @@ class ChatComparisonTests(unittest.TestCase):
         self.assertIn("50 events → none reported", msg)
         self.assertNotIn("Active to quiet", msg)
         self.assertNotIn("→ 0 events", msg)
+        bp["finding_ledger"].pop()
+        self.assertIsNone(activity_evidence(self.old, other)["rows"][0]["later"])
         sample["indexes_without_recent_events"] = ["x", "b", "c"]
         self.assertIsNone(activity_evidence(self.old, other)["shared"])
+
+    def test_contradictory_or_duplicate_entries_hide_the_records(self):
+        bp = self.new.blueprint
+        saved = bp["discovery_metrics"]["freshness"]
+        for bad in (["b", "b", "c"], ["a", "c", "d"], ["c", None, "b"]):
+            saved["stale_indexes"] = bad
+            self.assertEqual(activity_evidence(self.old, self.new)["rows"], [])
 
     def test_recorded_bounds_must_agree_and_cover_a_day(self):
         for span in (3600, 86400):

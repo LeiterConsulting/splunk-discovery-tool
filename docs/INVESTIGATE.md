@@ -11,7 +11,8 @@ Select **Compare reports** from Overview, Findings, Investigate, Discovery or Ch
 - **All checked** uses each run’s own population. A larger set of checked indexes can lower the percentage even if the same indexes reported events.
 - **Shared** compares the names present in both activity records. Look at the transition rows first. The same active total can hide two indexes changing in opposite directions. The 24-hour volume is an overall figure, separate from per-index event counts.
 - **Index evidence** lets you filter by name or change and move through the results. **Not checked** means the index lacks a measurement in that run. **None reported** means an older ledger listed no recent events but did not establish the index type. Only verified event evidence supports a measured zero. Two snapshots cannot prove a sustained decline or an outage.
-- Use **How to verify the evidence** and open each source report to check the recorded values. **Use both reports in Chat** keeps the pair selected. If a saved report is missing, inaccessible or inconsistent, resolve the gap before drawing a conclusion.
+- Choose **Largest decrease first** or **Largest increase first** to rank by the difference in event counts. Rows without two numeric counts come last and have no numeric difference.
+- Choose **Verify** under an index name to see the two filenames, recorded time windows and saved fields for that index. Open either full report for surrounding context. **Use both reports in Chat** keeps the pair selected. If a saved report is missing, inaccessible or inconsistent, resolve the gap before drawing a conclusion.
 
 ## Run an SPL card
 

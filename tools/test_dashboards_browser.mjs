@@ -425,6 +425,28 @@ async function verifyHistoricalChat(page) {
     assert((await pair.innerText()).includes(EARLIER_BLUEPRINT));
     await pair.getByTestId('pair-0').selectOption('');
     assert(await pair.getByText('Open earlier report').count() === 0, 'Changing the selection drops prior results.');
+    // Exercise the display of a reconciled legacy comparison after the incomplete live fixture.
+    await page.route('**/api/discovery/compare/activity?*', route => route.fulfill({json:{
+        sources:[EARLIER_RUN, OPERATOR_FIXTURE_TIMESTAMP].map((timestamp,i) => ({
+            timestamp, file:`v2_intelligence_blueprint_${timestamp}.json`, untyped:true,
+            coverage:(2-i) + ' of 2 active', complete:true
+        })),
+        shared:{checked:2, active:[2,1], only:[0,0]},
+        rows:[{name:'example', state:'events_earlier', earlier:42, later:null,
+            records:[{recent_event_counts:{example:42}},{indexes_without_recent_events:['example']}]},
+            {name:'web', state:'volume', earlier:8, later:4,
+            records:[{recent_event_counts:{web:8}},{recent_event_counts:{web:4}}]}]
+    }}), {times:1});
+    await pair.getByTestId('pair-0').selectOption(EARLIER_RUN);
+    await pair.getByRole('button', {name:'Verify example'}).click();
+    const saved = await pair.getByTestId('pair-records').innerText();
+    assert(saved.includes(EARLIER_BLUEPRINT) && saved.includes(OPERATOR_FIXTURE_TIMESTAMP));
+    assert(saved.includes('42') && saved.includes('indexes_without_recent_events') && saved.includes('zero unconfirmed'));
+    await pair.getByLabel('Sort changes').selectOption('drop');
+    assert((await pair.getByTestId('pair-rows').locator('tbody tr').first().innerText()).includes('-4 events'));
+    assert(!(await pair.innerText()).includes('-42 events'), 'Missing counts have no numeric difference.');
+    await pair.getByTestId('pair-1').selectOption('');
+    assert(await pair.getByTestId('pair-records').count() === 0);
     await pair.getByRole('button', {name:'Close',exact:true}).click();
     await compare.selectOption('');
     assert(await source.inputValue() === EARLIER_RUN, 'Ending a comparison keeps the original selection.');
