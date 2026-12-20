@@ -130,11 +130,21 @@ def capture(results, *, dependencies=None, saved_complete=False, alerts_complete
 
 def relationships(graph):
     lookup = defaultdict(list)
+    saved_ids = defaultdict(list)
+    sources = graph.get("sources", {})
+    saved = sources.get("saved_searches", {})
+    views = sources.get("views", {})
+    scoped = (saved.get("status") == views.get("status") == "ok" and saved.get("identity_scope")
+              and saved["identity_scope"] == views.get("identity_scope"))
     # Historical reports can contain the field label instead of the lookup ACL.
     objects = [dict(o, app=_app(o) or "(unassigned)") if o["kind"] == "lookups" else o
                for o in graph["objects"]]
     for obj in objects:
         lookup[obj["app"], obj["kind"], obj["name"]].append(obj)
+        if scoped and obj["kind"] == "saved_searches" and obj.get("object_id"):
+            saved_ids[obj["object_id"]].append(obj)
+    if len(saved_ids) != saved.get("verified"):
+        saved_ids.clear()
     rows = []
     limited = graph["limited"]
     budget = 50000
@@ -171,6 +181,20 @@ def relationships(graph):
                     # The ACL establishes where the file lives. A static SPL token
                     # can instead name a definition, even with an identical filename.
                     gaps.add(f"lookups · {target}")
+                elif kind == "saved_searches" and node["kind"] == "views" and "bindings" in node:
+                    binding = node["bindings"].get(target)
+                    visible = saved_ids.get(binding, [])
+                    if len(visible) == 1 and visible[0]["name"] == target:
+                        origin = visible[0]["app"]
+                        other.add(f"Saved search · {target} (app {origin})")
+                        stack.append((visible[0], via + [f"{target} ({origin})"]))
+                    else:
+                        reason = {"not_visible": "not visible in this app", "ambiguous": "multiple matches"}.get(
+                            binding, "visibility unverified")
+                        gaps.add(f"Saved search · {target} ({reason})")
+                elif node["app"] != obj["app"]:
+                    # The native binding proves this search only, not its nested app context.
+                    gaps.add(f"{kind} · {target} (nested app scope unverified)")
                 else:
                     candidates = lookup[obj["app"], kind, target]
                     if obj["app"] == "(unassigned)" or len(candidates) != 1 or len(via) >= 5 or candidates[0] is obj:

@@ -41,7 +41,8 @@ def _selected(graph, kinds, app, index):
             row["direct"] = [index] if index in row["direct"] else []
             row["via"] = {index: row["via"][index]} if index in row["via"] else {}
         row["inspection"] = (obj["inspected"], obj.get("inspection") if not obj["inspected"] else None,
-                             obj.get("reason"))
+                             obj.get("reason"), "bindings" in obj,
+                             "unverified" in obj.get("bindings", {}).values())
         selected[obj["kind"], obj["object_id"]] = row
     return selected, skipped, limited
 

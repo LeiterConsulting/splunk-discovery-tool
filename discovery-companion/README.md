@@ -1,12 +1,12 @@
 # Discovery Companion for Splunk
 
-Both qualification labs run **0.4.5, build 16** from this checkout. The [live gateway comparison](../docs/QUALIFICATION_3_5.md#dashboard-coverage-and-object-pairing) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
+Both qualification labs run **0.4.6, build 17** from this checkout. The [live gateway comparison](../docs/QUALIFICATION_3_5.md#dashboard-coverage-and-object-pairing) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
 
 This optional app provides [dependency evidence](#optional-dependency-evidence) and five separately managed MCP tools with an administrator status page for [Index Freshness](../docs/INDEX_FRESHNESS.md). It supports one search head with local event indexes. The Splunk app ID remains `discovery_companion_lab` so existing registrations, local settings and the duplicate-submission ledger survive upgrades. The supported search scope is local. Distributed searches, search head clusters and Splunk Cloud are outside this verification.
 
 ## Install or upgrade
 
-For dependency evidence only, build the 0.4.5 archive using [Package and verify](#package-and-verify), perform the backup and installation in steps 1–2, then follow [Optional dependency evidence](#optional-dependency-evidence). Steps 3–5 enable Index Freshness separately.
+For dependency evidence only, build the 0.4.6 archive using [Package and verify](#package-and-verify), perform the backup and installation in steps 1–2, then follow [Optional dependency evidence](#optional-dependency-evidence). Steps 3–5 enable Index Freshness separately.
 
 1. Get the [release archive, registration file and SHA256SUMS](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0). Verify the archive digest. Retain the previous package, local configuration and ledger before upgrading. Pause new requests and finish pending runs first.
 2. Install the archive in Splunk Web under **Apps → Manage Apps → Install app from file**. Use the upgrade option if the app is already installed. Keep the pilot off during setup. The archive contains no credentials, site certificate or lab address.
@@ -72,6 +72,10 @@ Version 0.4.1 adds one independently controlled GET endpoint for [Investigate](.
 
 The endpoint is `GET /services/discovery_companion_lab/v1/dependencies`. The three string inputs are `schema_version=1`, `kind` (one of `views`, `view_details`, `saved_searches`, `saved_search_details`, `macros`, `data_models`, `indexes`, `lookup_files`) and `offset` (0 through 900 in steps of 100). There is no caller-defined path, SPL, search job or write action. Responses carry version, principal, kind, numeric offset, total and results. Each view, saved search, macro or data model row contains an opaque deduplication key, app, name, disabled state, inspection state and typed references. Source XML, raw definitions and owner fields stay on Splunk. Discovery drops the page principal and raw keys when writing the graph. For local comparison, new reports retain a scoped digest for each object, bound to the verified endpoint, caller and object type.
 
+**Version 0.4.6** supports the optional `view_bindings` read on the existing registration. In addition to `view_details`, each view returns a map from referenced saved-search names to opaque owner-aware keys or the statuses `not_visible`, `ambiguous` and `unverified`. The handler reads at most four app namespaces per page using the authenticated caller and the view ACL app, with one GET per namespace to `/servicesNS/{caller}/{app}/saved/searches` limited to 1,000 entries and filtered to disabled state and ACL metadata. A cross-app match must be global. Discovery verifies the key and name against that caller’s saved-search inventory. Unsupported path segments, incomplete lists and budget exhaustion provide no binding. Older clients can still request the original kinds. No new tools, permissions or search dispatch are needed.
+
+The shared extractor recognizes Studio SPL2 sources containing a single literal `spl1` string and simple generated rows. Unsupported syntax remains partial. See [Investigate](../docs/INVESTIGATE.md#32--environment-intelligence).
+
 **Version 0.4.5** adds `saved_search_details` to the same registration. It reads the same paginated, caller-scoped `/servicesNS/-/-/saved/searches` collection as `saved_searches`. The response adds four booleans in `alert_flags`. The original kind keeps its previous schema.
 
 | Field | Native evidence |
@@ -99,7 +103,7 @@ Version 0.4.3 adds two fixed metadata reads to this same endpoint. Existing regi
 
 The handler never reads lookup contents or dispatches a search. Discovery measures event and metric activity through the existing query tool. The five Index Freshness tools remain event-only.
 
-Version 0.4.2 retains the v1 registration and supports views up to 512 KiB with independent query, element and reference budgets. It recognizes Simple XML post-process searches. Empty and label-only view shells have no readable query. Unsupported sources such as SPL2 remain unverified. See [inspection limits and comparison semantics](../docs/INVESTIGATE.md#32--environment-intelligence).
+Version 0.4.2 retains the v1 registration and supports views up to 512 KiB with independent query, element and reference budgets. It recognizes Simple XML post-process searches. Empty and label-only view shells have no readable query. Unsupported sources remain unverified. See [inspection limits and comparison semantics](../docs/INVESTIGATE.md#32--environment-intelligence).
 
 Discovery checks up to 1,000 objects per type within 60 seconds and the remaining MCP phase budget. It requires stable totals, matching offsets and caller, distinct keys and coverage of the original names and app pairs. Each type falls back independently. Paging cannot guarantee a point-in-time snapshot if definitions change during a run. Static definition evidence stays in the local dependency graph. Verified index and lookup file metadata update the inventories used in new reports.
 

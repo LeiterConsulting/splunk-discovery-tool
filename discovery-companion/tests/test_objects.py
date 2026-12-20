@@ -62,6 +62,33 @@ class DependencyTests(unittest.TestCase):
             self.assertEqual((result["state"], result["refs"]), (state, refs))
             self.assertNotIn("stats count", json.dumps(result))
 
+    def test_effective_view_namespace_is_bounded_and_caller_only(self):
+        self.obj["content"]["eai:data"] = '<form><search ref="Orders"/><search ref="Hidden"/></form>'
+        saved = {"name": "Orders", "acl": {"owner": "private-owner", "sharing": "global", "app": "other"}}
+
+        def check(rows, total=None):
+            page = {"entry": rows, "paging": {"offset": 0, "total": len(rows) if total is None else total}}
+            get = Mock(side_effect=[self.user, self.page, page])
+            result = dependency_page(get, "alex", {"alex"}, dict(self.args, kind="view_bindings"))
+            self.assertNotIn("private-owner", json.dumps(result))
+            self.assertEqual(get.call_count, 3)
+            get.assert_called_with("/servicesNS/alex/ops/saved/searches", count="1000", offset="0",
+                                   sort_key="name", sort_dir="asc", f="disabled")
+            return result["results"][0]["bindings"]
+
+        binding = check([saved])
+        self.assertRegex(binding["Orders"], "^[0-9a-f]{64}$")
+        self.assertEqual(binding["Hidden"], "not_visible")
+        self.assertEqual(check([saved, saved])["Orders"], "ambiguous")
+        self.assertEqual(check([], 1)["Hidden"], "unverified")
+        saved["acl"]["sharing"] = "app"
+        self.assertEqual(check([saved])["Orders"], "unverified")
+        self.obj["acl"]["app"] = "../ops"
+        get = Mock(side_effect=[self.user, self.page])
+        result = dependency_page(get, "alex", {"alex"}, dict(self.args, kind="view_bindings"))
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(result["results"][0]["bindings"]["Orders"], "unverified")
+
     def test_no_system_reads_or_raw_data(self):
         get = Mock(side_effect=[self.user, self.page])
         answer = dependency_page(get, "alex", {"alex"}, self.args)

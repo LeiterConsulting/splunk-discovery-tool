@@ -7,9 +7,55 @@ import re
 from discovery_dependencies import MAX_ROWS, MAX_VIEW, PAGE_SIZE, project_detail
 from discovery_lab import LabError
 
-PATHS = {"views": "data/ui/views", "view_details": "data/ui/views", "saved_searches": "saved/searches",
+PATHS = {"views": "data/ui/views", "view_details": "data/ui/views", "view_bindings": "data/ui/views",
+         "saved_searches": "saved/searches",
          "saved_search_details": "saved/searches", "macros": "admin/macros", "data_models": "datamodel/model",
          "lookup_files": "data/lookup-table-files", "indexes": "data/indexes"}
+
+
+def _key(app, name, owner):
+    return hashlib.sha256(json.dumps([app, name, owner]).encode()).hexdigest()
+
+
+def _bindings(request, user):
+    """Resolve static names in the caller's view app. Never trust a cross-app title match."""
+    cache = {}
+
+    def collection(app):
+        # No namespace or path supplied by dashboard markup or tool arguments.
+        if any(not re.fullmatch(r"[A-Za-z0-9_@][A-Za-z0-9_@.-]{0,159}", value)
+               for value in (user, app)) or user == "nobody":
+            return None
+        page = request(f"/servicesNS/{user}/{app}/saved/searches", count=str(MAX_ROWS), offset="0",
+                       sort_key="name", sort_dir="asc", f="disabled")
+        rows, paging = page["entry"], page["paging"]
+        if (page.get("messages") or paging["offset"] != 0 or type(paging["total"]) is not int
+                or len(rows) != paging["total"] or len(rows) > MAX_ROWS):
+            return None
+        result = {}
+        for row in rows:
+            acl, target = row["acl"], row["name"]
+            origin, owner = acl["app"], acl["owner"]
+            if not all(isinstance(v, str) and v.strip() for v in (origin, owner, target)):
+                return None
+            if target in result:
+                result[target] = "ambiguous"
+            elif origin != app and acl.get("sharing") != "global":
+                result[target] = "unverified"
+            else:
+                result[target] = _key(origin, target, owner)
+        return result
+
+    def resolve(app, refs):
+        names = [name for kind, name in refs if kind == "saved_searches"]
+        if names and app not in cache and len(cache) < 4:
+            try:
+                cache[app] = collection(app)
+            except Exception:
+                cache[app] = None
+        rows = cache.get(app)
+        return {name: rows.get(name, "not_visible") if rows is not None else "unverified" for name in names}
+    return resolve
 
 
 def _panels(request):
@@ -87,6 +133,7 @@ def dependency_page(request, user, allowed, args):
         raise LabError(503, "incomplete_inventory")
     results = []
     panels = _panels(request)
+    resolve = _bindings(request, user)
     for entry in entries:
         name, data = entry["name"], entry["content"]
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
@@ -109,7 +156,7 @@ def dependency_page(request, user, allowed, args):
         # for pagination without returning owners, internal URIs or definitions.
         if not isinstance(acl.get("owner"), str) or not acl["owner"].strip():
             raise LabError(503, "incomplete_inventory")
-        key = hashlib.sha256(json.dumps([app, name, acl["owner"]]).encode()).hexdigest()
+        key = _key(app, name, acl["owner"])
         if kind == "lookup_files":
             results.append({"key": key, "app": app, "name": name})
             continue
@@ -119,9 +166,11 @@ def dependency_page(request, user, allowed, args):
                 raise LabError(503, "incomplete_inventory")
             state, refs, _ = project_detail("saved_searches", data)
             extra["alert_flags"] = _alert_flags(data)
-        elif kind == "view_details":
+        elif kind in ("view_details", "view_bindings"):
             state, refs, reason = project_detail("views", data, lambda name, declared: panels(app, name, declared))
             extra["reason"] = reason
+            if kind == "view_bindings":
+                extra["bindings"] = resolve(app, refs)
         else:
             state, refs, _ = project_detail(kind, data)
         results.append({"key": key, "app": app, "name": name, "state": state, "refs": refs,

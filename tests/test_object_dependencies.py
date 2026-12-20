@@ -60,6 +60,23 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(state, "partial")
         self.assertNotIn(("index", "orders"), refs)
 
+    def test_spl2_static_sources_are_narrow_and_bounded(self):
+        def inspect(*queries):
+            sources = {str(i): {"type": "ds.spl2", "options": {"query": q}}
+                       for i, q in enumerate(queries)}
+            return project_detail("views", {"xml": json.dumps({"dataSources": sources})})
+
+        wrapper = 'spl1 ' + json.dumps('| inputlookup "ops.csv" | where msg="index=fake" | stats count')
+        generator = '| makeresults count=10 | stats count() AS generated_rows'
+        self.assertEqual(inspect(wrapper, generator), ("inspected", [("lookups", "ops.csv")], None))
+        self.assertEqual(inspect(generator), ("inspected", [], None))
+        self.assertEqual(inspect('spl1 "search index=prod"'), ("inspected", [("index", "prod")], None))
+        for other in ('from main', 'index=prod', 'spl1 "index=bad" | stats count', 'spl1 "bad',
+                      'spl1 ""', 'spl1 "$token$" + "index=bad"', None, {'query': wrapper},
+                      generator + ' | append [search index=bad]', 'spl1 "\\u0000index=bad"'):
+            self.assertEqual(inspect(wrapper, other), ("partial", [("lookups", "ops.csv")], "spl2"))
+        self.assertEqual(inspect('spl1 "' + 'x' * 32768 + '"'), ("limited", [], "limit"))
+
     def test_inline_studio_and_classic_bounds_are_structural(self):
         charts = [{"title": "index=fiction", "search": "search index=real"},
                   {"search": '| savedsearch "Orders"', "options": {"search": "index=fiction"}}]
@@ -139,10 +156,39 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
                                  available_tools=[TOOL, "splunk_get_user_info"], tool_schemas={TOOL: schema})
         first = dict(page(101), kind="view_details", results=[dict(x, reason=None) for x in page(101)["results"]])
         for fallback in (page(), dict(page(), principal="other")):
-            engine._cached_mcp_call = AsyncMock(side_effect=[first, ValueError(), fallback])
+            engine._cached_mcp_call = AsyncMock(side_effect=[ValueError(), first, ValueError(), fallback])
             result = await collect(engine, kinds=("views",), principal="alex", detailed_views=True)
-            self.assertEqual([x.args[1]["offset"] for x in engine._cached_mcp_call.await_args_list], ["0", "100", "0"])
+            self.assertEqual([x.args[1]["offset"] for x in engine._cached_mcp_call.await_args_list], ["0", "0", "100", "0"])
             self.assertEqual(len(result["views"].get("objects", [])), int(fallback["principal"] == "alex"))
+
+    async def test_caller_bindings_require_verified_scoped_parent_and_exact_name(self):
+        parent = dict(row(2), app="other", name="Orders")
+        async def fetch(kind, item, scope="a"*64):
+            payload = dict(page(), kind=kind, results=[item])
+            return await _read_kind(AsyncMock(return_value=payload), lambda: False, "alex", kind, scope)
+        saved = await fetch("saved_searches", parent)
+        async def snapshot(bindings, scope="a"*64):
+            item = dict(row(), refs=[["saved_searches", "Orders"]], reason=None, bindings=bindings)
+            views = await fetch("view_bindings", item, scope)
+            return capture([], dependencies={"views": views, "saved_searches": saved})
+
+        linked = await snapshot({"Orders": parent["key"]})
+        result = relationships(linked)[0][0]
+        self.assertEqual(result["via"], {"orders": "Orders (other)"})
+        self.assertFalse(result["gaps"])
+        self.assertNotIn(parent["key"], json.dumps(linked))
+        for invalid in ({}, {"Orders": "bogus"}, {"Orders": None}, {"Extra": parent["key"]}):
+            with self.assertRaises(ValueError):
+                await snapshot(invalid)
+        for key in ("not_visible", "unverified", "ambiguous", "b"*64):
+            test = relationships(await snapshot({"Orders": key}))[0][0]
+            self.assertFalse(test["via"])
+            self.assertTrue(test["gaps"])
+        cross = await snapshot({"Orders": parent["key"]}, "b"*64)
+        self.assertFalse(relationships(cross)[0][0]["via"])
+        old = await snapshot({"Orders": parent["key"]})
+        del old["objects"][0]["bindings"]
+        self.assertEqual(compare_graphs(old, linked)["counts"]["coverage"], 1)
 
     async def test_detailed_views_validate_reason_and_separate_coverage_changes(self):
         item = dict(row(), reason="view_shell", state="unavailable", refs=[])

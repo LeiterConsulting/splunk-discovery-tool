@@ -121,7 +121,9 @@ async def inventory(engine, kind, outcome, principal=None):
 
 def _object(kind, item, seen, scope):
     fields = {"app", "name", "key", "state", "refs", "disabled"}
-    if kind == "view_details":
+    if kind == "view_bindings":
+        fields.add("bindings")
+    if kind in ("view_details", "view_bindings"):
         fields.add("reason")
         kind = "views"
     elif kind == "saved_search_details":
@@ -151,7 +153,19 @@ def _object(kind, item, seen, scope):
             _require(re.fullmatch(r"[\w.:-]+(?:\([1-9][0-9]*\))?", pair[1]))
         elif pair[0] in ("index", "host", "source", "sourcetype"):
             _require(re.fullmatch(r"[\w.:/@-]+", pair[1]))
+    bindings = {}
+    if "bindings" in fields:
+        raw = item["bindings"]
+        _require(scope and isinstance(raw, dict) and set(raw) == {name for k, name in refs if k == "saved_searches"})
+        for name, target in raw.items():
+            _require(isinstance(target, str))
+            if target in ("unverified", "not_visible", "ambiguous"):
+                bindings[name] = target
+            else:
+                _require(re.fullmatch("[a-f0-9]{64}", target))
+                bindings[name] = _digest([scope, "saved_searches", target])
     return {"kind": kind, "app": item["app"], "name": item["name"], "refs": refs,
+            **({"bindings": bindings} if bindings else {}),
             **({"object_id": _digest([scope, kind, key])} if scope else {}),
             **({"alert_flags": item["alert_flags"]} if "alert_flags" in fields else {}),
             **({"reason": item["reason"]} if item.get("reason") else {}),
@@ -261,7 +275,9 @@ async def collect(engine, *, kinds=DEPENDENCY_KINDS, principal=None, detailed_vi
         # Older versions only support the original view shape. Always
         # verify the fallback from page zero under the same total deadline.
         if detailed_views and kind == "views":
-            details = await read("view_details")
+            details = await read("view_bindings")
+            if details["status"] == "unavailable":
+                details = await read("view_details")
             if details["status"] != "unavailable":
                 inventory[kind] = details
                 continue

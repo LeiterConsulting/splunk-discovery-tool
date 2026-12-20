@@ -71,6 +71,27 @@ def references(text):
                 yield "unknown", "dynamic scope"
 
 
+def _spl2_query(text):
+    """Recognize only a complete SPL1 literal or a self-contained row generator."""
+    if not isinstance(text, str):
+        return None
+    if len(text) > MAX_QUERY:
+        raise OverflowError
+    wrapper = re.fullmatch(r'\s*spl1\s+(".*")\s*', text, re.I | re.S)
+    if wrapper:
+        try:
+            inner = json.loads(wrapper[1])
+        except ValueError:
+            return None
+        if inner.strip() and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", inner):
+            return inner
+    # No external source. Do not accept arbitrary commands after makeresults.
+    if re.fullmatch(r"\s*\|\s*makeresults(?:\s+count\s*=\s*[0-9]+)?"
+                    r"(?:\s*\|\s*stats\s+count\(\)(?:\s+as\s+[a-z_]\w*)?)?\s*", text, re.I):
+        return text
+    return None
+
+
 def _studio(doc, reasons):
     if "dataSources" not in doc:
         # Older Studio exports store inline SPL on each visualization. Do
@@ -96,8 +117,13 @@ def _studio(doc, reasons):
             yield options.get("query")
         elif kind == "ds.savedSearch":
             yield _saved(options.get("ref") or options.get("savedSearch"))
+        elif kind == "ds.spl2":
+            query = _spl2_query(options.get("query"))
+            if query is None:
+                reasons.append("spl2")
+            yield query
         elif kind != "ds.test":
-            reasons.append("spl2" if kind == "ds.spl2" else "source_type")
+            reasons.append("source_type")
             yield None
 
 
