@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from chat_agent import CHAT_PURPOSE
+from report_review import review
 from discovery import alerts
 from discovery.index_activity import legacy_untyped
 from knowledge_library.ranking import BM25, query_terms, tokenize
@@ -235,6 +236,10 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
         return _answer(snapshot, "This chat is using a saved report. Choose **Latest + live** to check Splunk or plan a dashboard.", [])
 
     bp = snapshot.blueprint
+    checks = review(bp, question)
+    if checks:
+        body = "\n\n".join(f"{text} [{i}]" for i, (_, text) in enumerate(checks, 1))
+        return _answer(snapshot, body, checks)
     facts, snippet = _facts(bp, question)
     overview = ("readiness_score and overview", snippet)
     # "Recommend a follow-up" is an action, while "list recommendations" names a saved section.

@@ -6,7 +6,7 @@
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Local review build 3.5.0** · See [Investigate](docs/INVESTIGATE.md) for the workflows and [3.5 qualification](docs/QUALIFICATION_3_5.md) for the lab results and remaining limits.
+**Local review build 3.5.0** · See [Investigate](docs/INVESTIGATE.md) for the workflows and [3.5 qualification](docs/QUALIFICATION_3_5.md) for the lab history. The [publication review](docs/PUBLICATION_REVIEW_3_5.md) summarizes current evidence and limits.
 
 **Current release [3.1.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0)** (December 17, 2026) adds optional [Index Freshness](docs/INDEX_FRESHNESS.md), reload recovery, per-connection MCP diagnostics and [Incognito improvements](docs/INCOGNITO_MODE.md#phase-4-review). See the [upgrade notes](CHANGELOG.md#310---2026-12-17).
 

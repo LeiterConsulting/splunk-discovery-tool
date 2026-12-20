@@ -1,0 +1,18 @@
+{
+  "evidence": {
+    "1": "Synthetic lab A, last saved day. Event index orders had no recent events after earlier use. Four enabled saved searches name orders. Metric index gauges has 120 points. Dashboard Fulfillment names orders. An index named returns has no verified activity measurement.",
+    "2": "Synthetic lab B, last saved day. Event index inventory is empty. Dashboard Stock uses the saved search CountStock, which names inventory. The dashboard app can resolve CountStock. Search PrivateSales is visible in a different app only.",
+    "3": "Synthetic lab A has eight configured alert candidates, six enabled, four enabled and scheduled. Only the enabled candidate Backlog names orders. No scheduler, delivery or firing history was collected.",
+    "4": "Lab A checked two event indexes with one active in the earlier report, then four with one active in the later report. No shared index switched activity. Orders stayed quiet. In lab B one shared index, receipts, went from active to quiet.",
+    "5": "The Shipping app has seven incomplete definitions and Billing has two. No service impact, business criticality, retention policy or ownership records were collected. Static references do not show execution."
+  },
+  "questions": [
+    "Which indexes could we retire safely?",
+    "Which dashboards depend on inactive data? Include the direct and indirect paths.",
+    "Which enabled alerts are potentially ineffective?",
+    "What changed between reports in each lab? Separate coverage from activity.",
+    "Which applications have the greatest operational risk?",
+    "What should an administrator investigate first, and why?",
+    "Which conclusions cannot be supported by this evidence?"
+  ]
+}

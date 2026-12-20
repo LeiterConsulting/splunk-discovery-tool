@@ -2,6 +2,8 @@
 
 December 17–19, 2026 · Local and live lab review
 
+See the [3.5 publication review](PUBLICATION_REVIEW_3_5.md) for the latest Companion 0.4.6 results and analyst evaluation. Earlier sections describe the builds tested at the time.
+
 **Hold at 3.5. Defer the visual workflow builder.** The [first walkthrough](#quiet-index-consumers-walkthrough) found five usability problems and the [analyst retest](#analyst-retest-on-port-8003) covers the fixes. The [first authoring exercise](#index-change-review-authoring-exercise) exposed an early row limit that hid unresolved references. The [authoring retest](#authoring-retest-with-pagination) recovered all 79 omitted index–object matches in the saved evidence. A [third author](#block-picker-and-result-navigation-exercise) used the picker to connect a new block and place its results without manually editing bindings.
 
 ## Dashboard coverage and object pairing

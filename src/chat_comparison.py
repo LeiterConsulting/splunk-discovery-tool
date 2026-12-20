@@ -212,7 +212,7 @@ def _topics(old, new, question):
             fact = alerts.describe(alerts.summary(run.report.blueprint.get("object_dependencies")))
             lines.append(f"{label} · {fact}")
             run.facts.append(fact)
-    if re.search(r"\b(?:objects?|dependencies|dashboards?|definitions?|saved searches|macros?|alerts?)\b", question, re.I):
+    if re.search(r"\b(?:objects?|dependencies|dashboards?|definitions?|saved searches|macros?|alerts?|what changed)\b", question, re.I):
         lines.append(_objects(old, new))
     return lines
 

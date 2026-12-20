@@ -1,6 +1,6 @@
 # Discovery Companion for Splunk
 
-Both qualification labs run **0.4.6, build 17** from this checkout. The [live gateway comparison](../docs/QUALIFICATION_3_5.md#dashboard-coverage-and-object-pairing) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
+Both qualification labs run **0.4.6, build 17** from this checkout. The [live gateway comparison](../docs/PUBLICATION_REVIEW_3_5.md#native-comparison) used a single approved caller per lab. The published 0.4.0 archive lacks the optional dependency tool. Use setup commands from the checkout matching the installed version.
 
 This optional app provides [dependency evidence](#optional-dependency-evidence) and five separately managed MCP tools with an administrator status page for [Index Freshness](../docs/INDEX_FRESHNESS.md). It supports one search head with local event indexes. The Splunk app ID remains `discovery_companion_lab` so existing registrations, local settings and the duplicate-submission ledger survive upgrades. The supported search scope is local. Distributed searches, search head clusters and Splunk Cloud are outside this verification.
 

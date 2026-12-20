@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.5.0] - Local review
 
+Companion 0.4.6 adds caller-scoped dashboard search resolution and bounded inspection of Studio SPL2 sources. Companion 0.4.5 normalizes alert candidates across different MCP filters. Earlier listings remain readable and comparisons flag changes in inspection coverage.
+
+Saved Chat uses measured activity, verified alert settings and visible dependency paths for operational questions. It identifies missing evidence before recommending checks. See the [publication review](docs/PUBLICATION_REVIEW_3_5.md) for limits and qualification results.
+
 Discovery separates event counts from metric points over the same recorded 24-hour window. Quiet index consumers and event freshness exclude metrics and untyped indexes. Companion 0.4.3 returns index types and native lookup file apps through its existing read-only registration. See [index activity and lookup files](docs/INVESTIGATE.md#index-activity-and-lookup-files).
 
 Rebuilt Chroma indexes retain the collection name used by 3.1.0. A completed rebuild stays searchable after a code rollback. See the [tested upgrade and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back) for backups, interrupted rebuilds and the older indexing limits. Rebuilding the frontend from unchanged inputs now leaves its manifest unchanged.
