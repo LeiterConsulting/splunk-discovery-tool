@@ -1,5 +1,5 @@
 // Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
-function ReportComparison({stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
+function SavedActivityDialog({stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
     const [result, setResult] = React.useState(null);
@@ -87,26 +87,27 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
     const count = (active,total) => active + ' of ' + total + ' active (' + (100*active/total).toFixed(2) + '%)';
     const windowLabel = w => w ? w.map(t => new Date(1000*t).toISOString().slice(0,19).replace('T',' ')).join(' – ') + ' UTC'
         : 'Reported 24 hours · exact bounds unavailable';
+    const describe = n => n == null ? 'none reported' : num(n) + ' events';
     const headline = !shared ? 'Index activity could not be verified in both reports'
         : !shared.checked ? 'No indexes were checked in both runs'
-        : switches ? switches + (switches === 1 ? ' shared index changed reported activity' : ' shared indexes changed reported activity')
-        : 'The same shared indexes reported events in both checks';
+        : switches ? (switches === 1 ? 'One shared index changed activity' : switches + ' shared indexes changed activity')
+        : shared.active[0] ? 'The same indexes reported events in both checks' : 'No shared indexes reported events in either check';
     return <>
         <section role="status" className={'rounded-xl p-4 space-y-1 ' + tint}>
             <h3 className="text-lg font-semibold">{headline}</h3>
             {!!shared?.checked && <>
-                <p>Of {shared.checked} indexes checked twice, <strong>{shared.active[0]} were active earlier and {shared.active[1]} later.</strong>
-                    {' '}{byState.went_quiet.length} {legacy ? 'reported events only earlier' : 'went quiet'} · {byState.became_active.length} {legacy ? 'only later' : 'became active'}.</p>
+                <p>Of {shared.checked} indexes checked twice, <strong>{shared.active[0]} reported activity earlier and {shared.active[1]} later.</strong>
+                    {switches > 0 && <> {byState.went_quiet.length} {legacy ? 'reported events only earlier' : 'went quiet'} · {byState.became_active.length} {legacy ? 'only later' : 'became active'}.</>}</p>
                 {byState.all.slice(0, Math.min(switches, 3)).map(row =>
-                    <p key={row.name} className="break-all font-semibold">{row.name} · {num(row.earlier)} → {num(row.later)} events</p>)}
+                    <p key={row.name} className="break-all font-semibold">{row.name} · {describe(row.earlier)} → {describe(row.later)}</p>)}
                 <p>{byState.volume.length} {byState.volume.length === 1 ? 'stayed active with a different count' : 'stayed active with different counts'}.</p>
             </>}
-            {shared && <p data-testid="pair-coverage">Checked only earlier · {shared.only[0]}. Only later · {shared.only[1]}.
+            {shared && <p data-testid="pair-coverage">Coverage · {shared.only[0]} checked only earlier, {shared.only[1]} only later.
                 {!!(shared.only[0]+shared.only[1]) && (shared.checked && !switches
-                    ? ' The overall rate reflects changed coverage. No shared index changed state.'
+                    ? ' Any change in the overall rate comes from the set of indexes checked.'
                     : ' Overall percentages cover different sets of indexes.')}</p>}
             <p>{!shared && 'Incomplete or inconsistent records prevent a reliable match. '}
-                {legacy ? 'Older reports lack index types. “None reported” is unverified, not a measured zero.' : 'Quiet means zero events observed in that window.'} These snapshots cannot establish a current outage.</p>
+                {legacy ? 'Older reports lack index types. “None reported” cannot confirm a zero.' : 'Quiet means zero events observed in that window.'} These snapshots cannot establish a current outage.</p>
         </section>
         <div className="grid gap-3 sm:grid-cols-2">
             {sources.map((s,i) => <section key={s.timestamp} className={'border rounded-lg p-3 space-y-1 min-w-0 ' + line}>
@@ -151,7 +152,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                     <button type="button" className={control} disabled={page*10+10>=visible.length} onClick={() => setPage(page+1)}>Next</button>
                 </>}
             </div>
-            <p className={muted}>{legacy ? 'The table shows the event counts each report recorded.' : 'Only enabled event indexes with a recorded check are compared.'} An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.</p>
+            <p className={muted}>{legacy ? 'The table shows the event counts each report recorded.' : 'Only event indexes with a recorded check are compared.'} An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.</p>
         </section>}
         <details className={'rounded-lg border p-3 ' + line}>
             <summary className="cursor-pointer font-semibold">How to verify the evidence</summary>

@@ -419,12 +419,12 @@ async function verifyHistoricalChat(page) {
     await page.getByRole('button', {name:'Verify index changes'}).last().click();
     const pair = page.getByTestId('activity-comparison');
     await pair.getByText('Index activity could not be verified in both reports').waitFor({timeout:8000});
-    assert.equal(await pair.getByTestId('pair-0').inputValue(), EARLIER_RUN);
-    assert.equal(await pair.getByTestId('pair-1').inputValue(), OPERATOR_FIXTURE_TIMESTAMP);
+    assert(await pair.getByTestId('pair-0').inputValue() === EARLIER_RUN, 'Keep the first source.');
+    assert(await pair.getByTestId('pair-1').inputValue() === OPERATOR_FIXTURE_TIMESTAMP, 'Keep the second source.');
     await pair.getByText('How to verify the evidence').click();
     assert((await pair.innerText()).includes(EARLIER_BLUEPRINT));
     await pair.getByTestId('pair-0').selectOption('');
-    assert.equal(await pair.getByText('Open earlier report').count(), 0);
+    assert(await pair.getByText('Open earlier report').count() === 0, 'Changing the selection drops prior results.');
     await pair.getByRole('button', {name:'Close',exact:true}).click();
     await compare.selectOption('');
     assert(await source.inputValue() === EARLIER_RUN, 'Ending a comparison keeps the original selection.');

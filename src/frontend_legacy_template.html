@@ -20466,7 +20466,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     <div className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6`}>
 
                         <div className={workspaceShellClass}>
-                            {comparisonDialog && <ReportComparison initial={comparisonDialog}
+                            {comparisonDialog && <SavedActivityDialog initial={comparisonDialog}
                                 stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
                                 button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
                                 close={pair => {comparisonPair.current = pair; setComparisonDialog(null);}}
