@@ -2,17 +2,19 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Review version](https://img.shields.io/badge/version-3.6.0-blue.svg)](docs/PUBLICATION_REVIEW_3_6.md)
+[![Current release](https://img.shields.io/badge/version-3.6.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Local review build 3.6.0** includes Show How It Works, reusable MIT examples and interactive SPL cards. See the [publication review](docs/PUBLICATION_REVIEW_3_6.md) and [upgrade and rollback instructions](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) before testing this checkout.
+**Current release [3.6.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)** (December 20, 2026) lets you reproduce an investigation from the question through the SPL to the evidence. [Run a search from an SPL card](docs/INVESTIGATE.md#run-an-spl-card), compare its chart and table, and [hand the original search window to the next analyst](docs/SHIFT_CHANGE_EXERCISE.md).
 
-**Current release [3.5.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)** (December 19, 2026) brings saved reports into Chat. Pick a report or compare two from the same connection, then follow the citations back to the evidence. Use [Investigate](docs/INVESTIGATE.md) to trace index consumers, review coverage and run local modules.
+[Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/splunk-discovery-tool-3.6.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/discovery-examples-3.6.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/SHA256SUMS)
 
 [Discovery Companion 0.4.6 for Splunk](discovery-companion/README.md) adds caller-scoped dependency evidence and bounded Index Freshness checks. [Constellation](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards from Chat and Report. Both integrations are optional and work independently.
 
-See the [release notes](CHANGELOG.md#350---2026-12-19), [upgrade and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back) and [verification results and limits](docs/PUBLICATION_REVIEW_3_5.md).
+See the [release notes](CHANGELOG.md#360---2026-12-20), [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) and [verification results and limits](docs/PUBLICATION_REVIEW_3_6.md).
+
+**Rolling back to 3.5.0?** [Check the SPL Library first](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl). If the same query has different saved time windows, re-saving one on 3.5.0 can overwrite another. Keep those entries read-only until you return to 3.6.0.
 
 **Try [Show How It Works](examples/README.md) offline.** Open [show-how-it-works.html](src/static/show-how-it-works.html) from your checkout in a browser. Trace an index dependency, explore 120 synthetic requests and preview a four-panel dashboard. Try the two-row limit to see how a missing service changes the answer. The page works without an installation, account or server.
 
@@ -83,7 +85,7 @@ git pull
 .\install.ps1 -Restart
 ```
 
-Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the procedure for [3.5.0 and the 3.6 review build](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
+Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the procedure for [3.5.0 to 3.6.0](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
 
 ## ⚙️ First-Time Configuration
 
@@ -352,6 +354,7 @@ npm run test:settings-troubleshoot-browser
 npm run test:environment-memory-browser
 npm run test:dashboards-browser
 npm run test:workbench-browser
+npm run test:examples-browser
 npm run test:ui-contrast-browser
 npm run test:auth-browser
 npm run test:account-functions
@@ -360,7 +363,7 @@ python -W error::SyntaxWarning -m compileall -q src tests
 python -m unittest discover -v
 ```
 
-See [GitHub Actions](.github/workflows/repo-validation.yml) for the Ubuntu and Windows checks. The separate [3.1.0 rollback test](docs/QUALIFICATION_3_5.md#repeat-the-version-check) needs the release tag and Chroma.
+See [GitHub Actions](.github/workflows/repo-validation.yml) for the Ubuntu and Windows checks. Install Chroma to include Knowledge Base integration tests. The [3.5.0 rollback test](docs/QUALIFICATION_3_6.md#repeat-the-isolated-upgrade-test) and [earlier 3.1.0 rollback test](docs/QUALIFICATION_3_5.md#repeat-the-version-check) also require their original Git tags.
 
 ## 🛠️ Installer Commands
 

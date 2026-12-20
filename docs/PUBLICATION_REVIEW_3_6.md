@@ -1,15 +1,14 @@
-# Discovery 3.6.0 · Publication review
+# Discovery 3.6.0 · Release verification
 
-December 20, 2026 · Local candidate · **Publication on hold**
+December 20, 2026 · [Download Discovery 3.6.0 and the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)
 
-**Recommendation** · Proceed to publication review with one rollback limitation.
 Switching versions preserved connections, reports and Knowledge Base data.
 **Re-saving identical SPL with different windows under 3.5.0 can overwrite
-one window.** Review the [read-only check and rollback guidance](QUALIFICATION_3_6.md#before-downgrading-saved-spl)
-before approving distribution.
-[3.5.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)
-remains the published version and the rollback target. This review covers
-Discovery only. Companion 0.4.6 and Constellation remain optional.
+one window.** Returning to 3.6.0 does not restore an overwritten window.
+Run the [read-only check](QUALIFICATION_3_6.md#before-downgrading-saved-spl)
+before downgrading. Keep affected entries read-only on
+[3.5.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0).
+Companion 0.4.6 and Constellation remain optional.
 
 ## What changes for users
 
@@ -104,8 +103,13 @@ output inherited from the working copy.
 
 ## Hosted qualification
 
-The [Windows](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50689087263/job/156411877848)
-and [Ubuntu](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50689087263/job/156411877827)
+[All four jobs passed on the same candidate](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50690951574).
+Ubuntu passed all 1,086 Discovery tests. Windows passed 1,084 and skipped
+two POSIX permission checks. Both passed 34 Companion tests, the sign-in
+flows and the contrast checks on 165 surfaces across five themes.
+
+The [Windows](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50690951574/job/156417854798)
+and [Ubuntu](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/50690951574/job/156417854440)
 installer jobs passed on the candidate. Each ran the native installer in
 a clean loopback installation, checked the version, anonymous access boundary
 and static files, then verified shutdown. The separate five-phase data test
@@ -124,18 +128,14 @@ The original unit test environment skipped eleven Knowledge Base tests
 because Chroma was optional. The hosted jobs now install the same Chroma
 version as the rollback exercise before running the Discovery suite.
 They also exercise demo mode, local sign-in and OIDC in Chromium.
-Check the [validation run
-for the proposed revision](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/workflows/repo-validation.yml?query=branch%3Av3)
-before approval. Both installation jobs and both full validation jobs must pass
-on the same commit.
+All eleven Knowledge Base tests ran on both platforms.
 
-## Publication decision
+## What the checks cover
 
 The M6 browser checks use controlled fixtures. The lab data preservation test
 covers the saved data and local index, without new Splunk searches, provider
 requests or dashboards.
 
-Before publishing, review these limits, select the final release revision,
-confirm the supported-platform checks, replace the local review labels with the
-approved release date and links, and regenerate and verify the release
-archives and checksums. The local review ZIP is for evaluation only.
+The release includes the full application ZIP, a separate MIT examples ZIP,
+and the unchanged Companion 0.4.6 package and registration files.
+Verify the files you download against [SHA256SUMS](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/SHA256SUMS).

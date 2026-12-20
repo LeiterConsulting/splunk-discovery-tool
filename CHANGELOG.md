@@ -11,13 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
-## [3.6.0] - Local review
+## [3.6.0] - 2026-12-20
 
 Show How It Works pairs synthetic investigations with reusable source examples.
-See the [review evidence](docs/PUBLICATION_REVIEW_3_6.md) and the
+See the [verification results](docs/PUBLICATION_REVIEW_3_6.md) and the
 [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back).
 
 ### Added
+- The [offline kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/discovery-examples-3.6.0.zip) includes the walkthrough, fixtures, example code, tests and MIT license. It runs independently of Discovery.
 - A [read-only rollback check](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl) flags repeated SPL before switching back to 3.5.0. Editing the same query with different time windows on that older version can overwrite a saved window.
 - [Twelve reusable examples](examples/recipes/README.md) cover Splunk MCP tool discovery, bounded search, evidence, modules, privacy and a Constellation preview. Export the offline MIT kit with its fixtures, tests and a five-minute alert exercise.
 - Investigation sample batches pair readable UTC event and index times with the original Unix seconds. **Copy CSV** preserves the original data.
@@ -820,8 +821,8 @@ Required configuration:
 
 ---
 
-[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.5.0...HEAD
-[3.6.0]: docs/INVESTIGATE.md
+[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0
 [3.2.0]: docs/INVESTIGATE.md
 [3.3.0]: docs/INVESTIGATE.md
 [3.4.0]: docs/INVESTIGATE.md

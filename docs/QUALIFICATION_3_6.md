@@ -1,8 +1,8 @@
 # Show How It Works · 3.6 qualification
 
-December 20, 2026 · Local review build 3.6.0 · Published baseline 3.5.0
+December 20, 2026 · [Discovery 3.6.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0) · Rollback target 3.5.0
 
-**Current milestone** · [M6 publication review](PUBLICATION_REVIEW_3_6.md).
+See the [release verification results](PUBLICATION_REVIEW_3_6.md).
 The earlier lab exercises used development builds on port 8003. M6 used
 isolated installations. Earlier sections record decisions at each checkpoint.
 
@@ -993,10 +993,10 @@ and no model request was needed for the recipes.
 
 ## M6 · Clean installation and data preservation
 
-See the [publication review](PUBLICATION_REVIEW_3_6.md) for the results, known
-limits and outstanding release actions. The published baseline is
+See the [release verification results](PUBLICATION_REVIEW_3_6.md) for the
+tested platforms and limitations. The upgrade baseline is
 [v3.5.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)
-at `808636af151e25cae74bd2f5c306987fa022147d`. The review build retains
+at `808636af151e25cae74bd2f5c306987fa022147d`. Discovery 3.6.0 retains
 Knowledge Base index schema 3. A routine version switch between these builds
 does not require deleting or rebuilding a current index.
 
@@ -1072,7 +1072,7 @@ windows, stay on 3.6 or run the older version against a disposable copy.
 ### Repeat the isolated upgrade test
 
 Use a disposable, full Git clone with the original `v3.5.0` tag and the
-candidate committed at HEAD. The runner clones that local repository. It
+3.6.0 release checked out at HEAD. The runner clones that local repository. It
 cannot see edits that exist only in the working tree. Use a separate virtual
 environment. The review used Python 3.13 and Chroma 1.5.9.
 
