@@ -2,20 +2,20 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Local review version](https://img.shields.io/badge/version-3.5.0-blue.svg)](docs/INVESTIGATE.md)
+[![Current version](https://img.shields.io/badge/version-3.5.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Local review build 3.5.0** · See [Investigate](docs/INVESTIGATE.md) for the workflows and [3.5 qualification](docs/QUALIFICATION_3_5.md) for the lab history. The [publication review](docs/PUBLICATION_REVIEW_3_5.md) summarizes current evidence and limits.
+**Current release [3.5.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0)** (December 19, 2026) brings saved reports into Chat. Pick a report or compare two from the same connection, then follow the citations back to the evidence. Use [Investigate](docs/INVESTIGATE.md) to trace index consumers, review coverage and run local modules.
 
-**Current release [3.1.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.1.0)** (December 17, 2026) adds optional [Index Freshness](docs/INDEX_FRESHNESS.md), reload recovery, per-connection MCP diagnostics and [Incognito improvements](docs/INCOGNITO_MODE.md#phase-4-review). See the [upgrade notes](CHANGELOG.md#310---2026-12-17).
+[Discovery Companion 0.4.6 for Splunk](discovery-companion/README.md) adds caller-scoped dependency evidence and bounded Index Freshness checks. [Constellation](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards from Chat and Report. Both integrations are optional and work independently.
 
-The [Discovery Companion for Splunk](discovery-companion/README.md) runs one bounded local search for the authenticated Splunk user. The [Constellation integration](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards. Install either, both or neither. Existing installations can continue using their current MCP servers.
+See the [release notes](CHANGELOG.md#350---2026-12-19), [upgrade and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back) and [verification results and limits](docs/PUBLICATION_REVIEW_3_5.md).
 
 ## ✨ What's Included
 
 - **Discovery**: a worker-backed pipeline that surveys the environment through MCP, keeps its progress across restarts, and saves an intelligence blueprint, an insights brief, an operator runbook, and a developer handoff (`v2_*` files in `output/`)
-- **Workspace**: Overview, Findings, Discovery, Knowledge Base, and Capabilities tabs, plus tabs that enabled capabilities add (such as M-26-14)
+- **Workspace**: Overview, Findings, Discovery, Investigate, Knowledge Base, and Capabilities tabs, plus tabs that enabled capabilities add (such as M-26-14)
 - **AI summaries**: an on-demand summary of each discovery run with an executive summary, SPL queries, and admin tasks
 - **Chat grounded in Splunk**: the chat agent runs one search at a time against the live MCP tool catalog, shows the SPL and time range that ran, and offers follow-on searches
 - **Chat goals**: set a goal, and the AI model breaks it into questions, tracks which ones your answers settle, and suggests what to ask next. The Goal Library keeps goals, tracked questions, and saved chats
@@ -75,7 +75,7 @@ git pull
 .\install.ps1 -Restart
 ```
 
-Settings, keys, and `output/` stay in the install folder. Before moving between 3.1.0 and the 3.5 review build, follow the [backup and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back). It covers the encrypted profile vault, user assignments, reports and Knowledge Base.
+Settings, keys, and `output/` stay in the install folder. Before moving between 3.1.0 and 3.5.0, follow the [backup and rollback procedure](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back). It covers the encrypted profile vault, user assignments, reports and Knowledge Base.
 
 ## ⚙️ First-Time Configuration
 

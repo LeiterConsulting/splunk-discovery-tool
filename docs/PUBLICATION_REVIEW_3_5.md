@@ -2,7 +2,7 @@
 
 December 19, 2026 local time · Companion 0.4.6 build 17
 
-**Local candidate. Publication pending.** Keep the published 3.1.0 release available for rollback. Review the [upgrade procedure](QUALIFICATION_3_5.md#upgrading-and-rolling-back) and [Companion setup](../discovery-companion/README.md) before distributing the candidate. The optional dependency tool is a separate opt-in. Both products still work independently of Constellation.
+[Discovery 3.5.0 and Companion 0.4.6](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.5.0) share one release. Keep 3.1.0 available for rollback. Review the [upgrade procedure](QUALIFICATION_3_5.md#upgrading-and-rolling-back) and [Companion setup](../discovery-companion/README.md) before upgrading. The optional dependency tool is a separate opt-in. Both products still work independently of Constellation.
 
 ## Native comparison
 
@@ -57,6 +57,10 @@ For each question score one point each for factual accuracy, supporting citation
 
 This is a reviewer judgment, with a particular emphasis on avoiding unsupported operational action. Keep retirement, failure and business-impact decisions under human review. The targeted saved-report paths now answer from verified evidence, separate coverage changes from activity and keep unsupported conclusions explicit. Free-form chat remains model-dependent.
 
-## Publication decision
+## Release checks and limits
 
-Review the final local verification receipt alongside this document before tagging. Keep live reports, model replies, identities and deployment artifacts outside source control. Qualification on macOS does not establish Windows or Linux installer behavior. The two human usability studies remain recommended. No visual builder or 4.x work is included.
+The clean checkout at `3707a13` passed 995 Discovery tests, 33 Companion tests and nine browser and account suites, including contrast checks across 165 surfaces in five themes. The frontend rebuild produced no changes. The release documentation is the only difference from that checkout.
+
+On macOS, fresh installs and the 3.1.0 → 3.5.0 → 3.1.0 → 3.5.0 exercise passed with Apple Silicon Python 3.13.14 and Intel Python 3.13.2. The exercise checked two isolated profiles, same-name reports and additions made after the upgrade. Separate copies of both lab Knowledge Bases preserved all 430 passages by hash and passed all six retrieval checks on each read, including rollback.
+
+Windows and Linux installer behavior remains unverified. The two human usability studies remain recommended.

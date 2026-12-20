@@ -590,7 +590,7 @@ These comparisons run directly against two registered blueprints. The implementa
 
 ## Upgrading and rolling back
 
-3.5.0 remains a local review build. Use the tested 3.5 revision or a later verified 3.5 commit. The initial consolidation at `49db65a` lacks the rollback fix in `c7fff4a`.
+Use the release tag `v3.5.0` for this procedure. It includes the Knowledge Base rollback fix. The initial consolidation at `49db65a` lacks the rollback fix in `c7fff4a`.
 
 1. Finish active jobs, stop Discovery and record the current Git revision and Python environment. Keep a private backup of `.config.key`, `config.encrypted`, `security.db` (including any SQLite sidecars) and the entire `output/` directory together. Include custom storage paths and referenced CA files. Protect this copy like the running installation.
 2. Switch the application code in the same install folder. Keep the data paths, saved profile names and endpoints unchanged. Run `bash install.sh --restart` on macOS or Linux, or `.\install.ps1 -Restart` on Windows. Check which version and install folder are serving the intended port.
