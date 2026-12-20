@@ -11,11 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
-## [3.7.0] - Local review
+## [3.7.0] - 2026-12-20
 
 ### Added
 - [Compare reports](docs/INVESTIGATE.md#compare-index-activity) shows activity for the same indexes on both sides, alongside all checked indexes, 24-hour volume and coverage differences. Inspect changes by name, open either report or continue in Chat.
 - Historical Chat can now compare the positive event counts recorded in older, untyped ledgers. Missing types, missing checks and measured zeros remain distinct.
+- [Verify saved fields](docs/QUALIFICATION_3_7.md) inline and rank event count differences. The subtotal includes only indexes reporting positive counts in both runs.
 
 ## [3.6.0] - 2026-12-20
 
@@ -827,8 +828,8 @@ Required configuration:
 
 ---
 
-[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.6.0...HEAD
-[3.7.0]: docs/INVESTIGATE.md
+[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.7.0...HEAD
+[3.7.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0
 [3.6.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0
 [3.2.0]: docs/INVESTIGATE.md
 [3.3.0]: docs/INVESTIGATE.md

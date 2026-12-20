@@ -249,15 +249,15 @@ a Studio view or a Constellation draft.
 
 ## Export a portable kit
 
-[Download the 3.6.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/discovery-examples-3.6.0.zip)
+[Download the 3.7.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/discovery-examples-3.7.0.zip)
 or build it from the repository root with Python 3.11 or newer. Use a fresh destination.
 
 ```sh
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.6.0.zip
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.6.0.zip --check
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.7.0.zip
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.7.0.zip --check
 ```
 
-The first command creates `dist/discovery-examples-3.6.0.zip` and prints its
+The first command creates `dist/discovery-examples-3.7.0.zip` and prints its
 SHA-256 digest. The second checks that the archive matches the same build on
 your machine. Use `--output path/to/new.zip` for a different destination.
 The [packager](../tools/package_examples.py) includes only the named sources,

@@ -2,21 +2,19 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Current release](https://img.shields.io/badge/version-3.7.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)
+[![Current release](https://img.shields.io/badge/version-3.7.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Local review build 3.7.0** adds a [side-by-side comparison](docs/INVESTIGATE.md#compare-index-activity) of any two saved runs on one connection.
+**Current release [3.7.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)** (December 20, 2026) lets you [compare two saved reports](docs/INVESTIGATE.md#compare-index-activity) on one Splunk connection. See which indexes reported events in both runs, rank changes in event counts and inspect each saved record. A lower activity percentage can simply mean Discovery checked more indexes.
 
-**Current release [3.6.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0)** (December 20, 2026) lets you reproduce an investigation from the question through the SPL to the evidence. [Run a search from an SPL card](docs/INVESTIGATE.md#run-an-spl-card), compare its chart and table, and [hand the original search window to the next analyst](#hand-an-index-investigation-to-the-next-shift).
-
-[Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/splunk-discovery-tool-3.6.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/discovery-examples-3.6.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.6.0/SHA256SUMS)
+[Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/splunk-discovery-tool-3.7.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/discovery-examples-3.7.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/SHA256SUMS)
 
 [Discovery Companion 0.4.6 for Splunk](discovery-companion/README.md) adds caller-scoped dependency evidence and bounded Index Freshness checks. [Constellation](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards from Chat and Report. Both integrations are optional and work independently.
 
-See the [release notes](CHANGELOG.md#360---2026-12-20), [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) and [verification results and limits](docs/PUBLICATION_REVIEW_3_6.md).
+See the [release notes](CHANGELOG.md#370---2026-12-20), [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) and [verification results and limits](docs/QUALIFICATION_3_7.md).
 
-**Rolling back to 3.5.0?** [Check the SPL Library first](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl). If the same query has different saved time windows, re-saving one on 3.5.0 can overwrite another. Keep those entries read-only until you return to 3.6.0.
+**Rolling back to 3.5.0?** [Check the SPL Library first](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl). If the same query has different saved time windows, re-saving one on 3.5.0 can overwrite another. Keep those entries read-only until you return to 3.6.0 or later.
 
 **Try [Show How It Works](examples/README.md) offline.** Open [show-how-it-works.html](src/static/show-how-it-works.html) from your checkout in a browser. Trace an index dependency, explore 120 synthetic requests and preview a four-panel dashboard. Try the two-row limit to see how a missing service changes the answer. The page works without an installation, account or server.
 
@@ -87,7 +85,7 @@ git pull
 .\install.ps1 -Restart
 ```
 
-Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the procedure for [3.5.0 to 3.6.0](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
+Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the [3.7 upgrade guide](docs/QUALIFICATION_3_7.md#upgrading-and-rolling-back) or see the procedure for [3.5.0 to 3.6.0](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
 
 ## ⚙️ First-Time Configuration
 

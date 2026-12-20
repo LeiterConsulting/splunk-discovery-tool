@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from examples.walkthrough import render
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = ROOT / "dist" / "discovery-examples-3.6-dev.zip"
+DEFAULT_OUTPUT = ROOT / "dist" / "discovery-examples-dev.zip"
 
 
 def sources():
