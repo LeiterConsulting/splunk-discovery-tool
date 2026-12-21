@@ -15,11 +15,25 @@ Open [the local preview](http://127.0.0.1:8004/). The launcher runs Discovery's 
 1. In **Bay**, compare all names, then **Same 62**. The second check includes 107 additional names. The share reporting events among the shared names went from 16/62 to 15/62. This measures membership. Total event volume remains unresolved.
 2. Select **edge_proxy** and **Trace dependencies**. Inspect the indirect dashboard reference and the coverage warning. A saved reference alone cannot show that a search ran.
 3. **Review the counts** and recheck each source. The earlier file records 851 events. The later file has no measured count. Change the earlier run to October 2025 to see how a recorded zero differs from an unknown count.
-4. **Challenge in Chat** uses the saved comparison route. Inspect its two citations and limitations. Rate each fact separately, choose a decision, add a next check and preview the handoff. Reopen the synthetic example independently to check the same records with blank judgments.
+4. **Challenge in Chat** opens the shared streaming Chat beside the evidence. Expand the conversation and inspect both citations and **How Discovery answered**. Change the source to read just one report. Open the Report Library to start another conversation from a specific run.
+5. Rate each fact, choose an action and add the next check. Select **Save decision**. Reload, open **Decisions** and reopen the record. Use **Save amendment** to revise it. Compare the dated versions in the history. Reopening the synthetic handoff link starts a separate assessment with blank judgments.
 
-Reviews are tab-local and reset on reload, refresh, index, report or workspace changes. The synthetic text download and local link demonstrate the handoff contract. The link requires the running preview. Private reports retain the existing protected export path. The preview blocks ordinary writes and free-form provider requests. Use the classic bridge to inspect the other screens. Full Chat, durable decisions, authenticated handoff exchange and live qualification remain open.
+### What is available in P5
+
+The new navigation hosts Overview, Findings, Investigate, Discovery, both libraries, Knowledge Base, Summaries, Dashboards, installed modules, Capabilities, examples and Settings. Discovery's existing React controls render inside the shell with their original service handlers. Chat uses the same transcript, report selectors, streaming parser, goals, settings, citations, SPL cards and exports in both layouts. The classic layout is available from the account button. The separate, reusable example lessons open in their own tabs.
+
+The preview uses three synthetic discoveries and one saved synthetic summary. Model calls, live searches, changes to Splunk, provider setup and dashboard creation remain off. Report questions use the existing saved-report engine. Goal planning uses local starter questions. Preview goals, preferences and Chat settings are disposable. Chat history uses the existing browser storage rules. The independent synthetic handoff is a local demonstration, accessible to anyone with the file and preview. It is not an authenticated sharing mechanism. Private reports keep the existing protected export path.
+
+### Saving decisions
+
+- Save explicitly before changing reports, index or connection, refreshing or reloading. Unsaved edits are temporary. The journal lists the latest action for each report pair and index and retains earlier versions. Independent handoff links skip the journal. Notes are excluded from Chat, report generation and Knowledge Base ingestion.
+- The server scopes the encrypted SQLite journal to the current Discovery account and workspace. With sign-in disabled, everyone using that installation shares its local account. The ordinary app stores the journal in `output/.decisions/reviews.sqlite3` under a key derived from the installation key. Back up the database and original `.config.key` together and protect the backup. Classic ignores the journal.
+- The loopback preview instead stores `reviews.sqlite3` and `reviews.key` under `~/.local/share/discovery-four-preview/<port>/`. The files persist across restarts. Use `--ephemeral` for disposable tests. Keep private data out of synthetic examples. The preview journal and key reside under the same OS account.
+- Each save reopens both registered reports, checks their content revisions and validates supported counts. If evidence changes, the old reason remains visible and the ratings must be reassessed. A concurrent edit requires a choice between the newer saved revision and the local draft. Choosing the draft leaves it unsaved for review. A fresh save appends a revision. An unreadable journal fails closed.
 
 Use `npm run build:frontend` after UI changes. With the preview running and Playwright Chromium installed, run `npm run test:four-browser` in a second terminal. It checks the synthetic marker and refuses a configured MCP or model provider. Set `PREVIEW_PORT` to match a custom `--port`. Run `npm run test:workbench-browser` separately for classic regressions.
+
+Run `python tools/test_four_restart.py` for a disposable, isolated browser test with two competing edits and a second server process. It uses a temporary home and a separate loopback port. The test verifies the original decision, both amendments and their supporting evidence after restart. P6 still needs live service qualification, and P7 must verify role changes, unseen investigations, accessibility, model behavior, upgrades and rollback.
 
 ## Reuse the evidence checks
 

@@ -95,15 +95,23 @@ try {
     const decision=page.getByRole('combobox',{name:'Decision',exact:true});
     await decision.selectOption('Keep monitoring');
     await page.getByLabel('Reason and next check').fill('Check original cutoff and source type.');
+    if(process.env.FOUR_TEST_SAVES==='1') {
+        assert.notEqual(new URL(url).port,'8004','Use a disposable preview for write tests.');
+        await page.getByRole('button',{name:/^Save (decision|amendment)$/}).click();
+        await see('Saved · revision');
+    }
     await click('Challenge in Chat');
     await see('How Discovery answered');
     await see('[1] 851 → [2] Count unknown');
     await click('Expand');
-    assert((await page.locator('.d4-answer').innerText()).includes('851 events'));
+    assert((await page.locator('.d4-stream').innerText()).includes('851 events'));
+    assert.equal(await page.getByTestId('chat-report-citation').count(),2);
+    assert.equal(await page.getByTestId('chat-report-source').inputValue(),stamps[0]);
+    assert.equal(await page.getByTestId('chat-report-compare').inputValue(),stamps[1]);
     await page.getByText('How Discovery answered').click();
     await see('No other Chat history');
     await click('Beside evidence');
-    await click('Close Chat');
+    await click('Close chat');
     await click('Preview handoff');
     const got=page.waitForEvent('download');
     await click('Save synthetic handoff');
@@ -150,7 +158,8 @@ try {
     await click('Inspect saved records');
     await click('v2_intelligence_blueprint_20261003_090000.json');
     await page.getByTestId('report-viewer-title').waitFor();
-    await click('← Back to briefing');
+    await click('Back to briefing');
+    await click('Inspect saved records');
     assert.equal(await decision.inputValue(),'Keep monitoring');
     await page.locator('.d4-scope>button').click();
     await page.getByRole('combobox',{name:'Earlier report',exact:true}).selectOption('20251003_090000');
@@ -169,11 +178,57 @@ try {
     }
     await click('Open classic · 3.9');
     await click('← Back to briefing');
-    for(const [action,target] of [['Report Library','#report-library-heading'],
-                                    ['SPL Library','[data-testid="context-library-filter-spl_library"]']]) {
-        await click(action);
-        await page.locator(target+':focus').waitFor();
-        await click('← Back to briefing');
+    const nav=name=>button(name,page.locator('.d4-rail')).click();
+    for(const action of ['Overview','Findings','Investigate','Decisions','SPL Library','Discovery','Report Library',
+                         'Knowledge Base','Dashboards','Modules','Capabilities','How it works','Summaries']) {
+        await nav(action);
+        await page.locator('.d4-panel-title').getByRole('heading',{name:action,exact:true}).waitFor();
+        assert.equal(await page.locator('.dt4sms-top-shell:visible').count(),0);
+        if(action==='Report Library') {
+            await page.locator('#report-library-heading').waitFor();
+            assert.equal(await page.getByTestId('discovery-status-card').count(),0);
+        }
+        if(action==='SPL Library') await page.getByTestId('context-library-filter-spl_library').waitFor();
+    }
+    await click('Open summary');
+    await page.locator('.d4-summary').getByText('Synthetic example · 15 of 169',{exact:false}).first().waitFor({timeout:12000}).catch(async e=>{
+        console.error((await page.locator('body').innerText()).slice(-650),failures);
+        throw e;
+    });
+    await nav('Chat');
+    await page.getByTestId('chat-report-compare').selectOption('');
+    await page.getByLabel('Chat message input').fill('Describe this report.');
+    await click('Send chat message');
+    await page.getByTestId('chat-report-citation').nth(2).waitFor();
+    await nav('Briefing');
+    if(process.env.FOUR_TEST_SAVES==='1'){
+        await view();
+        await nav('Decisions');
+        await click('Open decision');
+        await see('Saved · revision');
+        assert.equal(await earlier.inputValue(),'Supported');
+        assert.equal(await later.inputValue(),'Incomplete');
+        assert.equal(await decision.inputValue(),'Keep monitoring');
+        const rival=await browser.newPage();
+        rival.setDefaultTimeout(6000);
+        await rival.goto(url);
+        await button('Inspect saved records',rival).click();
+        await rival.getByText('Saved · revision',{exact:false}).waitFor();
+        await rival.getByLabel('Reason and next check').fill('Recheck permissions.');
+        await button('Save amendment',rival).click();
+        await rival.getByText('Unsaved changes').waitFor({state:'hidden'});
+        await rival.close();
+        await page.getByLabel('Reason and next check').fill('Inspect original boundaries.');
+        await click('Save amendment');
+        await click('Compare versions');
+        await see('Recheck permissions.');
+        await click('Keep my draft for review');
+        assert.equal(await page.getByLabel('Reason and next check').inputValue(),'Inspect original boundaries.');
+        await click('Save amendment');
+        await see('Saved · revision');
+        await page.locator('.d4-history summary').click();
+        await see('Recheck permissions.');
+        await see('Inspect original boundaries.');
     }
     for(const theme of ['light','dark','neo']) {
         await page.evaluate(name=>localStorage.setItem('dt4sms_theme_preference',name),theme);

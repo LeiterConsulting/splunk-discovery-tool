@@ -73,17 +73,142 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
     </section>
 }
 
-function Review({sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff}) {
+function Review({sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent}) {
     const [audit,setAudit]=useState([{},{}])
     const [decision,decide]=useState('')
     const [note,write]=useState('')
-    const claims=sources.map((s,i)=>expectedRecord(workspace,s,row,i))
-    const patch=(i,delta)=>setAudit(prev=>prev.map((v,n)=>n===i?{...v,...delta}:v))
+    const claims=sources.map((s,i)=>({...expectedRecord(workspace,s,row,i),revision:revisions?.[i]}))
+    const patch=(i,delta)=>{
+        edit(true)
+        setAudit(prev=>prev.map((v,n)=>n===i?{...v,...delta}:v))
+    }
     const params=new URLSearchParams(sources.map(s=>['run',s.timestamp]))
     params.set('index',row.name)
     const link=synthetic?location.origin+'/?ui=4#review?'+params:''
     const text=handoffText({claims,audit,workspaceName,synthetic,row,decision,note,link})
     const ready=decision && note.trim() && audit.every(v=>v.rating && v.state!=='busy')
+    const [entries,setEntries]=useState([])
+    const [pending,setPending]=useState(independent?'':'initial')
+    const [error,fail]=useState('')
+    const [dirty,edit]=useState(false)
+    const [changed,markChanged]=useState(false)
+    const [blocked,block]=useState(false)
+    const [conflict,resolve]=useState(null)
+    const [version,setVersion]=useState(0)
+    const target={earlier:sources[0].timestamp,later:sources[1].timestamp,index:row.name}
+    const latest=entries[0]
+    const sameEvidence=entry=>sameFields(entry.evidence,revisions)
+    const authoring=ready && !pending && !blocked && !conflict && dirty &&
+        !audit.some(v=>['changed','stale','different_window','out_of_scope'].includes(v.state))
+    async function journal(method,signal) {
+        const saving=method==='save'
+        const older=method==='older'
+        const compare=method==='compare'
+        setPending(method)
+        fail('')
+        try {
+            const body=saving?{...target,revision:version,evidence:revisions,
+                ratings:audit.map(v=>v.rating),action:decision,note}:target
+            const path=saving?'save':older?'history?before='+entries.at(-1).revision:'history'
+            const response=await request('/api/discovery/decisions/'+path,{
+                method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify(body)
+            })
+            if(signal?.aborted) return
+            if(!response.ok) {
+                if(response.status===409) {
+                    block(true)
+                    fail('The decision or its evidence changed. Compare with the latest saved version before proceeding.')
+                    return
+                }
+                throw Error()
+            }
+            const data=await response.json()
+            if(signal?.aborted) return
+            if(data.workspace!==workspace||!sameFields(data.target,target)||!Array.isArray(data.entries)) throw Error()
+            if(!sameFields(data.evidence,revisions)) {
+                block(true)
+                fail('The reports have changed. Refresh evidence in the report picker before deciding.')
+                setAudit([{},{}])
+                return
+            }
+            if(older) {setEntries(previous=>previous.concat(data.entries));return}
+            const head=data.entries[0]
+            setEntries(data.entries)
+            block(false)
+            if(compare && head && head.revision!==version) {
+                resolve(head)
+                return
+            }
+            if(saving && (!head||head.revision!==version+1)) {
+                block(true)
+                fail('The journal changed while saving. Compare versions to check what was recorded.')
+                return
+            }
+            setVersion(head?.revision||0)
+            if(method==='initial'&&head) restore(head)
+            if(saving) {edit(false);markChanged(false);write(head.note)}
+        } catch {
+            if(!signal?.aborted) {
+                block(true)
+                fail('Decision history could not be verified. Check saved versions before retrying.')
+            }
+        } finally {if(!signal?.aborted)setPending('')}
+    }
+    function restore(entry) {
+        decide(entry.action)
+        write(entry.note)
+        const current=sameEvidence(entry)
+        markChanged(!current)
+        setAudit(current?entry.records.map((record,i)=>{
+            const state=assessRecord(claims[i],record)
+            return {state,rating:entry.ratings[i]==='Supported'&&state!=='matched'?'':entry.ratings[i],
+                returned:'Saved with revision '+entry.revision+' · '+record.file+' · '+record.index+' · '+windowLabel(record.window)}
+        }):[{},{}])
+        setVersion(entry.revision)
+        resolve(null)
+        edit(false)
+    }
+    const started=useRef(false)
+    const flight=useRef(null)
+    useEffect(()=>()=>flight.current?.abort(),[])
+    useEffect(()=>{
+        if(!visible||independent||started.current)return
+        started.current=true
+        flight.current=new AbortController()
+        journal('initial',flight.current.signal)
+    },[visible])
+    const history=independent?<p>Independent review · saved decisions stay hidden. This review is temporary.</p>:<>
+        <div className="d4-spread d4-save">
+            <Action primary icon="save" disabled={!authoring} onClick={()=>journal('save')}>
+                {pending==='save'?'Saving…':version?'Save amendment':'Save decision'}
+            </Action>
+            <span role="status">{pending?'Checking journal…':dirty?'Unsaved changes':version?'Saved · revision '+version:'No saved decision'}</span>
+        </div>
+        <small>Save explicitly to keep your assessment and reason in this workspace. Each amendment retains the previous version. Notes stay out of Chat and the Knowledge Base.</small>
+        {changed&&<p role="alert">The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts.</p>}
+        {error&&<p role="alert">{error} <Action disabled={!!pending} onClick={()=>journal('compare')}>Compare versions</Action></p>}
+        {conflict&&<article className="d4-well" role="alert">
+            <b>Newer decision · revision {conflict.revision}</b>
+            <p>{conflict.action} · {conflict.note}</p>
+            <p>Earlier · {conflict.ratings[0]} · Later · {conflict.ratings[1]}</p>
+            <div className="d4-inline">
+                <Action onClick={()=>restore(conflict)}>Use saved version</Action>
+                <Action onClick={()=>{setVersion(conflict.revision);resolve(null);edit(true)}}>Keep my draft for review</Action>
+            </div>
+        </article>}
+        {!!entries.length&&<details className="d4-history">
+            <summary>Decision history · {latest.revision} {latest.revision===1?'version':'versions'}</summary>
+            {entries.map(entry=><article key={entry.revision}>
+                <small>Revision {entry.revision} · {entry.saved} · {sameEvidence(entry)?'Same evidence':'Earlier evidence'}</small>
+                <h3>{entry.action}</h3><p>{entry.note}</p>
+                {entry.records.map((record,i)=><div key={i}>
+                    {when[i]} · {record.state==='not_checked'?'Not checked':record.count===null?'Count unknown':number(record.count)+' events'} · {entry.ratings[i]}
+                    <small> · {record.timestamp} · {windowLabel(record.window)}</small>
+                </div>)}
+            </article>)}
+            {entries.at(-1).revision>1&&<Action disabled={!!pending} onClick={()=>journal('older')}>Earlier revisions</Action>}
+        </details>}
+    </>
     function download(){
         const a=document.createElement('a')
         a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
@@ -96,19 +221,21 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
         <h1>{row.name}</h1>
         <p className="d4-intro">{describeIndex(row).join('. ')}</p>
         <p>These checks verify the saved fields. The original Splunk caller and search permissions are unverified.</p>
+        <fieldset disabled={!!pending} className="d4-fields">
         <div className="d4-columns">{claims.map((claim,i)=>
             <Claim key={i} {...{claim,i,row,audit,patch,request,open,workspaceName}}/>)}</div>
         <section className="d4-card d4-section">
             <div className="d4-spread"><h2>What should the next shift do?</h2>
                 <Action icon="chat" onClick={()=>ask('What evidence could challenge this finding?')}>Challenge in Chat</Action></div>
             <p>{openCheck}</p>
-            <label>Decision<select value={decision} onChange={e=>decide(e.target.value)}>
+            <label>Decision<select value={decision} onChange={e=>{edit(true);decide(e.target.value)}}>
                 <option value="">Choose an action…</option>{actions.map(v=><option key={v}>{v}</option>)}</select></label>
             <label>Reason and next check<textarea rows={3} placeholder="What would settle the open question?"
-                value={note} maxLength={1600} onChange={e=>write(e.target.value)}/></label>
-            <small>This review stays in this tab until you reload, change indexes, reports or connection, or refresh the evidence.</small>
+                value={note} maxLength={1600} onChange={e=>{edit(true);write(e.target.value)}}/></label>
+            {history}
             {!handoff && <Action primary onClick={()=>go('handoff')}>Preview handoff <I n="arrow"/></Action>}
         </section>
+        </fieldset>
         {handoff&&<section className="d4-card d4-section" id="d4-handoff">
             <h2>Handoff preview</h2><pre>{text}</pre>
             {!ready&&<p>Assess both counts independently, choose an action and add your reasoning.</p>}
@@ -118,4 +245,48 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
                 <small>On-screen review only. Use the existing protected report export for sharing.</small>}
         </section>}
     </>
+}
+
+function Decisions({request,workspace,stamps,open}) {
+    const [page,turn]=useState(0)
+    const [revision,retry]=useState(0)
+    const [result,receive]=useState(null)
+    useEffect(()=>{
+        const controller=new AbortController()
+        receive(null)
+        request('/api/discovery/decisions/recent?page='+page,{signal:controller.signal,cache:'no-store'})
+            .then(r=>{if(!r.ok) throw Error();return r.json()})
+            .then(data=>{
+                if(data.workspace!==workspace||!Array.isArray(data.entries))throw Error()
+                if(!controller.signal.aborted)receive(data)
+            }).catch(()=>{if(!controller.signal.aborted)receive({error:true})})
+        return ()=>controller.abort()
+    },[page,revision,workspace])
+    return <section className="d4-launch">
+        <div className="d4-spread">
+            <p>Latest saved action per index and report pair. Open a decision to check its sources or amend it.</p>
+            <Action onClick={()=>retry(n=>n+1)}>Refresh decisions</Action>
+        </div>
+        {!result?<p role="status">Opening your journal…</p>:result.error?<p role="alert">Decision history is unavailable.</p>:<>
+            {!result.entries.length&&<p>Nothing saved here yet. Inspect a briefing record and save a decision to return to it later.</p>}
+            {result.entries.map(entry=>{
+                const {index,earlier,later}=entry.target
+                const available=stamps.includes(earlier)&&stamps.includes(later)
+                return <article key={JSON.stringify(entry.target)} className="d4-card d4-section d4-spread">
+                    <div>
+                        <small>Revision {entry.revision} · {entry.saved}</small>
+                        <h2>{index}</h2><b>{entry.action}</b>
+                        <div>{label(earlier)} → {label(later)}</div>
+                    </div>
+                    <Action primary disabled={!available} onClick={()=>open(entry.target)}>
+                        {available?'Open decision':'Report unavailable'}
+                    </Action>
+                </article>
+            })}
+            {(page>0||result.more)&&<div className="d4-spread">
+                <Action disabled={!page} onClick={()=>turn(page-1)}>Previous</Action>
+                <span>Page {page+1}</span><Action disabled={!result.more} onClick={()=>turn(page+1)}>Next</Action>
+            </div>}
+        </>}
+    </section>
 }

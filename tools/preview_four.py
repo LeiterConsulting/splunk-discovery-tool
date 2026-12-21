@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from contextlib import chdir
@@ -56,20 +57,46 @@ def seed():
         report = blueprint(total, edge, typed)
         file = f"v2_intelligence_blueprint_{stamp}.json"
         (folder / file).write_text(json.dumps(report), encoding="utf-8")
-        manifest.append({"timestamp": stamp, "overview": report["overview"], "report_paths": [file]})
+        paths = [file]
+        if stamp == "20261024_090000":
+            summary = {
+                "schema_version": "2", "timestamp": stamp, "trend_signals": {},
+                "risk_register": [], "recursive_investigations": [], "admin_tasks": [],
+                "ai_summary": "## Executive Summary\nSynthetic example · 15 of 169 checked indexes reported events. "
+                              "The activity check did not record an event count for edge_proxy. "
+                              "Compare the same indexes across runs before drawing conclusions about volume.",
+                "coverage_gaps": [{"gap": "Exact historical search times and index types are unavailable."}],
+            }
+            paths.append(f"v2_ai_summary_{stamp}.json")
+            (folder / paths[-1]).write_text(json.dumps(summary), encoding="utf-8")
+        manifest.append({"timestamp": stamp, "overview": report["overview"], "report_paths": paths})
     (folder / "discovery_sessions.json").write_text(json.dumps(manifest[::-1]), encoding="utf-8")
 
 
-def serve(port):
+def preview_journal(directory):
+    from cryptography.fernet import Fernet
+
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key = directory / "reviews.key"
+    if not key.exists():
+        if (directory / "reviews.sqlite3").exists():
+            raise RuntimeError("The preview decision journal needs its original key.")
+        with os.fdopen(os.open(key, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as handle:
+            handle.write(Fernet.generate_key())
+    return directory / "reviews.sqlite3", Fernet(key.read_bytes())
+
+
+def serve(port, journal_dir):
     import uvicorn
     from fastapi import Request
     from fastapi.responses import JSONResponse, RedirectResponse
     from starlette.middleware.trustedhost import TrustedHostMiddleware
 
     sys.path.insert(0, str(ROOT / "src"))
-    from web_app import app
+    from web_app import _load_cached_summary_if_available, app
 
     app.state.synthetic_preview = True
+    app.state.preview_journal = preview_journal(journal_dir)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
@@ -78,15 +105,29 @@ def serve(port):
         if request.method == "GET" and path == "/" and "ui" not in request.query_params:
             return RedirectResponse("/?ui=4")
         if request.method not in {"GET", "HEAD"}:
-            allowed = request.method == "POST" and path == "/api/discovery/compare/record"
-            if request.method == "POST" and path == "/chat":
+            allowed = request.method == "POST" and path in {
+                "/api/discovery/compare/record", "/api/discovery/decisions/history",
+                "/api/discovery/decisions/save", "/api/chat/settings", "/api/chat/settings/reset",
+                "/api/incognito/export", "/api/incognito/preview", "/api/incognito/preference",
+            }
+            if path == "/api/chat/goals" or path.startswith("/api/chat/goals/"):
+                allowed = request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            if request.method == "POST" and path in {"/chat", "/chat/stream", "/summarize-session"}:
                 try:
                     data = await request.json()
                 except ValueError:
                     data = None
-                allowed = isinstance(data, dict) and all(data.get(k) for k in ("report_timestamp", "compare_report_timestamp"))
+                if path == "/summarize-session":
+                    if isinstance(data, dict) and data.get("timestamp") == "20261024_090000":
+                        cached = _load_cached_summary_if_available(
+                            data["timestamp"], mark_from_cache=True, completion_message="Synthetic example."
+                        )
+                        if cached:
+                            return JSONResponse(cached, headers={"Cache-Control": "no-store"})
+                else:
+                    allowed = isinstance(data, dict) and bool(data.get("report_timestamp"))
             if not allowed:
-                return JSONResponse({"detail": "The synthetic preview allows saved comparisons only."}, status_code=403)
+                return JSONResponse({"detail": "Choose a saved report in this preview. Live tools and providers are off."}, status_code=403)
         return await call_next(request)
 
     print(f"Discovery 4.0 · synthetic reports · http://127.0.0.1:{port}/?ui=4", flush=True)
@@ -96,9 +137,11 @@ def serve(port):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8004)
+    parser.add_argument("--ephemeral", action="store_true", help="Discard the preview journal at shutdown.")
     args = parser.parse_args()
     if args.port == 8003:
         parser.error("Port 8003 is reserved for Discovery 3.x.")
     with tempfile.TemporaryDirectory(prefix="discovery-four-") as directory, chdir(directory):
         seed()
-        serve(args.port)
+        store = Path(directory) if args.ephemeral else Path.home() / ".local/share/discovery-four-preview" / str(args.port)
+        serve(args.port, store)

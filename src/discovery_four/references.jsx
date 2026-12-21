@@ -1,4 +1,4 @@
-function References({row, sources, workspace, request, open, go}) {
+function References({row, sources, revisions, workspace, request, open, go}) {
     const [which,pick]=useState(1)
     const [reload,retry]=useState(0)
     const [page,turn]=useState(0)
@@ -13,7 +13,7 @@ function References({row, sources, workspace, request, open, go}) {
             .then(payload=>{
                 if(controller.signal.aborted) return
                 if(payload.index!==row.name || payload.workspace!==workspace || payload.timestamp!==source.timestamp ||
-                        payload.file!==source.file || !Array.isArray(payload.matches)) {
+                        payload.file!==source.file || payload.revision!==revisions?.[which] || !Array.isArray(payload.matches)) {
                     setAnswer({error:'The returned scope differs from the selected report. Matches withheld.'})
                 } else setAnswer(payload)
             }).catch(()=>{if(!controller.signal.aborted) setAnswer({error:'The selected report could not be reopened.'})})

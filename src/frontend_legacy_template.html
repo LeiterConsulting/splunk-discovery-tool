@@ -4170,6 +4170,12 @@
             );
         }
 
+        // Preserve the existing controls, state and service bindings inside either navigation layout.
+        function DiscoverySurface({embedded, target, children}) {
+            if (!embedded) return children;
+            return target ? ReactDOM.createPortal(children, target) : null;
+        }
+
         function WorkspaceApp() {
             const [connectionInfo, setConnectionInfo] = useState(null);
             const [workspaceTab, setWorkspaceTab] = useState(() =>
@@ -4388,7 +4394,7 @@
                 const persistedId = typeof initialChatState.chatSessionId === 'string' ? initialChatState.chatSessionId.trim() : '';
                 return persistedId || generateChatSessionId();
             });
-            const [lastPrimaryWorkspaceTab, setLastPrimaryWorkspaceTab] = useState('mission');
+            const [lastPrimaryWorkspaceTab, setLastPrimaryWorkspaceTab] = useState(previewFour ? 'briefing4' : 'mission');
 
 
             // Discovery timer state
@@ -4647,11 +4653,17 @@
             const dashboardPrivacyBlock = incognitoActive || !!incognitoStatus?.policy?.force_for_cloud || incognitoUnavailable;
             const canManageIncognito = !!incognitoStatus?.can_manage;
 
-            const isBriefing = previewFour && workspaceTab === 'briefing4';
+            const [classicView, setClassicView] = useState(false);
+            const [panelSlot, setPanelSlot] = useState(null);
+            const [chatSlot, setChatSlot] = useState(null);
+            const [chatFocus, setChatFocus] = useState(null);
+            const fourActive = previewFour && !classicView;
+            const isBriefing = fourActive && workspaceTab === 'briefing4';
+            const libraryOnly = fourActive && workspaceTab === 'reports4';
             const isMissionTab = workspaceTab === 'mission';
             const isIntelligenceTab = workspaceTab === 'intelligence';
             const isM2614Tab = workspaceTab === 'm26-14';
-            const isArtifactsTab = workspaceTab === 'artifacts';
+            const isArtifactsTab = workspaceTab === 'artifacts' || libraryOnly;
             const isCapabilitiesTab = workspaceTab === 'capabilities';
             const isChatTab = isChatFullscreen && workspaceTab === 'chat';
             const showChatSideColumn = isChatTab && isChatSideColumnViewport;
@@ -4860,7 +4872,7 @@
                 Number(b.name === effectiveMcpName) - Number(a.name === effectiveMcpName) || a.name.localeCompare(b.name)
             ));
             const headerMcpConnected = !!connectionInfo?.mcp?.configured;
-            const workspaceLabel = connectionInfo?.workspace?.scope_label || '';
+            const workspaceLabel = connectionInfo.synthetic_preview ? 'Bay · synthetic' : connectionInfo?.workspace?.scope_label || '';
             const investigationKey = storageScope ? 'dt-investigation:' + storageScope : '';
             // A missing account response is not confirmation of standalone mode.
             const historyAuthorized = authStatus?.auth_enabled === false || (headerAuthVisible && canRunLiveModules);
@@ -6247,7 +6259,7 @@
                 window.addEventListener('resize', updateHeaderHeight);
 
                 return () => window.removeEventListener('resize', updateHeaderHeight);
-            }, [isBriefing]);
+            }, [isBriefing, fourActive]);
 
             useEffect(() => {
                 if (workspaceTab !== 'chat' && workspaceTab !== 'summary-workspace') {
@@ -16884,6 +16896,7 @@
 
             const selectChatReport = (stamp, comparison = '') => {
                 if (isTyping || (stamp === chatReport && comparison === compareReport)) return;
+                setChatFocus(null);
                 setCompareReport(comparison);
                 // Retain the visible transcript. Start a separate model history and scratchpad.
                 setChatReport(stamp);
@@ -16893,6 +16906,7 @@
             };
 
             const startNewChat = () => {
+                setChatFocus(null);
                 setChatReport('');
                 setCompareReport('');
                 pendingGoalChatSaveRef.current = null;
@@ -16951,8 +16965,14 @@
                 if (isTyping) return;
 
                 const freshContext = Boolean(options?.freshContext);
-                const selectedStamp = freshContext ? '' : chatReport;
-                if (selectedStamp && missingChatReport) return;
+                const pair = options.reviewPair;
+                const selectedStamp = pair ? pair[0] : freshContext ? '' : chatReport;
+                const otherStamp = pair ? pair[1] : compareReport;
+                if (pair ? !pair.every(stamp => chatReportOptions.includes(stamp)) : selectedStamp && missingChatReport) return;
+                if (connectionInfo.synthetic_preview && !selectedStamp) {
+                    setChatStatus('Select a saved report. Live services are off in this preview.');
+                    return;
+                }
                 const investigationMode = typeof options?.investigationMode === 'string' && options.investigationMode
                     ? options.investigationMode
                     : null;
@@ -16963,7 +16983,7 @@
                 const userMessage = (resolvedOverride || chatInput || '').trim();
                 if (!userMessage) return;
                 const goalIdForRequest = selectedStamp ? '' : (activeChatGoalIdRef.current || '');
-                if (!options?.connectionGuide) setChatInput('');
+                if (!options?.connectionGuide && !pair) setChatInput('');
                 if (freshContext) {
                     setServerConversationHistory(null);
                 }
@@ -17000,7 +17020,7 @@
                             chat_session_id: chatSessionIdOverride,
                             workspace_key: workspaceKey,
                             ...(selectedStamp ? { report_timestamp: selectedStamp } : {}),
-                            ...(selectedStamp && compareReport ? { compare_report_timestamp: compareReport } : {}),
+                            ...(selectedStamp && otherStamp ? { compare_report_timestamp: otherStamp } : {}),
                             investigation_mode: investigationMode,
                             mission: goalIdForRequest ? String(activeChatGoal?.goal || '') : '',
                             goal_id: goalIdForRequest || null
@@ -17036,6 +17056,12 @@
                                 } else if (data.type === 'response') {
                                     // Final response received
                                     const result = data.data;
+                                    if (fourActive && selectedStamp && !result.error && (
+                                        result.report_timestamp !== selectedStamp || result.report_source !== reportBlueprint(selectedStamp) ||
+                                        (result.compare_report_timestamp || '') !== otherStamp ||
+                                        (otherStamp && result.compare_report_source !== reportBlueprint(otherStamp)) ||
+                                        result.tool_calls?.length
+                                    )) throw Error('Chat could not match the answer to the selected reports.');
                                     setChatStatus(''); // Clear status
 
                                     if (result.error) {
@@ -17391,7 +17417,7 @@
                     throw new Error('No artifact filename was returned.');
                 }
 
-                setWorkspaceTab('artifacts');
+                setWorkspaceTab(fourActive ? 'reports4' : 'artifacts');
                 await Promise.all([loadReports(), loadV2Artifacts()]);
                 await loadReport(filename);
             };
@@ -17450,7 +17476,8 @@
                 setIsGeneratingSummaryInfographic(false);
                 setIsAbortingSummary(false);
                 setCurrentSessionId(sessionId);
-                if (isSummaryFullscreen) {
+                if (isSummaryFullscreen || fourActive) {
+                    if (fourActive) setIsSummaryFullscreen(true);
                     setIsSummaryModalOpen(false);
                     setWorkspaceTab('summary-workspace');
                 } else {
@@ -17583,6 +17610,10 @@
 
             // Summary modal functions
             const openSummaryModal = async (sessionId, options = {}) => {
+                if (fourActive && connectionInfo.synthetic_preview && !options.hasSummary) {
+                    setWorkspaceTab('summaries4');
+                    return;
+                }
                 const hasSummary = Boolean(options?.hasSummary);
                 let activeSummaryProgress = null;
 
@@ -20282,58 +20313,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                 </div>
             );
 
-            return (
-                <div className={`dt4sms-theme-scope min-h-screen ${isDarkTheme ? 'bg-gray-900 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
-                    {previewFour && <DiscoveryFour active={isBriefing} dark={isDarkTheme}
-                        identity={currentAuthUser?.username || 'Local workspace'}
-                        workspace={workspaceKey} synthetic={!!connectionInfo.synthetic_preview}
-                        workspaceName={connectionInfo.synthetic_preview ? 'Bay' : workspaceLabel}
-                        privacy={incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}
-                        request={fetch} stamps={chatReportOptions}
-                        actions={{
-                            classic: () => setWorkspaceTab('mission'),
-                            chat: showChatPage, refresh: loadReports, report: openArtifactInWorkspace,
-                            findings: openFindingsWorkspace, discovery: openDiscoveryWorkspace,
-                            library: () => {
-                                openDiscoveryWorkspace();
-                                requestAnimationFrame(() => {
-                                    const heading = document.getElementById('report-library-heading');
-                                    heading?.focus({preventScroll:true});
-                                    heading?.scrollIntoView({block:'center'});
-                                });
-                            },
-                            investigate: canRunLiveModules ? () => setWorkspaceTab('investigate') : null,
-                            knowledge: () => openRagCapabilitiesWorkspace({libraryFilter:'all'}),
-                            spl: () => {
-                                openRagCapabilitiesWorkspace({libraryFilter:'spl_library'});
-                                requestAnimationFrame(() => {
-                                    const filter = document.querySelector('[data-testid="context-library-filter-spl_library"]');
-                                    filter?.focus({preventScroll:true});
-                                    filter?.scrollIntoView({block:'center'});
-                                });
-                            },
-                            dashboards: () => {openCapabilitiesOverview(); openCapabilityDetail('splunk_dashboards');},
-                            modules: moduleWorkspaceTabs.find(tab=>tab.id==='index-freshness')?.open || openCapabilitiesOverview,
-                            capabilities: openCapabilitiesOverview, settings: openSettings,
-                            examples: () => window.open('/static/show-how-it-works.html','_blank','noopener,noreferrer'),
-                        }}/>}
-                    {!isBriefing && <>
-                    {/* Unified Static Top Bar */}
-                    <header ref={headerRef} className={`dt4sms-top-shell ${isDarkTheme ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} sticky top-0 z-50 shadow-sm border-b`}>
-                        <div className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8`}>
-                            {(previewFour || connectionInfo.synthetic_preview) && <div className="flex items-center gap-3 py-2 text-sm">
-                                {previewFour && <button type="button" className="ui-link font-semibold" onClick={() => {
-                                    setIsChatFullscreen(false); setIsSummaryFullscreen(false); setWorkspaceTab('briefing4');
-                                }}>← Back to briefing</button>}
-                                {connectionInfo.synthetic_preview && <span>Synthetic workspace · saved comparisons only</span>}
-                            </div>}
-                            <div className="dt4sms-shell-topbar items-center justify-between gap-3 pt-3 pb-2">
-                                <div className="dt4sms-shell-brand flex items-center min-w-0">
-                                    <i className="dt4sms-shell-brand-icon fas fa-search text-lg sm:text-xl text-indigo-600 mr-2 sm:mr-3" aria-hidden="true"></i>
-                                    <h1 className={`dt4sms-shell-title truncate text-base sm:text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Splunk Discovery Tool</h1>
-                                </div>
-
-                                <div className="dt4sms-shell-status-actions flex items-center justify-end gap-2">
+            const fourPage = {
+                briefing4:'Briefing', mission:'Overview', chat:'Chat', intelligence:'Findings',
+                investigate:'Investigate', artifacts:'Discovery', reports4:'Report Library',
+                capabilities:isCapabilitiesRagView ? (ragLibraryFilter==='spl_library'?'SPL Library':'Knowledge Base') : 'Capabilities',
+                decisions4:'Decisions', modules4:'Modules', summaries4:'Summaries', dashboards4:'Dashboards', examples4:'How it works',
+                'summary-workspace':'Summary',
+            }[workspaceTab] || moduleWorkspaceTabs.find(t=>t.isActive)?.label || 'Modules';
+            const accountControls = (<>
                                     {incognitoUnavailable && <button type="button" onClick={loadIncognitoStatus} aria-label="Incognito unknown · Retry" title="Incognito unknown · Retry" className={`rounded-md border p-2 text-xs ${secondaryButtonClass}`}>
                                         <i className="fas fa-rotate-right sm:hidden" aria-hidden="true"></i>
                                         <span className="hidden sm:inline">Incognito unknown · Retry</span>
@@ -20372,7 +20359,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     >
                                         <span aria-hidden="true" className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${headerConnectionMeta.dotClass}`}></span>
                                         <span data-testid="active-mcp-workspace" className="max-w-[10rem] truncate font-medium lg:max-w-[18rem]">
-                                            {headerMcpLabel || headerConnectionMeta.label}
+                                            {connectionInfo.synthetic_preview ? 'Offline preview' : headerMcpLabel || headerConnectionMeta.label}
                                         </span>
                                         {connectionInfo?.llm?.configured && (
                                             <span aria-hidden="true" className={`hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}`}>{headerLlmDisplayLabel}</span>
@@ -20401,6 +20388,86 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             </button>
                                         </div>
                                     )}
+            </>);
+
+            return (
+                <div className={`dt4sms-theme-scope min-h-screen ${isDarkTheme ? 'bg-gray-900 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
+                    {previewFour && <DiscoveryFour active={fourActive}
+                        slots={{panels:setPanelSlot, chat:setChatSlot}}
+                        chatMode={isChatTab ? 'full' : isChatOpen ? 'side' : ''}
+                        pageName={fourPage}
+                        modules={moduleWorkspaceTabs} summaryRuns={groupReportsBySession(reports)}
+                        tools={['decisions4','modules4','summaries4','examples4','dashboards4'].includes(workspaceTab) ? workspaceTab : null}
+                        account={<div className="d4-account-tools d4-embedded">{accountControls}</div>} dark={isDarkTheme}
+                        identity={currentAuthUser?.username || 'Local workspace'}
+                        workspace={workspaceKey} synthetic={!!connectionInfo.synthetic_preview}
+                        workspaceName={connectionInfo.synthetic_preview ? 'Bay' : workspaceLabel}
+                        privacy={incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}
+                        request={fetch} stamps={chatReportOptions}
+                        actions={{
+                            classic: () => {setIsChatOpen(false);setClassicView(true);setWorkspaceTab('mission');},
+                            brief: () => {setIsChatOpen(false);setWorkspaceTab('briefing4');},
+                            overview: () => setWorkspaceTab('mission'),
+                            closeDock: () => setIsChatOpen(false),
+                            chat: pair => {
+                                if (!isTyping && pair.length===2 && (isBriefing || (!chatReport && connectionInfo.synthetic_preview))) {
+                                    selectChatReport(...pair);
+                                }
+                                showChatPage();
+                            },
+                            ask: (pair, row, question) => {
+                                if (isTyping) {setIsChatOpen(true);return false;}
+                                const session = generateChatSessionId();
+                                selectChatReport(...pair);
+                                setChatSessionId(session);
+                                setChatFocus({pair, index:row.name, counts:row.v, known:row.known});
+                                setIsChatFullscreen(false);
+                                setIsChatOpen(true);
+                                if (question) sendChatMessage('For index ' + row.name + ', ' + question,
+                                    {reviewPair:pair, chatSessionIdOverride:session});
+                                return true;
+                            },
+                            refresh: loadReports, report: openArtifactInWorkspace,
+                            findings: openFindingsWorkspace, discovery: openDiscoveryWorkspace,
+                            library: () => {setWorkspaceTab('reports4');refreshArtifactsWorkspace();},
+                            decisions: () => setWorkspaceTab('decisions4'),
+                            summaries: () => setWorkspaceTab('summaries4'),
+                            summary: openSummaryModal,
+                            investigate: canRunLiveModules ? () => setWorkspaceTab('investigate') : null,
+                            knowledge: () => openRagCapabilitiesWorkspace({libraryFilter:'all'}),
+                            spl: () => {
+                                openRagCapabilitiesWorkspace({libraryFilter:'spl_library'});
+                                requestAnimationFrame(() => {
+                                    const filter = document.querySelector('[data-testid="context-library-filter-spl_library"]');
+                                    filter?.focus({preventScroll:true});
+                                    filter?.scrollIntoView({block:'center'});
+                                });
+                            },
+                            dashboards: () => setWorkspaceTab('dashboards4'),
+                            canAuthor: offerDashboard,
+                            dashboardDetails: () => {openCapabilitiesOverview(); openCapabilityDetail('splunk_dashboards');},
+                            modules: () => {loadCapabilities();setWorkspaceTab('modules4');},
+                            capabilities: openCapabilitiesOverview, settings: openSettings,
+                            examples: () => setWorkspaceTab('examples4'),
+                        }}/>}
+                    {!fourActive && <>
+                    {/* Unified Static Top Bar */}
+                    <header ref={headerRef} className={`dt4sms-top-shell ${isDarkTheme ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} sticky top-0 z-50 shadow-sm border-b`}>
+                        <div className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8`}>
+                            {(previewFour || connectionInfo.synthetic_preview) && <div className="flex items-center gap-3 py-2 text-sm">
+                                {previewFour && <button type="button" className="ui-link font-semibold" onClick={() => {
+                                    setClassicView(false); setIsChatFullscreen(false); setIsSummaryFullscreen(false); setWorkspaceTab('briefing4');
+                                }}>← Back to briefing</button>}
+                                {connectionInfo.synthetic_preview && <span>Synthetic workspace · saved comparisons only</span>}
+                            </div>}
+                            <div className="dt4sms-shell-topbar items-center justify-between gap-3 pt-3 pb-2">
+                                <div className="dt4sms-shell-brand flex items-center min-w-0">
+                                    <i className="dt4sms-shell-brand-icon fas fa-search text-lg sm:text-xl text-indigo-600 mr-2 sm:mr-3" aria-hidden="true"></i>
+                                    <h1 className={`dt4sms-shell-title truncate text-base sm:text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Splunk Discovery Tool</h1>
+                                </div>
+
+                                <div className="dt4sms-shell-status-actions flex items-center justify-end gap-2">
+                                    {accountControls}
                                     <button
                                         type="button"
                                         onClick={openChatSurface}
@@ -20558,19 +20625,20 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             </nav>
                         </div>
                     </header>
-
-                    <div className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6`}>
+                    </>}
+                    {comparisonDialog && <SavedActivityDialog initial={comparisonDialog}
+                        stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
+                        button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
+                        close={pair => {comparisonPair.current = pair; setComparisonDialog(null);}}
+                        openReport={file => {closeChatSurface(); openArtifactInWorkspace(file);}}
+                        ask={!isTyping && ((first, second) => {
+                            selectChatReport(first, second);
+                            openChatSurface();
+                        })} />}
+                    <DiscoverySurface embedded={fourActive} target={panelSlot}>
+                    <div hidden={fourActive && (isBriefing || isChatTab || isSummaryTab)} className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6`}>
 
                         <div className={workspaceShellClass}>
-                            {comparisonDialog && <SavedActivityDialog initial={comparisonDialog}
-                                stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
-                                button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
-                                close={pair => {comparisonPair.current = pair; setComparisonDialog(null);}}
-                                openReport={file => {closeChatSurface(); openArtifactInWorkspace(file);}}
-                                ask={!isTyping && ((first, second) => {
-                                    selectChatReport(first, second);
-                                    openChatSurface();
-                                })} />}
                             {/* Main Content Area */}
                             <div className={workspaceMainClass}>
                                 {workspaceTab === 'investigate' && canRunLiveModules && (
@@ -21362,7 +21430,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
                                 {isArtifactsTab && (
                                     <div className="mb-6 space-y-6">
-                                        <section
+                                        {!libraryOnly && <section
                                             data-testid="discovery-status-card"
                                             aria-labelledby="discovery-status-title"
                                             className={`rounded-lg shadow-sm p-6 border ${panelClass}`}
@@ -21440,16 +21508,19 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     ></div>
                                                 </div>
                                             )}
-                                        </section>
+                                        </section>}
 
                                         {reports.length === 0 ? renderDiscoveryReportLibraryPanel() : (
                                             <div className={discoveryWorkspaceSplitClass}>
                                                 <div
                                                     ref={discoveryReportViewerRef}
-                                                    className={`order-2 min-w-0 lg:order-1 lg:col-span-2 ${discoveryHasFocusedReport ? '' : 'hidden lg:block'}`}
+                                                    className={`order-2 min-w-0 lg:order-1 lg:col-span-2 ${libraryOnly || discoveryHasFocusedReport ? '' : 'hidden lg:block'}`}
                                                     style={{ scrollMarginTop: '7rem' }}
                                                 >
-                                                    {discoveryHasFocusedReport ? renderReportViewerPanel() : renderArtifactEmptyState()}
+                                                    {discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly ?
+                                                        <DiscoveryFour.ReportFinder stamps={chatReportOptions} busy={isTyping}
+                                                            open={openArtifactInWorkspace}
+                                                            ask={stamp=>{selectChatReport(stamp);showChatPage();}}/> : renderArtifactEmptyState()}
                                                 </div>
                                                 <div className="order-1 min-w-0 lg:order-2 lg:col-span-1">
                                                     {renderDiscoveryReportLibraryPanel()}
@@ -21457,7 +21528,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             </div>
                                         )}
 
-                                        <details
+                                        {!libraryOnly && <details
                                             data-testid="discovery-run-details"
                                             open={isDiscoveryRunDetailsOpen}
                                             onToggle={handleDiscoveryRunDetailsToggle}
@@ -21578,14 +21649,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     )}
                                                 </section>
                                             </div>
-                                        </details>
+                                        </details>}
                                     </div>
                                 )}
                             </div>
                         </div>
                     </div>
 
-                    </>}
+                    </DiscoverySurface>
                     {discoveryActionDialog && (
                         <div
                             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6"
@@ -22005,7 +22076,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         );
                     })()}
 
-                    {/* Chat Surface */}
+                    <DiscoverySurface embedded={fourActive} target={chatSlot}>
                     {(isChatOpen || isChatTab) && (() => {
                         const chatGoalQuestions = !chatReport && activeChatGoal && Array.isArray(activeChatGoal.suggested_questions) ? activeChatGoal.suggested_questions : [];
                         const chatColumnClass = 'mx-auto w-full max-w-4xl';
@@ -22038,14 +22109,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         const assistantAvatarClass = isDarkTheme ? 'bg-indigo-950 text-indigo-300' : 'bg-indigo-50 text-indigo-600';
                         return (
                         <div
-                            className={isChatTab ? 'fixed inset-x-0 bottom-0 z-40' : 'fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto p-3 sm:p-6'}
-                            style={isChatTab ? { top: `${headerHeight}px` } : undefined}
+                            className={fourActive ? 'd4-stream' : isChatTab ? 'fixed inset-x-0 bottom-0 z-40' : 'fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto p-3 sm:p-6'}
+                            style={!fourActive && isChatTab ? { top: `${headerHeight}px` } : undefined}
                         >
                             <div className={isChatTab ? `${workspaceShellWidthClass} mx-auto h-full px-4 sm:px-6 lg:px-8 py-4` : 'min-h-full w-full flex items-center justify-center'}>
                             <div className={`${isChatTab
                                 ? `h-full min-h-0 rounded-2xl shadow-2xl flex flex-col overflow-hidden ${isDarkTheme ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-200'}`
                                 : `rounded-xl shadow-2xl w-full max-w-5xl min-h-0 flex flex-col overflow-hidden ${isDarkTheme ? 'bg-gray-800 border border-gray-700' : 'bg-white'}`
-                            }`} style={isChatTab ? undefined : windowedChatDialogStyle} role="dialog" aria-modal={isChatTab ? 'false' : 'true'} aria-labelledby="chat-modal-title" onKeyDown={(event) => handleDialogKeyDown(event, closeChatSurface)}>
+                            }`} style={fourActive || isChatTab ? undefined : windowedChatDialogStyle} role={fourActive ? "region" : "dialog"} aria-modal={fourActive || isChatTab ? 'false' : 'true'} aria-labelledby="chat-modal-title" onKeyDown={(event) => handleDialogKeyDown(event, closeChatSurface)}>
                                 {/* Chat Header */}
                                 <div className={`px-5 py-2.5 border-b flex justify-between items-center gap-4 ${chatDividerClass}`}>
                                     <div className="flex items-center">
@@ -22091,8 +22162,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 type="button"
                                                 onClick={() => exitChatFullscreen({ reopenModal: true })}
                                                 className={headerIconButtonClass}
-                                                title="Show chat in a window"
-                                                aria-label="Show chat in a window"
+                                                title={fourActive?"Beside evidence":"Show chat in a window"}
+                                                aria-label={fourActive?"Beside evidence":"Show chat in a window"}
                                             >
                                                 <i className="fas fa-compress-arrows-alt" aria-hidden="true"></i>
                                             </button>
@@ -22102,7 +22173,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 onClick={enterChatFullscreen}
                                                 className={headerIconButtonClass}
                                                 title="Open chat full screen"
-                                                aria-label="Open chat full screen"
+                                                aria-label={fourActive?"Expand":"Open chat full screen"}
                                             >
                                                 <i className="fas fa-expand-arrows-alt" aria-hidden="true"></i>
                                             </button>
@@ -22141,6 +22212,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         </button>
                                     </div>
                                 )}
+                                {fourActive && chatFocus && chatFocus.pair[0]===chatReport && chatFocus.pair[1]===compareReport &&
+                                    <div className="d4-chat-focus">
+                                        <b>{chatFocus.index}</b> · {chatFocus.counts.map((n,i) =>
+                                            '['+(i+1)+'] '+(!chatFocus.known[i]?'Not checked':n===null?'Count unknown':n.toLocaleString('en-US'))).join(' → ')}
+                                        <button onClick={()=>setChatFocus(null)} aria-label="Dismiss index context">×</button>
+                                    </div>}
                                 {!showChatSideColumn && renderChatGoalSection('bar')}
 
                                 <div className="flex-1 min-h-0 flex">
@@ -22189,7 +22266,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 ? 'Review recorded inventory, readiness and risks. Answers cite the selected report. Live searches are off.'
                                                 : 'Understand what Splunk collects, find coverage gaps and check current conditions. Choose a saved report below to revisit an earlier run.'}</p>
                                             <div className="mt-4 flex flex-wrap justify-center gap-2">
-                                                {!chatReport && canRunLiveModules && (
+                                                {!chatReport && !connectionInfo.synthetic_preview && canRunLiveModules && (
                                                     <button type="button" disabled={isTyping} data-testid="connection-guide-starter"
                                                         title="Check this connection without running a search"
                                                         onClick={() => sendChatMessage('What can you do on this Splunk connection?', {connectionGuide:true})}
@@ -22197,7 +22274,11 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                         What can I do here?
                                                     </button>
                                                 )}
-                                                {(comparingReports ? ['What changed between these reports?', 'Which indexes changed activity?', 'Compare object coverage'] : chatReport ? ['What was the readiness score?', 'What were the top risks?'] : ['Summarize the environment', 'What are the coverage gaps?']).map(question => (
+                                                {!chatReport && connectionInfo.synthetic_preview ?
+                                                    chatReportOptions.slice(0,3).map(stamp=><button key={stamp} type="button"
+                                                        className="ui-link rounded-lg border px-3 py-2"
+                                                        onClick={()=>selectChatReport(stamp)}>Read {chatReportLabel(stamp)}</button>) :
+                                                    (comparingReports ? ['What changed between these reports?', 'Which indexes changed activity?', 'Compare object coverage'] : chatReport ? ['What was the readiness score?', 'What were the top risks?'] : ['Summarize the environment', 'What are the coverage gaps?']).map(question => (
                                                     <button type="button" key={question} disabled={missingChatReport || isTyping}
                                                         className={`rounded-full border px-3 py-1.5 text-xs ${secondaryButtonClass}`}
                                                         onClick={() => { setChatInput(question); chatInputRef.current?.focus(); }}>{question}</button>
@@ -22276,6 +22357,10 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
                                                     {msg.report_timestamp && (
                                                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                                            {fourActive && <details className="d4-explain">
+                                                                <summary>How Discovery answered</summary>
+                                                                <p>{msg.compare_report_timestamp ? 'The comparison engine read two saved reports. It compares shared names separately from changes in coverage.' : 'Discovery read the selected report.'} No other Chat history, live search, Knowledge Base or model call was used.</p>
+                                                            </details>}
                                                             {msg.compare_report_timestamp && compareReportsButton(msg.report_timestamp, msg.compare_report_timestamp, 'Verify index changes')}
                                                             {[msg.report_timestamp, msg.compare_report_timestamp].filter(Boolean).sort().map((stamp, i) => (
                                                                 <button key={stamp} type="button" data-testid="chat-report-citation"
@@ -22614,7 +22699,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             <select id="chat-report-source" data-testid="chat-report-source" aria-label="Chat source"
                                                 className={`min-w-0 max-w-full rounded-md border px-2 py-1 font-medium ${isDarkTheme ? 'bg-gray-900 text-gray-100 border-gray-600' : 'bg-white text-gray-800 border-gray-300'}`}
                                                 value={chatReport} disabled={isTyping} onChange={event => selectChatReport(event.target.value)}>
-                                                <option value="">Latest + live</option>
+                                                <option value="">{connectionInfo.synthetic_preview?"Choose a saved report":"Latest + live"}</option>
                                                 {missingPrimaryReport && <option value={chatReport}>Unavailable · {chatReportLabel(chatReport)}</option>}
                                                 {chatReportOptions.map(stamp => <option key={stamp} value={stamp}>{chatReportLabel(stamp)}</option>)}
                                             </select>
@@ -22644,7 +22729,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             </span>}
                                         </div>
                                     )}
-                                    <div className="flex items-end gap-2">
+                                    {connectionInfo.synthetic_preview && !chatReport && <p role="status" className="text-sm mb-2">Select a saved report. This synthetic workspace has no live provider.</p>}
+                                            <div className="flex items-end gap-2">
                                         <textarea
                                             ref={chatInputRef}
                                             value={chatInput}
@@ -22660,7 +22746,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             className={`flex-1 px-3 py-2.5 leading-6 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none ${isDarkTheme ? 'bg-gray-900 border-gray-600 text-gray-100' : 'bg-white border-gray-300 text-gray-900'}`}
                                             style={{ maxHeight: `${CHAT_INPUT_MAX_HEIGHT_PX}px` }}
                                             rows="1"
-                                            disabled={isTyping}
+                                            disabled={isTyping || (connectionInfo.synthetic_preview && !chatReport)}
                                         />
                                         {isTyping ? (
                                             <button
@@ -22677,7 +22763,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             <button
                                                 type="button"
                                                 onClick={() => sendChatMessage()}
-                                                disabled={missingChatReport || !chatInput.trim()}
+                                                disabled={missingChatReport || (connectionInfo.synthetic_preview && !chatReport) || !chatInput.trim()}
                                                 aria-label="Send chat message"
                                                 title="Send chat message"
                                                 className={`h-[46px] px-4 rounded-lg font-medium ${
@@ -22894,6 +22980,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         </div>
                         );
                     })()}
+                    </DiscoverySurface>
                     {/* Chat Settings Modal */}
                     {isChatSettingsOpen && (() => {
                         const closeChatSettings = () => setIsChatSettingsOpen(false);
@@ -23702,10 +23789,10 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         </div>
                     )}
 
-                    {/* Summary Surface */}
+                    <DiscoverySurface embedded={fourActive && isSummaryTab} target={panelSlot}>
                     {(isSummaryModalOpen || isSummaryTab) && (
                         <div
-                            className={isSummaryTab ? 'fixed inset-x-0 bottom-0 z-40' : 'fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto p-4'}
+                            className={fourActive && isSummaryTab ? 'd4-summary' : isSummaryTab ? 'fixed inset-x-0 bottom-0 z-40' : 'fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto p-4'}
                             style={isSummaryTab ? { top: `${headerHeight}px` } : undefined}
                         >
                             <div className={isSummaryTab ? `${workspaceShellWidthClass} mx-auto h-full px-4 sm:px-6 lg:px-8 py-6` : 'min-h-full w-full flex items-center justify-center'}>
@@ -25192,6 +25279,7 @@ ${querySpl}`,
                         </div>
                     )}
 
+                    </DiscoverySurface>
                     {/* Settings Modal */}
                     {isSettingsOpen && config && (
                         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={closeSettings}>

@@ -102,6 +102,7 @@ function assessRecord(expected, receipt) {
     if (receipt.file !== expected.file) return 'out_of_scope'
     if (receipt.state === 'incomplete') return 'incomplete'
     if (!sameFields(receipt.window, expected.window)) return 'different_window'
+    if (expected.revision && expected.revision !== receipt.revision) return 'changed'
     if (receipt.state !== expected.state || receipt.untyped !== expected.untyped ||
         receipt.count !== expected.count || !sameFields(receipt.fields, expected.fields)) return 'changed'
     if (receipt.state === 'not_checked') return 'not_checked'

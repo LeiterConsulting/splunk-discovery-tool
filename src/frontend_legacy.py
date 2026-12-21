@@ -17,7 +17,7 @@ def _four_components() -> str:
     # Exclude the Node export so esbuild does not wrap the whole legacy application in CommonJS.
     logic = (FOUR / "evidence.js").read_text(encoding="utf-8").partition("if (typeof module")[0]
     body = logic + "\n".join((FOUR / filename).read_text(encoding="utf-8") for filename in sources)
-    return "const DiscoveryFour = (() => {\n" + body + "\nreturn Workspace;\n})();"
+    return "const DiscoveryFour = (() => {\n" + body + "\nreturn Object.assign(Workspace, {ReportFinder});\n})();"
 
 
 @lru_cache(maxsize=1)

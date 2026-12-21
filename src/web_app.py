@@ -83,6 +83,7 @@ from capabilities.tools.dashboards import (
 )
 from capabilities.tools import dashboard_fit
 from workbench.environment import inventory_coverage
+from workbench import decisions
 from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
 from discovery.m26_14_advisor import (
@@ -12372,9 +12373,12 @@ def _saved_snapshots(directory: Path, *stamps: str):
     return results
 
 
-def _comparison_data(directory, first, second):
+def _comparison_data(directory, first, second, *, revisions=None):
     try:
-        return chat_comparison.activity_evidence(*_saved_snapshots(directory, first, second))
+        snapshots = _saved_snapshots(directory, first, second)
+        if revisions is not None:
+            revisions.extend(decisions.version(s) for s in sorted(snapshots, key=lambda s: s.timestamp))
+        return chat_comparison.activity_evidence(*snapshots)
     except (ValueError, OSError, RecursionError):
         raise HTTPException(404, detail=chat_reports.UNAVAILABLE) from None
 
@@ -12383,7 +12387,8 @@ def _comparison_data(directory, first, second):
 def compare_saved_activity(request: Request, first: str, second: str):
     """Display evidence already available in two registered reports. No tools or model."""
     directory = request_discovery_dir(request)
-    result = _comparison_data(directory, first, second)
+    revisions = []
+    result = _comparison_data(directory, first, second, revisions=revisions)
     if result["rows"]:
         try:
             _, binding = _chat_search_context(request)
@@ -12393,7 +12398,7 @@ def compare_saved_activity(request: Request, first: str, second: str):
             result["context"] = activity_followup.seal(
                 result, binding, config_manager.derived_fernet("activity-followup-v1")
             )
-    return JSONResponse({**result, "workspace": _discovery_scope_for_dir(directory)},
+    return JSONResponse({**result, "workspace": _discovery_scope_for_dir(directory), "revisions": revisions},
                         headers={"Cache-Control": "private, no-store"})
 
 
@@ -12416,7 +12421,8 @@ def inspect_activity_record(request: Request, claim: ActivityRecordRequest):
         result = read(snapshot, claim.index)
     except (ValueError, OSError, RecursionError):
         raise HTTPException(404, detail=chat_reports.UNAVAILABLE) from None
-    return JSONResponse({**result, "workspace": scope}, headers={"Cache-Control": "private, no-store"})
+    return JSONResponse({**result, "workspace": scope, "revision": decisions.version(snapshot)},
+                        headers={"Cache-Control": "private, no-store"})
 
 
 @app.post("/api/discovery/compare/check")
@@ -15200,6 +15206,18 @@ def _workbench_assets(directory):
 app.include_router(workbench_routes(_workbench_context, _workbench_assets))
 
 
+def _decision_journal(context):
+    if getattr(app.state, "synthetic_preview", False):
+        path, cipher = app.state.preview_journal
+    else:
+        path = Path("output") / ".decisions" / "reviews.sqlite3"
+        cipher = config_manager.derived_fernet("discovery-decisions-v1")
+    return decisions.Journal(path, cipher, context.owner, context.scope)
+
+
+app.include_router(decisions.routes(_workbench_context, _saved_snapshots, _decision_journal))
+
+
 def _freshness_context(request: Request):
     user = require_analyst_or_admin_user(request)
     if not request.headers.get("X-Discovery-Workspace"):
@@ -16233,6 +16251,8 @@ async def _goal_payload(request: Request) -> Dict[str, Any]:
 
 async def _ask_llm_for_goal_json(messages: List[Dict[str, str]], fraction: float, ceiling: int) -> Tuple[Optional[Dict[str, Any]], str]:
     """One JSON answer from the AI model for goal planning or progress, with a reason when there is none."""
+    if getattr(app.state, "synthetic_preview", False):
+        return None, "Model calls are off for synthetic examples."
     config = config_manager.get()
     available, reason = _is_llm_available_for_m26_14_advisory(config)
     if not available:
