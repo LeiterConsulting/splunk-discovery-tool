@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
+## [3.8.0] - Local review
+
+### Added
+- Check one index from Compare reports. Replay the exact recorded windows or request a new count for the last 24 hours. A difference or unconfirmed count stops the replay.
+
 ## [3.7.0] - 2026-12-20
 
 ### Added
@@ -829,6 +834,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.7.0...HEAD
+[3.8.0]: docs/INVESTIGATE.md
 [3.7.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0
 [3.6.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0
 [3.2.0]: docs/INVESTIGATE.md

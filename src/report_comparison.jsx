@@ -39,7 +39,7 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
         <header className={'sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b ' +
             (dark ? 'bg-gray-800 border-gray-600' : 'bg-white border-gray-200')}>
             <div className="min-w-0 flex-1"><h2 id="compare-reports-title" className="text-lg font-semibold">Compare reports</h2>
-                <p className={'break-words ' + muted}>{workspace} · Saved evidence only</p></div>
+                <p className={'break-words ' + muted}>{workspace} · Saved reports</p></div>
             <button type="button" className={control} onClick={() => close(pair)}>Close</button>
         </header>
         <div className="p-4 space-y-4">
@@ -58,14 +58,14 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
                 : error ? <p role="alert">{error} <button type="button" className={control}
                     onClick={() => {setError(''); retry(n => n+1);}}>Retry</button></p>
                 : !result ? <p role="status">Checking both activity records…</p>
-                : <ActivityEvidence data={result} {...{field,control,dark,muted}}
+                : <ActivityEvidence data={result} {...{field,control,dark,muted,request}}
                     openReport={file => {close(pair); openReport(file);}}
                     ask={ask && (() => {close(pair); ask(...pair);})}/>}
         </div>
     </dialog>;
 }
 
-function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) {
+function ActivityEvidence({data, field, control, muted, dark, openReport, ask, request}) {
     const {sources, shared, rows} = data;
     const [query, search] = React.useState('');
     const [filter, choose] = React.useState('all');
@@ -87,6 +87,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
     const [sort, setSort] = React.useState('activity');
     const delta = row => row.earlier == null || row.later == null ? null : row.later - row.earlier;
     const legacy = sources.some(s => s.untyped);
+    const overlap = sources.every(s => s.window) && Math.min(...sources.map(s => s.window[1])) > Math.max(...sources.map(s => s.window[0]));
     const names = {events_earlier:legacy ? 'Events only earlier' : 'Active → quiet', events_later:legacy ? 'Events only later' : 'Quiet → active', volume:'Event count changed',
         same:legacy ? 'No change reported' : 'Same count', earlier_only:'Earlier only', later_only:'Later only'};
     const order = Object.keys(names);
@@ -134,6 +135,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                     : ' Overall percentages cover different sets of indexes.')}</p>}
             <p>{!shared && 'Incomplete or inconsistent records prevent a reliable match. '}
                 {legacy ? 'Older reports lack index types. “None reported” cannot confirm a zero.' : 'Quiet means zero events observed in that window.'} These snapshots cannot establish a current outage.</p>
+            {overlap && <p className="font-semibold">The recorded windows overlap. Some of the same events can contribute to both counts.</p>}
         </section>
         <div className="grid gap-3 sm:grid-cols-2">
             {sources.map((s,i) => <section key={s.timestamp} className={'border rounded-lg p-3 space-y-1 min-w-0 ' + line}>
@@ -199,6 +201,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
                                     </div>;
                                 })}
                             </div>
+                            {data.context && <ActivityFollowup {...{data,row,control,request,windowLabel,num,dark}}/>}
                         </td></tr>}
                         </React.Fragment>)}</tbody>
                 </table>
@@ -221,4 +224,71 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask}) 
         </details>
         {ask && <button type="button" className={control} onClick={ask}>Use both reports in Chat</button>}
     </>;
+}
+
+function ActivityFollowup({data,row,control,request,windowLabel,num,dark}) {
+    const [busy, setBusy] = React.useState(false);
+    const [result, update] = React.useState(null);
+    const [error, warn] = React.useState('');
+    const panel = React.useRef(null);
+    const pending = React.useRef(null);
+    React.useEffect(() => () => pending.current?.abort(), []);
+    React.useLayoutEffect(() => {
+        if (result || error) panel.current?.scrollIntoView({block:'nearest'});
+    }, [result,error]);
+    const [first,second] = data.sources;
+    const replay = data.sources.flatMap((s,i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null
+        ? [i ? 'later' : 'earlier'] : []);
+    const run = async mode => {
+        if (pending.current) return;
+        const ctl = new AbortController();
+        pending.current = ctl;
+        setBusy(true); warn(''); update(null);
+        try {
+            const r = await request('/api/discovery/compare/check', {
+                method:'POST', cache:'no-store', signal:ctl.signal, headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({first:first.timestamp,second:second.timestamp,index:row.name,mode,context:data.context})
+            });
+            const reply = await r.json();
+            if (ctl.signal.aborted) return;
+            if (r.ok && reply.index === row.name && reply.checks?.length) update(reply);
+            else if ([400,409,503].includes(r.status) && typeof reply.detail === 'string') warn(reply.detail);
+            else throw Error();
+        } catch {
+            if (!ctl.signal.aborted) warn('No result confirmed. Check your connection and Splunk jobs before trying again.');
+        } finally {
+            pending.current = null;
+            if (!ctl.signal.aborted) setBusy(false);
+        }
+    };
+    const last = result?.checks.at(-1);
+    return <section className={'rounded-lg p-3 mt-3 space-y-2 ' + (dark ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900')}
+        ref={panel} data-testid="activity-followup">
+        <h4 className="font-semibold">Check in Splunk · {row.name}</h4>
+        <p>{replay.length === 2 ? 'Replay starts with the later window. A different or unconfirmed count stops the check.'
+            : replay.length ? 'Only the ' + replay[0] + ' count has a verified index type and exact window.'
+            : 'No exact replay is available. The last 24 hours give a new observation and cannot verify either historical window.'}</p>
+        <p>Checks access, then runs a read-only event count on this connection. The saved reports stay unchanged.</p>
+        <div className="flex flex-wrap gap-2">
+            {!!replay.length && <button type="button" disabled={busy} className={control} onClick={() => run('replay')}>
+                {replay.length === 2 ? 'Replay both windows' : 'Replay ' + replay[0] + ' window'}</button>}
+            <button type="button" disabled={busy} className={control} onClick={() => run('current')}>Check last 24 hours</button>
+        </div>
+        {busy && <p role="status">Checking this index through Splunk MCP…</p>}
+        {error && <p role="alert">{error}</p>}
+        {result && <div role="status" className="space-y-2" data-testid="followup-receipt">
+            <strong>{last.state === 'current' ? 'New observation · separate from saved reports'
+                : last.state === 'different' ? 'Replay differs from the saved count'
+                : last.state === 'unconfirmed' ? 'Count unconfirmed · no conclusion'
+                : result.checks.length === 2 ? 'Both saved counts reproduced' : 'One saved count reproduced'}</strong>
+            {result.checks.map(c => <div key={c.side}>
+                <p className="font-medium">{({earlier:'Earlier',later:'Later',current:'Current'})[c.side]} · {windowLabel(c.window)}</p>
+                <p>{c.expected != null && 'Saved ' + num(c.expected) + ' · '}Splunk returned {c.observed == null ? 'no confirmed count' : num(c.observed) + ' events'}{c.reused && ' · Same window reused'}</p>
+            </div>)}
+            {result.planned > result.checks.length && <p>Stopped before the earlier window.</p>}
+            {last.state === 'different' && <p>Check for late arrivals, retention or changes in visibility. This difference alone cannot explain the cause.</p>}
+            <p>{result.searches} count {result.searches === 1 ? 'search' : 'searches'} attempted</p>
+            <code className="block break-all">{result.query}</code>
+        </div>}
+    </section>;
 }

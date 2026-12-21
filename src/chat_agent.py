@@ -418,6 +418,8 @@ def classify_tool_result(mcp_result: Any) -> Dict[str, Any]:
                 or source.get("complete") is False for source in (payload, result))
             or (outcome["total_rows"] is not None and outcome["total_rows"] > len(rows))
         )
+        if any(source.get(k) for source in (payload, result) for k in ("messages", "warnings", "unparsed_parts")):
+            outcome["has_diagnostics"] = True
     elif texts:
         outcome["text"] = "\n".join(texts)[:4000]
 

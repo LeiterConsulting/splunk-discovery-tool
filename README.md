@@ -2,9 +2,11 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Current release](https://img.shields.io/badge/version-3.7.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)
+[![Current release](https://img.shields.io/badge/version-3.8.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
+
+**Local review build 3.8.0** adds [targeted checks in Splunk](docs/INVESTIGATE.md#check-a-disputed-count).
 
 **Current release [3.7.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)** (December 20, 2026) lets you [compare two saved reports](docs/INVESTIGATE.md#compare-index-activity) on one Splunk connection. See which indexes reported events in both runs, rank changes in event counts and inspect each saved record. A lower activity percentage can simply mean Discovery checked more indexes.
 

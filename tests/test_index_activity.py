@@ -106,6 +106,33 @@ class InventoryTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ActivityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_adapt_search_plan_only_on_a_complete_metric_only_catalog(self):
+        for limited, expected in [(False, 1), (True, 3)]:
+            engine = DiscoveryEngine("https://lab.test/mcp", "fixture", None)
+            engine._inventory = {"indexes": [{"name":"throughput", "datatype":"metric", "disabled":False}]}
+            engine._step_status["indexes"] = {"status":"ok", "truncated":limited}
+            requests = []
+
+            async def fetch(name, tool, args, **kwargs):
+                requests.append(args["query"])
+                return StepOutcome(name, "ok", [], {"results":[]})
+
+            with patch.object(engine, "_fetch", fetch):
+                await engine._run_advanced_analytics()
+            self.assertEqual(len(requests),expected)
+            self.assertIn(RECENT_METRIC_ACTIVITY_QUERY, requests)
+            self.assertEqual(engine._freshness["status"],"unknown" if limited else "not_applicable")
+            await engine.aclose()
+
+    def test_a_daily_trend_needs_seven_complete_unambiguous_buckets(self):
+        rows = [{"_time": str(1700000000+i*86400), "count":"3"} for i in range(7)]
+        test = DiscoveryEngine._complete_trend
+        self.assertTrue(test(StepOutcome("trend","ok",rows[::-1])))
+        for bad in (rows[:6],rows[1:]+[rows[1]],rows[:6]+[dict(rows[6],count="-1")]):
+            self.assertFalse(test(StepOutcome("trend","ok",bad)))
+        for key in ("warnings","partial","preview","truncated"):
+            self.assertFalse(test(StepOutcome("trend","ok",rows,{key:True})))
+
     async def run_report(self, metric_response=None, event_response=None):
         e = DiscoveryEngine("https://lab.test/mcp", "fixture", None)
         rows = [{"name": n, "datatype": t, "totalEventCount": count, "disabled": n == "disabled"}

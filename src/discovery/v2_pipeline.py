@@ -642,7 +642,15 @@ class DiscoveryV2Pipeline:
         if any(truncated.values()):
             lines.append("- Counts marked ≥ reached the discovery row limit and are lower bounds.")
         metrics = payload.get("discovery_metrics") or {}
-        end = metrics.get("freshness", {}).get("latest_time")
+        freshness = metrics.get("freshness") or {}
+        if freshness.get("status") == "not_applicable":
+            lines.append("- Only metric indexes were enabled in the reported inventory. Both event searches were skipped.")
+        elif freshness.get("status") == "unknown":
+            lines.append("- Event activity is unverified. Missing counts cannot establish that an index went quiet.")
+        elif freshness.get("status") == "measured":
+            lines.append(f"- Event indexes reporting activity · {freshness.get('active_indexes', '?')} of "
+                         f"{freshness.get('checked_indexes', '?')} checked. Compare the same names across reports.")
+        end = freshness.get("latest_time")
         if end:
             stamp = datetime.fromtimestamp(int(end), timezone.utc)
             lines.append(f"- Index activity covers 24 hours ending {stamp:%Y-%m-%d %H:%M:%S} UTC.")

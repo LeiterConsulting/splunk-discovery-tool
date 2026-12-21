@@ -1,6 +1,6 @@
 # Universal Installer for Splunk Discovery Tool
 # PowerShell version for Windows
-# Version: 3.7.0
+# Version: 3.8.0
 
 param(
     [Parameter(Position=0)]
@@ -68,7 +68,7 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
 }
 
 # Version and metadata
-$VERSION = "3.7.0"
+$VERSION = "3.8.0"
 $APP_NAME = "Splunk Discovery Tool"
 $APP_SHORT = "Splunk Discovery Tool"
 $INSTALL_DIR = $PSScriptRoot

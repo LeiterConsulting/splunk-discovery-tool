@@ -3184,7 +3184,7 @@
         },
         className: "m-auto w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-xl p-0 shadow-xl text-sm backdrop:bg-black/50 " + (dark ? "bg-gray-800 text-gray-100" : "bg-white text-gray-900")
       },
-      /* @__PURE__ */ React.createElement("header", { className: "sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b " + (dark ? "bg-gray-800 border-gray-600" : "bg-white border-gray-200") }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("h2", { id: "compare-reports-title", className: "text-lg font-semibold" }, "Compare reports"), /* @__PURE__ */ React.createElement("p", { className: "break-words " + muted }, workspace, " · Saved evidence only")), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: () => close(pair) }, "Close")),
+      /* @__PURE__ */ React.createElement("header", { className: "sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b " + (dark ? "bg-gray-800 border-gray-600" : "bg-white border-gray-200") }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("h2", { id: "compare-reports-title", className: "text-lg font-semibold" }, "Compare reports"), /* @__PURE__ */ React.createElement("p", { className: "break-words " + muted }, workspace, " · Saved reports")), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: () => close(pair) }, "Close")),
       /* @__PURE__ */ React.createElement("div", { className: "p-4 space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, pair.map((stamp, i) => /* @__PURE__ */ React.createElement("label", { key: i, className: "grid gap-1 font-medium min-w-0" }, i ? "Second report" : "First report", /* @__PURE__ */ React.createElement(
         "select",
         {
@@ -3211,7 +3211,7 @@
         ActivityEvidence,
         {
           data: result,
-          ...{ field, control, dark, muted },
+          ...{ field, control, dark, muted, request },
           openReport: (file) => {
             close(pair);
             openReport(file);
@@ -3224,7 +3224,7 @@
       ))
     );
   }
-  function ActivityEvidence({ data, field, control, muted, dark, openReport, ask }) {
+  function ActivityEvidence({ data, field, control, muted, dark, openReport, ask, request }) {
     const { sources, shared, rows } = data;
     const [query, search] = React.useState("");
     const [filter, choose] = React.useState("all");
@@ -3248,6 +3248,7 @@
     const [sort, setSort] = React.useState("activity");
     const delta = (row) => row.earlier == null || row.later == null ? null : row.later - row.earlier;
     const legacy = sources.some((s) => s.untyped);
+    const overlap = sources.every((s) => s.window) && Math.min(...sources.map((s) => s.window[1])) > Math.max(...sources.map((s) => s.window[0]));
     const names = {
       events_earlier: legacy ? "Events only earlier" : "Active → quiet",
       events_later: legacy ? "Events only later" : "Quiet → active",
@@ -3280,7 +3281,7 @@
     const windowLabel2 = (w) => w ? w.map((t) => new Date(1e3 * t).toISOString().slice(0, 19).replace("T", " ")).join(" – ") + " UTC" : "Reported 24 hours · exact bounds unavailable";
     const describe = (n) => n == null ? "none reported" : num(n) + " events";
     const headline = !shared ? "Index activity could not be verified in both reports" : !shared.checked ? "No indexes were checked in both runs" : switches ? switches === 1 ? "One shared index changed activity" : switches + " shared indexes changed activity" : shared.active[0] ? "The same indexes reported events in both checks" : "No shared indexes reported events in either check";
-    return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { role: "status", className: "rounded-xl p-4 space-y-1 " + tint }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold" }, headline), !!(shared == null ? void 0 : shared.checked) && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Of ", shared.checked, " indexes checked twice, ", /* @__PURE__ */ React.createElement("strong", null, shared.active[0], " reported activity earlier and ", shared.active[1], " later."), switches > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, " ", byState.events_earlier.length, " ", legacy ? "reported events only earlier" : "went quiet", " · ", byState.events_later.length, " ", legacy ? "only later" : "became active", ".")), byState.all.slice(0, Math.min(switches, 3)).map((row) => /* @__PURE__ */ React.createElement("p", { key: row.name, className: "break-all font-semibold" }, row.name, " · ", describe(row.earlier), " → ", describe(row.later))), positive > 0 && /* @__PURE__ */ React.createElement("p", null, "Positive counts in both reports · ", positive, " total · ", increases, " up · ", byState.volume.length - increases, " down · ", positive - byState.volume.length, " unchanged.", " ", "Net change across these indexes only · ", /* @__PURE__ */ React.createElement("strong", null, net > 0 ? "+" : "", num(net), " events"), ".")), shared && /* @__PURE__ */ React.createElement("p", { "data-testid": "pair-coverage" }, "Coverage · ", shared.only[0], " checked only earlier, ", shared.only[1], " only later.", !!(shared.only[0] + shared.only[1]) && (shared.checked && !switches ? " Any change in the overall rate comes from the set of indexes checked." : " Overall percentages cover different sets of indexes.")), /* @__PURE__ */ React.createElement("p", null, !shared && "Incomplete or inconsistent records prevent a reliable match. ", legacy ? "Older reports lack index types. “None reported” cannot confirm a zero." : "Quiet means zero events observed in that window.", " These snapshots cannot establish a current outage.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, sources.map((s, i) => {
+    return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { role: "status", className: "rounded-xl p-4 space-y-1 " + tint }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold" }, headline), !!(shared == null ? void 0 : shared.checked) && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Of ", shared.checked, " indexes checked twice, ", /* @__PURE__ */ React.createElement("strong", null, shared.active[0], " reported activity earlier and ", shared.active[1], " later."), switches > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, " ", byState.events_earlier.length, " ", legacy ? "reported events only earlier" : "went quiet", " · ", byState.events_later.length, " ", legacy ? "only later" : "became active", ".")), byState.all.slice(0, Math.min(switches, 3)).map((row) => /* @__PURE__ */ React.createElement("p", { key: row.name, className: "break-all font-semibold" }, row.name, " · ", describe(row.earlier), " → ", describe(row.later))), positive > 0 && /* @__PURE__ */ React.createElement("p", null, "Positive counts in both reports · ", positive, " total · ", increases, " up · ", byState.volume.length - increases, " down · ", positive - byState.volume.length, " unchanged.", " ", "Net change across these indexes only · ", /* @__PURE__ */ React.createElement("strong", null, net > 0 ? "+" : "", num(net), " events"), ".")), shared && /* @__PURE__ */ React.createElement("p", { "data-testid": "pair-coverage" }, "Coverage · ", shared.only[0], " checked only earlier, ", shared.only[1], " only later.", !!(shared.only[0] + shared.only[1]) && (shared.checked && !switches ? " Any change in the overall rate comes from the set of indexes checked." : " Overall percentages cover different sets of indexes.")), /* @__PURE__ */ React.createElement("p", null, !shared && "Incomplete or inconsistent records prevent a reliable match. ", legacy ? "Older reports lack index types. “None reported” cannot confirm a zero." : "Quiet means zero events observed in that window.", " These snapshots cannot establish a current outage."), overlap && /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "The recorded windows overlap. Some of the same events can contribute to both counts.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, sources.map((s, i) => {
       var _a, _b;
       return /* @__PURE__ */ React.createElement("section", { key: s.timestamp, className: "border rounded-lg p-3 space-y-1 min-w-0 " + line }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", null, "All checked · ", s.coverage), /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "Shared · ", (shared == null ? void 0 : shared.checked) ? count(shared.active[i], shared.checked) : "No comparison"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Inventory · ", (_a = s.inventory) != null ? _a : "unknown", " indexes　 Readiness · ", (_b = s.readiness) != null ? _b : "unknown"), /* @__PURE__ */ React.createElement("p", { className: muted }, "24-hour volume · ", s.volume_mb == null ? "unknown" : num(s.volume_mb) + " MB"), /* @__PURE__ */ React.createElement("p", { className: muted }, windowLabel2(s.window)), /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link text-left underline", onClick: () => openReport(s.file) }, "Open ", i ? "later" : "earlier", " report"));
     })), shared && /* @__PURE__ */ React.createElement("section", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold mr-auto" }, "Index evidence"), /* @__PURE__ */ React.createElement(
@@ -3335,7 +3336,68 @@
     )), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "later_only" ? "Not checked" : num(row.earlier)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "earlier_only" ? "Not checked" : num(row.later)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, names[row.state], delta(row) != null && delta(row) !== 0 && /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, delta(row) > 0 ? "+" : "", num(delta(row)), " events"))), expanded === row.name && /* @__PURE__ */ React.createElement("tr", { "data-testid": "pair-records", ref: records }, /* @__PURE__ */ React.createElement("td", { colSpan: 4, className: "rounded-lg p-3 " + tint }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold break-all" }, "Saved records for ", row.name), /* @__PURE__ */ React.createElement("p", null, "Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 mt-2" }, sources.map((s, i) => {
       const record = row.records[i], value = i ? row.later : row.earlier;
       return /* @__PURE__ */ React.createElement("div", { key: s.file, className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("strong", null, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", { className: "text-xs break-all" }, s.file), /* @__PURE__ */ React.createElement("p", null, windowLabel2(s.window)), !record ? /* @__PURE__ */ React.createElement("p", null, "Not checked. No measurement for this index.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, value == null ? "Listed without recent events. Index type unknown, zero unconfirmed." : value === 0 ? "Checked event index with zero events." : num(value) + " events recorded."), /* @__PURE__ */ React.createElement("pre", { className: "whitespace-pre-wrap break-all text-xs" }, JSON.stringify(record, null, 2))));
-    }))))))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", className: "mr-auto " + muted }, visible.length ? page * 10 + 1 + "–" + Math.min(page * 10 + 10, visible.length) + " of " + visible.length : "No matches for this filter"), visible.length > 10 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: !page, onClick: () => setPage(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: page * 10 + 10 >= visible.length, onClick: () => setPage(page + 1) }, "Next"))), /* @__PURE__ */ React.createElement("p", { className: muted }, legacy ? "The table shows the event counts each report recorded." : "Only event indexes with a recorded check are compared.", " An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.")), /* @__PURE__ */ React.createElement("details", { className: "rounded-lg border p-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "How to verify the evidence"), /* @__PURE__ */ React.createElement("p", { className: "mt-2" }, "In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement."), sources.map((s) => /* @__PURE__ */ React.createElement("p", { className: "mt-2 break-all", key: s.file }, s.file, " · ", s.complete ? "Activity counts reconciled" : "Activity not verified"))), ask && /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: ask }, "Use both reports in Chat"));
+    })), data.context && /* @__PURE__ */ React.createElement(ActivityFollowup, { ...{ data, row, control, request, windowLabel: windowLabel2, num, dark } })))))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", className: "mr-auto " + muted }, visible.length ? page * 10 + 1 + "–" + Math.min(page * 10 + 10, visible.length) + " of " + visible.length : "No matches for this filter"), visible.length > 10 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: !page, onClick: () => setPage(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: page * 10 + 10 >= visible.length, onClick: () => setPage(page + 1) }, "Next"))), /* @__PURE__ */ React.createElement("p", { className: muted }, legacy ? "The table shows the event counts each report recorded." : "Only event indexes with a recorded check are compared.", " An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.")), /* @__PURE__ */ React.createElement("details", { className: "rounded-lg border p-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "How to verify the evidence"), /* @__PURE__ */ React.createElement("p", { className: "mt-2" }, "In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement."), sources.map((s) => /* @__PURE__ */ React.createElement("p", { className: "mt-2 break-all", key: s.file }, s.file, " · ", s.complete ? "Activity counts reconciled" : "Activity not verified"))), ask && /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: ask }, "Use both reports in Chat"));
+  }
+  function ActivityFollowup({ data, row, control, request, windowLabel: windowLabel2, num, dark }) {
+    const [busy, setBusy] = React.useState(false);
+    const [result, update] = React.useState(null);
+    const [error, warn] = React.useState("");
+    const panel = React.useRef(null);
+    const pending = React.useRef(null);
+    React.useEffect(() => () => {
+      var _a;
+      return (_a = pending.current) == null ? void 0 : _a.abort();
+    }, []);
+    React.useLayoutEffect(() => {
+      var _a;
+      if (result || error) (_a = panel.current) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+    }, [result, error]);
+    const [first, second] = data.sources;
+    const replay = data.sources.flatMap((s, i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null ? [i ? "later" : "earlier"] : []);
+    const run = async (mode) => {
+      var _a;
+      if (pending.current) return;
+      const ctl = new AbortController();
+      pending.current = ctl;
+      setBusy(true);
+      warn("");
+      update(null);
+      try {
+        const r = await request("/api/discovery/compare/check", {
+          method: "POST",
+          cache: "no-store",
+          signal: ctl.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ first: first.timestamp, second: second.timestamp, index: row.name, mode, context: data.context })
+        });
+        const reply = await r.json();
+        if (ctl.signal.aborted) return;
+        if (r.ok && reply.index === row.name && ((_a = reply.checks) == null ? void 0 : _a.length)) update(reply);
+        else if ([400, 409, 503].includes(r.status) && typeof reply.detail === "string") warn(reply.detail);
+        else throw Error();
+      } catch {
+        if (!ctl.signal.aborted) warn("No result confirmed. Check your connection and Splunk jobs before trying again.");
+      } finally {
+        pending.current = null;
+        if (!ctl.signal.aborted) setBusy(false);
+      }
+    };
+    const last = result == null ? void 0 : result.checks.at(-1);
+    return /* @__PURE__ */ React.createElement(
+      "section",
+      {
+        className: "rounded-lg p-3 mt-3 space-y-2 " + (dark ? "bg-gray-900 text-gray-100" : "bg-white text-gray-900"),
+        ref: panel,
+        "data-testid": "activity-followup"
+      },
+      /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "Check in Splunk · ", row.name),
+      /* @__PURE__ */ React.createElement("p", null, replay.length === 2 ? "Replay starts with the later window. A different or unconfirmed count stops the check." : replay.length ? "Only the " + replay[0] + " count has a verified index type and exact window." : "No exact replay is available. The last 24 hours give a new observation and cannot verify either historical window."),
+      /* @__PURE__ */ React.createElement("p", null, "Checks access, then runs a read-only event count on this connection. The saved reports stay unchanged."),
+      /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, !!replay.length && /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: control, onClick: () => run("replay") }, replay.length === 2 ? "Replay both windows" : "Replay " + replay[0] + " window"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: control, onClick: () => run("current") }, "Check last 24 hours")),
+      busy && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Checking this index through Splunk MCP…"),
+      error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error),
+      result && /* @__PURE__ */ React.createElement("div", { role: "status", className: "space-y-2", "data-testid": "followup-receipt" }, /* @__PURE__ */ React.createElement("strong", null, last.state === "current" ? "New observation · separate from saved reports" : last.state === "different" ? "Replay differs from the saved count" : last.state === "unconfirmed" ? "Count unconfirmed · no conclusion" : result.checks.length === 2 ? "Both saved counts reproduced" : "One saved count reproduced"), result.checks.map((c) => /* @__PURE__ */ React.createElement("div", { key: c.side }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, { earlier: "Earlier", later: "Later", current: "Current" }[c.side], " · ", windowLabel2(c.window)), /* @__PURE__ */ React.createElement("p", null, c.expected != null && "Saved " + num(c.expected) + " · ", "Splunk returned ", c.observed == null ? "no confirmed count" : num(c.observed) + " events", c.reused && " · Same window reused"))), result.planned > result.checks.length && /* @__PURE__ */ React.createElement("p", null, "Stopped before the earlier window."), last.state === "different" && /* @__PURE__ */ React.createElement("p", null, "Check for late arrivals, retention or changes in visibility. This difference alone cannot explain the cause."), /* @__PURE__ */ React.createElement("p", null, result.searches, " count ", result.searches === 1 ? "search" : "searches", " attempted"), /* @__PURE__ */ React.createElement("code", { className: "block break-all" }, result.query))
+    );
   }
   const workbenchPath = "/api/modules/workbench";
   function activityLabel(state) {

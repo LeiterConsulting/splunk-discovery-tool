@@ -14,6 +14,16 @@ Select **Compare reports** from Overview, Findings, Investigate, Discovery or Ch
 - Choose **Largest decrease first** or **Largest increase first** to rank by the difference in event counts. Rows without two numeric counts come last and have no numeric difference.
 - Choose **Verify** under an index name to see the two filenames, recorded time windows and saved fields for that index. Open either full report for surrounding context. **Use both reports in Chat** keeps the pair selected. If a saved report is missing, inaccessible or inconsistent, resolve the gap before drawing a conclusion.
 
+## Check a disputed count
+
+Choose **Verify** under the index in **Compare reports**. Opening the records reads saved data. A check starts only when you choose a button under **Check in Splunk**.
+
+- **Replay both windows** asks the current Splunk connection for an aggregate count over the later report's exact 24 hours. If the number agrees, Discovery checks the earlier window. Equal windows share one count within this check. A mismatch or an unconfirmed reply stops the check, and the result tells you which windows were attempted. Overlapping windows can include the same events.
+- **Replay earlier window** or **Replay later window** appears when only one side has a measured event count, a known index type and a recorded window. You cannot establish the change by replaying just one side.
+- **Check last 24 hours** makes one new observation. Use it to investigate current activity when the old report lacks exact bounds. A current count cannot fill a historical gap.
+
+Discovery confirms that the current caller can select the event index before searching. The server chooses the SPL and bounds. Each search returns a single count. An empty result, warning or timeout cannot establish a zero. The receipt shows the query, UTC bounds, counts and any early stop. Reopen the comparison after a connection change or after 30 minutes. A recheck does not update the reports, call a model or add to the Knowledge Base.
+
 ## Run an SPL card
 
 Choose **Latest + live** and ask “List indexes

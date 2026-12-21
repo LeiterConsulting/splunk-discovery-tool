@@ -1553,6 +1553,72 @@ class WebAppLocalAuthTests(unittest.TestCase):
         self.assertTrue(self.client.get("/reports").json()["reports"])
         self.assertEqual(self.client.get(f"/api/capabilities/rag/assets/{asset_id}").status_code, 200)
 
+    def test_comparison_recheck_is_scoped_and_revalidates_saved_evidence(self):
+        from tests.test_chat_comparison import snapshot
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        self.security_manager.create_user(
+            username="operator", password="AnalystPassword123!", role="analyst", is_enabled=True,
+            require_password_reset=False, mcp_config_name="tenant-a",
+        )
+        scope = self._mcp_scope("tenant-a")
+        headers = {"X-Discovery-Workspace": scope}
+        route = "/api/discovery/compare/check"
+        old, new = "20260101_010101", "20260102_010101"
+        pair = f"/api/discovery/compare/activity?first={old}&second={new}"
+        for stamp, start in ((old,100), (new,86500)):
+            self._register_discovery_session_fixture(stamp, scope, "tenant-a")
+            report = snapshot(stamp, {"web": 10}, 10)
+            path = web_app._discovery_scope_output_dir(scope) / report.filename
+            bounds = dict(earliest_time=str(start), latest_time=str(start + 86400))
+            report.blueprint["discovery_metrics"]["freshness"].update(bounds)
+            report.blueprint["finding_ledger"][0]["data"]["data"].update(bounds)
+            path.write_text(json.dumps(report.blueprint))
+        self.client.cookies.clear()
+        self.assertEqual(self.client.post(route, json={}).status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/login", json={
+            "username": "operator", "password": "AnalystPassword123!"}).status_code, 200)
+        args_seen = []
+
+        async def send(call, config, *, record_feedback, card_run):
+            self.assertTrue(card_run)
+            self.assertFalse(record_feedback)
+            args = call["params"]["arguments"]
+            args_seen.append(args)
+            step = web_app.chat_search.attempt("splunk_run_query", args)
+            body = {"result":{"structuredContent":{"results":[{"event_count":"10"}]}}}
+            web_app.chat_search.received(body, step)
+            return body
+
+        with patch.object(web_app, "_chat_event_indexes", new_callable=AsyncMock) as indexes, patch.object(
+                web_app, "execute_mcp_tool_call", side_effect=send), patch.object(web_app, "get_or_create_llm_client") as model:
+            evidence = self.client.get(pair, headers=headers).json()
+            indexes.assert_not_called()
+            payload = dict(first=old, second=new, index="web", mode="replay", context=evidence["context"])
+
+            def post(**values):
+                return self.client.post(route, headers=headers, json={**payload, **values})
+
+            self.assertEqual(self.client.post(route, json=payload).status_code, 409)
+            self.assertEqual(post(query="anything").status_code, 422)
+            self.assertEqual(post(index="other").status_code, 400)
+            self.assertEqual(post(context="expired").status_code, 409)
+            self.assertEqual(post(second=old).status_code, 404)
+            indexes.assert_not_called()
+            indexes.return_value = []
+            self.assertEqual(post().status_code, 409)
+            self.assertFalse(args_seen)
+            indexes.return_value = ["web"]
+            reply = post()
+            self.assertEqual(reply.status_code, 200)
+            self.assertEqual([x["state"] for x in reply.json()["checks"]], ["matched", "matched"])
+            self.assertIn("no-store", reply.headers["Cache-Control"])
+            self.assertEqual([a["earliest_time"] for a in args_seen], ["86500","100"])
+            path.write_text(json.dumps(snapshot(new, {"web": 100}, 10).blueprint))
+            self.assertEqual(post().status_code, 409)
+            self.assertEqual(len(args_seen), 2)
+            model.assert_not_called()
+
     def test_historical_chat_uses_exact_registered_workspace_report_on_both_routes(self):
         self._enable_auth_and_complete_admin_reset()
         self._save_tenant_mcp_fixtures()

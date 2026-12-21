@@ -156,6 +156,7 @@ import chat_handoff
 import chat_search
 import spl_cards
 import chat_comparison
+import activity_followup
 from chat_agent import (
     CHAT_EVIDENCE_RULES,
     CHAT_PURPOSE,
@@ -12370,14 +12371,53 @@ def _saved_snapshots(directory: Path, *stamps: str):
     return results
 
 
+def _comparison_data(directory, first, second):
+    try:
+        return chat_comparison.activity_evidence(*_saved_snapshots(directory, first, second))
+    except (ValueError, OSError, RecursionError):
+        raise HTTPException(404, detail=chat_reports.UNAVAILABLE) from None
+
+
 @app.get("/api/discovery/compare/activity")
 def compare_saved_activity(request: Request, first: str, second: str):
     """Display evidence already available in two registered reports. No tools or model."""
-    try:
-        pair = _saved_snapshots(request_discovery_dir(request), first, second)
-        result = chat_comparison.activity_evidence(*pair)
-    except (ValueError, OSError, RecursionError):
-        raise HTTPException(404, detail=chat_reports.UNAVAILABLE)
+    result = _comparison_data(request_discovery_dir(request), first, second)
+    if result["rows"]:
+        try:
+            _, binding = _chat_search_context(request)
+        except HTTPException:
+            binding = None
+        if binding:
+            result["context"] = activity_followup.seal(
+                result, binding, config_manager.derived_fernet("activity-followup-v1")
+            )
+    return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
+
+
+@app.post("/api/discovery/compare/check")
+async def verify_saved_activity(request: Request, check: activity_followup.Check):
+    config, binding = _chat_search_context(request)
+    pair = await asyncio.to_thread(
+        _comparison_data, request_discovery_dir(request, config), check.first, check.second
+    )
+    work = activity_followup.plan(
+        check, pair, binding, config_manager.derived_fernet("activity-followup-v1"), int(time.time())
+    )
+
+    def guard():
+        if _chat_search_context(request)[1] != binding:
+            raise HTTPException(409, "The connection changed. Reopen Compare reports on the original connection.")
+
+    guard()
+    if check.index not in await _chat_event_indexes(config):
+        raise HTTPException(409, "This index could not be confirmed as an enabled event index. No count search ran.")
+
+    async def dispatch(args):
+        return await execute_mcp_tool_call(
+            {"params": {"name": "splunk_run_query", "arguments": args}}, config, record_feedback=False, card_run=True
+        )
+
+    result = await activity_followup.check_counts(check.index, work, dispatch, guard)
     return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
 
 

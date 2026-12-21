@@ -431,7 +431,7 @@ async function verifyHistoricalChat(page) {
             timestamp, file:`v2_intelligence_blueprint_${timestamp}.json`, untyped:true,
             coverage:(2-i) + ' of 2 active', complete:true
         })),
-        shared:{checked:2, active:[2,1], only:[0,0]},
+        context:'test-context', shared:{checked:2, active:[2,1], only:[0,0]},
         rows:[{name:'example', state:'events_earlier', earlier:42, later:null,
             records:[{recent_event_counts:{example:42}},{indexes_without_recent_events:['example']}]},
             {name:'web', state:'volume', earlier:8, later:4,
@@ -445,6 +445,17 @@ async function verifyHistoricalChat(page) {
         return row.getBoundingClientRect().top >= panel.querySelector('header').getBoundingClientRect().bottom - 1
             && row.getBoundingClientRect().top < panel.getBoundingClientRect().bottom;
     }), 'Expanded fields should be visible without another scroll.');
+    assert(await pair.getByText('Replay both windows').count() === 0, 'Legacy windows cannot be replayed.');
+    await page.route('**/api/discovery/compare/check', route => {
+        const b = route.request().postDataJSON();
+        assert(b.mode === 'current' && b.index === 'example' && b.context === 'test-context' && !b.query);
+        return route.fulfill({json:{index:'example',query:'| tstats count as event_count where index=example',planned:1,
+            searches:1,checks:[{side:'current',window:[100,86500],expected:null,observed:0,state:'current'}]}});
+    }, {times:1});
+    await pair.getByRole('button', {name:'Check last 24 hours'}).click();
+    const live = await pair.getByTestId('followup-receipt').innerText();
+    assert(live.includes('New observation') && live.includes('0 events') && live.includes('UTC'));
+    assert((await pair.getByTestId('pair-records').innerText()).includes('zero unconfirmed'));
     const saved = await pair.getByTestId('pair-records').innerText();
     assert(saved.includes(EARLIER_BLUEPRINT) && saved.includes(OPERATOR_FIXTURE_TIMESTAMP));
     assert(saved.includes('42') && saved.includes('indexes_without_recent_events') && saved.includes('zero unconfirmed'));

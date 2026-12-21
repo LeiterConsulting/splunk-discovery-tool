@@ -2583,18 +2583,55 @@ class DiscoveryEngine:
             return self._fetch("analytics:" + step, "splunk_run_query",
                                {"query": query, **bounds, "row_limit": 1000}, row_limit=1000)
 
-        calls = [
-            activity_query("recent_index_activity", RECENT_INDEX_ACTIVITY_QUERY),
-            self._fetch("analytics:daily_event_trend", "splunk_run_query",
-                        {"query": DAILY_EVENT_TREND_QUERY, "earliest_time": "-7d@d", "latest_time": "@d", "row_limit": 10}),
-        ]
+        # Never infer that event indexes are absent from a partial or untyped catalog.
+        status = self._step_status.get("indexes", {})
+        metric_only = (bool(metrics) and len(metrics) == len(enabled)
+                       and len(enabled) == sum(not is_truthy_flag(i.get("disabled")) for i in indexes)
+                       and status.get("status") == "ok" and status.get("truncated") is False)
+        calls = {}
+        if metric_only:
+            self._freshness = {"status": "not_applicable"}
+        else:
+            calls["events"] = activity_query("recent_index_activity", RECENT_INDEX_ACTIVITY_QUERY)
+            calls["trend"] = self._fetch("analytics:daily_event_trend", "splunk_run_query",
+                                         {"query": DAILY_EVENT_TREND_QUERY, "earliest_time": "-7d@d",
+                                          "latest_time": "@d", "row_limit": 10}, row_limit=10)
         if metrics:
-            calls.append(activity_query("recent_metric_activity", RECENT_METRIC_ACTIVITY_QUERY))
-        recent, trend, *points = await asyncio.gather(*calls)
-        results = [self._analyze_recent_index_activity(enabled, recent, bounds), self._analyze_daily_trend(trend)]
-        if points:
-            results.append(self._analyze_metric_activity(metrics, points[0], bounds))
+            calls["metrics"] = activity_query("recent_metric_activity", RECENT_METRIC_ACTIVITY_QUERY)
+        outcomes = dict(zip(calls, await asyncio.gather(*calls.values())))
+        results = []
+        if "events" in outcomes:
+            results.append(self._analyze_recent_index_activity(enabled, outcomes["events"], bounds))
+            trend = outcomes["trend"]
+            if trend.status == "ok" and not self._complete_trend(trend):
+                trend.status = "error"
+                self._step_status.setdefault(trend.name, {}).update(
+                    status="error", error="Seven complete daily event buckets could not be verified."
+                )
+            results.append(self._analyze_daily_trend(trend))
+        if "metrics" in outcomes:
+            results.append(self._analyze_metric_activity(metrics, outcomes["metrics"], bounds))
         return [result for result in results if result is not None]
+
+    @staticmethod
+    def _complete_trend(outcome):
+        """Sparse buckets cannot support a comparison between the first and last days."""
+        if outcome.truncated or len(outcome.rows) != 7:
+            return False
+        if isinstance(outcome.response, dict):
+            if any(outcome.response.get(k) for k in ("messages", "warnings", "unparsed_parts", "preview",
+                                                     "error", "partial", "truncated")):
+                return False
+            if outcome.response.get("complete") is False or str(outcome.response.get("total_rows", 7)) != "7":
+                return False
+        dates = []
+        for row in outcome.rows:
+            stamp = _parse_time_value(row.get("_time"))
+            if stamp is None or not re.fullmatch(r"[0-9]{1,20}", str(row.get("count"))):
+                return False
+            dates.append(stamp)
+        dates.sort()
+        return all(23*3600 <= b - a <= 25*3600 for a, b in zip(dates, dates[1:]))
 
     def _activity_counts(self, outcome: StepOutcome, field: str) -> Optional[Dict[str, int]]:
         """Only a complete grouped response can support a zero for an absent index."""
@@ -2605,7 +2642,8 @@ class DiscoveryEngine:
         valid = isinstance(rows, list) and len(rows) == len(outcome.rows) and not outcome.truncated
         if isinstance(response, dict):
             total = response.get("total_rows", len(outcome.rows))
-            valid = (valid and not any(response.get(k) for k in ("messages", "warnings", "unparsed_parts", "preview", "error"))
+            valid = (valid and not any(response.get(k) for k in ("messages", "warnings", "unparsed_parts", "preview", "error", "partial"))
+                     and response.get("complete") is not False
                      and response.get("truncated", False) is False and type(total) is int and total == len(outcome.rows))
         counts = {}
         for row in outcome.rows:
