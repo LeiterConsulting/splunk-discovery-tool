@@ -36,14 +36,12 @@ def requested(question):
 def project(report, *, authoring=None):
     """Allowlist local decisions. Unknown checks never count as missing tools or verified access."""
     result = dict.fromkeys(TASKS, "unknown")
-    if report.get("state") != "checked":
+    if report.get("state") != "checked" or not report.get("principal"):
         return result
-    verified = bool(report.get("principal"))
     core = report.get("core") or {}
-    if "splunk_run_query" in core.get("missing", []):
-        result["query"] = "missing"
-    elif verified and core.get("state") in ("listed", "missing") and "missing" in core:
-        result["query"] = "listed"
+    missing = core.get("missing")
+    if isinstance(missing, list) and core.get("state") in ("listed", "missing"):
+        result["query"] = "missing" if "splunk_run_query" in missing else "listed"
     for key, name in (("freshness", "companion"), ("dashboard", "constellation")):
         data = report.get(name) or {}
         state = data.get("state")
@@ -51,7 +49,7 @@ def project(report, *, authoring=None):
             result[key] = "off"
         elif state in ("missing", "incompatible"):
             result[key] = state
-        elif data.get("enabled") is True and verified:
+        elif data.get("enabled") is True:
             if key == "dashboard" and state == "listed":
                 result[key] = "listed" if authoring is None else "ready" if authoring else "blocked"
             elif key == "freshness" and state in {"ready", "probe"}:
@@ -60,7 +58,10 @@ def project(report, *, authoring=None):
                 result[key] = "blocked"
     view = report.get("constellation") or {}
     if result["dashboard"] in ("ready", "listed"):
-        result["inspect"] = result["dashboard"] if view.get("inspect") is True else "missing"
+        if view.get("inspect") is True:
+            result["inspect"] = result["dashboard"]
+        elif view.get("inspect") is False:
+            result["inspect"] = "missing"
     else:
         result["inspect"] = result["dashboard"]
     return result
@@ -86,17 +87,27 @@ def explain(report, *, authoring=None):
             lines.append("**Search** · The search tool is listed. Try asking “Which indexes reported events in the last hour?” I’ll use this connection’s access.")
         else:
             lines.append("**Search** · I couldn’t confirm a search tool. I can still help draft SPL to review in Splunk Web.")
-        if state["freshness"] == "ready":
-            lines.append("**Companion** · Open Index Freshness to check an eligible event index with a bounded search. You can return to its progress after a reload.")
-        else:
-            lines.append(f"**Companion** · {LABELS[state['freshness']]}. You can still examine the activity recorded in a saved report.")
         if state["dashboard"] == "ready":
             detail = ("I can inspect the source first. " if state["inspect"] == "ready" else "")
             lines.append("**Constellation** · I can prepare an editable dashboard. " + detail +
-                         "Try “Plan a four-panel dashboard from this search.” You review the outline before choosing Create Dashboard.")
+                         "Try “Create a four-panel dashboard from this search.” You review the outline first. Only choosing **Create Dashboard** submits it.")
         else:
             lines.append(f"**Constellation** · {LABELS[state['dashboard']]}. Check the optional Constellation app, MCP registration and authoring access. "
                          "I can still draft panel SPL. Try “Suggest four SPL searches for an ingest dashboard without creating it.”")
+        if state["freshness"] == "ready":
+            lines.append("**Companion** · Open Index Freshness to check an eligible event index with a bounded search. You can return to its progress after a reload.")
+        elif state["freshness"] == "off":
+            remote = (report.get("companion") or {}).get("state")
+            detail = {
+                "missing": "Some required Companion tools are missing from this connection.",
+                "incompatible": "The Companion tools have incompatible schemas.",
+            }.get(remote, "Splunk lists the Companion tools." if remote in {
+                "ready", "probe", "no_indexes", "listed", "off", "denied"
+            } else "I couldn’t verify the Companion tools in Splunk.")
+            lines.append("**Index Freshness** · This module is off in Discovery. " + detail +
+                         " You can still examine the activity recorded in a saved report.")
+        else:
+            lines.append(f"**Companion** · {LABELS[state['freshness']]}. You can still examine the activity recorded in a saved report.")
     lines.append("This check uses only this connection. It runs no event search and creates no dashboard. Switching connections changes the available tools, reports and Knowledge Base.")
     return "\n\n".join(lines)
 

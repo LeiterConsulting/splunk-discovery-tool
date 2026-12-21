@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Ask Chat what it can do on the active connection. Administrators can compare two Splunk profiles without activating another connection or sharing data between them.
+- See dashboard availability separately from the local feature count. Try the [MIT example](examples/README.md#compare-two-splunk-connections-offline) with two synthetic profiles.
+- Compare reports shows which activity windows can be replayed before you expand an index.
 
 ## [3.8.0] - 2026-12-20
 

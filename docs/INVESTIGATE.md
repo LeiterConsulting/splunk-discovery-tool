@@ -4,6 +4,20 @@ Open **Investigate** as an analyst or administrator on the selected connection. 
 
 See the [investigation timeline](screenshots/investigate-timeline.png) and [Index impact module](screenshots/investigate-modules.png) with synthetic data.
 
+## What can this connection do?
+
+Open **Chat** with **Latest + live** selected and choose **What can I do here?** You can also type “Which MCP tools are available?” The answer shows the workspace and check time. Checking leaves a draft in the input box untouched. When you select a saved report, Chat stays with that evidence. Return to Latest + live for a fresh check.
+
+| Question | What to look for |
+|---|---|
+| Can I search? | A listed search tool means Splunk advertises it to this caller. Access to a specific index still depends on the search. |
+| Can I check freshness? | The Index Freshness module must be on in Discovery and the Companion must be available to the caller in Splunk. You can still review saved activity with the module off. |
+| Can I make an editable dashboard? | Look for Constellation authoring and whether it can inspect a source. Review the outline before choosing **Create Dashboard**. If the tools are missing, ask for SPL for individual panels. A missing tool alone cannot identify an installation or permissions problem. |
+
+The check reads the active catalog and caller, checks available Companion metadata and, when appropriate, checks Constellation status. It runs no event search, calls no language model and creates no dashboard. If verification fails, check the saved profile and TLS in Settings. **Capabilities** distinguishes local feature counts from dashboard availability on the active connection.
+
+As an administrator, open the saved MCP profiles in **Settings**. On an inactive profile, choose **Compare skills with** the active one. Discovery contacts each server with its own saved connection and shows differences side by side. **Tools listed** describes catalog support. To check authoring for the other caller, select **Load** and ask again. Loading changes the available reports, Knowledge Base and tools together. Each investigation stays in its original workspace.
+
 ## Compare index activity
 
 Select **Compare reports** from Overview, Findings, Investigate, Discovery or Chat. Choose any two saved runs on this connection in either order. Discovery shows the earlier run first and reads only those two registered reports. No live search, model call or new report is needed.

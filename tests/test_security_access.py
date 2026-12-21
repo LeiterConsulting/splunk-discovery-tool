@@ -1600,8 +1600,11 @@ class WebAppLocalAuthTests(unittest.TestCase):
             reply = self.client.post("/chat", json=question).json()
             self.assertTrue(reply["connection_guide"])
             self.assertIn("review the outline",reply["response"])
+            from capabilities.tools.dashboard_service import dashboard_chat_intent
+            self.assertEqual(dashboard_chat_intent(reply["response"].split("Try “")[-1].split("”")[0]), "plan")
             stream = self.client.post("/chat/stream",json=question)
             self.assertIn("draft panel SPL", stream.text)
+            self.assertEqual(dashboard_chat_intent(stream.text.split("Try “")[-1].split("”")[0]), "")
             self.assertNotIn("private caller",stream.text)
             self.assertNotIn("tenant-b",stream.text)
             self.assertEqual([a.args[0].url for a in check.await_args_list],["https://tenant-a.example.com/mcp"]*2)

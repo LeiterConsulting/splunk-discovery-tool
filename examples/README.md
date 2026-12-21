@@ -247,6 +247,12 @@ The [answer key](fixtures/web-traffic/expected-results.json) lists all four pane
 values or series. The preview describes the data for each panel. It never creates
 a Studio view or a Constellation draft.
 
+## Compare two Splunk connections offline
+
+Run `python3 -B -S src/connection_skills.py` from the repository or `python3 -B -S -m examples.connection_skills` inside the extracted kit. Two synthetic profiles share search and freshness. Only the second lists the required Constellation tools. Change its inspection flag to false to see how planning and inspection differ.
+
+The [standalone example](../src/connection_skills.py) is the same decision logic the app uses. It accepts normalized checks and returns four task labels. The caller supplies verified checks and enforces access. The example needs no server, credentials or model. See the [portable guide](PORTABLE.md) and [tests](../tests/test_connection_skills.py).
+
 ## Export a portable kit
 
 [Download the 3.8.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.8.0/discovery-examples-3.8.0.zip)

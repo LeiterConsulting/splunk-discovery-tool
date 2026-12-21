@@ -47,6 +47,10 @@ class ConnectionSkillTests(unittest.TestCase):
         self.assertEqual(project(r, authoring=True)["dashboard"], "off")
         r["companion"]["state"] = "probe"
         self.assertEqual(project(r)["freshness"],"probe")
+        r["companion"]["enabled"] = False
+        self.assertIn("off in Discovery. Splunk lists the Companion tools", explain(r))
+        r["companion"]["state"] = "missing"
+        self.assertIn("required Companion tools are missing", explain(r))
 
     def test_unknown_or_unverified_never_means_ready(self):
         for report in [{}, {"state":"timeout"}, {"state":"tls"}, dict(example(),principal=None)]:
@@ -55,6 +59,11 @@ class ConnectionSkillTests(unittest.TestCase):
         no_search = example()
         no_search["core"] = {"state":"missing", "missing":["splunk_run_query"]}
         self.assertEqual(project(no_search)["query"],"missing")
+        incomplete = example()
+        incomplete["core"]["missing"] = None
+        del incomplete["constellation"]["inspect"]
+        self.assertEqual(project(incomplete)["query"], "unknown")
+        self.assertEqual(project(incomplete, authoring=True)["inspect"], "unknown")
 
 
 if __name__ == "__main__":

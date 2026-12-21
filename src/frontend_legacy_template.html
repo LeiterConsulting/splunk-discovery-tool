@@ -4729,6 +4729,13 @@
                 dashboardStatus.status === 'success' && dashboardStatus.data?.can_create === true;
             const missingDashboardTools = ['potential', 'incompatible', 'no_connection'].includes(dashboardStatus.data?.support?.state)
                 || dashboardStatus.data?.support?.reason === 'no_connection';
+            const dashboardSummary = !dashboardCapability ? 'Dashboard availability unverified'
+                : !dashboardsCapabilityOn ? 'Dashboard authoring off in Discovery'
+                : dashboardPrivacyBlock ? 'Dashboard authoring paused'
+                : offerDashboard ? 'Constellation · Review and create editable dashboards'
+                : missingDashboardTools ? 'Constellation unavailable · Ask Chat for panel SPL'
+                : dashboardStatus.status === 'loading' ? 'Checking dashboard tools…'
+                : 'Dashboard authoring unverified · Ask Chat for panel SPL';
             const selectedCapabilityDetail = selectedCapabilityDetailName
                 ? capabilitiesData?.capabilities?.[selectedCapabilityDetailName] || null
                 : null;
@@ -16960,6 +16967,7 @@
                     id: Date.now(),
                     type: 'user',
                     content: userMessage,
+                    connection_guide: !!options?.connectionGuide,
                     timestamp: new Date().toISOString()
                 }]);
 
@@ -17052,6 +17060,7 @@
                                             type: 'assistant',
                                             content: result.response,
                                             connection_guide: !!result.connection_guide,
+                                            guide_workspace: result.connection_guide ? workspaceLabel : undefined,
                                             report_timestamp: reportStamp(result.report_timestamp) || undefined,
                                             compare_report_timestamp: reportStamp(result.compare_report_timestamp) || undefined,
                                             timestamp: new Date().toISOString(),
@@ -21070,7 +21079,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                             : 'Install, turn on, and test optional features. Each one stays off until you turn it on.'}
                                                     </p>
                                                     {!isCapabilitiesRagView && capabilityList.length > 0 && (
-                                                        <p data-testid="capabilities-count-summary" className={`mt-3 text-sm font-medium ${headingClass}`}>{capabilityCountSummary}</p>
+                                                        <>
+                                                            <p data-testid="connection-dashboard-summary" className={`mt-3 break-words text-sm font-semibold ${headingClass}`}>
+                                                                {workspaceLabel || 'This connection'} · {dashboardSummary}
+                                                            </p>
+                                                            <p data-testid="capabilities-count-summary" className={`mt-1 text-xs ${subtextClass}`}>Local Discovery settings · {capabilityCountSummary}</p>
+                                                        </>
                                                     )}
                                                 </div>
 
@@ -22123,6 +22137,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 ? 'Review recorded inventory, readiness and risks. Answers cite the selected report. Live searches are off.'
                                                 : 'Understand what Splunk collects, find coverage gaps and check current conditions. Choose a saved report below to revisit an earlier run.'}</p>
                                             <div className="mt-4 flex flex-wrap justify-center gap-2">
+                                                {!chatReport && canRunLiveModules && (
+                                                    <button type="button" disabled={isTyping} data-testid="connection-guide-starter"
+                                                        title="Check this connection without running a search"
+                                                        onClick={() => sendChatMessage('What can you do on this Splunk connection?', {connectionGuide:true})}
+                                                        className="rounded-full bg-indigo-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+                                                        What can I do here?
+                                                    </button>
+                                                )}
                                                 {(comparingReports ? ['What changed between these reports?', 'Which indexes changed activity?', 'Compare object coverage'] : chatReport ? ['What was the readiness score?', 'What were the top risks?'] : ['Summarize the environment', 'What are the coverage gaps?']).map(question => (
                                                     <button type="button" key={question} disabled={missingChatReport || isTyping}
                                                         className={`rounded-full border px-3 py-1.5 text-xs ${secondaryButtonClass}`}
@@ -22193,6 +22215,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     <i className="fas fa-robot text-xs"></i>
                                                 </span>
                                                 <div className="flex-1 min-w-0">
+                                                    {msg.connection_guide && <p data-testid="connection-guide-scope" className={`mb-2 break-words text-xs font-medium ${subtextClass}`}>
+                                                        {msg.guide_workspace || 'Splunk connection'} · Checked {new Date(msg.timestamp).toUTCString()}
+                                                    </p>}
                                                     <div data-testid="chat-reply-markdown" className="space-y-3 text-[15px] leading-7 break-words">
                                                         {renderMarkdownDocument(msg.content, { compact: true, cards:inline?cards:undefined, reply:msg, question })}
                                                     </div>
@@ -22524,7 +22549,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             <span>{incognitoState.reason === 'policy_unreadable' ? incognitoState.explanation : 'Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.'}</span>
                                         </p>
                                     )}
-                                        {!chatReport && canRunLiveModules && <button type="button" disabled={isTyping}
+                                        {!chatReport && canRunLiveModules && (chatMessages.length > 0 || activeChatGoal) && <button type="button" disabled={isTyping}
                                             data-testid="connection-guide" title="Check this connection without running a search"
                                             onClick={() => sendChatMessage('What can you do on this Splunk connection?', {connectionGuide:true})}
                                             className={'mb-2 text-xs font-semibold underline underline-offset-2 disabled:opacity-50 ' + subtextClass}>

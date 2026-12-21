@@ -394,7 +394,14 @@ async function setIncognito(page, enabled) {
 
 async function verifyHistoricalChat(page) {
     const source = page.getByTestId('chat-report-source');
+    const composer = page.getByLabel('Chat message input');
+    await composer.fill('Keep this unsent question');
+    await page.getByTestId('connection-guide').click();
+    await page.getByTestId('connection-guide-scope').waitFor({ state: 'visible', timeout: 20000 });
+    assert((await composer.inputValue()) === 'Keep this unsent question', 'Checking tools must preserve the draft.');
+    await composer.fill('');
     await source.selectOption(EARLIER_RUN);
+    assert((await page.getByTestId('connection-guide').count()) === 0, 'A saved report must stay offline.');
     const historical = await sendChat(page, 'What was the readiness score and how many indexes were recorded?');
     const body = await historical.innerText();
     assert(body.includes('46/100') && body.includes('7 indexes') && !body.includes('78/100'), 'Only the chosen blueprint supplies facts.');
@@ -550,6 +557,7 @@ async function main() {
 
         assert((await card.getByTestId('capability-health').innerText()).includes('Tools unavailable'),
             'A locally enabled package must reflect missing tools on the current connection.');
+        assert((await page.getByTestId('connection-dashboard-summary').innerText()).includes('Ask Chat for panel SPL'));
         assert(!/installed and ready/i.test(await card.innerText()),
             'The local health message must not contradict the connection badge.');
         await card.getByTitle('View details').click();
