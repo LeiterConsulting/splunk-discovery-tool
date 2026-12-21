@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from chat_comparison import activity_evidence, answer, requests_pair
+from chat_comparison import activity_evidence, activity_record, answer, index_references, requests_pair
 from chat_reports import Snapshot
 
 
@@ -30,6 +30,48 @@ class ChatComparisonTests(unittest.TestCase):
     def setUp(self):
         self.old = snapshot("20261101_110000", {"a": 50, "b": 0}, 70)
         self.new = snapshot("20261102_110000", {"a": 40, "b": 0, "c": 0, "d": 0}, 65)
+
+    def test_reopen_only_the_witness_for_one_claim(self):
+        a = activity_record(self.old, "a")
+        self.assertEqual(a["fields"], {"recent_event_counts": {"a": 50}})
+        self.assertEqual(a["file"], self.old.filename)
+        self.assertEqual(a["timestamp"], self.old.timestamp)
+        self.assertNotIn("DO NOT SHOW", str(a))
+        self.assertEqual(activity_record(self.old, "b")["count"], 0)
+        self.assertEqual(activity_record(self.old, "c")["state"], "not_checked")
+        self.old.blueprint["discovered_inventory"].clear()
+        sample = self.old.blueprint["finding_ledger"][0]["data"]["data"]
+        sample["indexes_without_recent_events"] = ["b"]
+        legacy = activity_record(self.old, "b")
+        self.assertEqual(legacy["state"], "present")
+        self.assertIsNone(legacy["count"])
+        sample["truncated"] = True
+        self.assertEqual(activity_record(self.old, "b")["state"], "incomplete")
+        self.assertIsNone(activity_record(self.old, "a")["fields"])
+
+    def test_dependency_paths_are_per_snapshot_and_limited(self):
+        def obj(kind, name, refs, app="ops", inspected=True):
+            return dict(kind=kind, name=name, app=app, inspected=inspected, disabled=False,
+                        refs=refs, private="never return this")
+
+        graph = {"limited": False, "objects": [
+            obj("saved_searches", "Counts", [["index", "a"]]),
+            obj("views", "Traffic", [["saved_searches", "Counts"]]),
+            obj("views", "Different app", [["saved_searches", "Counts"]], app="other"),
+            obj("views", "Hidden", [], inspected=False),
+        ]}
+        self.old.blueprint["object_dependencies"] = graph
+        result = index_references(self.old, "a")
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual([row["name"] for row in result["matches"]], ["Counts", "Traffic"])
+        self.assertEqual(result["matches"][1]["via"], "Counts")
+        self.assertNotIn("never return", str(result))
+        self.assertEqual(index_references(self.new, "a")["state"], "unavailable")
+        self.assertEqual(index_references(self.old, "b")["matches"], [])
+        graph["objects"] = [obj("views", str(i), [["index", "a"]]) for i in range(105)]
+        self.assertEqual(index_references(self.old, "a")["omitted"], 5)
+        graph["objects"] = [{}]
+        self.assertEqual(index_references(self.old, "a")["state"], "unavailable")
 
     def test_dilution_is_coverage_and_sources_are_chronological(self):
         for a, b in [(self.old, self.new), (self.new, self.old)]:

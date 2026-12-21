@@ -12382,7 +12382,8 @@ def _comparison_data(directory, first, second):
 @app.get("/api/discovery/compare/activity")
 def compare_saved_activity(request: Request, first: str, second: str):
     """Display evidence already available in two registered reports. No tools or model."""
-    result = _comparison_data(request_discovery_dir(request), first, second)
+    directory = request_discovery_dir(request)
+    result = _comparison_data(directory, first, second)
     if result["rows"]:
         try:
             _, binding = _chat_search_context(request)
@@ -12392,7 +12393,30 @@ def compare_saved_activity(request: Request, first: str, second: str):
             result["context"] = activity_followup.seal(
                 result, binding, config_manager.derived_fernet("activity-followup-v1")
             )
-    return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
+    return JSONResponse({**result, "workspace": _discovery_scope_for_dir(directory)},
+                        headers={"Cache-Control": "private, no-store"})
+
+
+class ActivityRecordRequest(BaseModel, extra="forbid"):
+    timestamp: str = Field(pattern=r"^[0-9]{8}_[0-9]{6}$")
+    index: str = Field(min_length=1, max_length=256)
+    projection: Literal["activity", "references"] = "activity"
+
+
+@app.post("/api/discovery/compare/record")
+def inspect_activity_record(request: Request, claim: ActivityRecordRequest):
+    """Reopen exactly one registered source independently of the comparison or handoff."""
+    directory = request_discovery_dir(request)
+    scope = _discovery_scope_for_dir(directory)
+    if request.headers.get("X-Discovery-Workspace") != scope:
+        raise HTTPException(409, "Reopen the briefing on the original connection.")
+    try:
+        snapshot, = _saved_snapshots(directory, claim.timestamp)
+        read = chat_comparison.index_references if claim.projection == "references" else chat_comparison.activity_record
+        result = read(snapshot, claim.index)
+    except (ValueError, OSError, RecursionError):
+        raise HTTPException(404, detail=chat_reports.UNAVAILABLE) from None
+    return JSONResponse({**result, "workspace": scope}, headers={"Cache-Control": "private, no-store"})
 
 
 @app.post("/api/discovery/compare/check")
@@ -12718,7 +12742,10 @@ async def get_report(filename: str, request: Request):
 @app.get("/connection-info")
 async def get_connection_info(request: Request):
     """Get current LLM and MCP server connection information (DT4SMS version)."""
-    return _connection_info(request)
+    result = _connection_info(request)
+    if getattr(app.state, "synthetic_preview", False):
+        result["synthetic_preview"] = True
+    return result
 
 
 def _connection_info(request: Request) -> Dict[str, Any]:

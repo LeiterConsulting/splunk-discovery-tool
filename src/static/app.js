@@ -3446,6 +3446,694 @@
       result && /* @__PURE__ */ React.createElement("div", { role: "status", className: "space-y-2", "data-testid": "followup-receipt" }, /* @__PURE__ */ React.createElement("strong", null, last.state === "current" ? "New observation · separate from saved reports" : last.state === "different" ? "Replay differs from the saved count" : last.state === "unconfirmed" ? "Count unconfirmed · no conclusion" : result.checks.length === 2 ? "Both saved counts reproduced" : "One saved count reproduced"), result.checks.map((c) => /* @__PURE__ */ React.createElement("div", { key: c.side }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, { earlier: "Earlier", later: "Later", current: "Current" }[c.side], " · ", windowLabel2(c.window)), /* @__PURE__ */ React.createElement("p", null, c.expected != null && "Saved " + num(c.expected) + " · ", "Splunk returned ", c.observed == null ? "no confirmed count" : num(c.observed) + " " + eventLabel(c.observed), c.reused && " · Same window reused"))), result.planned > result.checks.length && /* @__PURE__ */ React.createElement("p", null, "Stopped before the earlier window."), last.state === "different" && /* @__PURE__ */ React.createElement("p", null, "Check for late arrivals, retention or changes in visibility. This difference alone cannot explain the cause."), /* @__PURE__ */ React.createElement("p", null, result.searches, " count ", result.searches === 1 ? "search" : "searches", " attempted"), /* @__PURE__ */ React.createElement("code", { className: "block break-all" }, result.query))
     );
   }
+  const DiscoveryFour = (() => {
+    function interpret(pair) {
+      const unavailable = (reason) => ({ ok: false, reason });
+      const incomplete = "The saved index checks are incomplete. Coverage, membership and count changes cannot be verified.";
+      const conflict = "Saved fields and report totals disagree. Resolve the records before comparing indexes.";
+      const q = pair == null ? void 0 : pair.shared, src = pair == null ? void 0 : pair.sources;
+      if (!q || !Array.isArray(src) || src.length !== 2 || !src.every((s) => (s == null ? void 0 : s.complete) === true) || !Array.isArray(pair.rows) || !pair.rows.length) return unavailable(incomplete);
+      const validSource = (s) => typeof s.untyped === "boolean" && typeof s.file === "string" && s.file.length > 0 && /^\d{8}_\d{6}$/.test(s.timestamp) && (s.window === null || Array.isArray(s.window) && s.window.length === 2 && s.window.every((t) => Number.isSafeInteger(t) && t >= 0 && t <= 9999999999) && s.window[1] - s.window[0] === 86400);
+      if (!src.every(validSource) || src[0].timestamp >= src[1].timestamp || src[0].file === src[1].file) return unavailable(conflict);
+      const both = [[], []], all = [[], []], positives = [[], []], ids = /* @__PURE__ */ new Set(), rows = [];
+      function matches(r, i) {
+        const fields = r.records[i], v = i ? r.later : r.earlier;
+        if (fields === null) return v === null;
+        if (!fields || typeof fields !== "object" || Array.isArray(fields)) return false;
+        const keys = Object.keys(fields);
+        if (Number.isSafeInteger(v) && v > 0) {
+          const counts = fields.recent_event_counts;
+          return keys.length === 1 && counts && Object.keys(counts).length === 1 && Object.hasOwn(counts, r.name) && counts[r.name] === v;
+        }
+        if (v !== (src[i].untyped ? null : 0)) return false;
+        return keys.filter((k) => /^(freshness\.)?(stale_indexes|empty_indexes)$/.test(k)).length === 1 && keys.every((k) => (/^(freshness\.)?(stale_indexes|empty_indexes)$/.test(k) || k === "indexes_without_recent_events") && Array.isArray(fields[k]) && fields[k].length === 1 && fields[k][0] === r.name) && (!src[i].untyped || Object.hasOwn(fields, "indexes_without_recent_events"));
+      }
+      for (const r of pair.rows) {
+        if (!r || typeof r.name !== "string" || !r.name.trim() || ids.has(r.name) || !Array.isArray(r.records) || r.records.length !== 2 || !matches(r, 0) || !matches(r, 1) || !r.records.some(Boolean)) return unavailable(conflict);
+        ids.add(r.name);
+        const known = r.records.map(Boolean), v = [r.earlier, r.later], shared = known.every(Boolean);
+        const delta = shared && v.every(Number.isSafeInteger) ? v[1] - v[0] : null;
+        const state = !known[0] ? "later_only" : !known[1] ? "earlier_only" : v[0] > 0 && !(v[1] > 0) ? "events_earlier" : v[1] > 0 && !(v[0] > 0) ? "events_later" : delta ? "volume" : "same";
+        if (state !== r.state) return unavailable(conflict);
+        const row = { ...r, known, v, shared, delta, flip: shared && v[0] > 0 !== v[1] > 0 };
+        rows.push(row);
+        for (let i = 0; i < 2; i++) {
+          if (known[i]) all[i].push(row);
+          if (v[i] > 0) positives[i].push(row);
+          if (shared && v[i] > 0) both[i].push(row);
+        }
+      }
+      const common = rows.filter((r) => r.shared);
+      const each = (fn) => [0, 1].map(fn);
+      const exactly = (a, b) => Array.isArray(a) && a.length === 2 && a.every((n, i) => n === b[i]);
+      if (q.checked !== common.length || !exactly(q.only, each((i) => all[i].length - common.length)) || !exactly(q.active, each((i) => both[i].length))) return unavailable(conflict);
+      for (let i = 0; i < 2; i++) {
+        const match = /^(\d+) of (\d+) active/.exec(src[i].coverage);
+        if (!all[i].length || !match || Number(match[1]) !== positives[i].length || Number(match[2]) !== all[i].length) return unavailable(conflict);
+      }
+      if (!common.length) return unavailable("The reports checked different indexes with no names in common. There is no shared set to compare.");
+      const alpha = (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+      const paired = common.filter((r) => r.delta !== null).sort((a, b) => a.delta - b.delta || alpha(a, b));
+      const drops = paired.filter((r) => r.delta < 0);
+      const biggest = drops.filter((r) => r.delta === drops[0].delta);
+      const changed = paired.filter((r) => r.delta !== 0);
+      const flips = common.filter((r) => r.flip).sort(alpha);
+      const unknown = flips.filter((r) => r.delta === null);
+      const focus = unknown[0] || biggest[0] || changed[0] || paired[0] || common[0];
+      const weight = (r) => r === focus ? 0 : r.flip ? 1 : r.delta < 0 ? 2 : r.delta > 0 ? 3 : r.delta === 0 ? 4 : r.shared ? 5 : 6;
+      const ordered = [...rows].sort((a, b) => {
+        var _a, _b;
+        return weight(a) - weight(b) || ((_a = a.delta) != null ? _a : 0) - ((_b = b.delta) != null ? _b : 0) || alpha(a, b);
+      });
+      const format = (count2, num) => ({ count: count2, num, percent: (100 * count2 / num).toFixed(1) + "%" });
+      const scope = each((i) => format(positives[i].length, all[i].length));
+      const sharedScope = each((i) => format(both[i].length, common.length));
+      const grid = [...rows].sort((a, b) => Number(b.shared) - Number(a.shared) || Number(b.v.some((c) => c > 0)) - Number(a.v.some((c) => c > 0)) || alpha(a, b));
+      return {
+        ok: true,
+        common,
+        rows,
+        scope,
+        sharedScope,
+        grid,
+        ordered,
+        paired,
+        changed,
+        flips,
+        unknown,
+        focus,
+        biggest,
+        activeSame: !flips.length && rows.every((r) => r.shared || !r.v.some((v) => v > 0)),
+        overlap: !!(src[0].window && src[1].window && src[0].window[1] > src[1].window[0] && src[1].window[1] > src[0].window[0])
+      };
+    }
+    function compareEvidence(payload, workspace, stamps) {
+      if (!workspace || (payload == null ? void 0 : payload.workspace) !== workspace || !Array.isArray(payload.sources) || payload.sources.length !== 2 || !payload.sources.every((source, n) => (source == null ? void 0 : source.timestamp) === stamps[n] && source.file === "v2_intelligence_blueprint_" + stamps[n] + ".json")) {
+        return { ok: false, reason: "The response does not match the requested workspace and runs. Reopen the comparison." };
+      }
+      return interpret(payload);
+    }
+    function expectedRecord(workspace, source, row, i) {
+      return {
+        workspace,
+        index: row.name,
+        timestamp: source.timestamp,
+        file: source.file,
+        window: source.window,
+        untyped: source.untyped,
+        fields: row.records[i],
+        count: row.v[i],
+        state: row.known[i] ? "present" : "not_checked"
+      };
+    }
+    function sameFields(left, right) {
+      if (left === right) return true;
+      if (!left || !right || typeof left !== "object" || typeof right !== "object" || Array.isArray(left) !== Array.isArray(right)) return false;
+      const keys = Object.keys(left);
+      return keys.length === Object.keys(right).length && keys.every((k) => Object.hasOwn(right, k) && sameFields(left[k], right[k]));
+    }
+    function assessRecord(expected, receipt) {
+      if (!receipt || typeof receipt !== "object") return "unavailable";
+      if (["workspace", "index"].some((k) => receipt[k] !== expected[k])) return "out_of_scope";
+      if (receipt.timestamp !== expected.timestamp)
+        return /^\d{8}_\d{6}$/.test(receipt.timestamp) && receipt.timestamp < expected.timestamp ? "stale" : "out_of_scope";
+      if (receipt.file !== expected.file) return "out_of_scope";
+      if (receipt.state === "incomplete") return "incomplete";
+      if (!sameFields(receipt.window, expected.window)) return "different_window";
+      if (receipt.state !== expected.state || receipt.untyped !== expected.untyped || receipt.count !== expected.count || !sameFields(receipt.fields, expected.fields)) return "changed";
+      if (receipt.state === "not_checked") return "not_checked";
+      return receipt.count === null ? "unknown" : "matched";
+    }
+    function describeIndex(row) {
+      if (!row.shared) return ["Coverage differs", "Only one report checked this name. Creation, removal and event count changes remain unverified."];
+      if (row.delta === null) return ["Count change unknown", "At least one saved check has no measured count. A missing count cannot establish zero events or an outage."];
+      if (row.delta === 0) return ["Same recorded count", "Both saved windows report the same number of events. Activity between them remains unknown."];
+      return [
+        Math.abs(row.delta).toLocaleString("en-US") + (row.delta > 0 ? " more events" : " fewer events"),
+        "This compares recorded counts for this index alone. Verify the search windows and access before interpreting a cause."
+      ];
+    }
+    const art = {
+      home: "M3 3h18v18H3z M3 9h18 M10 9v12",
+      chat: "M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5",
+      flag: "M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0",
+      map: "M2 10h5v5H2z M17 3h5v5h-5z M17 16h5v5h-5z M7 12h5V5.5h5 M12 12v6.5h5",
+      code: "M7 6l-6 6 6 6 M17 6l6 6-6 6 M14 3l-4 18",
+      scan: "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12l6-5",
+      book: "M3 4h5v16H3zM10 4h4v16h-4zM15 5l4-1 3 15-4 1z",
+      layers: "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+      grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+      file: "M5 2h10l4 4v16H5z M14 2v5h5 M9 12h6m-6 4h6",
+      cube: "M12 2l10 5v10l-10 5-10-5V7z M2 7l10 5 10-5 M12 12v10M7 4.5l10 5",
+      sliders: "M2 5h3m5 0h12M2 12h11m5 0h4M2 19h5m5 0h10M5 3h5v4H5zM13 10h5v4h-5zM7 17h5v4H7z",
+      braces: "M9 3H6v6l-3 3 3 3v6h3 M15 3h3v6l3 3-3 3v6h-3",
+      gear: "M9 3l1-2h4l1 3 3 1 2-1 2 4-2 2v4l2 2-2 4-3-1-2 1-1 3h-4l-1-3-3-1-2 1-2-4 2-2v-4L2 8l2-4 3 1z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+      right: "M9 5l7 7-7 7",
+      down: "M5 9l7 7 7-7",
+      left: "M15 5l-7 7 7 7",
+      arrow: "M3 12h18m-7-7 7 7-7 7",
+      up: "M12 21V3m-7 7 7-7 7 7",
+      out: "M5 19L19 5H7M19 5v12",
+      exit: "M5 5l14 14M5 19L19 5",
+      share: "M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2",
+      tick: "M4 12l5 6L21 5",
+      search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",
+      menu: "M3 5h18M3 12h18M3 19h18",
+      lock: "M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3 M12 14v3",
+      save: "M6 3h12v18l-6-4-6 4z",
+      copy: "M8 8h13v13H8zM16 4V2H3v14h2",
+      play: "M6 3l14 9-14 9z",
+      spark: "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z",
+      expand: "M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6",
+      clock: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2",
+      download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+      database: "M3 6a9 4 0 1 1 18 0A9 4 0 1 1 3 6v12a9 4 0 1 0 18 0V6M3 12a9 4 0 1 0 18 0",
+      dot: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
+      plus: "M12 4v16M4 12h16"
+    };
+    function I({ n, size = 18 }) {
+      return /* @__PURE__ */ React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("path", { d: art[n] }));
+    }
+    function Mark({ size = 32 }) {
+      return /* @__PURE__ */ React.createElement("svg", { width: size, height: size, viewBox: "-17 -17 34 34", fill: "none", "aria-hidden": "true" }, Array.from({ length: 13 }, (_, i) => /* @__PURE__ */ React.createElement("path", { key: i, d: "M5.7 4L15 0", stroke: "currentColor", strokeWidth: "2.7", strokeLinecap: "round", transform: "rotate(" + i * 360 / 13 + ")" })));
+    }
+    const { useState: useState2, useRef: useRef2, useEffect: useEffect2, useMemo } = React;
+    const number = (n) => n.toLocaleString("en-US");
+    const date = (stamp) => stamp.slice(0, 4) + "-" + stamp.slice(4, 6) + "-" + stamp.slice(6, 8);
+    const label = (stamp) => date(stamp) + " · " + stamp.slice(9, 11) + ":" + stamp.slice(11, 13) + ":" + stamp.slice(13);
+    const windowLabel2 = (bounds) => {
+      if (bounds === null) return "Reported 24 hours · exact times unavailable";
+      if (!Array.isArray(bounds) || bounds.length !== 2 || !bounds.every((t) => Number.isSafeInteger(t) && t >= 0 && t <= 9999999999)) return "Time window unavailable";
+      return bounds.map((t) => new Date(t * 1e3).toISOString().replace("T", " ").slice(0, 19)).join(" → ") + " UTC · end exclusive";
+    };
+    const count = (row, i) => !row.known[i] ? "Not checked" : row.v[i] === null ? "Count unknown" : number(row.v[i]);
+    const when = ["Earlier", "Later"];
+    function Action({ icon, children, primary, ...props }) {
+      return /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button" + (primary ? " d4-primary" : ""), ...props }, icon && /* @__PURE__ */ React.createElement(I, { n: icon }), children);
+    }
+    function ActivityGrid({ rows, selected, inspect, source, i, scope }) {
+      const cols = Math.max(4, Math.ceil(Math.sqrt(rows.length)));
+      const [cursor, move] = useState2("");
+      const entry = rows.find((r) => r.known[i] && r.name === cursor) || rows.find((r) => r.known[i]);
+      function navigate(e) {
+        const step = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const cells = Array.from(e.currentTarget.children);
+        for (let pos = cells.indexOf(e.target) + step; pos >= 0 && pos < cells.length; pos += step) {
+          if (cells[pos].tagName === "BUTTON") {
+            cells[pos].focus();
+            break;
+          }
+        }
+      }
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-chart" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", date(source.timestamp)), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, scope.percent), /* @__PURE__ */ React.createElement("span", null, number(scope.count), " of ", number(scope.num))), /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "d4-cells",
+          role: "group",
+          "aria-label": when[i] + " indexes. Use arrows to explore and Enter to inspect.",
+          onKeyDown: navigate,
+          style: { "--cols": cols }
+        },
+        rows.map((r) => {
+          if (!r.known[i]) return /* @__PURE__ */ React.createElement("span", { key: r.name, className: "d4-absent", title: r.name + " · Not checked" });
+          const title = r.name + " · " + when[i] + " · " + count(r, i) + (r.v[i] !== null ? " events" : "");
+          return /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              key: r.name,
+              title,
+              "aria-label": title,
+              "aria-pressed": r === selected,
+              tabIndex: r === entry ? 0 : -1,
+              onFocus: () => move(r.name),
+              className: r.v[i] > 0 ? "d4-positive" : r.v[i] === 0 ? "d4-zero" : "d4-missing",
+              onClick: () => inspect(r)
+            }
+          );
+        })
+      ));
+    }
+    function Comparison({ data, sources, current, select, inspect, review, ask, trace }) {
+      const [same, setSame] = useState2(false);
+      const [chunk, setChunk] = useState2(0);
+      const [query, search] = useState2("");
+      const [filter, choose] = useState2("all");
+      const [page, turn] = useState2(0);
+      const { scope, sharedScope, common, ordered } = data;
+      const total = common.length;
+      const grid = data.grid.filter((r) => !same || r.shared);
+      const visible = ordered.filter((r) => (!same || r.shared) && r.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "all" || (filter === "missing" ? r.known.some((k, i) => k && r.v[i] === null) : filter === "change" ? r.delta !== null && r.delta !== 0 : !r.shared)));
+      const [heading, explanation] = describeIndex(current);
+      const jump = (only) => {
+        setSame(only);
+        choose("all");
+        turn(0);
+        if (only && !current.shared) select(data.focus);
+        setChunk(Math.max(0, Math.floor(data.grid.indexOf(only && !current.shared ? data.focus : current) / 169)));
+      };
+      const diff = scope[1].num - scope[0].num;
+      const note = diff ? "The later check covered " + number(Math.abs(diff)) + (diff > 0 ? " more" : " fewer") + " names." : total === scope[0].num ? "Both checks covered the same names." : "The checks covered equal numbers of different names.";
+      const cells = grid.slice(chunk * 169, chunk * 169 + 169);
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Index activity · two saved reports"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, "Are we losing data?"), /* @__PURE__ */ React.createElement(Action, { icon: "map", onClick: trace }, "Trace dependencies")), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, note, " Among the same ", number(total), " indexes, ", number(sharedScope[0].count), " reported events earlier and ", number(sharedScope[1].count), " later."), /* @__PURE__ */ React.createElement("div", { className: "d4-card d4-comparison" }, /* @__PURE__ */ React.createElement("section", { className: "d4-matrix" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, "Indexes reporting events"), /* @__PURE__ */ React.createElement("small", null, "One square per index · event volume is separate")), /* @__PURE__ */ React.createElement("div", { className: "d4-switch" }, ["All checked", "Same " + number(total)].map((v, i) => /* @__PURE__ */ React.createElement("button", { key: v, "aria-pressed": same === !!i, onClick: () => jump(!!i) }, v)))), /* @__PURE__ */ React.createElement("div", { className: "d4-charts" }, sources.map((source, i) => /* @__PURE__ */ React.createElement(
+        ActivityGrid,
+        {
+          key: i,
+          ...{ source, i },
+          scope: (same ? sharedScope : scope)[i],
+          selected: current,
+          rows: cells,
+          inspect: select
+        }
+      ))), grid.length > 169 && /* @__PURE__ */ React.createElement(Pages, { ...{ page: chunk, turn: setChunk }, total: grid.length, size: 169 }), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-spread" }, /* @__PURE__ */ React.createElement("b", null, "Same ", number(total), " indexes"), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].percent, " → ", sharedScope[1].percent), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].count, " → ", sharedScope[1].count, " active")), /* @__PURE__ */ React.createElement("div", { className: "d4-legend" }, [["positive", "Events reported"], ["zero", "Zero"], ["missing", "Unknown"], ["absent", "Not checked"]].map(([k, t]) => /* @__PURE__ */ React.createElement("span", { key: k }, /* @__PURE__ */ React.createElement("i", { className: "d4-" + k }), t)))), /* @__PURE__ */ React.createElement("section", { className: "d4-focus", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, !current.shared ? "Coverage differs" : current.delta === null ? "Missing event count" : "Measured counts"), /* @__PURE__ */ React.createElement("h2", null, current.name), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-columns" }, when.map((t, i) => /* @__PURE__ */ React.createElement("div", { key: t }, /* @__PURE__ */ React.createElement("small", null, t, " · events"), /* @__PURE__ */ React.createElement("strong", null, count(current, i))))), /* @__PURE__ */ React.createElement("h3", null, heading), /* @__PURE__ */ React.createElement("p", null, explanation), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: inspect }, "Inspect saved records ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: review }, /* @__PURE__ */ React.createElement(I, { n: "share" }), " Prepare handoff"))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-meta" }, /* @__PURE__ */ React.createElement("span", null, sources.every((s) => s.window) ? "Two saved 24-hour windows" : "Reported 24 hours · exact times incomplete", sources.some((s) => s.untyped) ? " · index types unverified" : "", data.overlap ? " · overlapping windows" : ""), /* @__PURE__ */ React.createElement("a", { href: "#d4-indexes" }, "Compare all counts ↓")), /* @__PURE__ */ React.createElement(Prompt, { name: current.name, ask }), /* @__PURE__ */ React.createElement("section", { id: "d4-indexes", className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Index records · ", number(visible.length)), /* @__PURE__ */ React.createElement("input", { type: "search", "aria-label": "Find an index", placeholder: "Find an index", value: query, onChange: (e) => {
+        search(e.target.value);
+        turn(0);
+      } }), /* @__PURE__ */ React.createElement("select", { "aria-label": "Filter indexes", value: filter, onChange: (e) => {
+        choose(e.target.value);
+        turn(0);
+      } }, /* @__PURE__ */ React.createElement("option", { value: "all" }, "All records"), /* @__PURE__ */ React.createElement("option", { value: "change" }, "Count changed"), /* @__PURE__ */ React.createElement("option", { value: "missing" }, "Unknown count"), !same && /* @__PURE__ */ React.createElement("option", { value: "coverage" }, "One check only"))), /* @__PURE__ */ React.createElement("div", { className: "d4-list d4-label" }, /* @__PURE__ */ React.createElement("span", null, "Index"), /* @__PURE__ */ React.createElement("span", null, "Earlier"), /* @__PURE__ */ React.createElement("span", null, "Later")), visible.slice(page * 15, page * 15 + 15).map((r) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          className: "d4-list",
+          key: r.name,
+          onClick: () => {
+            select(r);
+            inspect();
+          }
+        },
+        /* @__PURE__ */ React.createElement("b", null, r.name),
+        /* @__PURE__ */ React.createElement("span", null, count(r, 0)),
+        /* @__PURE__ */ React.createElement("span", null, count(r, 1))
+      )), !visible.length && /* @__PURE__ */ React.createElement("p", null, "No matching indexes. Try a different name or filter."), /* @__PURE__ */ React.createElement(Pages, { ...{ page, turn }, total: visible.length, size: 15 })));
+    }
+    function Pages({ total, size, page, turn }) {
+      if (total <= size) return null;
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-pages" }, /* @__PURE__ */ React.createElement(Action, { disabled: !page, onClick: () => turn(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("span", null, page * size + 1, "–", Math.min((page + 1) * size, total), " of ", number(total)), /* @__PURE__ */ React.createElement(Action, { disabled: (page + 1) * size >= total, onClick: () => turn(page + 1) }, "Next"));
+    }
+    const outcomes = {
+      waiting: "Not rechecked",
+      busy: "Reopening report…",
+      matched: "Saved count matches",
+      unavailable: "Record unavailable",
+      stale: "Earlier run returned",
+      out_of_scope: "Different scope",
+      incomplete: "Incomplete ledger",
+      different_window: "Window mismatch",
+      changed: "Saved record changed",
+      not_checked: "Outside this check",
+      unknown: "Entry matches · count unknown"
+    };
+    const judgment = ["Supported", "Incomplete", "Contradicted"];
+    const actions = ["Keep monitoring", "Pause pending verification", "Escalate for review"];
+    const openCheck = "Confirm the index type, search access and exact windows. Recheck the original windows if retained data permits. A current count cannot fill a historical gap.";
+    function handoffText({ claims, audit, workspaceName, synthetic, row, decision, note, link }) {
+      return [
+        "Discovery 4.0 · " + (synthetic ? "Synthetic example" : "Saved reports") + " · " + workspaceName,
+        "Question · Did the recorded event count change for " + row.name + "?",
+        "Decision · " + (decision || "Unassessed"),
+        "Analyst note · " + (note || "None"),
+        "Comparison · " + describeIndex(row).join(". "),
+        "",
+        ...claims.flatMap((claim, i) => {
+          const check = audit[i];
+          return [
+            when[i] + " · " + count(row, i) + (row.v[i] === null ? "" : " events"),
+            "Requested · " + claim.file + " · " + claim.index + " · " + windowLabel2(claim.window),
+            "Saved fields · " + JSON.stringify(claim.fields),
+            "Returned · " + ((check == null ? void 0 : check.returned) || "No response recorded"),
+            "Recheck · " + outcomes[(check == null ? void 0 : check.state) || "waiting"] + " · attempts " + (check.attempts || 0),
+            "Analyst assessment · " + ((check == null ? void 0 : check.rating) || "Unassessed"),
+            ""
+          ];
+        }),
+        "Next check · " + openCheck,
+        ...link ? ["", "Reopen independently on this preview while it is running", link] : []
+      ].join("\n");
+    }
+    function Claim({ claim, row, i, audit, patch, request, open, workspaceName }) {
+      const check = audit[i] || {};
+      const state = check.state || "waiting";
+      const busy = state === "busy";
+      const controller = useRef2(null);
+      useEffect2(() => () => {
+        var _a;
+        return (_a = controller.current) == null ? void 0 : _a.abort();
+      }, []);
+      async function verify() {
+        var _a;
+        (_a = controller.current) == null ? void 0 : _a.abort();
+        const current = new AbortController();
+        controller.current = current;
+        patch(i, { state: "busy", rating: "", returned: "", attempts: (check.attempts || 0) + 1 });
+        let payload;
+        try {
+          const response = await request("/api/discovery/compare/record", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: current.signal,
+            body: JSON.stringify({ timestamp: claim.timestamp, index: claim.index })
+          });
+          if (response.ok) payload = await response.json();
+        } catch {
+        }
+        if (current.signal.aborted) return;
+        const result = assessRecord(claim, payload);
+        const returned = !payload ? "No record received" : payload.workspace !== claim.workspace ? "Different workspace · details withheld" : [
+          workspaceName,
+          payload.timestamp,
+          payload.file,
+          payload.index,
+          windowLabel2(payload.window),
+          payload.state === "present" ? Number.isSafeInteger(payload.count) ? number(payload.count) + " events" : "Count unknown" : payload.state
+        ].join(" · ");
+        patch(i, { state: result, returned });
+      }
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, count(row, i), row.v[i] !== null ? " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, claim.fields ? JSON.stringify(claim.fields, null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(claim.file) }, claim.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", disabled: busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement("select", { value: check.rating || "", disabled: busy, onChange: (e) => patch(i, { rating: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Your assessment…"), judgment.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, disabled: v === "Supported" && state !== "matched" }, v)))), /* @__PURE__ */ React.createElement("small", null, "Support requires a matching numeric count. A recheck clears this assessment."));
+    }
+    function Review({ sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff }) {
+      const [audit, setAudit] = useState2([{}, {}]);
+      const [decision, decide] = useState2("");
+      const [note, write] = useState2("");
+      const claims = sources.map((s, i) => expectedRecord(workspace, s, row, i));
+      const patch = (i, delta) => setAudit((prev) => prev.map((v, n) => n === i ? { ...v, ...delta } : v));
+      const params = new URLSearchParams(sources.map((s) => ["run", s.timestamp]));
+      params.set("index", row.name);
+      const link = synthetic ? location.origin + "/?ui=4#review?" + params : "";
+      const text = handoffText({ claims, audit, workspaceName, synthetic, row, decision, note, link });
+      const ready = decision && note.trim() && audit.every((v) => v.rating && v.state !== "busy");
+      function download() {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+        a.download = "Discovery-synthetic-handoff.txt";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
+      }
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, handoff ? "Shift handoff" : "Supporting records", " · saved evidence"), /* @__PURE__ */ React.createElement("h1", null, row.name), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, describeIndex(row).join(". ")), /* @__PURE__ */ React.createElement("p", null, "These checks verify the saved fields. The original Splunk caller and search permissions are unverified."), /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Claim, { key: i, ...{ claim, i, row, audit, patch, request, open, workspaceName } }))), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "What should the next shift do?"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", onClick: () => ask("What evidence could challenge this finding?") }, "Challenge in Chat")), /* @__PURE__ */ React.createElement("p", null, openCheck), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { value: decision, onChange: (e) => decide(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action…"), actions.map((v) => /* @__PURE__ */ React.createElement("option", { key: v }, v)))), /* @__PURE__ */ React.createElement("label", null, "Reason and next check", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          rows: 3,
+          placeholder: "What would settle the open question?",
+          value: note,
+          maxLength: 1600,
+          onChange: (e) => write(e.target.value)
+        }
+      )), /* @__PURE__ */ React.createElement("small", null, "This review stays in this tab until you reload, change indexes, reports or connection, or refresh the evidence."), !handoff && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Preview handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))), handoff && /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", id: "d4-handoff" }, /* @__PURE__ */ React.createElement("h2", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", null, text), !ready && /* @__PURE__ */ React.createElement("p", null, "Assess both counts independently, choose an action and add your reasoning."), synthetic ? /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "Reopen independently ↗"), /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !ready, icon: "download", onClick: download }, "Save synthetic handoff")) : /* @__PURE__ */ React.createElement("small", null, "On-screen review only. Use the existing protected report export for sharing.")));
+    }
+    function References({ row, sources, workspace, request, open, go }) {
+      const [which, pick] = useState2(1);
+      const [reload, retry] = useState2(0);
+      const [page, turn] = useState2(0);
+      const [answer, setAnswer] = useState2(null);
+      const source = sources[which];
+      useEffect2(() => {
+        const controller = new AbortController();
+        const body = { timestamp: source.timestamp, index: row.name, projection: "references" };
+        request("/api/discovery/compare/record", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify(body)
+        }).then((r) => {
+          if (!r.ok) throw Error();
+          return r.json();
+        }).then((payload) => {
+          if (controller.signal.aborted) return;
+          if (payload.index !== row.name || payload.workspace !== workspace || payload.timestamp !== source.timestamp || payload.file !== source.file || !Array.isArray(payload.matches)) {
+            setAnswer({ error: "The returned scope differs from the selected report. Matches withheld." });
+          } else setAnswer(payload);
+        }).catch(() => {
+          if (!controller.signal.aborted) setAnswer({ error: "The selected report could not be reopened." });
+        });
+        return () => controller.abort();
+      }, [which, reload]);
+      const select = (i) => {
+        setAnswer(null);
+        turn(0);
+        pick(i);
+        retry((n) => n + 1);
+      };
+      const kind = { saved_searches: "Saved search", views: "Dashboard", alerts: "Alert", macros: "Macro" };
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Static references · ", row.name), /* @__PURE__ */ React.createElement("h1", null, "What could be affected?"), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, "These paths come from saved definitions. They cannot establish execution, traffic or operational impact."), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Trace dependencies"), /* @__PURE__ */ React.createElement("div", { className: "d4-switch" }, sources.map((s, i) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key: i,
+          "aria-pressed": i === which,
+          onClick: () => select(i)
+        },
+        when[i],
+        " · ",
+        date(s.timestamp)
+      )))), /* @__PURE__ */ React.createElement("p", null, "Requested · ", source.file), !answer ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening the dependency inventory…") : answer.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, answer.error, " ", /* @__PURE__ */ React.createElement(Action, { onClick: () => select(which) }, "Retry")) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(answer.file) }, "Returned · ", answer.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), answer.state === "unavailable" ? /* @__PURE__ */ React.createElement("p", null, "No readable dependency inventory in this report.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, answer.matches.length, " visible matches. ", answer.state === "partial" ? "Coverage is incomplete. " : "", answer.omitted > 0 && answer.omitted + " further matches omitted. ", "Additional references may exist."), answer.matches.slice(page * 10, page * 10 + 10).map((m) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: m.position }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag d4-good" }, row.name), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("span", null, m.via ? "Via " + m.via : "Direct reference"), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, m.name), /* @__PURE__ */ React.createElement("small", null, kind[m.kind] || m.kind, " · ", m.app, m.disabled ? " · disabled" : "", m.gaps > 0 ? " · unresolved references" : ""), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", m.position, "]")))), /* @__PURE__ */ React.createElement(Pages, { total: answer.matches.length, size: 10, ...{ page, turn } })))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => go("records") }, "Review the counts"), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Prepare handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))));
+    }
+    function Prompt({ name, ask, busy = false }) {
+      const [value, write] = useState2("");
+      return /* @__PURE__ */ React.createElement("form", { className: "d4-prompt", onSubmit: (e) => {
+        e.preventDefault();
+        if (!busy) {
+          ask(value.trim());
+          write("");
+        }
+      } }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          "aria-label": "Ask about this index",
+          placeholder: "Ask about " + name + "…",
+          maxLength: 1600,
+          value,
+          onChange: (e) => write(e.target.value)
+        }
+      ), /* @__PURE__ */ React.createElement("small", null, "2 saved reports"), /* @__PURE__ */ React.createElement("button", { disabled: busy, "aria-label": "Ask Chat" }, /* @__PURE__ */ React.createElement(I, { n: "arrow" })));
+    }
+    function SavedChat({ workspace, sources, row, request, askRef, inspect, close, expand, expanded, open }) {
+      const [messages, update] = useState2([]);
+      const [busy, wait] = useState2(false);
+      const flight = useRef2(null);
+      const end = useRef2(null);
+      useEffect2(() => () => {
+        var _a;
+        return (_a = flight.current) == null ? void 0 : _a.abort();
+      }, []);
+      useEffect2(() => {
+        var _a;
+        (_a = end.current) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+      }, [messages]);
+      const send = async (question) => {
+        var _a;
+        if (flight.current || !question) return;
+        const [a, b] = sources;
+        const active = new AbortController();
+        flight.current = active;
+        wait(true);
+        const message = "For index " + row.name + ", " + question;
+        const body = { message, workspace_key: workspace, report_timestamp: a.timestamp, compare_report_timestamp: b.timestamp };
+        try {
+          const response = await request("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: active.signal
+          });
+          if (!response.ok) throw Error();
+          const result = await response.json();
+          if (!result.response || result.report_timestamp !== a.timestamp || result.compare_report_timestamp !== b.timestamp || result.report_source !== a.file || result.compare_report_source !== b.file || ((_a = result.tool_calls) == null ? void 0 : _a.length)) throw Error();
+          if (!active.signal.aborted) update((prev) => [...prev, { question, text: result.response }]);
+        } catch {
+          if (!active.signal.aborted) update((prev) => [...prev, { question, error: true }]);
+        } finally {
+          if (!active.signal.aborted) {
+            wait(false);
+            flight.current = null;
+          }
+        }
+      };
+      React.useLayoutEffect(() => {
+        askRef.current = send;
+        return () => {
+          askRef.current = null;
+        };
+      });
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-chat", "aria-label": "Chat about saved reports" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Chat"), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: expand, icon: "expand" }, expanded ? "Beside evidence" : "Expand"), /* @__PURE__ */ React.createElement(Action, { onClick: close, "aria-label": "Close Chat", icon: "exit" }))), /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, row.name, " · saved only"), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("b", null, "Selected index · event counts"), /* @__PURE__ */ React.createElement("p", null, "[1] ", count(row, 0), " → [2] ", count(row, 1)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: inspect }, describeIndex(row)[0], " · Inspect ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))), /* @__PURE__ */ React.createElement("div", { className: "d4-thread", role: "log" }, /* @__PURE__ */ React.createElement("p", null, "Ask about the selected reports. Each question uses the saved comparison. No live search or model call."), !messages.length && /* @__PURE__ */ React.createElement(Action, { disabled: busy, onClick: () => send("what changed in the coverage?") }, "What changed in the coverage?"), messages.map((m, i) => /* @__PURE__ */ React.createElement("div", { key: i }, /* @__PURE__ */ React.createElement("div", { className: "d4-question" }, m.question), m.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, "The answer could not be matched to both reports. Reopen the briefing and check the selected runs.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { className: "d4-answer" }, m.text.replace(/\*\*/g, "").replace(/\n{3,}/g, "\n\n")), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "How Discovery answered"), /* @__PURE__ */ React.createElement("p", null, "The comparison engine read the two selected blueprints and matched names. Each percentage uses the number of indexes checked in its own scope. No other Chat history or KB material was used."), sources.map((s, n) => /* @__PURE__ */ React.createElement("button", { key: n, className: "d4-link", onClick: () => open(s.file) }, "[", n + 1, "] ", s.file)), /* @__PURE__ */ React.createElement(Action, { onClick: inspect }, "Inspect ", row.name))))), busy && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Reading the selected reports…"), /* @__PURE__ */ React.createElement("div", { ref: end })), /* @__PURE__ */ React.createElement(Prompt, { name: row.name, ask: send, busy }));
+    }
+    function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, chat, showChat, expand, initialName }) {
+      const [result, receive] = useState2(null);
+      const [name, select] = useState2(initialName);
+      const assistant = useRef2(null);
+      useEffect2(() => {
+        const controller = new AbortController();
+        const params = new URLSearchParams({ first: pair[0], second: pair[1] });
+        request("/api/discovery/compare/activity?" + params, { signal: controller.signal, cache: "no-store" }).then((r) => {
+          if (!r.ok) throw Error();
+          return r.json();
+        }).then((p) => {
+          const data = compareEvidence(p, workspace, pair);
+          if (!controller.signal.aborted) receive({ ...data, sources: p.sources });
+        }).catch(() => {
+          if (!controller.signal.aborted) receive({ reason: "The selected records are unavailable. Check the connection and report access." });
+        });
+        return () => controller.abort();
+      }, []);
+      if (!result) return /* @__PURE__ */ React.createElement("div", { className: "d4-content", role: "status" }, "Opening saved reports…");
+      if (!result.ok) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", null, "Comparison unavailable"), /* @__PURE__ */ React.createElement("p", { role: "alert" }, result.reason), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Retry"));
+      const row = name ? result.rows.find((r) => r.name === name) : result.focus;
+      if (!row) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", null, "Index unavailable"), /* @__PURE__ */ React.createElement("p", null, "This handoff refers to an index outside both checks. Choose a different report pair."));
+      const inspect = () => go("records");
+      const ask = (question) => {
+        var _a;
+        showChat("side");
+        if (question) (_a = assistant.current) == null ? void 0 : _a.call(assistant, question);
+      };
+      const shared = { row, sources: result.sources, request, workspace, open: actions2.report, ask, inspect };
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-body " + (chat ? "d4-has-chat" : "") }, /* @__PURE__ */ React.createElement("main", { hidden: chat === "full", id: "d4-main" }, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, /* @__PURE__ */ React.createElement(
+        Comparison,
+        {
+          ...shared,
+          data: result,
+          current: row,
+          review: () => go("handoff"),
+          trace: () => go("map"),
+          select: (r) => select(r.name)
+        }
+      )), screen === "map" && /* @__PURE__ */ React.createElement(References, { key: row.name, ...shared, go }), /* @__PURE__ */ React.createElement("div", { hidden: screen === "brief" || screen === "map" }, /* @__PURE__ */ React.createElement(
+        Review,
+        {
+          key: row.name,
+          ...shared,
+          ...{ workspaceName, synthetic, go },
+          handoff: screen === "handoff"
+        }
+      )))), /* @__PURE__ */ React.createElement("div", { hidden: !chat, className: "d4-panel " + (chat === "full" ? "d4-full" : "") }, /* @__PURE__ */ React.createElement(
+        SavedChat,
+        {
+          key: row.name,
+          ...shared,
+          askRef: assistant,
+          expanded: chat === "full",
+          expand,
+          close: () => showChat("")
+        }
+      )));
+    }
+    function reviewTarget() {
+      if (!location.hash.startsWith("#review?")) return null;
+      const params = new URLSearchParams(location.hash.slice(8));
+      const names = params.getAll("index");
+      return names.length === 1 && names[0].trim() ? params : new URLSearchParams();
+    }
+    function Workspace({ actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy }) {
+      const [review, link] = useState2(() => synthetic ? reviewTarget() : null);
+      const [selected, pick] = useState2(() => review ? review.getAll("run") : null);
+      const [screen, change] = useState2(review ? "records" : "brief");
+      const [menu, rail] = useState2(false);
+      const [chat, showChat] = useState2("");
+      const [revision, reload] = useState2(0);
+      const [picker, toggle] = useState2(false);
+      const page = useRef2(null);
+      const pair = selected || stamps.slice(0, 2).reverse();
+      const ready = pair.length === 2 && pair[0] < pair[1] && pair.every((t) => stamps.includes(t));
+      const go = (to) => {
+        rail(false);
+        showChat("");
+        change(to);
+        requestAnimationFrame(() => {
+          var _a, _b, _c;
+          const target = (_a = page.current) == null ? void 0 : _a.querySelector("#d4-main");
+          if (target) target.scrollTop = 0;
+          if (to === "handoff") (_c = (_b = page.current) == null ? void 0 : _b.querySelector("#d4-handoff")) == null ? void 0 : _c.scrollIntoView({ block: "start" });
+        });
+      };
+      const retry = () => {
+        actions2.refresh();
+        reload((n) => n + 1);
+        go("brief");
+      };
+      useEffect2(() => {
+        if (!synthetic || !active) return;
+        function reopen() {
+          const next = reviewTarget();
+          if (!next) return;
+          link(next);
+          pick(next.getAll("run"));
+          toggle(false);
+          reload((n) => n + 1);
+          go("records");
+        }
+        window.addEventListener("hashchange", reopen);
+        return () => window.removeEventListener("hashchange", reopen);
+      }, [synthetic, active]);
+      const openChat = () => {
+        rail(false);
+        showChat("side");
+      };
+      const name = { brief: "Briefing", records: "Supporting records", handoff: "Hand off", map: "Dependency map" }[screen];
+      useEffect2(() => {
+        if (!selected && ready) pick(pair);
+      }, [ready, selected]);
+      useEffect2(() => {
+        if (!active) return;
+        const escape = (e) => {
+          if (e.key === "Escape") {
+            rail(false);
+            showChat("");
+          }
+        };
+        window.addEventListener("keydown", escape);
+        return () => window.removeEventListener("keydown", escape);
+      }, [active]);
+      const sections = [
+        ["Explore", [
+          ["home", "Briefing", () => go("brief")],
+          ["chat", "Chat", ready ? openChat : actions2.chat],
+          ["flag", "Findings", actions2.findings],
+          ["map", "Investigate", actions2.investigate],
+          ["code", "SPL Library", actions2.spl]
+        ]],
+        ["Library", [
+          ["scan", "Discovery", actions2.discovery],
+          ["book", "Report Library", actions2.library],
+          ["layers", "Knowledge Base", actions2.knowledge],
+          ["grid", "Dashboards", actions2.dashboards]
+        ]],
+        ["Tools", [
+          ["cube", "Modules", actions2.modules],
+          ["sliders", "Capabilities", actions2.capabilities],
+          ["braces", "How it works", actions2.examples],
+          ["gear", "Settings", actions2.settings]
+        ]]
+      ];
+      return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, menu && /* @__PURE__ */ React.createElement("button", { className: "d4-veil", "aria-label": "Dismiss navigation", onClick: () => rail(false) }), /* @__PURE__ */ React.createElement("aside", { className: "d4-rail" }, /* @__PURE__ */ React.createElement("div", { className: "d4-brand" }, /* @__PURE__ */ React.createElement(Mark, null), "Discovery ", /* @__PURE__ */ React.createElement("small", null, "4.0")), /* @__PURE__ */ React.createElement("button", { className: "d4-workspace", onClick: () => {
+        rail(false);
+        toggle(true);
+      } }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, synthetic ? "Synthetic workspace" : "Report workspace"), /* @__PURE__ */ React.createElement("span", { className: "d4-spread" }, workspaceName, /* @__PURE__ */ React.createElement(I, { n: "down" }))), /* @__PURE__ */ React.createElement("nav", null, sections.map(([title, items]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-navlabel" }, title), items.map(([icon, text, fn]) => fn && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key: text,
+          "aria-current": text === (chat ? "Chat" : name) ? "page" : void 0,
+          onClick: () => {
+            rail(false);
+            fn();
+          }
+        },
+        /* @__PURE__ */ React.createElement(I, { n: icon }),
+        text
+      ))))), /* @__PURE__ */ React.createElement("button", { className: "d4-account", "aria-label": "Open classic · 3.9", onClick: actions2.classic }, /* @__PURE__ */ React.createElement("span", null, identity.slice(0, 1).toUpperCase()), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", null, "Open classic · 3.9")), /* @__PURE__ */ React.createElement(I, { n: "right" }))), /* @__PURE__ */ React.createElement("div", { className: "d4-stage" }, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("button", { className: "d4-hamburger", "aria-label": "Navigation", "aria-expanded": menu, onClick: () => rail(true) }, /* @__PURE__ */ React.createElement(I, { n: "menu" })), screen !== "brief" && /* @__PURE__ */ React.createElement("button", { "aria-label": "Back to briefing", onClick: () => go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" })), /* @__PURE__ */ React.createElement("span", { className: "d4-truncate" }, workspaceName), /* @__PURE__ */ React.createElement(I, { n: "right" }), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), synthetic ? "Synthetic · saved only" : privacy), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: ready ? openChat : actions2.chat }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), " Chat"), /* @__PURE__ */ React.createElement(Action, { icon: "share", disabled: !ready, onClick: () => go("handoff") }, "Hand off"))), /* @__PURE__ */ React.createElement("div", { className: "d4-scope" }, /* @__PURE__ */ React.createElement("small", { className: "d4-mobile-scope" }, workspaceName, " · ", synthetic ? "Synthetic · saved only" : privacy), /* @__PURE__ */ React.createElement("button", { "aria-expanded": picker, onClick: () => toggle(!picker) }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }), ready ? pair.map(label).join("  →  ") : "Choose reports", " ", /* @__PURE__ */ React.createElement(I, { n: "down", size: 15 })), picker && /* @__PURE__ */ React.createElement("div", { className: "d4-pick" }, when.map((t, i) => /* @__PURE__ */ React.createElement("label", { key: t }, t, " report", /* @__PURE__ */ React.createElement("select", { value: pair[i] || "", onChange: (e) => {
+        const next = pair.slice();
+        next[i] = e.target.value;
+        pick(next.sort());
+        go("brief");
+      } }, /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Choose…"), pair[i] && !stamps.includes(pair[i]) && /* @__PURE__ */ React.createElement("option", { disabled: true, value: pair[i] }, "Unavailable"), stamps.map((s) => /* @__PURE__ */ React.createElement("option", { key: s, disabled: s === pair[1 - i], value: s }, label(s)))))), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh evidence"), /* @__PURE__ */ React.createElement("small", null, "Run times use the server clock. Runs sort chronologically. Changing reports or refreshing clears this review."))), ready ? /* @__PURE__ */ React.createElement(
+        Pair,
+        {
+          key: JSON.stringify([workspace, pair, revision]),
+          initialName: review && pair.join() === review.getAll("run").join() ? review.get("index") : "",
+          ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, chat, showChat },
+          expand: () => showChat(chat === "full" ? "side" : "full")
+        }
+      ) : /* @__PURE__ */ React.createElement("main", null, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved discovery reports"), /* @__PURE__ */ React.createElement("h1", null, selected ? "A selected report is unavailable" : stamps.length ? "Start with your first report" : "Explore your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, selected ? "Choose another report pair. Your selection has not been replaced." : "Compare two saved runs on this connection to see which indexes reported events and what changed."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, stamps.length === 1 && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.report("v2_intelligence_blueprint_" + stamps[0] + ".json") }, "Read the report"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.discovery }, "Open Discovery"), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh"))))));
+    }
+    return Workspace;
+  })();
+  const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
   function activityLabel(state) {
     return { metric_active: "metric active", metric_no_points: "metric · no points", metric_unknown: "metric · unknown" }[state] || state || "unknown";
@@ -4895,7 +5583,7 @@
   function WorkspaceApp() {
     var _a, _b;
     const [connectionInfo, setConnectionInfo] = useState(null);
-    const [workspaceTab, setWorkspaceTab] = useState(() => freshnessNavigation("dt-freshness-open") ? "index-freshness" : "mission");
+    const [workspaceTab, setWorkspaceTab] = useState(() => freshnessNavigation("dt-freshness-open") ? "index-freshness" : previewFour ? "briefing4" : "mission");
     useEffect(() => {
       freshnessNavigation("dt-freshness-open", workspaceTab === "index-freshness" ? "1" : null);
     }, [workspaceTab]);
@@ -4908,6 +5596,7 @@
     const [welcomeSplashDoNotShowAgain, setWelcomeSplashDoNotShowAgain] = useState(false);
     useEffect(() => {
       if (!connectionInfo || isWelcomeSplashOpen !== null) return;
+      if (connectionInfo.synthetic_preview) return;
       const requested = welcomePreference === "next";
       setIsWelcomeSplashOpen(requested || welcomePreference !== "1" && needsConnectionSetup(connectionInfo));
       if (requested) {
@@ -4996,7 +5685,7 @@
     welcomeSplashDoNotShowAgain,
     setWelcomeSplashDoNotShowAgain
   }) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W, _X, _Y, _Z, __, _$, _aa, _ba, _ca, _da, _ea, _fa, _ga, _ha, _ia, _ja, _ka, _la, _ma, _na, _oa, _pa, _qa, _ra, _sa, _ta, _ua, _va, _wa, _xa, _ya, _za, _Aa, _Ba, _Ca, _Da, _Ea, _Fa, _Ga, _Ha, _Ia, _Ja, _Ka;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W, _X, _Y, _Z, __, _$, _aa, _ba, _ca, _da, _ea, _fa, _ga, _ha, _ia, _ja, _ka, _la, _ma, _na, _oa, _pa, _qa, _ra, _sa, _ta, _ua, _va, _wa, _xa, _ya, _za, _Aa, _Ba, _Ca, _Da, _Ea, _Fa, _Ga, _Ha, _Ia, _Ja, _Ka, _La;
     const hasDismissedWelcomeSplash = welcomePreference === "1";
     const fetch2 = async (path, options = {}) => {
       const headers = new Headers(options.headers || {});
@@ -5368,6 +6057,7 @@
     const incognitoAdminLock = (incognitoState == null ? void 0 : incognitoState.reason) === "required_for_cloud";
     const dashboardPrivacyBlock = incognitoActive || !!((_c = incognitoStatus == null ? void 0 : incognitoStatus.policy) == null ? void 0 : _c.force_for_cloud) || incognitoUnavailable;
     const canManageIncognito = !!(incognitoStatus == null ? void 0 : incognitoStatus.can_manage);
+    const isBriefing = previewFour && workspaceTab === "briefing4";
     const isMissionTab = workspaceTab === "mission";
     const isIntelligenceTab = workspaceTab === "intelligence";
     const isM2614Tab = workspaceTab === "m26-14";
@@ -6659,7 +7349,7 @@
       updateHeaderHeight();
       window.addEventListener("resize", updateHeaderHeight);
       return () => window.removeEventListener("resize", updateHeaderHeight);
-    }, []);
+    }, [isBriefing]);
     useEffect(() => {
       if (workspaceTab !== "chat" && workspaceTab !== "summary-workspace") {
         setLastPrimaryWorkspaceTab(workspaceTab);
@@ -15930,7 +16620,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       ));
     };
     const renderArtifactEmptyState = () => /* @__PURE__ */ React.createElement("div", { "data-testid": "report-viewer-empty", className: `rounded-lg border border-dashed px-6 py-5 text-sm ${isDarkTheme ? "border-gray-600 text-gray-300" : "border-gray-300 text-gray-600"}` }, reports.length > 0 ? "Choose a report from the library to read it here." : "Reports from your discovery runs show up in the library.");
-    const renderDiscoveryReportLibraryPanel = () => /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border overflow-hidden min-w-0 lg:flex lg:max-h-[calc(100vh-8.5rem)] lg:flex-col ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-medium ${headingClass}` }, "Report library"), compareReportsButton(), workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "report-library-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-xs mt-1 ${mutedTextClass}` }, countLabel(sessionCatalog.length, "discovery run"))), /* @__PURE__ */ React.createElement(
+    const renderDiscoveryReportLibraryPanel = () => /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border overflow-hidden min-w-0 lg:flex lg:max-h-[calc(100vh-8.5rem)] lg:flex-col ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { id: "report-library-heading", tabIndex: -1, className: `text-lg font-medium ${headingClass}` }, "Report library"), compareReportsButton(), workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "report-library-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-xs mt-1 ${mutedTextClass}` }, countLabel(sessionCatalog.length, "discovery run"))), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16033,7 +16723,58 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         ))));
       })))))));
     })()));
-    return /* @__PURE__ */ React.createElement("div", { className: `dt4sms-theme-scope min-h-screen ${isDarkTheme ? "bg-gray-900 text-gray-100" : "bg-gray-50 text-gray-900"}` }, /* @__PURE__ */ React.createElement("header", { ref: headerRef, className: `dt4sms-top-shell ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"} sticky top-0 z-50 shadow-sm border-b` }, /* @__PURE__ */ React.createElement("div", { className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8` }, /* @__PURE__ */ React.createElement("div", { className: "dt4sms-shell-topbar items-center justify-between gap-3 pt-3 pb-2" }, /* @__PURE__ */ React.createElement("div", { className: "dt4sms-shell-brand flex items-center min-w-0" }, /* @__PURE__ */ React.createElement("i", { className: "dt4sms-shell-brand-icon fas fa-search text-lg sm:text-xl text-indigo-600 mr-2 sm:mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h1", { className: `dt4sms-shell-title truncate text-base sm:text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Splunk Discovery Tool")), /* @__PURE__ */ React.createElement("div", { className: "dt4sms-shell-status-actions flex items-center justify-end gap-2" }, incognitoUnavailable && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: loadIncognitoStatus, "aria-label": "Incognito unknown · Retry", title: "Incognito unknown · Retry", className: `rounded-md border p-2 text-xs ${secondaryButtonClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-rotate-right sm:hidden", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Incognito unknown · Retry")), incognitoStatus && /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: `dt4sms-theme-scope min-h-screen ${isDarkTheme ? "bg-gray-900 text-gray-100" : "bg-gray-50 text-gray-900"}` }, previewFour && /* @__PURE__ */ React.createElement(
+      DiscoveryFour,
+      {
+        active: isBriefing,
+        dark: isDarkTheme,
+        identity: (currentAuthUser == null ? void 0 : currentAuthUser.username) || "Local workspace",
+        workspace: workspaceKey,
+        synthetic: !!connectionInfo.synthetic_preview,
+        workspaceName: connectionInfo.synthetic_preview ? "Bay" : workspaceLabel,
+        privacy: incognitoUnavailable ? "Privacy unknown" : incognitoActive ? "Incognito on" : "Incognito off",
+        request: fetch2,
+        stamps: chatReportOptions,
+        actions: {
+          classic: () => setWorkspaceTab("mission"),
+          chat: showChatPage,
+          refresh: loadReports,
+          report: openArtifactInWorkspace,
+          findings: openFindingsWorkspace,
+          discovery: openDiscoveryWorkspace,
+          library: () => {
+            openDiscoveryWorkspace();
+            requestAnimationFrame(() => {
+              const heading = document.getElementById("report-library-heading");
+              heading == null ? void 0 : heading.focus({ preventScroll: true });
+              heading == null ? void 0 : heading.scrollIntoView({ block: "center" });
+            });
+          },
+          investigate: canRunLiveModules ? () => setWorkspaceTab("investigate") : null,
+          knowledge: () => openRagCapabilitiesWorkspace({ libraryFilter: "all" }),
+          spl: () => {
+            openRagCapabilitiesWorkspace({ libraryFilter: "spl_library" });
+            requestAnimationFrame(() => {
+              const filter = document.querySelector('[data-testid="context-library-filter-spl_library"]');
+              filter == null ? void 0 : filter.focus({ preventScroll: true });
+              filter == null ? void 0 : filter.scrollIntoView({ block: "center" });
+            });
+          },
+          dashboards: () => {
+            openCapabilitiesOverview();
+            openCapabilityDetail("splunk_dashboards");
+          },
+          modules: ((_fa = moduleWorkspaceTabs.find((tab) => tab.id === "index-freshness")) == null ? void 0 : _fa.open) || openCapabilitiesOverview,
+          capabilities: openCapabilitiesOverview,
+          settings: openSettings,
+          examples: () => window.open("/static/show-how-it-works.html", "_blank", "noopener,noreferrer")
+        }
+      }
+    ), !isBriefing && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("header", { ref: headerRef, className: `dt4sms-top-shell ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"} sticky top-0 z-50 shadow-sm border-b` }, /* @__PURE__ */ React.createElement("div", { className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8` }, (previewFour || connectionInfo.synthetic_preview) && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 py-2 text-sm" }, previewFour && /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link font-semibold", onClick: () => {
+      setIsChatFullscreen(false);
+      setIsSummaryFullscreen(false);
+      setWorkspaceTab("briefing4");
+    } }, "← Back to briefing"), connectionInfo.synthetic_preview && /* @__PURE__ */ React.createElement("span", null, "Synthetic workspace · saved comparisons only")), /* @__PURE__ */ React.createElement("div", { className: "dt4sms-shell-topbar items-center justify-between gap-3 pt-3 pb-2" }, /* @__PURE__ */ React.createElement("div", { className: "dt4sms-shell-brand flex items-center min-w-0" }, /* @__PURE__ */ React.createElement("i", { className: "dt4sms-shell-brand-icon fas fa-search text-lg sm:text-xl text-indigo-600 mr-2 sm:mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h1", { className: `dt4sms-shell-title truncate text-base sm:text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Splunk Discovery Tool")), /* @__PURE__ */ React.createElement("div", { className: "dt4sms-shell-status-actions flex items-center justify-end gap-2" }, incognitoUnavailable && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: loadIncognitoStatus, "aria-label": "Incognito unknown · Retry", title: "Incognito unknown · Retry", className: `rounded-md border p-2 text-xs ${secondaryButtonClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-rotate-right sm:hidden", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Incognito unknown · Retry")), incognitoStatus && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16064,7 +16805,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       },
       /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `h-2.5 w-2.5 flex-shrink-0 rounded-full ${headerConnectionMeta.dotClass}` }),
       /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-workspace", className: "max-w-[10rem] truncate font-medium lg:max-w-[18rem]" }, headerMcpLabel || headerConnectionMeta.label),
-      ((_fa = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _fa.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
+      ((_ga = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _ga.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
     ), !authStatus && /* @__PURE__ */ React.createElement("div", { className: "dt4sms-header-account", "aria-hidden": "true" }), headerAuthVisible && /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -16285,7 +17026,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           openChatSurface();
           setChatInput((prev) => (prev == null ? void 0 : prev.trim()) ? prev + "\n\n" + question : question);
         },
-        openFreshness: ((_ha = (_ga = capabilitiesData.capabilities) == null ? void 0 : _ga.index_freshness) == null ? void 0 : _ha.enabled) ? (index) => {
+        openFreshness: ((_ia = (_ha = capabilitiesData.capabilities) == null ? void 0 : _ha.index_freshness) == null ? void 0 : _ia.enabled) ? (index) => {
           setReviewIndex(index);
           setWorkspaceTab("index-freshness");
         } : null
@@ -16439,11 +17180,11 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           var _a2, _b2;
           return downloadCapabilityExport(((_a2 = exportBuildState.bundle) == null ? void 0 : _a2.download_name) || ((_b2 = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _b2.name));
         },
-        disabled: !(((_ia = exportBuildState.bundle) == null ? void 0 : _ia.download_name) || ((_ja = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ja.name)),
-        className: `px-3 py-1 whitespace-nowrap rounded ${((_ka = exportBuildState.bundle) == null ? void 0 : _ka.download_name) || ((_la = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _la.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
+        disabled: !(((_ja = exportBuildState.bundle) == null ? void 0 : _ja.download_name) || ((_ka = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ka.name)),
+        className: `px-3 py-1 whitespace-nowrap rounded ${((_la = exportBuildState.bundle) == null ? void 0 : _la.download_name) || ((_ma = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ma.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
       },
       downloadPackageLabel
-    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_ma = exportBuildState.bundle) == null ? void 0 : _ma.bundle_name) || ((_na = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _na.name))), ((_oa = exportBuildState.bundle) == null ? void 0 : _oa.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_pa = exportBuildState.bundle) == null ? void 0 : _pa.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_qa = exportBuildState.bundle) == null ? void 0 : _qa.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_ra = exportBuildState.bundle) == null ? void 0 : _ra.bundle_size_bytes) || ((_sa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _sa.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_ta = exportBuildState.bundle) == null ? void 0 : _ta.bundle_size_bytes) || ((_ua = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ua.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
+    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_na = exportBuildState.bundle) == null ? void 0 : _na.bundle_name) || ((_oa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _oa.name))), ((_pa = exportBuildState.bundle) == null ? void 0 : _pa.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_qa = exportBuildState.bundle) == null ? void 0 : _qa.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_ra = exportBuildState.bundle) == null ? void 0 : _ra.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_sa = exportBuildState.bundle) == null ? void 0 : _sa.bundle_size_bytes) || ((_ta = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ta.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_ua = exportBuildState.bundle) == null ? void 0 : _ua.bundle_size_bytes) || ((_va = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _va.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
       key: "admin",
       icon: "fa-shield-alt",
       iconClass: "text-rose-600",
@@ -16467,7 +17208,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       audience: "For leadership.",
       items: findingsExecutiveItems,
       emptyText: "No executive summary was generated."
-    })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" }, /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Environment Profile")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-xs mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Splunk"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, v2Overview.splunk_version || "Unknown"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, "License: ", v2Overview.license_state || "Unknown")), /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Data"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_va = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _va.indexes) || v2Overview.total_indexes), " indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_wa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _wa.sourcetypes) || v2Overview.total_sourcetypes), " sourcetypes • ", formatMissionMetricValue(((_xa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _xa.sources) || v2Overview.total_sources), " sources")), /* @__PURE__ */ React.createElement("div", { className: `col-span-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Users and objects"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_ya = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _ya.users) || v2Overview.total_users), " users"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_za = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _za.knowledge_objects) || v2Overview.total_knowledge_objects), " knowledge objects • ", formatMissionMetricValue(((_Aa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Aa.kv_collections) || v2Overview.total_kv_collections), " KV collections")))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stream text-emerald-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Key evidence")), v2FindingLedger.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "No evidence recorded.") : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, v2FindingLedger.slice(0, 6).map((entry, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg p-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `font-medium ${headingClass}` }, "Step ", entry.step || 0, ": ", entry.title || "Discovery step"), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatMissionDateTime(entry.timestamp, "Time not recorded"))), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, summarizeFindingEntry(entry))))))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-fingerprint text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Patterns")), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "Themes that came up repeatedly in the latest run.")), intelligenceNotablePatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" }, hasExpandableIntelligencePatterns && /* @__PURE__ */ React.createElement(
+    })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" }, /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Environment Profile")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-xs mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Splunk"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, v2Overview.splunk_version || "Unknown"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, "License: ", v2Overview.license_state || "Unknown")), /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Data"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_wa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _wa.indexes) || v2Overview.total_indexes), " indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_xa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _xa.sourcetypes) || v2Overview.total_sourcetypes), " sourcetypes • ", formatMissionMetricValue(((_ya = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _ya.sources) || v2Overview.total_sources), " sources")), /* @__PURE__ */ React.createElement("div", { className: `col-span-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Users and objects"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_za = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _za.users) || v2Overview.total_users), " users"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Aa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Aa.knowledge_objects) || v2Overview.total_knowledge_objects), " knowledge objects • ", formatMissionMetricValue(((_Ba = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ba.kv_collections) || v2Overview.total_kv_collections), " KV collections")))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stream text-emerald-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Key evidence")), v2FindingLedger.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "No evidence recorded.") : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, v2FindingLedger.slice(0, 6).map((entry, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg p-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `font-medium ${headingClass}` }, "Step ", entry.step || 0, ": ", entry.title || "Discovery step"), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatMissionDateTime(entry.timestamp, "Time not recorded"))), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, summarizeFindingEntry(entry))))))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-fingerprint text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Patterns")), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "Themes that came up repeatedly in the latest run.")), intelligenceNotablePatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" }, hasExpandableIntelligencePatterns && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16722,7 +17463,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("div", { className: "w-12 h-1 bg-gray-400 rounded group-hover:bg-gray-500" })
       ))))
-    ))))), discoveryActionDialog && /* @__PURE__ */ React.createElement(
+    )))))), discoveryActionDialog && /* @__PURE__ */ React.createElement(
       "div",
       {
         className: "fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6",
@@ -18202,7 +18943,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-code mr-2", "aria-hidden": "true" }),
         "SPL Queries ",
-        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Ba = summaryData.spl_queries) == null ? void 0 : _Ba.length) || 0, ")")
+        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Ca = summaryData.spl_queries) == null ? void 0 : _Ca.length) || 0, ")")
       ), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -18217,7 +18958,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-tasks mr-2", "aria-hidden": "true" }),
         "Admin Tasks ",
-        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Ca = summaryData.admin_tasks) == null ? void 0 : _Ca.length) || 0, ")")
+        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Da = summaryData.admin_tasks) == null ? void 0 : _Da.length) || 0, ")")
       ))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 overflow-y-auto p-6" }, isLoadingSummary ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center h-full" }, /* @__PURE__ */ React.createElement("div", { className: "text-center max-w-md" }, /* @__PURE__ */ React.createElement("div", { className: "relative mb-8" }, /* @__PURE__ */ React.createElement("div", { className: `inline-block animate-spin rounded-full h-20 w-20 border-4 ${isDarkTheme ? "border-indigo-900 border-t-indigo-400" : "border-indigo-200 border-t-indigo-600"}` }), /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-3xl animate-pulse ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}` })), /* @__PURE__ */ React.createElement("h3", { className: `text-xl font-semibold mb-4 ${headingClass}` }, "Building Your Summary"), /* @__PURE__ */ React.createElement("div", { className: `space-y-3 text-left rounded-lg shadow-sm border p-4 mb-4 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(1) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(1) ? "bg-green-600" : isSummaryStepActive(1) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(1) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(1) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(1) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-300" : "text-gray-700" }, "Loading discovery reports...")), /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(2) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(2) ? "bg-green-600" : isSummaryStepActive(2) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(2) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(2) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(2) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-400" : "text-gray-500" }, "Generating SPL queries...")), /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(3) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(3) ? "bg-green-600" : isSummaryStepActive(3) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(3) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(3) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(3) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-400" : "text-gray-500" }, "Building executive summary...")), /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(4) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(4) ? "bg-green-600" : isSummaryStepActive(4) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(4) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(4) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(4) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-400" : "text-gray-500" }, "Creating admin tasks..."))), /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-medium ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, summaryProgress.message), /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold ${isDarkTheme ? "text-indigo-300" : "text-indigo-700"}` }, summaryProgress.progress, "%")), /* @__PURE__ */ React.createElement("div", { className: `w-full rounded-full h-2 ${isDarkTheme ? "bg-gray-700" : "bg-gray-200"}` }, /* @__PURE__ */ React.createElement(
         "div",
         {
@@ -18243,7 +18984,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           className: `text-xs tracking-[0.35em] lowercase focus:outline-none ${isDarkTheme ? "text-gray-900" : "text-white"} ${isGeneratingSummaryInfographic ? "cursor-wait" : "cursor-pointer"}`
         },
         "magic"
-      ))), activeTab === "context" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-context", role: "tabpanel", "aria-labelledby": "summary-tab-context", className: "space-y-6" }, !hasContextExplorer ? /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-6 ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-300" : "bg-white border-gray-200 text-gray-700"}` }, "This summary has no environment details for this run.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("h3", { className: `text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Context Explorer"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "The indexes, sourcetypes, and hosts this run found. Use them to start a chat, find related searches, or follow up on risks.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ea = (_Da = contextOverview.readiness_score) != null ? _Da : readinessScore) != null ? _Ea : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Out of 100")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Fa = contextOverview.total_indexes) != null ? _Fa : contextIndexAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Sourcetypes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ga = contextOverview.total_sourcetypes) != null ? _Ga : contextSourcetypeAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Hosts"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ha = contextOverview.total_hosts) != null ? _Ha : contextHostAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, contextOverview.data_volume_24h ? `${contextOverview.data_volume_24h} in 24 hours` : "Found by discovery"))))), /* @__PURE__ */ React.createElement("div", { className: "p-6 space-y-6" }, contextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-indigo-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Patterns"))), /* @__PURE__ */ React.createElement("div", { className: `inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${summaryInsetClass} ${headingClass}` }, countLabel(contextPatterns.length, "pattern"))), leadContextPattern && /* @__PURE__ */ React.createElement("div", { className: `mt-4 grid gap-4 ${supportingContextPatterns.length > 0 ? "xl:grid-cols-[minmax(0,1.15fr),minmax(0,0.85fr)]" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-5 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Lead pattern"), /* @__PURE__ */ React.createElement("div", { className: `mt-3 text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, leadContextPattern.title || "Pattern 1"), leadContextPattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, leadContextPattern.description), leadContextPattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryCardClass} ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Signal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-sm leading-6 break-words" }, leadContextPattern.signal))), supportingContextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, supportingContextPatterns.map((pattern, idx) => /* @__PURE__ */ React.createElement("div", { key: `context-pattern-${idx + 1}`, className: `rounded-lg border px-4 py-4 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-900 text-indigo-100" : "bg-indigo-100 text-indigo-700"}` }, idx + 2), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, pattern.title || `Pattern ${idx + 2}`), pattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs leading-5 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, pattern.description), pattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs leading-5 ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, "Signal:"), " ", pattern.signal))))))), hiddenContextPatternCount > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-4 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Showing the top ", visibleContextPatterns.length, " of ", contextPatterns.length, " patterns.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 xl:grid-cols-3" }, [
+      ))), activeTab === "context" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-context", role: "tabpanel", "aria-labelledby": "summary-tab-context", className: "space-y-6" }, !hasContextExplorer ? /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-6 ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-300" : "bg-white border-gray-200 text-gray-700"}` }, "This summary has no environment details for this run.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("h3", { className: `text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Context Explorer"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "The indexes, sourcetypes, and hosts this run found. Use them to start a chat, find related searches, or follow up on risks.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Fa = (_Ea = contextOverview.readiness_score) != null ? _Ea : readinessScore) != null ? _Fa : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Out of 100")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ga = contextOverview.total_indexes) != null ? _Ga : contextIndexAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Sourcetypes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ha = contextOverview.total_sourcetypes) != null ? _Ha : contextSourcetypeAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Hosts"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ia = contextOverview.total_hosts) != null ? _Ia : contextHostAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, contextOverview.data_volume_24h ? `${contextOverview.data_volume_24h} in 24 hours` : "Found by discovery"))))), /* @__PURE__ */ React.createElement("div", { className: "p-6 space-y-6" }, contextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-indigo-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Patterns"))), /* @__PURE__ */ React.createElement("div", { className: `inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${summaryInsetClass} ${headingClass}` }, countLabel(contextPatterns.length, "pattern"))), leadContextPattern && /* @__PURE__ */ React.createElement("div", { className: `mt-4 grid gap-4 ${supportingContextPatterns.length > 0 ? "xl:grid-cols-[minmax(0,1.15fr),minmax(0,0.85fr)]" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-5 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Lead pattern"), /* @__PURE__ */ React.createElement("div", { className: `mt-3 text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, leadContextPattern.title || "Pattern 1"), leadContextPattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, leadContextPattern.description), leadContextPattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryCardClass} ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Signal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-sm leading-6 break-words" }, leadContextPattern.signal))), supportingContextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, supportingContextPatterns.map((pattern, idx) => /* @__PURE__ */ React.createElement("div", { key: `context-pattern-${idx + 1}`, className: `rounded-lg border px-4 py-4 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-900 text-indigo-100" : "bg-indigo-100 text-indigo-700"}` }, idx + 2), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, pattern.title || `Pattern ${idx + 2}`), pattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs leading-5 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, pattern.description), pattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs leading-5 ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, "Signal:"), " ", pattern.signal))))))), hiddenContextPatternCount > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-4 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Showing the top ", visibleContextPatterns.length, " of ", contextPatterns.length, " patterns.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 xl:grid-cols-3" }, [
         {
           key: "index",
           title: "Indexes",
@@ -19320,7 +20061,7 @@ ${querySpl}`,
           disabled: isUpdateMode,
           autoFocus: !isUpdateMode
         }
-      ), isUpdateMode && /* @__PURE__ */ React.createElement("p", { id: "credential-save-name-hint", className: `text-xs mt-1 ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "You cannot rename a connection while you update it.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-4 mb-6 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("h3", { className: `text-xs font-semibold mb-2 uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "Settings to Save"), /* @__PURE__ */ React.createElement("dl", { className: `space-y-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Provider:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, formatProviderName(selectedProvider))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Model:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ia = document.getElementById("llm-model")) == null ? void 0 : _Ia.value) || "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Max response length:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ja = document.getElementById("llm-max-tokens")) == null ? void 0 : _Ja.value) ? `${document.getElementById("llm-max-tokens").value} tokens` : "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Temperature:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ka = document.getElementById("llm-temperature")) == null ? void 0 : _Ka.value) || "Not set")))), /* @__PURE__ */ React.createElement("div", { className: "flex gap-3" }, /* @__PURE__ */ React.createElement(
+      ), isUpdateMode && /* @__PURE__ */ React.createElement("p", { id: "credential-save-name-hint", className: `text-xs mt-1 ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "You cannot rename a connection while you update it.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-4 mb-6 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("h3", { className: `text-xs font-semibold mb-2 uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "Settings to Save"), /* @__PURE__ */ React.createElement("dl", { className: `space-y-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Provider:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, formatProviderName(selectedProvider))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Model:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ja = document.getElementById("llm-model")) == null ? void 0 : _Ja.value) || "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Max response length:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ka = document.getElementById("llm-max-tokens")) == null ? void 0 : _Ka.value) ? `${document.getElementById("llm-max-tokens").value} tokens` : "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Temperature:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_La = document.getElementById("llm-temperature")) == null ? void 0 : _La.value) || "Not set")))), /* @__PURE__ */ React.createElement("div", { className: "flex gap-3" }, /* @__PURE__ */ React.createElement(
         "button",
         {
           onClick: () => {

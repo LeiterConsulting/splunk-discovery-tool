@@ -630,6 +630,7 @@
         @media (max-width: 640px) {
             .spl-modal[open] {width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 0}
         }
+        /* DISCOVERY_FOUR_STYLES */
     </style>
 </head>
 <body class="bg-gray-50">
@@ -3945,6 +3946,8 @@
 
         /* SPL_CARD_COMPONENTS */
         /* REPORT_COMPARISON */
+        /* DISCOVERY_FOUR_COMPONENTS */
+        const previewFour = new URLSearchParams(window.location.search).get('ui') === '4';
         /* WORKBENCH_COMPONENTS */
 
         function IndexFreshness({ initialIndex, request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
@@ -4170,7 +4173,7 @@
         function WorkspaceApp() {
             const [connectionInfo, setConnectionInfo] = useState(null);
             const [workspaceTab, setWorkspaceTab] = useState(() =>
-                freshnessNavigation('dt-freshness-open') ? 'index-freshness' : 'mission');
+                freshnessNavigation('dt-freshness-open') ? 'index-freshness' : previewFour ? 'briefing4' : 'mission');
             useEffect(() => {
                 freshnessNavigation('dt-freshness-open', workspaceTab === 'index-freshness' ? '1' : null);
             }, [workspaceTab]);
@@ -4184,6 +4187,7 @@
             // Decide once, after connection lookup. Polling and profile switches must never interrupt work.
             useEffect(() => {
                 if (!connectionInfo || isWelcomeSplashOpen !== null) return;
+                if (connectionInfo.synthetic_preview) return;
                 const requested = welcomePreference === 'next';
                 setIsWelcomeSplashOpen(requested || (welcomePreference !== '1' && needsConnectionSetup(connectionInfo)));
                 if (requested) {
@@ -4643,6 +4647,7 @@
             const dashboardPrivacyBlock = incognitoActive || !!incognitoStatus?.policy?.force_for_cloud || incognitoUnavailable;
             const canManageIncognito = !!incognitoStatus?.can_manage;
 
+            const isBriefing = previewFour && workspaceTab === 'briefing4';
             const isMissionTab = workspaceTab === 'mission';
             const isIntelligenceTab = workspaceTab === 'intelligence';
             const isM2614Tab = workspaceTab === 'm26-14';
@@ -6242,7 +6247,7 @@
                 window.addEventListener('resize', updateHeaderHeight);
 
                 return () => window.removeEventListener('resize', updateHeaderHeight);
-            }, []);
+            }, [isBriefing]);
 
             useEffect(() => {
                 if (workspaceTab !== 'chat' && workspaceTab !== 'summary-workspace') {
@@ -20086,7 +20091,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     <div className={`p-6 border-b ${isDarkTheme ? 'border-gray-700' : 'border-gray-200'}`}>
                         <div className="flex justify-between items-center gap-3">
                             <div>
-                                <h2 className={`text-lg font-medium ${headingClass}`}>Report library</h2>
+                                <h2 id="report-library-heading" tabIndex={-1} className={`text-lg font-medium ${headingClass}`}>Report library</h2>
                                     {compareReportsButton()}
                                 {workspaceLabel && <p data-testid="report-library-workspace" className={`mt-1 text-sm ${subtextClass}`}>{workspaceLabel}</p>}
                                 <p className={`text-xs mt-1 ${mutedTextClass}`}>
@@ -20279,9 +20284,49 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
             return (
                 <div className={`dt4sms-theme-scope min-h-screen ${isDarkTheme ? 'bg-gray-900 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
+                    {previewFour && <DiscoveryFour active={isBriefing} dark={isDarkTheme}
+                        identity={currentAuthUser?.username || 'Local workspace'}
+                        workspace={workspaceKey} synthetic={!!connectionInfo.synthetic_preview}
+                        workspaceName={connectionInfo.synthetic_preview ? 'Bay' : workspaceLabel}
+                        privacy={incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}
+                        request={fetch} stamps={chatReportOptions}
+                        actions={{
+                            classic: () => setWorkspaceTab('mission'),
+                            chat: showChatPage, refresh: loadReports, report: openArtifactInWorkspace,
+                            findings: openFindingsWorkspace, discovery: openDiscoveryWorkspace,
+                            library: () => {
+                                openDiscoveryWorkspace();
+                                requestAnimationFrame(() => {
+                                    const heading = document.getElementById('report-library-heading');
+                                    heading?.focus({preventScroll:true});
+                                    heading?.scrollIntoView({block:'center'});
+                                });
+                            },
+                            investigate: canRunLiveModules ? () => setWorkspaceTab('investigate') : null,
+                            knowledge: () => openRagCapabilitiesWorkspace({libraryFilter:'all'}),
+                            spl: () => {
+                                openRagCapabilitiesWorkspace({libraryFilter:'spl_library'});
+                                requestAnimationFrame(() => {
+                                    const filter = document.querySelector('[data-testid="context-library-filter-spl_library"]');
+                                    filter?.focus({preventScroll:true});
+                                    filter?.scrollIntoView({block:'center'});
+                                });
+                            },
+                            dashboards: () => {openCapabilitiesOverview(); openCapabilityDetail('splunk_dashboards');},
+                            modules: moduleWorkspaceTabs.find(tab=>tab.id==='index-freshness')?.open || openCapabilitiesOverview,
+                            capabilities: openCapabilitiesOverview, settings: openSettings,
+                            examples: () => window.open('/static/show-how-it-works.html','_blank','noopener,noreferrer'),
+                        }}/>}
+                    {!isBriefing && <>
                     {/* Unified Static Top Bar */}
                     <header ref={headerRef} className={`dt4sms-top-shell ${isDarkTheme ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} sticky top-0 z-50 shadow-sm border-b`}>
                         <div className={`${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8`}>
+                            {(previewFour || connectionInfo.synthetic_preview) && <div className="flex items-center gap-3 py-2 text-sm">
+                                {previewFour && <button type="button" className="ui-link font-semibold" onClick={() => {
+                                    setIsChatFullscreen(false); setIsSummaryFullscreen(false); setWorkspaceTab('briefing4');
+                                }}>← Back to briefing</button>}
+                                {connectionInfo.synthetic_preview && <span>Synthetic workspace · saved comparisons only</span>}
+                            </div>}
                             <div className="dt4sms-shell-topbar items-center justify-between gap-3 pt-3 pb-2">
                                 <div className="dt4sms-shell-brand flex items-center min-w-0">
                                     <i className="dt4sms-shell-brand-icon fas fa-search text-lg sm:text-xl text-indigo-600 mr-2 sm:mr-3" aria-hidden="true"></i>
@@ -21540,6 +21585,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         </div>
                     </div>
 
+                    </>}
                     {discoveryActionDialog && (
                         <div
                             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6"

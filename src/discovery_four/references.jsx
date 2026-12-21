@@ -1,0 +1,54 @@
+function References({row, sources, workspace, request, open, go}) {
+    const [which,pick]=useState(1)
+    const [reload,retry]=useState(0)
+    const [page,turn]=useState(0)
+    const [answer,setAnswer]=useState(null)
+    const source=sources[which]
+    useEffect(()=>{
+        const controller=new AbortController()
+        const body={timestamp:source.timestamp,index:row.name,projection:'references'}
+        request('/api/discovery/compare/record',{method:'POST',headers:{'Content-Type':'application/json'},
+                signal:controller.signal,body:JSON.stringify(body)})
+            .then(r=>{if(!r.ok) throw Error();return r.json()})
+            .then(payload=>{
+                if(controller.signal.aborted) return
+                if(payload.index!==row.name || payload.workspace!==workspace || payload.timestamp!==source.timestamp ||
+                        payload.file!==source.file || !Array.isArray(payload.matches)) {
+                    setAnswer({error:'The returned scope differs from the selected report. Matches withheld.'})
+                } else setAnswer(payload)
+            }).catch(()=>{if(!controller.signal.aborted) setAnswer({error:'The selected report could not be reopened.'})})
+        return ()=>controller.abort()
+    },[which,reload])
+    const select=i=>{setAnswer(null);turn(0);pick(i);retry(n=>n+1)}
+    const kind={saved_searches:'Saved search',views:'Dashboard',alerts:'Alert',macros:'Macro'}
+    return <>
+        <div className="d4-label">Static references · {row.name}</div>
+        <h1>What could be affected?</h1>
+        <p className="d4-intro">These paths come from saved definitions. They cannot establish execution, traffic or operational impact.</p>
+        <section className="d4-card d4-section">
+            <div className="d4-spread"><h2>Trace dependencies</h2>
+                <div className="d4-switch">{sources.map((s,i)=><button key={i} aria-pressed={i===which}
+                    onClick={()=>select(i)}>{when[i]} · {date(s.timestamp)}</button>)}</div>
+            </div>
+            <p>Requested · {source.file}</p>
+            {!answer?<p role="status">Opening the dependency inventory…</p>:answer.error?
+                <p role="alert">{answer.error} <Action onClick={()=>select(which)}>Retry</Action></p>:<>
+                <button className="d4-link" onClick={()=>open(answer.file)}>Returned · {answer.file} <I n="out"/></button>
+                {answer.state==='unavailable'?<p>No readable dependency inventory in this report.</p>:<>
+                    <p>{answer.matches.length} visible matches. {answer.state==='partial'?'Coverage is incomplete. ':''}
+                        {answer.omitted>0&&answer.omitted+' further matches omitted. '}Additional references may exist.</p>
+                    {answer.matches.slice(page*10,page*10+10).map(m=><div className="d4-path" key={m.position}>
+                        <span className="d4-tag d4-good">{row.name}</span><I n="arrow"/>
+                        <span>{m.via?'Via '+m.via:'Direct reference'}</span><I n="arrow"/>
+                        <div><b>{m.name}</b><small>{kind[m.kind]||m.kind} · {m.app}{m.disabled?' · disabled':''}
+                            {m.gaps>0?' · unresolved references':''}</small>
+                            <small>object_dependencies.objects[{m.position}]</small></div>
+                    </div>)}
+                    <Pages total={answer.matches.length} size={10} {...{page,turn}}/>
+                </>}
+            </>}
+        </section>
+        <div className="d4-spread"><Action onClick={()=>go('records')}>Review the counts</Action>
+            <Action primary onClick={()=>go('handoff')}>Prepare handoff <I n="arrow"/></Action></div>
+    </>
+}

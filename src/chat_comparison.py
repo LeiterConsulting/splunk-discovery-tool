@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from capabilities.tools.dashboard_service import dashboard_chat_intent
 from chat_reports import DASHBOARD_GUIDANCE, SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
+from workbench.environment import MAX_OBJECTS, relationships
 from discovery import alerts
 from discovery.index_activity import activity
 
@@ -154,6 +155,46 @@ class Run:
         return {"source": self.report.filename, "source_type": "discovery_artifact",
                 "why": [f"[{number}] {self.report.label}"],
                 "snippet": "\n".join(self.facts)}
+
+
+def index_references(snapshot: Snapshot, index: str) -> dict:
+    """Static matches from this exact blueprint. Never infer execution or absence of use."""
+    result = {"timestamp": snapshot.timestamp, "file": snapshot.filename, "index": index,
+              "state": "unavailable", "matches": [], "omitted": 0}
+    graph = snapshot.blueprint.get("object_dependencies")
+    if not isinstance(graph, dict) or not isinstance(graph.get("objects"), list):
+        return result
+    if len(graph["objects"]) > MAX_OBJECTS:
+        return result
+    try:
+        rows, limited = relationships(graph)
+        partial = snapshot.partial or limited or any(row["gaps"] for row in rows)
+        matches = []
+        for position, row in enumerate(rows):
+            if index not in row["direct"] and index not in row["via"]:
+                continue
+            if not all(isinstance(row[key], str) and len(row[key]) <= 512 for key in ("kind", "app", "name")):
+                return result
+            matches.append({"kind": row["kind"], "app": row["app"], "name": row["name"],
+                            "position": position, "via": row["via"].get(index), "disabled": row["disabled"] is True,
+                            "gaps": len(row["gaps"])})
+    except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
+        return result
+    return {**result, "state": "partial" if partial or len(matches) > 100 else "observed",
+            "matches": matches[:100], "omitted": max(0, len(matches) - 100)}
+
+
+def activity_record(snapshot: Snapshot, index: str) -> dict:
+    """One authorized ledger observation, without exposing the rest of the blueprint."""
+    run = Run(snapshot)
+    record = run.records.get(index) if run.counts is not None else None
+    return {
+        "timestamp": snapshot.timestamp, "file": snapshot.filename,
+        "index": index, "window": run.window, "untyped": run.untyped,
+        "state": "incomplete" if run.counts is None else "present" if record else "not_checked",
+        "fields": record,
+        "count": run.counts.get(index) if record else None,
+    }
 
 
 def activity_evidence(first: Snapshot, second: Snapshot) -> dict:

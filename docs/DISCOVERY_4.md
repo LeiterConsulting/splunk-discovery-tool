@@ -1,0 +1,99 @@
+# Discovery 4.0 implementation and release contract
+
+P4.18 closed exploratory research. Starting with P5, test the working application at a recorded commit. Keep the public MIT project focused on Splunk and MCP. The primary workflow is to discover a consequential change, inspect and challenge it, then show a colleague how to reproduce it. Keep examples small enough to lift into another Splunk app. General-purpose agent marketplaces and unrelated enterprise orchestration are outside this release.
+
+## Run the P5 application
+
+Use the project's Python 3.11+ environment with the repository requirements installed. Start from the repository root.
+
+```sh
+python tools/preview_four.py
+```
+
+Open [the local preview](http://127.0.0.1:8004/). The launcher runs Discovery's FastAPI app on loopback with three generated blueprints and a report catalog in a temporary directory. Only the preview redirects its root to `/?ui=4`. The ordinary app still opens classic. Port 8003 stays with 3.x. Stop the preview with Ctrl+C. No installation upgrade or data migration is required.
+
+1. In **Bay**, compare all names, then **Same 62**. The second check includes 107 additional names. The share reporting events among the shared names went from 16/62 to 15/62. This measures membership. Total event volume remains unresolved.
+2. Select **edge_proxy** and **Trace dependencies**. Inspect the indirect dashboard reference and the coverage warning. A saved reference alone cannot show that a search ran.
+3. **Review the counts** and recheck each source. The earlier file records 851 events. The later file has no measured count. Change the earlier run to October 2025 to see how a recorded zero differs from an unknown count.
+4. **Challenge in Chat** uses the saved comparison route. Inspect its two citations and limitations. Rate each fact separately, choose a decision, add a next check and preview the handoff. Reopen the synthetic example independently to check the same records with blank judgments.
+
+Reviews are tab-local and reset on reload, refresh, index, report or workspace changes. The synthetic text download and local link demonstrate the handoff contract. The link requires the running preview. Private reports retain the existing protected export path. The preview blocks ordinary writes and free-form provider requests. Use the classic bridge to inspect the other screens. Full Chat, durable decisions, authenticated handoff exchange and live qualification remain open.
+
+Use `npm run build:frontend` after UI changes. With the preview running and Playwright Chromium installed, run `npm run test:four-browser` in a second terminal. It checks the synthetic marker and refuses a configured MCP or model provider. Set `PREVIEW_PORT` to match a custom `--port`. Run `npm run test:workbench-browser` separately for classic regressions.
+
+## Reuse the evidence checks
+
+[evidence.js](../src/discovery_four/evidence.js) runs without React, a model or Splunk credentials. Pass the authorized response from `GET /api/discovery/compare/activity`, your expected workspace key and two chosen run timestamps in chronological order. Obtain an independent observation by posting the index and one timestamp to `/api/discovery/compare/record` with the same workspace header. Use the caller's authenticated session. A consumer must still enforce its own access controls.
+
+```js
+const {compareEvidence, expectedRecord, assessRecord} = require('./src/discovery_four/evidence.js')
+const comparison = compareEvidence(pair, workspace, [earlier, later])
+if (!comparison.ok) throw Error(comparison.reason)
+const claim = expectedRecord(workspace, pair.sources[0], comparison.focus, 0)
+const outcome = assessRecord(claim, independentlyReadRecord)
+```
+
+The browser example in [test_four_browser.mjs](../tools/test_four_browser.mjs) includes complete requests and failed, stale, changed and out-of-scope observations. A match verifies the saved field only. Independent native confirmation belongs to P6.
+
+## Delivery order
+
+| Stage | Work | Exit evidence |
+|---|---|---|
+| P5 · Implementation | Introduce the P3 navigation and briefing behind an opt-in entry. Use registered report data. Follow a finding to exact fields, challenge claims independently, ask Chat and prepare a handoff. Move each remaining screen behind the same component boundary. | Interactive build, reproducible local walkthrough and browser tests. Record native coverage and classic bridges separately for every row below. No mandatory data conversion. |
+| P6 · Live integration | Wire the full investigation to MCP as the signed-in caller. Connect report collection, definition and dependency inspection, live Chat, scoped KB, Companion jobs and Constellation planning, inspection, creation and readback. | Per-connection native comparisons, no cross-workspace carryover. Demonstrate optional tools both present and absent. Reconnect and recover without repeating writes. |
+| P7 · Qualification | Fresh analyst profiles, blind incoming shifts and unseen investigations on the actual UI. Separate OpenAI and Ollama runs. Exercise both labs, privacy, security, keyboard and narrow screens, upgrades and rollback. | Evidence register by commit, role, lab, model and build. Include failures, denominators, reproduction steps and retests. |
+| P8 · Release candidate | Fix blockers, freeze contracts, resolve parity gaps, complete help, examples, operator and migration guides, installers, licensing, release notes and reproducible packaging. | Build **4.0.0-RC1** from a clean checkout. Verify checksums, clean install, smoke test, upgrade and restore from the exact archives. Keep the stable release and tag unchanged until release approval. |
+
+## P5 work order
+
+1. Put a new briefing and supporting-record path in the actual app. Start with two saved activity ledgers. Preserve the current report picker, identity, connection preconditions and Chat comparison implementation. Provide an isolated run with synthetic reports through the same backend.
+2. Carry the selected question, objects and evidence into the dependency map, report viewer, findings and decision brief. Add evidence invalidation, immutable prior decisions and explicit conflict resolution on snapshot change. Make the colleague's handoff independently reopenable under their own access.
+3. Move the full chat surface, SPL cards, goals and summaries into the shell. Make “How Discovery answered” show constraints, route, sources and limits. No implied live calls. Move library, configuration, module and capability screens incrementally. Keep every unfinished destination reachable in classic.
+4. Check parity and upgrade safety in each increment. Run usability exercises against those screens as they land. Escalate a material architectural blocker directly. Do not add more exploratory phases.
+
+## P4.19 recommendations adopted as P5 requirements
+
+| Requirement | Application acceptance |
+|---|---|
+| Preserve selective question groups | Show the default records, optional additions, reason and full read cost before retrieval. Permit single-record checks and keep follow-up reads visible. Use the same grouping rules for outgoing and incoming readers. |
+| Verify claims independently | Give each fact a stable link to the record, object and exact fields. Reopen it under the reader's current access. Test a decoy matching both object ID and version but from a different installation. Neither attached prose nor an identifier alone establishes support. |
+| Show requested and returned scope together | Compare installation, caller, app and owner, run, record, version, window, observation time, coverage and outcome where available. Identify missing dimensions. A stale, failed, partial or wrong-scope response cannot certify a fact outside its scope. |
+| Separate decisions and facts | Retain, qualify, defer or change an action independently of correcting its rationale. Preserve the original and the amendment. Require the next reader to assess individual claims independently and identify the resolving evidence. |
+| Measure on the working app | Freeze rules before unseen cases. Use handoffs from the same outgoing build. Score action correctness, factual support, citation completeness, unsafe acceptance, receiving reads and total user inputs separately. The historical 138-read trial and 131-read revision are offline baselines only. |
+
+## Architectural boundaries
+
+- FastAPI owns authorization, workspace resolution, the registered report catalog, validated snapshots and tool execution. Browser identifiers are selectors only. Validate the request against the caller and workspace on every read. Use the existing workspace header, private responses and no fallback to latest on a missing selection.
+- The adapter provides typed, bounded evidence. Keep requested and returned workspace, caller when available, artifact, run, object identity, namespace, revision, time bounds and pagination/completeness distinct. Mark unavailable fields unknown. A request receipt is evidence of a request. Only matching observations can support a fact.
+- Pure functions derive coverage, intersections, known counts, unknowns and claim checks. Require two matching records for deltas. Keep metric indexes distinct. A later measurement cannot fill a missing historical field. A missing object, denied lookup, incomplete page set or reused title cannot prove deletion.
+- The UI owns selection, navigation, question groups, drawer, review state and presentation. Scope state by authenticated user and connection, report pair, index and observation. Cancel obsolete requests and discard responses from earlier scopes. Keep raw documents, saved labels and model output as inert data. The classic adapter owns navigation to 3.9 surfaces while migration is in progress.
+- Every claim needs its own source links, observed state, limitation and resolving check. Support independent re-reading without trusting outgoing prose. Separate the analyst’s assessment of each supporting fact from keep, pause or change for the decision. Preserve earlier statements, corrections, author and cutoff. A new or conflicting result invalidates prior endorsement until reconciled. Never infer a decision from attachment count.
+- Show which records each question retrieves and its cost. Permit individual and optional checks, reuse verified records only within their authorized scope and count every underlying read. Compare requested and actual scope inline. Separate retrieval, verification and human judgment. Display conflicts and failed reads without replacing original evidence.
+- Only the existing service layer may contact model providers, MCP or optional apps. Use scoped reports and KB, Incognito policy and explicit user review for writes. Bound searches and show exact SPL, caller, window, failures and omissions. Do deterministic work locally first. Retrieve selectively and measure tokens per correct completed investigation.
+- Keep synthetic examples in a separate runtime data directory. No credentials, private captures, lab identifiers or scoring keys in published examples. Reusable components need a documented input contract, independent test, example and license. Avoid shared runtime globals in calculation code.
+
+## 3.9 parity register
+
+The reference is 3.9.0 plus the header fix at bdc46bd. A bridge means the existing handler or classic screen remains available. It does not count as a qualified 4.0 replacement. Check each row only after end-to-end verification on the release build.
+
+- [ ] Briefing, overview, historical report pair, active membership, known volumes, missing evidence, a single report and empty states.
+- [ ] Findings, discovery sessions and worker progress, reconnect, cancellation, Report Library, artifacts, exports and runbooks.
+- [ ] Investigate, object and definition comparisons, index consumers, dependency map, guided checks, evidence links and shift handoffs.
+- [ ] Chat in context and full page, follow-ups, editable scope and reset, historical citations, goals, saved conversations, streaming, provider selection and tuning.
+- [ ] SPL cards, bounded time picker, run, expand, charts, timestamps, copy, native Splunk and library actions.
+- [ ] Summaries, recommendations, admin tasks, query verification, infographic and reproducible developer examples.
+- [ ] Knowledge Base, profile, source opt-in, local packs, history, reindexing, SPL Library and connection isolation.
+- [ ] Capabilities, modules, freshness recovery, Companion, M-26-14, per-task readiness and optional removal.
+- [ ] Constellation from chat and reports, inspection, reviewed outline and SPL, recovery, private draft editing and separate copies.
+- [ ] Profile load/save/switch, connection diagnostics, troubleshooting, credentials, local and OIDC access, role enforcement, external MCP and RAG APIs.
+- [ ] Incognito, required masking, export preview, offline examples, help, four themes, responsive navigation, keyboard and screen-reader use.
+- [ ] Windows and Unix installation, frontend sync, persisted state, startup and rollback.
+
+## Acceptance gates for RC1
+
+1. Complete the register with linked tests or explicit approved exceptions. No unresolved critical/high defects, data loss, unauthorized operations, silent report substitution, cross-scope leakage, false proof of removal, incorrect zero or unsafe handoff acceptance.
+2. Repeat the matched 36-decision benchmark on the app with all 96 required citations, at most 134 logical record reads and no hard stop. Report transport requests, payload, retrieval actions and receiving reads separately. Blind unseen cases must cover changed coverage, missing definitions, version reuse, pagination, contradictory corrections and wrong-scope receipts. Freeze their rubric before testing. Measure independent reproduction, challenges and time to the field against 3.9.
+3. Compare both model routes on identical questions, including failures and recovery. Record correctness, required citations, calls, input/output tokens and latency per successful investigation. Keep saved evidence, model inference and live results distinguishable. Qualify each enabled tool against native Splunk on both labs, including graceful absence and lost replies. No duplicate job or dashboard creation.
+4. Prove workspace isolation across users, tabs, profile changes, history and exports. Verify Incognito and offline defaults, redaction, access revocation, safe rendering and provider boundaries. Pass CI, accessibility and platform checks from a clean tree.
+5. Test backup, upgrade from 3.9.0, rollback and re-upgrade on isolated copies. Compare connections, role assignments, reports, knowledge assets, saved SPL windows, goals and histories by identity and content. Document any restore-only path. Keep an intact backup until readback succeeds.
+6. Deliver signed-off release notes, local examples, licenses, checksums, install and recovery instructions, packaging logs and residual risks alongside the exact candidate. RC qualification does not authorize a production upgrade or publication.

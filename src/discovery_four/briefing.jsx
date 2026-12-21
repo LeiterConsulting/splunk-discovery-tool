@@ -1,0 +1,130 @@
+const {useState, useRef, useEffect, useMemo} = React
+const number = n => n.toLocaleString('en-US')
+const date = stamp => stamp.slice(0,4)+'-'+stamp.slice(4,6)+'-'+stamp.slice(6,8)
+const label = stamp => date(stamp)+' · '+stamp.slice(9,11)+':'+stamp.slice(11,13)+':'+stamp.slice(13)
+const windowLabel = bounds => {
+    if (bounds === null) return 'Reported 24 hours · exact times unavailable'
+    if (!Array.isArray(bounds) || bounds.length!==2 ||
+        !bounds.every(t=>Number.isSafeInteger(t)&&t>=0&&t<=9999999999)) return 'Time window unavailable'
+    return bounds.map(t => new Date(t*1000).toISOString().replace('T',' ').slice(0,19)).join(' → ')+' UTC · end exclusive'
+}
+const count = (row,i) => !row.known[i] ? 'Not checked' : row.v[i] === null ? 'Count unknown' : number(row.v[i])
+const when = ['Earlier','Later']
+
+function Action({icon, children, primary, ...props}) {
+    return <button type="button" className={'d4-button'+(primary?' d4-primary':'')} {...props}>
+        {icon && <I n={icon}/>}{children}</button>
+}
+
+function ActivityGrid({rows, selected, inspect, source, i, scope}) {
+    const cols = Math.max(4,Math.ceil(Math.sqrt(rows.length)))
+    const [cursor,move]=useState('')
+    const entry=rows.find(r=>r.known[i] && r.name===cursor)||rows.find(r=>r.known[i])
+    function navigate(e) {
+        const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-cols,ArrowDown:cols}[e.key]
+        if (!step) return
+        e.preventDefault()
+        const cells=Array.from(e.currentTarget.children)
+        for (let pos=cells.indexOf(e.target)+step;pos>=0&&pos<cells.length;pos+=step) {
+            if (cells[pos].tagName==='BUTTON') {cells[pos].focus();break}
+        }
+    }
+    return <div className="d4-chart">
+        <div className="d4-label">{when[i]} · {date(source.timestamp)}</div>
+        <div className="d4-spread"><strong>{scope.percent}</strong><span>{number(scope.count)} of {number(scope.num)}</span></div>
+        <div className="d4-cells" role="group" aria-label={when[i]+' indexes. Use arrows to explore and Enter to inspect.'}
+            onKeyDown={navigate} style={{'--cols':cols}}>
+            {rows.map(r => {
+                if (!r.known[i]) return <span key={r.name} className="d4-absent" title={r.name+' · Not checked'}/>
+                const title = r.name+' · '+when[i]+' · '+count(r,i)+(r.v[i] !== null?' events':'')
+                return <button key={r.name} title={title} aria-label={title} aria-pressed={r === selected}
+                    tabIndex={r===entry?0:-1} onFocus={()=>move(r.name)}
+                    className={r.v[i]>0?'d4-positive':r.v[i]===0?'d4-zero':'d4-missing'}
+                    onClick={()=>inspect(r)}/>
+            })}
+        </div>
+    </div>
+}
+
+function Comparison({data, sources, current, select, inspect, review, ask, trace}) {
+    const [same,setSame] = useState(false)
+    const [chunk,setChunk] = useState(0)
+    const [query,search] = useState('')
+    const [filter,choose] = useState('all')
+    const [page,turn] = useState(0)
+    const {scope,sharedScope,common,ordered} = data
+    const total = common.length
+    const grid = data.grid.filter(r=>!same||r.shared)
+    const visible = ordered.filter(r=>(!same||r.shared) && r.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+        (filter==='all'||(filter==='missing'?r.known.some((k,i)=>k&&r.v[i]===null)
+        :filter==='change'?r.delta!==null&&r.delta!==0:!r.shared)))
+    const [heading, explanation] = describeIndex(current)
+    const jump = (only) => {
+        setSame(only)
+        choose('all')
+        turn(0)
+        if (only && !current.shared) select(data.focus)
+        setChunk(Math.max(0,Math.floor(data.grid.indexOf(only&&!current.shared?data.focus:current)/169)))
+    }
+    const diff = scope[1].num-scope[0].num
+    const note = diff ? 'The later check covered '+number(Math.abs(diff))+(diff>0?' more':' fewer')+' names.'
+        : total===scope[0].num ? 'Both checks covered the same names.' : 'The checks covered equal numbers of different names.'
+    const cells = grid.slice(chunk*169,chunk*169+169)
+    return <>
+        <div className="d4-label">Index activity · two saved reports</div>
+        <div className="d4-spread"><h1>Are we losing data?</h1>
+            <Action icon="map" onClick={trace}>Trace dependencies</Action></div>
+        <p className="d4-intro">{note} Among the same {number(total)} indexes, {number(sharedScope[0].count)} reported events earlier and {number(sharedScope[1].count)} later.</p>
+        <div className="d4-card d4-comparison">
+            <section className="d4-matrix">
+                <div className="d4-spread"><div><h2>Indexes reporting events</h2><small>One square per index · event volume is separate</small></div>
+                    <div className="d4-switch">{['All checked','Same '+number(total)].map((v,i)=>
+                        <button key={v} aria-pressed={same===!!i} onClick={()=>jump(!!i)}>{v}</button>)}</div>
+                </div>
+                <div className="d4-charts">{sources.map((source,i)=><ActivityGrid key={i} {...{source,i}} scope={(same?sharedScope:scope)[i]}
+                    selected={current} rows={cells} inspect={select}/>)}</div>
+                {grid.length>169 && <Pages {...{page:chunk,turn:setChunk}} total={grid.length} size={169}/>}
+                <div className="d4-well d4-spread"><b>Same {number(total)} indexes</b>
+                    <span>{sharedScope[0].percent} → {sharedScope[1].percent}</span>
+                    <span>{sharedScope[0].count} → {sharedScope[1].count} active</span></div>
+                <div className="d4-legend">{[['positive','Events reported'],['zero','Zero'],['missing','Unknown'],['absent','Not checked']]
+                    .map(([k,t])=><span key={k}><i className={'d4-'+k}/>{t}</span>)}</div>
+            </section>
+            <section className="d4-focus" aria-live="polite">
+                <span className="d4-tag">{!current.shared?'Coverage differs':current.delta===null?'Missing event count':'Measured counts'}</span>
+                <h2>{current.name}</h2>
+                <div className="d4-well d4-columns">{when.map((t,i)=><div key={t}><small>{t} · events</small><strong>{count(current,i)}</strong></div>)}</div>
+                <h3>{heading}</h3><p>{explanation}</p>
+                <Action primary onClick={inspect}>Inspect saved records <I n="arrow"/></Action>
+                <button className="d4-link" onClick={review}><I n="share"/> Prepare handoff</button>
+            </section>
+        </div>
+        <div className="d4-spread d4-meta">
+            <span>{sources.every(s=>s.window)?'Two saved 24-hour windows':'Reported 24 hours · exact times incomplete'}
+                {sources.some(s=>s.untyped)?' · index types unverified':''}{data.overlap?' · overlapping windows':''}</span>
+            <a href="#d4-indexes">Compare all counts ↓</a>
+        </div>
+        <Prompt name={current.name} ask={ask}/>
+        <section id="d4-indexes" className="d4-card d4-section">
+            <div className="d4-spread"><h2>Index records · {number(visible.length)}</h2>
+                <input type="search" aria-label="Find an index" placeholder="Find an index" value={query} onChange={e=>{search(e.target.value);turn(0)}}/>
+                <select aria-label="Filter indexes" value={filter} onChange={e=>{choose(e.target.value);turn(0)}}>
+                    <option value="all">All records</option><option value="change">Count changed</option>
+                    <option value="missing">Unknown count</option>{!same&&<option value="coverage">One check only</option>}
+                </select>
+            </div>
+            <div className="d4-list d4-label"><span>Index</span><span>Earlier</span><span>Later</span></div>
+            {visible.slice(page*15,page*15+15).map(r=><button className="d4-list" key={r.name}
+                onClick={()=>{select(r); inspect()}}><b>{r.name}</b><span>{count(r,0)}</span><span>{count(r,1)}</span></button>)}
+            {!visible.length&&<p>No matching indexes. Try a different name or filter.</p>}
+            <Pages {...{page,turn}} total={visible.length} size={15}/>
+        </section>
+    </>
+}
+
+function Pages({total,size,page,turn}) {
+    if (total<=size) return null
+    return <div className="d4-spread d4-pages"><Action disabled={!page} onClick={()=>turn(page-1)}>Previous</Action>
+        <span>{page*size+1}–{Math.min((page+1)*size,total)} of {number(total)}</span>
+        <Action disabled={(page+1)*size>=total} onClick={()=>turn(page+1)}>Next</Action></div>
+}
