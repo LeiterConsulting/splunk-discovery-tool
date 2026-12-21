@@ -9,7 +9,7 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
             .then(r=>{if(!r.ok) throw Error();return r.json()})
             .then(p=>{
                 const data=compareEvidence(p,workspace,pair)
-                if(!controller.signal.aborted) receive({...data,sources:p.sources,revisions:p.revisions})
+                if(!controller.signal.aborted) receive({...data,sources:p.sources,revisions:p.revisions,context:p.context})
             }).catch(()=>{
                 if(!controller.signal.aborted) receive({reason:'The selected records are unavailable. Check the connection and report access.'})
             })
@@ -32,7 +32,7 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
                 </div>
                 {screen==='map'&&<References key={row.name} {...shared} go={go}/>}
                 <div hidden={screen==='brief'||screen==='map'}><Review visible={screen==='handoff'||screen==='records'} key={row.name} {...shared}
-                    {...{workspaceName,synthetic,go,independent}} handoff={screen==='handoff'}/></div>
+                    {...{workspaceName,synthetic,go,independent}} context={result.context} handoff={screen==='handoff'}/></div>
             </div>
         </main>
 }
@@ -104,9 +104,13 @@ function Workspace({actions,stamps,workspace,workspaceName,synthetic,dark,reques
         {menu&&<button className="d4-veil" aria-label="Dismiss navigation" onClick={()=>rail(false)}/>}
         <aside className="d4-rail">
             <div className="d4-brand"><Mark/>Discovery <small>4.0</small></div>
-            <button className="d4-workspace" onClick={()=>{go('brief');toggle(true)}}>
-                <span className="d4-label">{synthetic?'Synthetic workspace':'Report workspace'}</span>
-                <span className="d4-spread">{workspaceName}<I n="down"/></span>
+            <button className="d4-workspace" onClick={()=>{
+                if(synthetic){go('brief');toggle(true);return}
+                rail(false);actions.closeDock();actions.connections()
+            }}>
+                <span className="d4-label">{synthetic?'Synthetic workspace':'Connections'}</span>
+                <span className="d4-spread">{synthetic?workspaceName:actions.profile||workspaceName||'Set up MCP'}<I n={synthetic?'down':'right'}/></span>
+                {!synthetic&&actions.host&&<small>{actions.host}</small>}
             </button>
             <nav>{sections.map(([title,items])=><React.Fragment key={title}>
                 <div className="d4-navlabel">{title}</div>
@@ -172,7 +176,8 @@ function Workspace({actions,stamps,workspace,workspaceName,synthetic,dark,reques
                     link(null);setResume(target.index);pick([target.earlier,target.later])
                     reload(n=>n+1);go('records')
                 }}/>}
-                {tools && tools!=='decisions4' && <Destinations key={tools} {...{tools,actions,modules,summaryRuns,stamps,synthetic}}/>}
+                {tools==='connections4'&&!synthetic&&<Connections {...{request,workspace,actions,privacy,stamps}}/>}
+                {tools && !['decisions4','connections4'].includes(tools) && <Destinations key={tools} {...{tools,actions,modules,summaryRuns,stamps,synthetic,request}}/>}
                 <div ref={slots.panels} className="d4-embedded"/>
             </div>
             <div hidden={!chatMode} ref={slots.chat} className={'d4-embedded d4-conversation '+(chatMode==='full'?'d4-expanded':'')}/>
@@ -181,7 +186,7 @@ function Workspace({actions,stamps,workspace,workspaceName,synthetic,dark,reques
     </div>
 }
 
-function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic}) {
+function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic,request}) {
     const [term,filter]=useState('')
     const [page,turn]=useState(0)
     const runs=stamps.filter(s=>label(s).includes(term.trim())||s.includes(term.trim()))
@@ -220,7 +225,8 @@ function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic}) {
             })}
             <Pages total={runs.length} size={10} {...{page,turn}}/>
         </>}
-        {tools==='dashboards4'&&<>
+        {tools==='dashboards4'&&!synthetic&&<DashboardStart {...{actions,request}}/>}
+        {tools==='dashboards4'&&synthetic&&<>
             <article className="d4-card d4-section"><div className="d4-label">Splunk Dashboard Studio</div>
                 <h2>Plan a dashboard with Constellation</h2>
                 <p>{actions.canAuthor?'Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard.':

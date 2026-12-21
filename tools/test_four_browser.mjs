@@ -29,6 +29,18 @@ assert(!evidence.compareEvidence({...pair,shared:{...pair.shared,checked:61}},wo
 assert(!evidence.compareEvidence({...pair,rows:pair.rows.concat(pair.rows[0])},workspace,stamps).ok);
 
 const claim=evidence.expectedRecord(workspace,pair.sources[0],data.focus,0);
+// A live search receipt must match both the requested scope and the returned facts.
+const claims=stamps.map((timestamp,i)=>({workspace,timestamp,index:'example',count:10+i,window:[i+1,i+86401]}));
+const replay={workspace,index:'example',mode:'replay',first:stamps[0],second:stamps[1],planned:2,
+    checks:[1,0].map(i=>({side:i?'later':'earlier',state:'matched',window:claims[i].window,expected:10+i,observed:10+i}))};
+assert.equal(evidence.assessReplay(claims,replay).length,2);
+for(const change of [{workspace:'elsewhere'},{first:stamps[1]},{mode:'current'},{checks:replay.checks.slice(0,1)},
+    {checks:[{...replay.checks[0],observed:30},replay.checks[1]]},
+    {checks:[{...replay.checks[0],window:claims[0].window},replay.checks[1]]}])
+    assert.equal(evidence.assessReplay(claims,{...replay,...change}),null);
+const mismatch={...replay.checks[0],state:'different',observed:5};
+assert.equal(evidence.assessReplay(claims,{...replay,checks:[mismatch]})[0].state,'different');
+assert.equal(evidence.assessReplay(claims,{...replay,checks:[mismatch,replay.checks[1]]}),null);
 const read=(timestamp,index,scope=workspace)=>fetch(url+'/api/discovery/compare/record',{
     method:'POST',headers:{...headers,'X-Discovery-Workspace':scope},body:JSON.stringify({timestamp,index})});
 const receipt=await (await read(stamps[0],claim.index)).json();

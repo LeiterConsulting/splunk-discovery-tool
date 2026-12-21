@@ -1367,7 +1367,10 @@ class WebAppLocalAuthTests(unittest.TestCase):
                     json={"username": "analyst-a", "password": "AnalystPassword123!"},
                 )
                 self.assertEqual(login_a.status_code, 200)
-                first_start = self.client.post("/start-discovery")
+                self.assertEqual(self.client.post("/start-discovery?evidence_only=true").status_code, 409)
+                first_start = self.client.post("/start-discovery?evidence_only=true",
+                                               headers={"X-Discovery-Workspace": self._mcp_scope("tenant-a")})
+                self.assertTrue(launch_worker.call_args.args[1]["evidence_only"])
 
                 self.client.cookies.clear()
                 login_b = self.client.post(
@@ -1611,6 +1614,43 @@ class WebAppLocalAuthTests(unittest.TestCase):
             ready.assert_awaited_once()
             for action in (model,rag,run):
                 action.assert_not_called()
+
+    def test_active_services_and_kb_are_scoped_to_the_analyst(self):
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        self.security_manager.create_user(username="tester", password="LocalFixturePass123!",
+                                          role="analyst", require_password_reset=False, mcp_config_name="tenant-a")
+        self.client.cookies.clear()
+        route = "/api/discovery/services"
+        search = "/api/discovery/related-reports"
+        self.assertEqual(self.client.post(route).status_code, 401)
+        self.client.post("/api/auth/login", json={"username":"tester", "password":"LocalFixturePass123!"})
+        scope = self._mcp_scope("tenant-a")
+        headers = {"X-Discovery-Workspace": scope}
+        stale = {"X-Discovery-Workspace": self._mcp_scope("tenant-b")}
+        with patch.object(web_app, "_checked_connection", new_callable=AsyncMock) as check:
+            self.assertEqual(self.client.post(route).status_code, 409)
+            self.assertEqual(self.client.post(route, headers=stale).status_code, 409)
+            check.assert_not_called()
+            check.return_value = {"state":"checked", "principal":"private-user", "tool_count":9,
+                                  "companion":{"state":"missing", "dependencies_listed":True}}
+            response = self.client.post(route, headers=headers)
+            self.assertNotIn("private-user", response.text)
+            self.assertEqual(response.json()["workspace"], scope)
+            self.assertTrue(response.json()["dependencies"])
+            self.assertEqual(response.json()["freshness"], "missing")
+            self.assertIn("tenant-a.example.com", check.call_args.args[0].url)
+        folder = web_app._discovery_scope_output_dir(scope)
+        (folder / "registered.md").write_text("Saved evidence", encoding="utf-8")
+        rows = [{"metadata":{"source_name":name}, "snippet":"never returned"}
+                for name in ("other.md", "../outside", "registered.md", "registered.md")]
+        with patch.object(web_app.capability_manager, "get_rag_context", return_value={"chunks":rows}) as retrieve, \
+                patch.object(web_app, "load_discovery_sessions", return_value=[{"scope_key":scope,"report_paths":["registered.md"]}]):
+            self.assertEqual(self.client.post(search, headers=stale, json={"query":"activity"}).status_code,409)
+            retrieve.assert_not_called()
+            reply = self.client.post(search, headers=headers, json={"query":"activity"})
+            self.assertEqual(reply.json(), {"workspace":scope,"files":["registered.md"]})
+            self.assertEqual(retrieve.call_args.kwargs["discovery_dir"].resolve(),folder.resolve())
 
     def test_comparison_recheck_is_scoped_and_revalidates_saved_evidence(self):
         from tests.test_chat_comparison import snapshot

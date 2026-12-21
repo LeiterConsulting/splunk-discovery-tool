@@ -223,6 +223,7 @@ class DashboardRouteTests(DashboardRouteCase):
         status = self.client.get("/api/dashboards/status").json()
         self.assertFalse(status["installed"])
         self.assertFalse(status["can_create"])
+        self.assertNotIn("binding_key", status)
         self.assertIn("not installed", status["blocked_reason"])
         self.assertEqual(
             [(item["name"], item["url"]) for item in status["requirements"]],
@@ -399,9 +400,12 @@ class DashboardRouteTests(DashboardRouteCase):
     def test_inspection_guides_panel_suggestions_for_the_exact_reviewed_scope(self):
         self.turn_on()
         self.catalog = INSPECTION_CATALOG
+        readiness = self.client.get("/api/dashboards/status").json()
+        self.assertTrue(readiness["can_inspect"])
         proposal = self.client.post("/api/dashboards/propose", json={"report_name": REPORT_NAME}).json()["proposal"]
         self.assertTrue(proposal["source_inspection_available"])
         key = proposal["binding_key"]
+        self.assertEqual(readiness["binding_key"], key)
         search = "search index=contoso_web  | stats avg(duration) AS latency_ms"
         scope = {
             "source": {"kind": "spl", "query": search},

@@ -3574,6 +3574,22 @@
         "This compares recorded counts for this index alone. Verify the search windows and access before interpreting a cause."
       ];
     }
+    function assessReplay(claims, receipt) {
+      const [first, second] = claims;
+      if (!receipt || receipt.workspace !== first.workspace || receipt.index !== first.index || receipt.first !== first.timestamp || receipt.second !== second.timestamp || receipt.mode !== "replay" || !Array.isArray(receipt.checks)) return null;
+      const plan = [1, 0].filter((i) => Number.isSafeInteger(claims[i].count) && claims[i].window && !claims[i].untyped);
+      if (!plan.length || receipt.planned !== plan.length || !receipt.checks.length || receipt.checks.length > plan.length) return null;
+      const result = [];
+      for (const [n, check] of receipt.checks.entries()) {
+        const i = plan[n], claim = claims[i];
+        if (!check || check.side !== (i ? "later" : "earlier") || !sameFields(check.window, claim.window) || check.expected !== claim.count || check.observed !== null && (!Number.isSafeInteger(check.observed) || check.observed < 0)) return null;
+        const state = check.observed === null ? "unconfirmed" : check.observed === claim.count ? "matched" : "different";
+        if (check.state !== state || state !== "matched" && n !== receipt.checks.length - 1) return null;
+        result.push({ i, state, observed: check.observed, window: check.window });
+      }
+      if (result.length !== plan.length && result.at(-1).state === "matched") return null;
+      return result;
+    }
     const art = {
       home: "M3 3h18v18H3z M3 9h18 M10 9v12",
       chat: "M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5",
@@ -3732,6 +3748,144 @@
       if (total <= size) return null;
       return /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-pages" }, /* @__PURE__ */ React.createElement(Action, { disabled: !page, onClick: () => turn(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("span", null, page * size + 1, "–", Math.min((page + 1) * size, total), " of ", number(total)), /* @__PURE__ */ React.createElement(Action, { disabled: (page + 1) * size >= total, onClick: () => turn(page + 1) }, "Next"));
     }
+    function Connections({ request, workspace, actions: actions2, privacy, stamps }) {
+      const [check, update] = useState2(null);
+      const coverage = actions2.reportCoverage;
+      const checked = (check == null ? void 0 : check.state) === "checked";
+      const pending = (check == null ? void 0 : check.state) === "checking";
+      async function verify() {
+        update({ state: "checking" });
+        try {
+          const r = await request("/api/discovery/services", { method: "POST", cache: "no-store" });
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (data.workspace !== workspace) throw Error();
+          update(data);
+        } catch {
+          update({ state: "unavailable" });
+        }
+      }
+      const freshness = (check == null ? void 0 : check.freshness) === "missing" ? "Tools missing" : (check == null ? void 0 : check.freshness) === "ready" ? check.freshness_enabled ? "Ready" : "Module off" : "Unconfirmed";
+      const services = [
+        ["Discovery", (check == null ? void 0 : check.core) === "listed" ? "Core tools listed" : "Check required tools", actions2.discovery],
+        ["Companion", (check == null ? void 0 : check.dependencies) ? "Dependencies listed" : "Dependencies unavailable", actions2.investigate],
+        ["Index Freshness", freshness, actions2.modules],
+        ["Constellation", (check == null ? void 0 : check.constellation) === "listed" ? check.inspect ? "Create, Status and Inspect listed" : "Create and Status listed" : (check == null ? void 0 : check.constellation) === "missing" ? "Tools missing" : "Check tool versions", actions2.dashboards]
+      ];
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Active Splunk connection"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, actions2.host || "No server configured"), actions2.access && actions2.host && /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: pending || !!actions2.changing, onClick: verify }, pending ? "Checking…" : "Check MCP tools")), /* @__PURE__ */ React.createElement("p", null, "Refresh the tool list and check the signed-in Splunk identity. This runs no event searches and creates no dashboards."), /* @__PURE__ */ React.createElement("div", { role: "status" }, checked && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, check.tools, " tools"), " · ", check.identity_verified ? "Splunk identity confirmed" : "Identity unconfirmed"), /* @__PURE__ */ React.createElement("div", { className: "d4-service-grid" }, services.map(([name, detail, fn]) => /* @__PURE__ */ React.createElement("button", { key: name, disabled: !fn, onClick: fn }, /* @__PURE__ */ React.createElement("b", null, name), /* @__PURE__ */ React.createElement("small", null, detail)))), /* @__PURE__ */ React.createElement("small", null, "Listing a tool does not guarantee permission to run it. Check authoring separately in Dashboards.")), check && !checked && !pending && /* @__PURE__ */ React.createElement("p", null, check.state === "tls" ? "Verified HTTPS is required." : check.state === "token" ? "Save an MCP token first." : "Could not verify this connection. Check Settings and try again."))), /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("h2", null, "Evidence on this host"), /* @__PURE__ */ React.createElement("p", null, stamps.length, " saved ", stamps.length === 1 ? "run" : "runs", " · ", coverage ? number(coverage.indexed_files) + " of " + number(coverage.eligible_files) + " eligible report files indexed" : "Knowledge Base coverage unconfirmed"), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Report Library"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.knowledge }, "Knowledge Base")), coverage && actions2.access && /* @__PURE__ */ React.createElement(ReportMatches, { ...{ request, workspace }, open: actions2.report }), /* @__PURE__ */ React.createElement("p", null, "Chat · ", actions2.model, " · ", privacy)), /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("h2", null, actions2.switchProfile ? "Switch connection" : "Assigned connection"), actions2.switchProfile ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Switching changes your reports, Chat, Knowledge Base and available tools. Save unfinished work first."), actions2.profileStatus === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Loading saved connections…"), actions2.profileStatus === "error" && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "Could not load saved connections. Check Settings."), actions2.profileStatus === "ready" && !actions2.profiles.length && /* @__PURE__ */ React.createElement("p", null, "No saved MCP connections yet."), actions2.profiles.map((name) => /* @__PURE__ */ React.createElement("div", { key: name, className: "d4-spread d4-profile" }, /* @__PURE__ */ React.createElement("b", null, name), name === actions2.profile ? /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, "In use") : /* @__PURE__ */ React.createElement(Action, { disabled: !!actions2.changing || pending || actions2.busy, onClick: () => actions2.switchProfile(name) }, actions2.changing === name ? "Switching…" : "Use " + name))), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.settings }, "Manage in Settings")) : /* @__PURE__ */ React.createElement("p", null, "Your administrator manages which Splunk connection is assigned to this account."))));
+    }
+    function ReportMatches({ workspace, request, open }) {
+      var _a;
+      const [query, write] = useState2("index activity");
+      const [result, show] = useState2(null);
+      async function search(event) {
+        event.preventDefault();
+        if ((result == null ? void 0 : result.busy) || !query.trim()) return;
+        show({ busy: true });
+        try {
+          const r = await request("/api/discovery/related-reports", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query })
+          });
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (data.workspace !== workspace || !Array.isArray(data.files)) throw Error();
+          show({ files: data.files });
+        } catch {
+          show({ error: "Retrieval unavailable. Check the Knowledge Base and connection." });
+        }
+      }
+      return /* @__PURE__ */ React.createElement("form", { onSubmit: search }, /* @__PURE__ */ React.createElement("div", { className: "d4-inline d4-fields" }, /* @__PURE__ */ React.createElement("label", null, "Find indexed reports", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          value: query,
+          maxLength: 300,
+          disabled: result == null ? void 0 : result.busy,
+          onChange: (e) => {
+            write(e.target.value);
+            show(null);
+          }
+        }
+      )), /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: !query.trim() || (result == null ? void 0 : result.busy) }, "Search")), /* @__PURE__ */ React.createElement("small", { role: "status" }, (result == null ? void 0 : result.busy) ? "Searching…" : (result == null ? void 0 : result.error) || (!result ? "Search this host’s Knowledge Base without sending a Chat message." : result.files.length ? "Related files from up to six passages. Open a report to verify it." : "No registered report in the top matches.")), (_a = result == null ? void 0 : result.files) == null ? void 0 : _a.map((name) => /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", key: name, onClick: () => open(name) }, name, /* @__PURE__ */ React.createElement(I, { n: "out" }))));
+    }
+    function LiveCheck({ context, claims, workspace, workspaceName, request }) {
+      var _a, _b;
+      const [result, show] = useState2(null);
+      const planned = claims.filter((c) => Number.isSafeInteger(c.count) && !c.untyped && c.window);
+      async function replay() {
+        show({ busy: true });
+        try {
+          const r = await request("/api/discovery/compare/check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ context, mode: "replay", index: claims[0].index, first: claims[0].timestamp, second: claims[1].timestamp })
+          });
+          if (!r.ok) {
+            show({ error: r.status === 409 ? "Refresh the reports and confirm the index is still enabled and accessible." : "Could not confirm the original search. Check the connection and your permissions." });
+            return;
+          }
+          const checks = assessReplay(claims, await r.json());
+          if (!checks || workspace !== claims[0].workspace) throw Error();
+          show({ checks });
+        } catch {
+          show({ error: "No matching reply. Check Splunk before trying again." });
+        }
+      }
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Live verification · ", workspaceName), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Can Splunk reproduce these counts?"), !!planned.length && /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: result == null ? void 0 : result.busy, onClick: replay }, (result == null ? void 0 : result.busy) ? "Checking Splunk…" : "Recheck in Splunk")), /* @__PURE__ */ React.createElement("p", null, planned.length ? "Run up to " + planned.length + " read-only count " + (planned.length === 1 ? "search" : "searches") + " for " + claims[0].index + " using the original UTC windows, latest first. A difference or incomplete reply stops the check." : "No measured event count with an exact search window is available to replay."), planned.length === 1 && /* @__PURE__ */ React.createElement("p", null, "Only the ", when[claims.indexOf(planned[0])].toLowerCase(), " count can be checked."), /* @__PURE__ */ React.createElement("div", { role: "status" }, (result == null ? void 0 : result.error) && /* @__PURE__ */ React.createElement("p", null, result.error), (_a = result == null ? void 0 : result.checks) == null ? void 0 : _a.map((v) => /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-profile", key: v.i }, /* @__PURE__ */ React.createElement("b", null, when[v.i], " · ", v.state === "matched" ? "Count matches" : v.state === "different" ? "Count differs" : "Count unconfirmed"), /* @__PURE__ */ React.createElement("p", null, "Saved ", number(claims[v.i].count), " · Splunk ", v.observed === null ? "unconfirmed" : number(v.observed), " · ", windowLabel2(v.window)))), ((_b = result == null ? void 0 : result.checks) == null ? void 0 : _b.length) < planned.length && /* @__PURE__ */ React.createElement("p", null, "The earlier window was not run.")), /* @__PURE__ */ React.createElement("small", null, "Retention, late arrivals and permissions can change the result. Live checks stay separate from your saved assessments."));
+    }
+    function DashboardStart({ actions: actions2, request }) {
+      var _a, _b;
+      const { dashboardView: view } = actions2;
+      const ready = actions2.canAuthor && ((_a = view.data) == null ? void 0 : _a.can_inspect) && view.data.binding_key;
+      const checking = ["idle", "loading"].includes(view.status);
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, actions2.dashboardSummary), /* @__PURE__ */ React.createElement(Action, { disabled: view.status === "loading", onClick: () => actions2.refreshDashboard({ refresh: true }) }, "Check authoring")), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Start from a report or ask Chat to plan a dashboard. Review the source and panel searches before creating anything." : checking ? "Checking the current connection…" : ((_b = view.data) == null ? void 0 : _b.blocked_reason) || "Check tools and privacy settings before starting a plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), !actions2.canAuthor && !checking && /* @__PURE__ */ React.createElement(Action, { disabled: actions2.busy, onClick: () => actions2.draftDashboard(
+        "Help me design a Splunk dashboard using panel SPL only. Ask me for the source and time range first."
+      ) }, "Draft panel SPL in Chat"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗"))), ready && /* @__PURE__ */ React.createElement(InspectIndex, { key: ready, binding: ready, ...{ actions: actions2, request } }));
+    }
+    function InspectIndex({ binding, actions: actions2, request }) {
+      const [index, pick] = useState2("");
+      const [earliest, range] = useState2("-1h");
+      const [options, list] = useState2([]);
+      const [result, show] = useState2(null);
+      const valid = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$/.test(index);
+      async function inspect(load) {
+        show({ busy: true });
+        const scope = { source: { kind: "index", index }, time_range: { earliest, latest: "now" } };
+        const body = load ? { binding_key: binding } : { binding_key: binding, scope, refresh: true };
+        try {
+          const r = await request(
+            "/api/dashboards/" + (load ? "source-options" : "inspect-source"),
+            { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+          );
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (load) {
+            list(data.options);
+            show({ note: data.options.length + " choices loaded. You can also enter another permitted index." });
+            return;
+          }
+          const p = data.profile;
+          if ((p == null ? void 0 : p.status) === "empty") {
+            show({ note: "No rows in the selected window. Try another range or index." });
+            return;
+          }
+          if ((p == null ? void 0 : p.status) !== "observed" || !sameFields(scope, data.scope)) throw Error();
+          show({ sample: p.sample, fields: p.fields.map((f) => f.name) });
+        } catch {
+          show({ note: "Could not verify this source. Check authoring and the selected connection before retrying." });
+        }
+      }
+      return /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Constellation · read only"), /* @__PURE__ */ React.createElement("h2", null, "Inspect a source before planning"), /* @__PURE__ */ React.createElement("p", null, "Check a bounded sample on this connection. Only field names and sample coverage appear here."), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!(result == null ? void 0 : result.busy), className: "d4-inline d4-fields" }, /* @__PURE__ */ React.createElement("label", null, "Index", /* @__PURE__ */ React.createElement("input", { list: "d4-index-options", maxLength: 120, value: index, onChange: (e) => {
+        pick(e.target.value);
+        show(null);
+      } })), /* @__PURE__ */ React.createElement("datalist", { id: "d4-index-options" }, options.map((name) => /* @__PURE__ */ React.createElement("option", { key: name, value: name }))), /* @__PURE__ */ React.createElement(Action, { onClick: () => inspect(true) }, "List indexes"), /* @__PURE__ */ React.createElement("label", null, "Window", /* @__PURE__ */ React.createElement("select", { value: earliest, onChange: (e) => {
+        range(e.target.value);
+        show(null);
+      } }, ["-15m", "-1h", "-24h", "-7d"].map((t) => /* @__PURE__ */ React.createElement("option", { key: t, value: t }, "Last ", t.slice(1))))), /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!(result == null ? void 0 : result.busy), primary: true, onClick: () => inspect(false) }, "Inspect source")), /* @__PURE__ */ React.createElement("div", { role: "status" }, (result == null ? void 0 : result.busy) ? "Checking Splunk…" : result == null ? void 0 : result.note, (result == null ? void 0 : result.sample) && /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-profile" }, /* @__PURE__ */ React.createElement("b", null, index, " · last ", earliest.slice(1), " · ", result.sample.rows, " sampled rows · ", result.sample.completion, " sample"), /* @__PURE__ */ React.createElement("p", null, result.fields.join(", ") || "No field names confirmed."), /* @__PURE__ */ React.createElement(Action, { icon: "chat", disabled: actions2.busy, onClick: () => actions2.draftDashboard(
+        "Plan a Constellation dashboard for index=" + index + " over the last " + earliest.slice(1) + ". Inspect this source and propose panels supported by its fields."
+      ) }, "Draft request in Chat"))));
+    }
     const outcomes = {
       waiting: "Not rechecked",
       busy: "Reopening report…",
@@ -3812,7 +3966,7 @@
       }
       return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, count(row, i), row.v[i] !== null ? " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, claim.fields ? JSON.stringify(claim.fields, null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(claim.file) }, claim.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", disabled: busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement("select", { value: check.rating || "", disabled: busy, onChange: (e) => patch(i, { rating: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Your assessment…"), judgment.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, disabled: v === "Supported" && state !== "matched" }, v)))), /* @__PURE__ */ React.createElement("small", null, "Support requires a matching numeric count. A recheck clears this assessment."));
     }
-    function Review({ sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent }) {
+    function Review({ sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context }) {
       const [audit, setAudit] = useState2([{}, {}]);
       const [decision, decide] = useState2("");
       const [note, write] = useState2("");
@@ -3951,7 +4105,7 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
       }
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, handoff ? "Shift handoff" : "Supporting records", " · saved evidence"), /* @__PURE__ */ React.createElement("h1", null, row.name), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, describeIndex(row).join(". ")), /* @__PURE__ */ React.createElement("p", null, "These checks verify the saved fields. The original Splunk caller and search permissions are unverified."), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!pending, className: "d4-fields" }, /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Claim, { key: i, ...{ claim, i, row, audit, patch, request, open, workspaceName } }))), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "What should the next shift do?"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", onClick: () => ask("What evidence could challenge this finding?") }, "Challenge in Chat")), /* @__PURE__ */ React.createElement("p", null, openCheck), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { value: decision, onChange: (e) => {
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, handoff ? "Shift handoff" : "Supporting records", " · saved evidence"), /* @__PURE__ */ React.createElement("h1", null, row.name), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, describeIndex(row).join(". ")), /* @__PURE__ */ React.createElement("p", null, "These checks verify the saved fields. The original Splunk caller and search permissions are unverified."), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!pending, className: "d4-fields" }, /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Claim, { key: i, ...{ claim, i, row, audit, patch, request, open, workspaceName } }))), !synthetic && context && /* @__PURE__ */ React.createElement(LiveCheck, { ...{ context, claims, workspace, workspaceName, request } }), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "What should the next shift do?"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", onClick: () => ask("What evidence could challenge this finding?") }, "Challenge in Chat")), /* @__PURE__ */ React.createElement("p", null, openCheck), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { value: decision, onChange: (e) => {
         edit(true);
         decide(e.target.value);
       } }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action…"), actions.map((v) => /* @__PURE__ */ React.createElement("option", { key: v }, v)))), /* @__PURE__ */ React.createElement("label", null, "Reason and next check", /* @__PURE__ */ React.createElement(
@@ -4036,7 +4190,7 @@
         when[i],
         " · ",
         date(s.timestamp)
-      )))), /* @__PURE__ */ React.createElement("p", null, "Requested · ", source.file), !answer ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening the dependency inventory…") : answer.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, answer.error, " ", /* @__PURE__ */ React.createElement(Action, { onClick: () => select(which) }, "Retry")) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(answer.file) }, "Returned · ", answer.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), answer.state === "unavailable" ? /* @__PURE__ */ React.createElement("p", null, "No readable dependency inventory in this report.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, answer.matches.length, " visible matches. ", answer.state === "partial" ? "Coverage is incomplete. " : "", answer.omitted > 0 && answer.omitted + " further matches omitted. ", "Additional references may exist."), answer.matches.slice(page * 10, page * 10 + 10).map((m) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: m.position }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag d4-good" }, row.name), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("span", null, m.via ? "Via " + m.via : "Direct reference"), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, m.name), /* @__PURE__ */ React.createElement("small", null, kind[m.kind] || m.kind, " · ", m.app, m.disabled ? " · disabled" : "", m.gaps > 0 ? " · unresolved references" : ""), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", m.position, "]")))), /* @__PURE__ */ React.createElement(Pages, { total: answer.matches.length, size: 10, ...{ page, turn } })))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => go("records") }, "Review the counts"), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Prepare handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))));
+      )))), /* @__PURE__ */ React.createElement("p", null, "Requested · ", source.file), !answer ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening the dependency inventory…") : answer.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, answer.error, " ", /* @__PURE__ */ React.createElement(Action, { onClick: () => select(which) }, "Retry")) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(answer.file) }, "Returned · ", answer.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), answer.state === "unavailable" ? /* @__PURE__ */ React.createElement("p", null, "No readable dependency inventory in this report.") : /* @__PURE__ */ React.createElement(React.Fragment, null, answer.views && /* @__PURE__ */ React.createElement("p", null, "Dashboard definitions inspected · ", number(answer.views.inspected), " of ", number(answer.views.listed), " listed."), answer.searches_truncated && /* @__PURE__ */ React.createElement("p", null, "The saved search inventory reached a limit. Unlisted searches may also use this index."), /* @__PURE__ */ React.createElement("p", null, answer.matches.length, " visible matches. ", answer.state === "partial" ? "Coverage is incomplete. " : "", answer.omitted > 0 && answer.omitted + " further matches omitted. ", "Additional references may exist."), answer.matches.slice(page * 10, page * 10 + 10).map((m) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: m.position }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag d4-good" }, row.name), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("span", null, m.via ? "Via " + m.via : "Direct reference"), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, m.name), /* @__PURE__ */ React.createElement("small", null, kind[m.kind] || m.kind, " · ", m.app, m.disabled ? " · disabled" : "", m.gaps > 0 ? " · unresolved references" : ""), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", m.position, "]")))), /* @__PURE__ */ React.createElement(Pages, { total: answer.matches.length, size: 10, ...{ page, turn } })))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => go("records") }, "Review the counts"), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Prepare handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))));
     }
     function Prompt({ name, ask, busy = false }) {
       const [value, write] = useState2("");
@@ -4065,7 +4219,7 @@
           return r.json();
         }).then((p) => {
           const data = compareEvidence(p, workspace, pair);
-          if (!controller.signal.aborted) receive({ ...data, sources: p.sources, revisions: p.revisions });
+          if (!controller.signal.aborted) receive({ ...data, sources: p.sources, revisions: p.revisions, context: p.context });
         }).catch(() => {
           if (!controller.signal.aborted) receive({ reason: "The selected records are unavailable. Check the connection and report access." });
         });
@@ -4098,6 +4252,7 @@
           key: row.name,
           ...shared,
           ...{ workspaceName, synthetic, go, independent },
+          context: result.context,
           handoff: screen === "handoff"
         }
       ))));
@@ -4199,9 +4354,15 @@
         ]]
       ];
       return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, menu && /* @__PURE__ */ React.createElement("button", { className: "d4-veil", "aria-label": "Dismiss navigation", onClick: () => rail(false) }), /* @__PURE__ */ React.createElement("aside", { className: "d4-rail" }, /* @__PURE__ */ React.createElement("div", { className: "d4-brand" }, /* @__PURE__ */ React.createElement(Mark, null), "Discovery ", /* @__PURE__ */ React.createElement("small", null, "4.0")), /* @__PURE__ */ React.createElement("button", { className: "d4-workspace", onClick: () => {
-        go("brief");
-        toggle(true);
-      } }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, synthetic ? "Synthetic workspace" : "Report workspace"), /* @__PURE__ */ React.createElement("span", { className: "d4-spread" }, workspaceName, /* @__PURE__ */ React.createElement(I, { n: "down" }))), /* @__PURE__ */ React.createElement("nav", null, sections.map(([title, items]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-navlabel" }, title), items.map(([icon, text, fn]) => fn && /* @__PURE__ */ React.createElement(
+        if (synthetic) {
+          go("brief");
+          toggle(true);
+          return;
+        }
+        rail(false);
+        actions2.closeDock();
+        actions2.connections();
+      } }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, synthetic ? "Synthetic workspace" : "Connections"), /* @__PURE__ */ React.createElement("span", { className: "d4-spread" }, synthetic ? workspaceName : actions2.profile || workspaceName || "Set up MCP", /* @__PURE__ */ React.createElement(I, { n: synthetic ? "down" : "right" })), !synthetic && actions2.host && /* @__PURE__ */ React.createElement("small", null, actions2.host)), /* @__PURE__ */ React.createElement("nav", null, sections.map(([title, items]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-navlabel" }, title), items.map(([icon, text, fn]) => fn && /* @__PURE__ */ React.createElement(
         "button",
         {
           key: text,
@@ -4234,9 +4395,9 @@
         pick([target.earlier, target.later]);
         reload((n) => n + 1);
         go("records");
-      } }), tools && tools !== "decisions4" && /* @__PURE__ */ React.createElement(Destinations, { key: tools, ...{ tools, actions: actions2, modules, summaryRuns, stamps, synthetic } }), /* @__PURE__ */ React.createElement("div", { ref: slots.panels, className: "d4-embedded" })), /* @__PURE__ */ React.createElement("div", { hidden: !chatMode, ref: slots.chat, className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : "") }))));
+      } }), tools === "connections4" && !synthetic && /* @__PURE__ */ React.createElement(Connections, { ...{ request, workspace, actions: actions2, privacy, stamps } }), tools && !["decisions4", "connections4"].includes(tools) && /* @__PURE__ */ React.createElement(Destinations, { key: tools, ...{ tools, actions: actions2, modules, summaryRuns, stamps, synthetic, request } }), /* @__PURE__ */ React.createElement("div", { ref: slots.panels, className: "d4-embedded" })), /* @__PURE__ */ React.createElement("div", { hidden: !chatMode, ref: slots.chat, className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : "") }))));
     }
-    function Destinations({ tools, modules, summaryRuns, stamps, actions: actions2, synthetic }) {
+    function Destinations({ tools, modules, summaryRuns, stamps, actions: actions2, synthetic, request }) {
       const [term, filter] = useState2("");
       const [page, turn] = useState2(0);
       const runs = stamps.filter((s) => label(s).includes(term.trim()) || s.includes(term.trim()));
@@ -4261,7 +4422,7 @@
         const run = summaryRuns.find((s) => s.timestamp === stamp);
         const saved = !!((run == null ? void 0 : run.hasSummary) || (run == null ? void 0 : run.has_summary));
         return /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section d4-spread", key: stamp }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, label(stamp)), /* @__PURE__ */ React.createElement("small", null, saved ? "Saved summary" : "No saved summary")), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.report("v2_intelligence_blueprint_" + stamp + ".json") }, "Read report"), (saved || !synthetic) && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.summary(stamp, { hasSummary: saved }) }, saved ? "Open summary" : "Review generation options")));
-      }), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 10, ...{ page, turn } })), tools === "dashboards4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("h2", null, "Plan a dashboard with Constellation"), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard." : "Authoring is unavailable on this connection. Check the capability and privacy settings, or explore a synthetic four-panel plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗")))), tools === "examples4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Explore an independent synthetic example. Each lesson opens in its own tab with the original data and reusable files."), examples.map(([title, description], i) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Example 0", i + 1), /* @__PURE__ */ React.createElement("h2", null, title), /* @__PURE__ */ React.createElement("p", null, description), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#" + title.toLowerCase(), target: "_blank", rel: "noreferrer" }, "Open ", title, " ↗")))));
+      }), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 10, ...{ page, turn } })), tools === "dashboards4" && !synthetic && /* @__PURE__ */ React.createElement(DashboardStart, { ...{ actions: actions2, request } }), tools === "dashboards4" && synthetic && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("h2", null, "Plan a dashboard with Constellation"), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard." : "Authoring is unavailable on this connection. Check the capability and privacy settings, or explore a synthetic four-panel plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗")))), tools === "examples4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Explore an independent synthetic example. Each lesson opens in its own tab with the original data and reusable files."), examples.map(([title, description], i) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Example 0", i + 1), /* @__PURE__ */ React.createElement("h2", null, title), /* @__PURE__ */ React.createElement("p", null, description), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#" + title.toLowerCase(), target: "_blank", rel: "noreferrer" }, "Open ", title, " ↗")))));
     }
     function ReportFinder({ stamps, open, ask, busy }) {
       const [term, filter] = useState2("");
@@ -7653,6 +7814,10 @@
         loadReports();
         loadV2Artifacts();
       }
+      if (fourActive && workspaceTab === "dashboards4" && !connectionInfo.synthetic_preview) {
+        loadCapabilities();
+        loadDashboardStatus({ refresh: true });
+      }
       if (isCapabilitiesTab) {
         loadCapabilities();
         loadDashboardStatus();
@@ -7927,7 +8092,7 @@
     const closeDiscoveryActionDialog = () => {
       setDiscoveryActionDialog(null);
     };
-    const executeDiscoveryStart = async () => {
+    const executeDiscoveryStart = async (evidenceOnly = false) => {
       var _a2;
       setDiscoveryStatus("starting");
       setMessages([]);
@@ -7944,8 +8109,9 @@
       setDiscoveryLastRunOutcome(null);
       setElapsedTime(0);
       try {
-        const response = await fetch2("/start-discovery", { method: "POST" });
+        const response = await fetch2(evidenceOnly ? "/start-discovery?evidence_only=true" : "/start-discovery", { method: "POST" });
         const result = await response.json();
+        if (!response.ok) throw Error(result.detail || "Could not start discovery.");
         if (result.error) {
           addMessage("error", { message: result.error });
           setDiscoveryStatus("error");
@@ -8036,8 +8202,8 @@
     const confirmDiscoveryAction = async () => {
       const pendingAction = discoveryActionDialog == null ? void 0 : discoveryActionDialog.action;
       closeDiscoveryActionDialog();
-      if (pendingAction === "start") {
-        await executeDiscoveryStart();
+      if (pendingAction === "start" || pendingAction === "evidence") {
+        await executeDiscoveryStart(pendingAction === "evidence");
       } else if (pendingAction === "abort") {
         await executeDiscoveryAbort();
       }
@@ -12577,6 +12743,11 @@ This action cannot be undone.`);
         setMCPProfilesStatus("error");
       }
     };
+    useEffect(() => {
+      if (!fourActive || workspaceTab !== "connections4" || connectionInfo.synthetic_preview || !authStatus) return;
+      if (isCapabilityAdmin) loadMCPConfigs();
+      loadCapabilities();
+    }, [fourActive, workspaceTab, storageScope, !!authStatus, isCapabilityAdmin]);
     const loadMCPConfigIntoSettings = async (name) => {
       var _a2;
       setSwitchingMCPProfile(name);
@@ -16907,6 +17078,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       artifacts: "Discovery",
       reports4: "Report Library",
       capabilities: isCapabilitiesRagView ? ragLibraryFilter === "spl_library" ? "SPL Library" : "Knowledge Base" : "Capabilities",
+      connections4: "Connections",
       decisions4: "Decisions",
       modules4: "Modules",
       summaries4: "Summaries",
@@ -16979,7 +17151,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         pageName: fourPage,
         modules: moduleWorkspaceTabs,
         summaryRuns: groupReportsBySession(reports),
-        tools: ["decisions4", "modules4", "summaries4", "examples4", "dashboards4"].includes(workspaceTab) ? workspaceTab : null,
+        tools: ["connections4", "decisions4", "modules4", "summaries4", "examples4", "dashboards4"].includes(workspaceTab) ? workspaceTab : null,
         account: /* @__PURE__ */ React.createElement("div", { className: "d4-account-tools d4-embedded" }, accountControls),
         dark: isDarkTheme,
         identity: (currentAuthUser == null ? void 0 : currentAuthUser.username) || "Local workspace",
@@ -17002,7 +17174,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           overview: () => setWorkspaceTab("mission"),
           closeDock: () => setIsChatOpen(false),
           chat: (pair) => {
-            if (!isTyping && pair.length === 2 && (isBriefing || !chatReport && connectionInfo.synthetic_preview)) {
+            if (!isTyping && pair.length === 2 && !chatReport && connectionInfo.synthetic_preview) {
               selectChatReport(...pair);
             }
             showChatPage();
@@ -17045,7 +17217,31 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
               filter == null ? void 0 : filter.scrollIntoView({ block: "center" });
             });
           },
+          connections: () => setWorkspaceTab("connections4"),
+          profileStatus: mcpProfilesStatus,
+          profile: effectiveMcpName,
+          host: headerMcpHost,
+          model: headerLlmDisplayLabel,
+          access: canRunLiveModules,
+          changing: switchingMCPProfile,
+          busy: isTyping,
+          profiles: isCapabilityAdmin && mcpProfilesStatus === "ready" ? orderedMCPConfigs.map((p) => p.name) : [],
+          switchProfile: isCapabilityAdmin ? loadMCPConfigIntoSettings : null,
+          reportCoverage: (ragCapability == null ? void 0 : ragCapability.enabled) && (ragIndexSummary == null ? void 0 : ragIndexSummary.report_library),
           dashboards: () => setWorkspaceTab("dashboards4"),
+          dashboardView: dashboardStatus,
+          dashboardSummary,
+          refreshDashboard: loadDashboardStatus,
+          draftDashboard: (prompt) => {
+            if (isTyping) return;
+            selectChatReport("");
+            showChatPage();
+            setChatInput(prompt);
+            requestAnimationFrame(() => {
+              var _a2;
+              return (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
+            });
+          },
           canAuthor: offerDashboard,
           dashboardDetails: () => {
             openCapabilitiesOverview();
@@ -17629,6 +17825,27 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: `fas ${discoverySummaryIsSaved ? "fa-eye" : "fa-magic"} mr-2`, "aria-hidden": "true" }),
         discoverySummaryIsSaved ? "View Summary" : "Summarize"
+      ), fourActive && !connectionInfo.synthetic_preview && canRunLiveModules && headerMcpConnected && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: "rounded-lg border px-4 py-2 text-sm font-medium " + secondaryButtonClass,
+          onClick: () => setDiscoveryActionDialog({
+            action: "evidence",
+            tone: "amber",
+            icon: "fa-database",
+            eyebrow: workspaceLabel,
+            title: "Collect evidence without AI?",
+            summary: "Run read-only Splunk discovery with your current MCP connection.",
+            details: [
+              "Local rules supply patterns and suggestions. No discovery evidence goes to a language model.",
+              "The report is saved to this workspace and indexed if the Knowledge Base is enabled."
+            ],
+            confirmLabel: "Collect evidence",
+            cancelLabel: "Cancel"
+          })
+        },
+        "Collect without AI"
       ), /* @__PURE__ */ React.createElement(
         "button",
         {

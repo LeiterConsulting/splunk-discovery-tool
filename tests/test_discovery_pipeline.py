@@ -786,6 +786,17 @@ class LLMReplyParsingTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_evidence_only_preserves_reports_and_records_disabled_analysis(self):
+        engine = make_engine(FakeSplunkMCP())
+        engine.llm_client = None
+        with tempfile.TemporaryDirectory() as tmp:
+            result = await DiscoveryV2Pipeline(engine, output_root=Path(tmp)).run(StubDisplay(), StubProgress())
+            self.assertEqual(len(result["report_paths"]), 4)
+            self.assertFalse(result["pipeline_errors"])
+            self.assertEqual({key: value["status"] for key, value in result["llm_status"].items()},
+                             dict(patterns="disabled", recommendations="disabled", creative_use_cases="disabled"))
+            self.assertTrue(result["artifact_payload"]["finding_ledger"])
+
     async def run_pipeline(self, llm, fake=None):
         fake = fake or FakeSplunkMCP()
         engine = make_engine(fake, llm=llm)

@@ -1324,6 +1324,9 @@ class DiscoveryEngine:
     async def _notable_patterns_with_fallback(
         self, indexes_list: List[Dict[str, Any]], sourcetypes_list: List[Dict[str, Any]]
     ) -> List[Any]:
+        if self.llm_client is None:
+            self._set_llm_status("patterns", "disabled", fallback_used=True)
+            return self._deterministic_patterns(indexes_list, sourcetypes_list)
         try:
             patterns = await self._identify_notable_patterns({"results": indexes_list}, {"results": sourcetypes_list})
         except Exception as exc:
@@ -1812,6 +1815,9 @@ class DiscoveryEngine:
             List of recommended use cases with priorities and details
         """
         discovery_summary = self._discovery_summary()
+        if self.llm_client is None:
+            self._set_llm_status("recommendations", "disabled", fallback_used=True)
+            return self._build_fallback_recommendations(discovery_summary)
         results = getattr(self, "discovery_results", []) or []
 
         analysis_data = _shrink_for_prompt({
@@ -1935,6 +1941,9 @@ class DiscoveryEngine:
         Returns:
             List of sophisticated use cases that leverage multiple data sources
         """
+        if self.llm_client is None:
+            self._set_llm_status("creative_use_cases", "disabled", fallback_used=True)
+            return self._generate_creative_fallback_use_cases()
         discovery_summary = self._discovery_summary()
         data_source_analysis = self._analyze_data_source_combinations()
 

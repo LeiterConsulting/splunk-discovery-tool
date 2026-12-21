@@ -73,7 +73,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
     </section>
 }
 
-function Review({sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent}) {
+function Review({sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context}) {
     const [audit,setAudit]=useState([{},{}])
     const [decision,decide]=useState('')
     const [note,write]=useState('')
@@ -224,6 +224,7 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
         <fieldset disabled={!!pending} className="d4-fields">
         <div className="d4-columns">{claims.map((claim,i)=>
             <Claim key={i} {...{claim,i,row,audit,patch,request,open,workspaceName}}/>)}</div>
+        {!synthetic&&context&&<LiveCheck {...{context,claims,workspace,workspaceName,request}}/>}
         <section className="d4-card d4-section">
             <div className="d4-spread"><h2>What should the next shift do?</h2>
                 <Action icon="chat" onClick={()=>ask('What evidence could challenge this finding?')}>Challenge in Chat</Action></div>

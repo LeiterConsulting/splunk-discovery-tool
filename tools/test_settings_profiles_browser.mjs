@@ -431,6 +431,21 @@ async function main() {
             await profileCard(page, 'Workspace Alpha').locator('button', { hasText: /^\s*Load\s*$/ }).click();
             await workspaceBadge.filter({ hasText: alpha.scope_label }).waitFor();
             await profileCard(page, 'Workspace Alpha').getByTestId('active-mcp-profile').waitFor();
+            // Switching in 4.x remounts the account-scoped controls while keeping Connections open.
+            await page.goto(baseUrl + '?ui=4');
+            const selector = page.locator('.d4-workspace');
+            await selector.filter({hasText:'Workspace Alpha'}).click();
+            const use = name => page.getByRole('button', {name:'Use Workspace '+name, exact:true});
+            await use('Beta').click();
+            await selector.filter({hasText:'Workspace Beta'}).waitFor();
+            await page.getByRole('button',{name:'Check MCP tools'}).click();
+            await page.getByText('Verified HTTPS is required.').waitFor();
+            await use('Alpha').click();
+            await selector.filter({hasText:'Workspace Alpha'}).waitFor();
+            await use('Beta').waitFor();
+            assert(!await page.getByText('Verified HTTPS is required.').count(), 'Previous checks must clear on switch.');
+            await page.goto(baseUrl);
+
             // Simulate losing the HTTP reply after the server accepted Start. Reload must issue Status only.
             for (const action of ['install', 'enable']) {
                 const result = await page.request.post(new URL('/api/capabilities/index_freshness/' + action, baseUrl).href);

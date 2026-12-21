@@ -6422,6 +6422,10 @@
                     loadReports();
                     loadV2Artifacts();
                 }
+                if (fourActive && workspaceTab === 'dashboards4' && !connectionInfo.synthetic_preview) {
+                    loadCapabilities();
+                    loadDashboardStatus({refresh:true});
+                }
                 if (isCapabilitiesTab) {
                     loadCapabilities();
                     loadDashboardStatus();
@@ -6734,7 +6738,7 @@
                 setDiscoveryActionDialog(null);
             };
 
-            const executeDiscoveryStart = async () => {
+            const executeDiscoveryStart = async (evidenceOnly = false) => {
                 setDiscoveryStatus('starting');
                 setMessages([]);
                 setProgress({ percentage: 0, current_step: 0, total_steps: 0, description: 'Initializing...', eta_seconds: null, eta_method: 'stage_calibrated' });
@@ -6751,9 +6755,10 @@
                 setElapsedTime(0);
 
                 try {
-                    const response = await fetch('/start-discovery', { method: 'POST' });
+                    const response = await fetch(evidenceOnly ? '/start-discovery?evidence_only=true' : '/start-discovery', { method: 'POST' });
                     const result = await response.json();
 
+                    if (!response.ok) throw Error(result.detail || 'Could not start discovery.');
                     if (result.error) {
                         addMessage('error', { message: result.error });
                         setDiscoveryStatus('error');
@@ -6858,8 +6863,8 @@
                 const pendingAction = discoveryActionDialog?.action;
                 closeDiscoveryActionDialog();
 
-                if (pendingAction === 'start') {
-                    await executeDiscoveryStart();
+                if (pendingAction === 'start' || pendingAction === 'evidence') {
+                    await executeDiscoveryStart(pendingAction === 'evidence');
                 } else if (pendingAction === 'abort') {
                     await executeDiscoveryAbort();
                 }
@@ -14258,6 +14263,14 @@
                 }
             };
 
+            // The shell keeps the current tab while a profile switch remounts App.
+            // Reload this account's allowed choices on both initial entry and the new mount.
+            useEffect(() => {
+                if (!fourActive || workspaceTab !== 'connections4' || connectionInfo.synthetic_preview || !authStatus) return;
+                if (isCapabilityAdmin) loadMCPConfigs();
+                loadCapabilities();
+            }, [fourActive, workspaceTab, storageScope, !!authStatus, isCapabilityAdmin]);
+
             const loadMCPConfigIntoSettings = async (name) => {
                 setSwitchingMCPProfile(name);
                 try {
@@ -20317,7 +20330,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                 briefing4:'Briefing', mission:'Overview', chat:'Chat', intelligence:'Findings',
                 investigate:'Investigate', artifacts:'Discovery', reports4:'Report Library',
                 capabilities:isCapabilitiesRagView ? (ragLibraryFilter==='spl_library'?'SPL Library':'Knowledge Base') : 'Capabilities',
-                decisions4:'Decisions', modules4:'Modules', summaries4:'Summaries', dashboards4:'Dashboards', examples4:'How it works',
+                connections4:'Connections', decisions4:'Decisions', modules4:'Modules', summaries4:'Summaries', dashboards4:'Dashboards', examples4:'How it works',
                 'summary-workspace':'Summary',
             }[workspaceTab] || moduleWorkspaceTabs.find(t=>t.isActive)?.label || 'Modules';
             const accountControls = (<>
@@ -20397,7 +20410,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         chatMode={isChatTab ? 'full' : isChatOpen ? 'side' : ''}
                         pageName={fourPage}
                         modules={moduleWorkspaceTabs} summaryRuns={groupReportsBySession(reports)}
-                        tools={['decisions4','modules4','summaries4','examples4','dashboards4'].includes(workspaceTab) ? workspaceTab : null}
+                        tools={['connections4','decisions4','modules4','summaries4','examples4','dashboards4'].includes(workspaceTab) ? workspaceTab : null}
                         account={<div className="d4-account-tools d4-embedded">{accountControls}</div>} dark={isDarkTheme}
                         identity={currentAuthUser?.username || 'Local workspace'}
                         workspace={workspaceKey} synthetic={!!connectionInfo.synthetic_preview}
@@ -20410,7 +20423,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             overview: () => setWorkspaceTab('mission'),
                             closeDock: () => setIsChatOpen(false),
                             chat: pair => {
-                                if (!isTyping && pair.length===2 && (isBriefing || (!chatReport && connectionInfo.synthetic_preview))) {
+                                if (!isTyping && pair.length===2 && !chatReport && connectionInfo.synthetic_preview) {
                                     selectChatReport(...pair);
                                 }
                                 showChatPage();
@@ -20443,7 +20456,22 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     filter?.scrollIntoView({block:'center'});
                                 });
                             },
+                            connections: () => setWorkspaceTab('connections4'),
+                            profileStatus: mcpProfilesStatus,
+                            profile: effectiveMcpName, host: headerMcpHost, model: headerLlmDisplayLabel,
+                            access: canRunLiveModules, changing: switchingMCPProfile, busy: isTyping,
+                            profiles: isCapabilityAdmin && mcpProfilesStatus === 'ready' ? orderedMCPConfigs.map(p=>p.name) : [],
+                            switchProfile: isCapabilityAdmin ? loadMCPConfigIntoSettings : null,
+                            reportCoverage: ragCapability?.enabled && ragIndexSummary?.report_library,
                             dashboards: () => setWorkspaceTab('dashboards4'),
+                            dashboardView: dashboardStatus, dashboardSummary, refreshDashboard: loadDashboardStatus,
+                            draftDashboard: prompt => {
+                                if (isTyping) return;
+                                selectChatReport('');
+                                showChatPage();
+                                setChatInput(prompt);
+                                requestAnimationFrame(()=>chatInputRef.current?.focus());
+                            },
                             canAuthor: offerDashboard,
                             dashboardDetails: () => {openCapabilitiesOverview(); openCapabilityDetail('splunk_dashboards');},
                             modules: () => {loadCapabilities();setWorkspaceTab('modules4');},
@@ -21479,6 +21507,16 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                     {discoverySummaryIsSaved ? 'View Summary' : 'Summarize'}
                                                                 </button>
                                                             )}
+                                                            {fourActive && !connectionInfo.synthetic_preview && canRunLiveModules && headerMcpConnected &&
+                                                                <button type="button" className={'rounded-lg border px-4 py-2 text-sm font-medium '+secondaryButtonClass}
+                                                                    onClick={()=>setDiscoveryActionDialog({
+                                                                        action:'evidence', tone:'amber', icon:'fa-database', eyebrow:workspaceLabel,
+                                                                        title:'Collect evidence without AI?',
+                                                                        summary:'Run read-only Splunk discovery with your current MCP connection.',
+                                                                        details:['Local rules supply patterns and suggestions. No discovery evidence goes to a language model.',
+                                                                            'The report is saved to this workspace and indexed if the Knowledge Base is enabled.'],
+                                                                        confirmLabel:'Collect evidence',cancelLabel:'Cancel'
+                                                                    })}>Collect without AI</button>}
                                                             <button
                                                                 type="button"
                                                                 onClick={startDiscovery}

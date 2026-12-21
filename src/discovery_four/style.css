@@ -217,3 +217,12 @@
     .d4-stage>header .d4-status{display:none}
     .d4-panels>.d4-embedded>div:first-child{padding:12px}
 }
+
+.d4-workspace small{display:block;color:#cee0de;font-size:12px;font-weight:400;margin-top:3px}
+.d4-service-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:18px 0}
+.d4-service-grid button{padding:16px;background:var(--well);text-align:left;border:1px solid var(--line);border-radius:12px}
+.d4-service-grid button:hover{border-color:var(--green)}
+.d4-service-grid small{display:block;margin-top:4px;color:var(--muted)}
+.d4-profile{margin-top:12px;padding:12px;border-radius:10px;background:var(--well)}
+.d4 .d4-inline.d4-fields{align-items:end;min-width:0;margin:16px 0}
+.d4 .d4-inline.d4-fields input{display:block;width:min(210px,100%);padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card)}

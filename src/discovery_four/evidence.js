@@ -117,4 +117,25 @@ function describeIndex(row) {
         'This compares recorded counts for this index alone. Verify the search windows and access before interpreting a cause.']
 }
 
-if (typeof module !== 'undefined') module.exports = {compareEvidence, expectedRecord, assessRecord, describeIndex}
+// Treat a replay independently of the saved evidence. A stopped search cannot verify later steps.
+function assessReplay(claims, receipt) {
+    const [first,second]=claims
+    if (!receipt || receipt.workspace!==first.workspace || receipt.index!==first.index ||
+        receipt.first!==first.timestamp || receipt.second!==second.timestamp || receipt.mode!=='replay' ||
+        !Array.isArray(receipt.checks)) return null
+    const plan=[1,0].filter(i=>Number.isSafeInteger(claims[i].count)&&claims[i].window&&!claims[i].untyped)
+    if(!plan.length || receipt.planned!==plan.length || !receipt.checks.length || receipt.checks.length>plan.length) return null
+    const result=[]
+    for(const [n,check] of receipt.checks.entries()){
+        const i=plan[n], claim=claims[i]
+        if(!check || check.side!==(i?'later':'earlier') || !sameFields(check.window,claim.window) ||
+           check.expected!==claim.count || (check.observed!==null&&(!Number.isSafeInteger(check.observed)||check.observed<0))) return null
+        const state=check.observed===null?'unconfirmed':check.observed===claim.count?'matched':'different'
+        if(check.state!==state || (state!=='matched' && n!==receipt.checks.length-1)) return null
+        result.push({i,state,observed:check.observed,window:check.window})
+    }
+    if(result.length!==plan.length && result.at(-1).state==='matched') return null
+    return result
+}
+
+if (typeof module !== 'undefined') module.exports = {compareEvidence, expectedRecord, assessRecord, describeIndex, assessReplay}

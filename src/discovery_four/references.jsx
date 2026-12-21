@@ -35,6 +35,8 @@ function References({row, sources, revisions, workspace, request, open, go}) {
                 <p role="alert">{answer.error} <Action onClick={()=>select(which)}>Retry</Action></p>:<>
                 <button className="d4-link" onClick={()=>open(answer.file)}>Returned · {answer.file} <I n="out"/></button>
                 {answer.state==='unavailable'?<p>No readable dependency inventory in this report.</p>:<>
+                    {answer.views&&<p>Dashboard definitions inspected · {number(answer.views.inspected)} of {number(answer.views.listed)} listed.</p>}
+                    {answer.searches_truncated&&<p>The saved search inventory reached a limit. Unlisted searches may also use this index.</p>}
                     <p>{answer.matches.length} visible matches. {answer.state==='partial'?'Coverage is incomplete. ':''}
                         {answer.omitted>0&&answer.omitted+' further matches omitted. '}Additional references may exist.</p>
                     {answer.matches.slice(page*10,page*10+10).map(m=><div className="d4-path" key={m.position}>

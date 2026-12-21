@@ -11361,10 +11361,14 @@ async def debug_websocket_endpoint(websocket: WebSocket):
 
 
 @app.post("/start-discovery")
-async def start_discovery(request: Request, background_tasks: BackgroundTasks):
+async def start_discovery(request: Request, background_tasks: BackgroundTasks, evidence_only: bool = False):
     """Start the discovery process in the background."""
     global current_discovery_session
 
+    if evidence_only:
+        _chat_search_context(request)
+        if DISCOVERY_PIPELINE_VERSION != "v2":
+            raise HTTPException(409, "Collection without a model requires the current discovery pipeline.")
     _sync_runtime_state_from_disk()
     scope_info = _build_discovery_scope_metadata(request=request)
     worker_binding = {key: scope_info[key] for key in ("active_mcp_config_name", "clear_runtime_mcp")}
@@ -11384,6 +11388,7 @@ async def start_discovery(request: Request, background_tasks: BackgroundTasks):
                 "runtime_binding": worker_binding,
                 "requested_at": _utcnow_iso(),
                 "pipeline_version": DISCOVERY_PIPELINE_VERSION,
+                "evidence_only": evidence_only,
                 "incognito": incognito_job_payload(incognito_owner(request)),
             },
         )
@@ -11537,6 +11542,7 @@ async def run_discovery(
     *,
     scope_key: Optional[str] = None,
     scope_info: Optional[Dict[str, Any]] = None,
+    evidence_only: bool = False,
 ):
     """Run the complete discovery process with WebSocket updates."""
     display = None
@@ -11592,11 +11598,12 @@ async def run_discovery(
         }
         available_mcp_tools_sorted = sorted(list(available_mcp_tools))
         
-        # Initialize LLM client (cached for performance)
-        llm_client = get_or_create_llm_client(config)
-        display.success("✅ LLM client initialized")
+        if evidence_only and DISCOVERY_PIPELINE_VERSION != "v2":
+            raise ValueError("Collection without a model requires the current pipeline.")
+        llm_client = None if evidence_only else get_or_create_llm_client(config)
+        display.success("Collecting evidence without a model." if evidence_only else "✅ LLM client initialized")
         incognito = current_incognito_session()
-        if incognito is not None and incognito.active:
+        if not evidence_only and incognito is not None and incognito.active:
             display.info("🔒 Incognito mode is on: names are replaced with stand-ins before the AI model sees them.")
         
         # Only a real tools/list result is shared with the engine; with the fallback set it lists tools itself.
@@ -11633,6 +11640,8 @@ async def run_discovery(
             llm_status = v2_result.get("llm_status") if isinstance(v2_result.get("llm_status"), dict) else {}
             pipeline_errors = v2_result.get("pipeline_errors") if isinstance(v2_result.get("pipeline_errors"), list) else []
             discovery_quality = build_discovery_quality(llm_status, pipeline_errors, artifact_payload)
+            if evidence_only:
+                discovery_quality["analysis_mode"] = "evidence_only"
 
             # The pipeline's evidence-weighted score is the one written to the blueprint; keep the UI consistent with it.
             readiness_score = artifact_payload.get("readiness_score")
@@ -12419,6 +12428,14 @@ def inspect_activity_record(request: Request, claim: ActivityRecordRequest):
         snapshot, = _saved_snapshots(directory, claim.timestamp)
         read = chat_comparison.index_references if claim.projection == "references" else chat_comparison.activity_record
         result = read(snapshot, claim.index)
+        if claim.projection == "references" and result["state"] != "unavailable":
+            coverage, _ = inventory_coverage(snapshot.blueprint["object_dependencies"])
+            views = coverage.get("views")
+            if views:
+                result["views"] = {key: views[key] for key in ("listed", "inspected")}
+            steps = snapshot.blueprint.get("discovery_step_status")
+            searches = steps.get("knowledge_objects:saved_searches") if isinstance(steps, dict) else None
+            result["searches_truncated"] = isinstance(searches, dict) and bool(searches.get("truncated"))
     except (ValueError, OSError, RecursionError):
         raise HTTPException(404, detail=chat_reports.UNAVAILABLE) from None
     return JSONResponse({**result, "workspace": scope, "revision": decisions.version(snapshot)},
@@ -12449,6 +12466,7 @@ async def verify_saved_activity(request: Request, check: activity_followup.Check
         )
 
     result = await activity_followup.check_counts(check.index, work, dispatch, guard)
+    result.update(workspace=binding[1], first=check.first, second=check.second, mode=check.mode)
     return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
 
 
@@ -15051,7 +15069,12 @@ async def get_dashboard_status(request: Request, refresh: bool = False):
     """Whether the caller can create dashboards on their Splunk connection, and if not, why."""
     auth_user = require_authenticated_user(request)
     config = resolve_effective_runtime_config(request=request, auth_user=auth_user)
-    view, _binding = await dashboard_readiness(config, auth_user, refresh=refresh)
+    view, binding = await dashboard_readiness(config, auth_user, refresh=refresh)
+    # Let an analyst inspect a source before drafting a plan. The inspection
+    # route rechecks caller, privacy, connection and Splunk identity.
+    if view.get("can_create") and binding and binding.splunk_user:
+        view["binding_key"] = dashboard_binding_key(binding)
+        view["can_inspect"] = supports_source_inspection(await get_connection_tool_catalog(config, wait_seconds=2.0))
     return {"status": "success", **view}
 
 
@@ -15845,6 +15868,62 @@ async def _checked_connection(saved):
     except asyncio.TimeoutError:
         result = {"state": "timeout", "message": "The capability check timed out. Use Troubleshoot to check this server."}
     return result
+
+
+class RelatedReportsRequest(BaseModel, extra="forbid"):
+    query: str = Field(min_length=1, max_length=300)
+
+
+@app.post("/api/discovery/related-reports")
+async def related_reports(request: Request, selection: RelatedReportsRequest):
+    """Use the same scoped retrieval as Chat, then reopen only registered files on this host."""
+    config, binding = _chat_search_context(request)
+    scope = binding[1]
+    directory = request_discovery_dir(request, config)
+    if not selection.query.strip():
+        raise HTTPException(400, "Enter a report topic.")
+    matches = await asyncio.to_thread(
+        capability_manager.get_rag_context, user_message=selection.query.strip(), max_chunks=6, discovery_dir=directory
+    )
+    if _chat_search_context(request)[1] != binding:
+        raise HTTPException(409, "Check the active workspace before searching again.")
+    items = []
+    for chunk in (matches or {}).get("chunks", [])[:6]:
+        metadata = chunk.get("metadata") or {}
+        name = metadata.get("source_name")
+        if (not isinstance(name, str) or metadata.get("source_type") == "knowledge_asset"
+                or name in items or Path(name).name != name):
+            continue
+        try:
+            path = _resolve_accessible_output_artifact_path(name, scope)
+        except HTTPException:
+            continue
+        if path.name == name and path.is_file() and not path.is_symlink() and path.parent.resolve() == directory.resolve():
+            items.append(name)
+    return JSONResponse({"workspace": scope, "files": items}, headers={"Cache-Control": "private, no-store"})
+
+
+@app.post("/api/discovery/services")
+async def check_workspace_services(request: Request):
+    """Check only the effective caller's MCP catalog. Never expose saved profiles or upstream text."""
+    config, binding = _chat_search_context(request)
+    report = await _checked_connection(config.mcp)
+    if _chat_search_context(request)[1] != binding:
+        raise HTTPException(409, "The workspace changed. Check the connection again.")
+    companion = report.get("companion") or {}
+    dashboards = report.get("constellation") or {}
+    return JSONResponse({
+        "workspace": binding[1],
+        "state": report["state"],
+        "identity_verified": bool(report.get("principal")),
+        "tools": report.get("tool_count"),
+        "core": (report.get("core") or {}).get("state"),
+        "dependencies": companion.get("dependencies_listed"),
+        "freshness": companion.get("state"),
+        "freshness_enabled": companion.get("enabled"),
+        "constellation": dashboards.get("state"),
+        "inspect": dashboards.get("inspect"),
+    }, headers={"Cache-Control": "private, no-store"})
 
 
 @app.post("/api/mcp-configs/{name:path}/compare-skills")

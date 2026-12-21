@@ -80,7 +80,8 @@ async def _run_discovery_job(payload: Dict[str, Any]) -> None:
     incognito = web_app.open_incognito_session_for_job(payload, "discovery analysis", runtime_config)
     try:
         with web_app.incognito_session_scope(incognito):
-            await web_app.run_discovery(runtime_config=runtime_config, scope_key=scope_key, scope_info=scope_info)
+            options = {"evidence_only": True} if payload.get("evidence_only") is True else {}
+            await web_app.run_discovery(runtime_config=runtime_config, scope_key=scope_key, scope_info=scope_info, **options)
     finally:
         web_app.finish_incognito_session(incognito)
 
