@@ -485,6 +485,26 @@ class RecordingModel:
 
 
 class ClientTests(_TempStore, unittest.TestCase):
+    def test_citation_format_flag_preserves_masking_and_rejects_text(self):
+        class CitedModel(RecordingModel):
+            async def generate_response(self, messages, *, cited_answer):
+                self.cited_answer = cited_answer
+                return await super().generate_response(messages=messages)
+
+        inner = CitedModel()
+        session = self.store.open_session(owner="o", provider_kind="cloud", scope="global",
+                                          state=IncognitoState(active=True))
+        session.masker.seed({"host": ["web01"]})
+        client = IncognitoLLMClient(inner, lambda: session)
+        messages = [{"role": "user", "content": "Check web01"}]
+        reply = asyncio.run(client.generate_response(messages=messages, cited_answer=True))
+        self.assertIs(inner.cited_answer, True)
+        self.assertNotIn("web01", json.dumps(inner.calls))
+        self.assertIn("web01", reply)
+        with self.assertRaises(IncognitoBlocked):
+            asyncio.run(client.generate_response(messages=messages, cited_answer={"name": "web01"}))
+        self.assertEqual(len(inner.calls), 1)
+
     def test_passthrough_without_incognito(self):
         inner = RecordingModel(reply="plain")
         client = IncognitoLLMClient(inner, lambda: None)

@@ -276,6 +276,37 @@ def relationships(graph, *, review_at=None):
     return rows, limited
 
 
+def _static_exclusion(obj):
+    return (obj.get("inspection") == "unavailable" and obj.get("reason") in ("view_shell", "no_search")
+            and not obj.get("inspected"))
+
+
+def unresolved_views(graph, limit=10):
+    """Point to the original evidence without returning definitions or arbitrary diagnostics."""
+    verified = graph.get("sources", {}).get("views", {}).get("status") == "ok"
+    items = []
+    for position, obj in enumerate(graph["objects"]):
+        if obj.get("kind") != "views" or obj.get("inspected") is True or (verified and _static_exclusion(obj)):
+            continue
+        if not all(isinstance(obj.get(key), str) and len(obj[key]) <= 512 for key in ("app", "name")):
+            continue
+        reason = VIEW_REASONS.get(obj.get("reason")) if verified else None
+        items.append({"position": position, "app": obj["app"], "name": obj["name"],
+                      "reason": reason or "Inspection incomplete"})
+        if len(items) >= limit:
+            break
+    return items
+
+
+def view_breakdown(views):
+    """Only verified Companion reasons can explain a view lacking a static search."""
+    result = {key: views[key] for key in ("listed", "inspected")}
+    reasons = views.get("static_exclusions", {})
+    unresolved = views["listed"] - views["inspected"] - sum(reasons.values())
+    return {**result, "view_shell": reasons.get("view_shell", 0),
+            "no_search": reasons.get("no_search", 0), "unresolved": unresolved}
+
+
 def inventory_coverage(graph):
     # A successful inventory response can still omit app attribution and definitions.
     warnings = []
@@ -310,6 +341,11 @@ def inventory_coverage(graph):
                               if o["kind"] == kind and o.get("reason") in VIEW_REASONS)
             if reasons:
                 coverage[kind]["reasons"] = dict(reasons)
+            if kind == "views":
+                exclusions = Counter(o["reason"] for o in graph["objects"]
+                                     if o["kind"] == kind and _static_exclusion(o))
+                if exclusions:
+                    coverage[kind]["static_exclusions"] = dict(exclusions)
             incomplete = Counter(o.get("inspection", "unavailable") for o in graph["objects"]
                                  if o["kind"] == kind and not o["inspected"])
             if incomplete:
@@ -317,6 +353,11 @@ def inventory_coverage(graph):
     unscoped = sum(c["listed"] - c["scoped"] for c in coverage.values())
     missing = sum(c["listed"] - c["inspected"] for k, c in coverage.items()
                   if k in {"saved_searches", "alerts", "views", "macros", "data_models"})
+    excluded = sum(coverage.get("views", {}).get("static_exclusions", {}).values())
+    if excluded:
+        missing -= excluded
+        warnings.append(f"{excluded} listed {'view has' if excluded == 1 else 'views have'} no static search. "
+                        "Runtime dependencies may still exist.")
     if unscoped:
         warnings.append(f"{unscoped} {'object lacks' if unscoped == 1 else 'objects lack'} an app name. App filters and inferred links may miss consumers.")
     if missing:

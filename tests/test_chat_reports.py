@@ -110,6 +110,7 @@ class SavedReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("16 of 62", reply["response"])
             self.assertIn("78/100. [1]", reply["response"])
             self.assertIn("25.81%). [2]", reply["response"])
+            self.assertIn("Event volume requires counting events", reply["response"])
             self.assertIn("Check the same window again.", reply["response"])
             chunks = reply["capability_usage"][0]["chunks"]
             self.assertEqual(len(chunks), 2)
@@ -136,6 +137,21 @@ class SavedReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("(0%). [2]", reply["response"])
         self.assertNotIn("Invented", reply["response"])
         self.assertIn("couldn’t verify", reply["response"])
+        self.assertIn("Discovery check", reply["response"])
+        self.assertIn("same start and end times", reply["response"])
+        self.assertIn("inconclusive", reply["response"])
+        self.assertEqual(reply["tool_calls"], [])
+        model.assert_awaited_once()
+
+    async def test_followup_never_assumes_legacy_index_types(self):
+        self.snapshot.blueprint["finding_ledger"] = [{"kind": "index", "data": {}}]
+        model = AsyncMock(return_value="")
+        reply = await chat_reports.answer(
+            self.snapshot, "Show inventory and recent activity. Suggest one check.", "", model,
+        )
+        self.assertIn("Confirm the index types", reply["response"])
+        self.assertNotIn("checked event index.", reply["response"])
+        self.assertNotIn("percentage measures", reply["response"])
 
     async def test_missing_or_inconsistent_freshness_never_invents_a_rate(self):
         for status, active, checked in [

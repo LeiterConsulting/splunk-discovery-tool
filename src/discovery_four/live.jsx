@@ -14,12 +14,17 @@ function Connections({request,workspace,actions,privacy,stamps}) {
             update(data)
         } catch {update({state:'unavailable'})}
     }
-    const freshness=check?.freshness==='missing'?'Tools missing':check?.freshness==='ready'?
-        check.freshness_enabled?'Ready':'Module off':'Unconfirmed'
+    const approved=check?.freshness_index_count
+    const freshnessStates={
+        missing:'Tools missing',off:'Pilot off for this user',probe:'Access checks only',
+        no_indexes:'No approved indexes',identity:'Caller unconfirmed',incompatible:'Check tool versions',
+        ready:!check?.freshness_enabled?'Module off':Number.isInteger(approved)?
+            'Ready · '+approved+' approved '+(approved===1?'index':'indexes'):'Ready',
+    }
     const services=[
         ['Discovery',check?.core==='listed'?'Core tools listed':'Check required tools',actions.discovery],
         ['Companion',check?.dependencies?'Dependencies listed':'Dependencies unavailable',actions.investigate],
-        ['Index Freshness',freshness,actions.modules],
+        ['Index Freshness',freshnessStates[check?.freshness]||'Unconfirmed',actions.freshness||actions.modules],
         ['Constellation',check?.constellation==='listed'?check.inspect?'Create, Status and Inspect listed':'Create and Status listed':
             check?.constellation==='missing'?'Tools missing':'Check tool versions',actions.dashboards],
     ]

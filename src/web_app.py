@@ -82,7 +82,7 @@ from capabilities.tools.dashboards import (
     supports_source_inspection,
 )
 from capabilities.tools import dashboard_fit
-from workbench.environment import inventory_coverage
+from workbench.environment import inventory_coverage, unresolved_views, view_breakdown
 from workbench import decisions
 from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
@@ -9548,7 +9548,7 @@ def build_discovery_quality(
         "truncated_steps": truncated_steps,
         "dependency_warnings": dependency_warnings,
         "definition_coverage": definitions,
-        "view_counts": {k: views[k] for k in ("listed", "inspected")} if views else None,
+        "view_counts": view_breakdown(views) if views else None,
         "unsupported_steps": unsupported_steps,
         "pipeline_errors": errors[:10],
         "score_method": score_basis.get("method") or ("evidence_weighted_v1" if payload.get("readiness_score") is not None else "legacy_heuristic"),
@@ -12432,7 +12432,9 @@ def inspect_activity_record(request: Request, claim: ActivityRecordRequest):
             coverage, _ = inventory_coverage(snapshot.blueprint["object_dependencies"])
             views = coverage.get("views")
             if views:
-                result["views"] = {key: views[key] for key in ("listed", "inspected")}
+                result["views"] = view_breakdown(views)
+                result["view_reasons"] = views.get("reasons", {})
+                result["unresolved_views"] = unresolved_views(snapshot.blueprint["object_dependencies"])
             steps = snapshot.blueprint.get("discovery_step_status")
             searches = steps.get("knowledge_objects:saved_searches") if isinstance(steps, dict) else None
             result["searches_truncated"] = isinstance(searches, dict) and bool(searches.get("truncated"))
@@ -15921,6 +15923,7 @@ async def check_workspace_services(request: Request):
         "dependencies": companion.get("dependencies_listed"),
         "freshness": companion.get("state"),
         "freshness_enabled": companion.get("enabled"),
+        "freshness_index_count": companion.get("index_count"),
         "constellation": dashboards.get("state"),
         "inspect": dashboards.get("inspect"),
     }, headers={"Cache-Control": "private, no-store"})
@@ -21530,7 +21533,8 @@ async def _selected_report_turn(
     async def generate(messages):
         try:
             client = get_or_create_llm_client(config)
-            result = await client.generate_response(messages=messages, temperature=0.1, max_tokens=650)
+            options = {"cited_answer": True} if getattr(client, "supports_cited_answer", False) is True else {}
+            result = await client.generate_response(messages=messages, temperature=0.1, max_tokens=650, **options)
             return sanitize_llm_response_text(result) if isinstance(result, str) else ""
         except IncognitoBlocked:
             raise

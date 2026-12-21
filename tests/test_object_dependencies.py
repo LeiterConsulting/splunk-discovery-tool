@@ -11,7 +11,7 @@ from discovery.companion_objects import collect, _read_kind
 from discovery.engine import DiscoveryEngine
 from discovery_dependencies import MAX_VIEW, PAGE_SIZE, TOOL, project, project_detail
 from workbench.comparison import compare_graphs
-from workbench.environment import capture, inspect_report, inventory_coverage, relationships
+from workbench.environment import capture, inspect_report, inventory_coverage, relationships, unresolved_views, view_breakdown
 
 
 def ko(kind, name="report", **data):
@@ -29,6 +29,23 @@ def page(n=1, offset=0):
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_unresolved_views_are_bounded_original_positions_under_verified_scope(self):
+        def view(reason, state):
+            return dict(kind="views", name="Example", app="ops", reason=reason, inspection=state,
+                        inspected=state=="inspected", definition="private")
+        graph = {"sources": {"views": {"status": "ok", "listed": 15}}, "objects": [
+            view("view_shell", "unavailable"), view("no_search", "unavailable"), view(None, "inspected"),
+            view("missing_sources", "partial"), *[view("private", "partial") for _ in range(11)]]}
+        self.assertEqual(view_breakdown(inventory_coverage(graph)[0]["views"]),
+                         {"listed": 15, "inspected": 1, "view_shell": 1, "no_search": 1, "unresolved": 12})
+        entries = unresolved_views(graph)
+        self.assertEqual([entry["position"] for entry in entries], list(range(3, 13)))
+        self.assertEqual(entries[0]["reason"], "Studio source map missing")
+        self.assertNotIn("private", str(entries))
+        graph["sources"]["views"]["status"] = "unverified"
+        self.assertEqual(unresolved_views(graph)[0]["position"], 0)
+        self.assertEqual(view_breakdown(inventory_coverage(graph)[0]["views"])["unresolved"], 14)
+
     def test_nested_acl_and_exact_alert_attribution(self):
         alert = ko("alerts", search="index=orders")
         saved = ko("saved_searches", search="index=orders", acl={"app": "pay"})
@@ -204,6 +221,14 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(compare_graphs(before, after)["counts"], {"coverage": 1})
         self.assertEqual(compare_graphs(after, after)["counts"], {"same": 1})
         self.assertEqual(inventory_coverage(after)[0]["views"]["reasons"], {"View shell without a static search": 1})
+        counts, warnings = inventory_coverage(after)
+        self.assertEqual(view_breakdown(counts["views"]), {
+            "listed": 1, "inspected": 0, "view_shell": 1, "no_search": 0, "unresolved": 0})
+        self.assertTrue(any("no static search" in note for note in warnings))
+        self.assertFalse(any("could not be inspected" in note for note in warnings))
+        self.assertEqual(view_breakdown(inventory_coverage(before)[0]["views"])["unresolved"], 1)
+        after["sources"]["views"]["status"] = "inconsistent"
+        self.assertEqual(view_breakdown(inventory_coverage(after)[0]["views"])["unresolved"], 1)
         self.assertEqual(relationships(after)[0][0]["gaps"], ["View shell without a static search"])
 
     async def test_alerts_require_unique_exact_search_and_complete_lists(self):

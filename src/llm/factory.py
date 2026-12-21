@@ -670,6 +670,10 @@ class LLMClient(Protocol):
 class OpenAIClient:
     """OpenAI API client implementation with intelligent rate limiting."""
 
+    @property
+    def supports_cited_answer(self) -> bool:
+        return self.base_url == "https://api.openai.com/v1" and self.model_capabilities["prefers_responses_api"]
+
     # (base_url, model) -> signature of the request strategy that last succeeded,
     # so later calls skip known-incompatible parameter combinations.
     _preferred_strategies: Dict[tuple, tuple] = {}
@@ -783,7 +787,7 @@ class OpenAIClient:
         return payload
 
     def _build_openai_request_strategies(self, messages: list, max_tokens: int,
-                                         temperature: float) -> list[Dict[str, Any]]:
+                                         temperature: float, *, cited_answer: bool = False) -> list[Dict[str, Any]]:
         strategies = []
         seen = set()
 
@@ -799,6 +803,21 @@ class OpenAIClient:
             else:
                 payload = self._build_chat_payload(messages, max_tokens, temperature, token_key, include_temperature, include_reasoning)
                 endpoint = f"{self.base_url}/chat/completions"
+
+            if cited_answer and self.supports_cited_answer:
+                # The caller still validates these ordinals against the evidence for this turn.
+                shape = {
+                    "name": "cited_answer", "strict": True,
+                    "schema": {"type": "object", "additionalProperties": False,
+                               "required": ["answer", "sources"], "properties": {
+                                   "answer": {"type": "string"},
+                                   "sources": {"type": "array", "items": {"type": "integer"}},
+                               }},
+                }
+                if mode == "responses":
+                    payload["text"] = {"format": {"type": "json_schema", **shape}}
+                else:
+                    payload["response_format"] = {"type": "json_schema", "json_schema": shape}
 
             strategies.append({
                 "mode": mode,
@@ -868,7 +887,8 @@ class OpenAIClient:
             return str(choices[0].get("finish_reason") or "") == "length"
         return False
 
-    async def generate_response(self, prompt: str = None, messages: list = None, max_tokens: int = 1000, temperature: float = 0.7) -> str:
+    async def generate_response(self, prompt: str = None, messages: list = None, max_tokens: int = 1000,
+                                temperature: float = 0.7, *, cited_answer: bool = False) -> str:
         """Generate response using OpenAI API with intelligent rate limiting.
 
         Args:
@@ -902,7 +922,9 @@ class OpenAIClient:
                     "Content-Type": "application/json"
                 }
 
-                request_strategies = self._build_openai_request_strategies(messages, adjusted_max_tokens, temperature)
+                request_strategies = self._build_openai_request_strategies(
+                    messages, adjusted_max_tokens, temperature, cited_answer=cited_answer
+                )
                 retry_loop = False
                 last_error = None
 

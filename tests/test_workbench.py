@@ -121,7 +121,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(quality["dependency_warnings"], result["warnings"])
         self.assertEqual(quality["status"], "complete")
         self.assertEqual(quality["definition_coverage"], "partial")
-        self.assertEqual(quality["view_counts"], {"inspected":0, "listed":1})
+        self.assertEqual(quality["view_counts"], {"inspected":0, "listed":1, "view_shell":0, "no_search":0, "unresolved":1})
         self.assertEqual(web_app.build_discovery_quality({}, [], {})["definition_coverage"], "unknown")
         knowledge = web_app._build_report_knowledge({"blueprint": report}, {})
         self.assertIn("2 objects lack", knowledge["prompt_context_compact"])

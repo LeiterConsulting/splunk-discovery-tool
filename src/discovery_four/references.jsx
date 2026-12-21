@@ -35,7 +35,25 @@ function References({row, sources, revisions, workspace, request, open, go}) {
                 <p role="alert">{answer.error} <Action onClick={()=>select(which)}>Retry</Action></p>:<>
                 <button className="d4-link" onClick={()=>open(answer.file)}>Returned · {answer.file} <I n="out"/></button>
                 {answer.state==='unavailable'?<p>No readable dependency inventory in this report.</p>:<>
-                    {answer.views&&<p>Dashboard definitions inspected · {number(answer.views.inspected)} of {number(answer.views.listed)} listed.</p>}
+                    {answer.views&&<>
+                        <p>Static searches inspected in <b>{number(answer.views.inspected)} of {number(answer.views.listed)} views</b>.
+                            {answer.views.unresolved!=null&&<> {number(answer.views.view_shell)} view shells, {number(answer.views.no_search)} other
+                                definitions without a static search and <b>{number(answer.views.unresolved)} unresolved</b>.</>}</p>
+                        {(answer.views.unresolved>0||Object.keys(answer.view_reasons||{}).length>0)&&<details>
+                            <summary>Review dashboard coverage</summary>
+                            <ul>{Object.entries(answer.view_reasons||{}).map(([reason,count])=>
+                                <li key={reason}>{reason} · {number(count)}</li>)}</ul>
+                            {answer.unresolved_views?.length>0&&<>
+                                <b>Unresolved views in this report · {answer.unresolved_views.length} of {number(answer.views.unresolved)}</b>
+                                <p>These views need review across the report. They may have no connection to this index.</p>
+                                {answer.unresolved_views.map(view=><div className="d4-path" key={view.position}>
+                                    <div><b>{view.name}</b><small>{view.app} · {view.reason}</small>
+                                        <small>object_dependencies.objects[{view.position}]</small></div>
+                                </div>)}
+                            </>}
+                            <p>A view can load searches at runtime. Check its panels and data sources in Splunk before ruling out a dependency.</p>
+                        </details>}
+                    </>}
                     {answer.searches_truncated&&<p>The saved search inventory reached a limit. Unlisted searches may also use this index.</p>}
                     <p>{answer.matches.length} visible matches. {answer.state==='partial'?'Coverage is incomplete. ':''}
                         {answer.omitted>0&&answer.omitted+' further matches omitted. '}Additional references may exist.</p>

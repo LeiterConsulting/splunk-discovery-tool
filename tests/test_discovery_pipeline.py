@@ -334,6 +334,19 @@ class ToolResponseParsingTests(unittest.TestCase):
             self.assertEqual((spec[2]["row_limit"], spec[3]), (expected, expected))
             self.assertEqual(self.engine._knowledge_object_params("views")["row_limit"], expected)
 
+    def test_inventory_page_size_with_default_only(self):
+        for spec, expected in [
+            ({"type": "integer", "default": 10000}, 1000),
+            ({"type": "integer", "default": 100}, 100),
+            ({"type": "integer", "default": 10000, "maximum": 200}, 200),
+            ({"type": "integer", "default": True}, 500),
+            ({"type": "string", "default": 10000}, 500),
+            ({"type": "integer", "default": 10000, "maximum": "bad"}, 500),
+        ]:
+            self.engine._tool_schemas = {"splunk_get_knowledge_objects": {"properties": {"row_limit": spec}}}
+            call = next(s for s in self.engine._overview_call_specs() if s[0] == "knowledge_objects:saved_searches")
+            self.assertEqual((call[2]["row_limit"], call[3]), (expected, expected))
+
     def test_multi_part_content_is_merged(self):
         body = {"jsonrpc": "2.0", "id": 1, "result": {"content": [
             {"type": "text", "text": json.dumps([{"host": "a"}])},

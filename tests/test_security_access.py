@@ -1640,6 +1640,10 @@ class WebAppLocalAuthTests(unittest.TestCase):
             self.assertTrue(response.json()["dependencies"])
             self.assertEqual(response.json()["freshness"], "missing")
             self.assertIn("tenant-a.example.com", check.call_args.args[0].url)
+            check.return_value["companion"].update(state="ready", enabled=True, index_count=2, indexes=["private"])
+            ready = self.client.post(route, headers=headers)
+            self.assertEqual(ready.json()["freshness_index_count"], 2)
+            self.assertNotIn("private", ready.text)
         folder = web_app._discovery_scope_output_dir(scope)
         (folder / "registered.md").write_text("Saved evidence", encoding="utf-8")
         rows = [{"metadata":{"source_name":name}, "snippet":"never returned"}

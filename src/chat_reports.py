@@ -230,8 +230,9 @@ Do not add file names, URLs, citations or tool calls. Discovery adds verified so
         payload["original_question"] = payload.pop("question")
         payload["question"] = (
             "Discovery already displayed the requested numbers and their citations. Complete the answer in two sentences. "
-            "State what remains unknown about current activity and suggest one bounded check for the analyst. "
-            "Omit all figures and do not infer why an index was quiet."
+            "Answer the original question. The index totals measure membership, never event volume. "
+            "State what remains unknown about current activity. Suggest checking a single event index "
+            "over the saved window. Omit figures, log names and field names. Do not infer why an index was quiet."
         )
     return [{"role": "system", "content": instruction}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
 
@@ -255,16 +256,28 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
     advice = ADVICE_VERB.search(question)
     section = _section(question)
     interpret = advice or re.search(r"\b(?:why|how(?! many)|explain|interpret|mitigate|prioritize|which of|implications?)\b", question, re.I)
-    alert_topic = re.search(r"\balerts?\b", question, re.I)
+    firing = re.search(r"\b(?:fire[ds]?|firing|trigger(?:s|ed|ing)?)\b", question, re.I)
+    alert_topic = re.search(r"\balerts?\b", question, re.I) or (
+        firing and re.search(r"\b(?:they|them|those)\b", question, re.I)
+        and re.search(r"\balerts?\b", previous, re.I)
+    )
     alert_fact = None
     if alert_topic:
         alert_fact = ("object_dependencies · alert coverage", alerts.describe(alerts.summary(bp.get("object_dependencies"))))
+    readiness = re.search(r"\b(?:readiness|readiness_score|score|score_basis)\b", question, re.I)
+    other_topic = readiness or re.search(r"\b(?:index(?:es)?|metrics?|freshness)\b", question, re.I)
+    if alert_fact and not other_topic and section in ("", "recommendations") and (firing or advice):
+        # Configuration has no execution records. Keep this check independent
+        # of model guesses about the caller's logs, fields or alert retention.
+        check = ("Choose one alert and check its trigger history in Splunk for the last 24 hours. "
+                 "Match the app and saved search name. A scheduled run alone cannot prove a trigger. "
+                 "If history is unavailable or incomplete, whether it fired remains unknown.")
+        return _answer(snapshot, f"{alert_fact[1]} [1]\n\n**How to check**\n\n{check}", [alert_fact])
     if alert_fact and not section and not interpret and re.search(
         r"\b(?:how many|count|total|coverage|overview|summary|inventory|enabled|disabled|scheduled|active|fired)\b",
         question, re.I,
     ):
         return _answer(snapshot, alert_fact[1] + " [1]", [alert_fact])
-    readiness = re.search(r"\b(?:readiness|readiness_score|score|score_basis)\b", question, re.I)
     explain_score = readiness and re.search(r"\b(?:why|explain|basis|score_basis|breakdown|calculated)\b", question, re.I)
     if not section and not advice and explain_score:
         basis = _score_basis(bp)
@@ -304,11 +317,10 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
     # only one of them in its advice. Avoid unrelated search titles matching "inventory".
     aggregate = readiness or re.search(r"\b(?:inventory|index count|total indexes)\b", question, re.I)
     recorded = ""
-    if advice and alert_fact and not freshness and not explain_score and section in ("", "recommendations"):
-        evidence = [alert_fact]
-        recorded = f"{alert_fact[1]} [1]"
-    elif advice and freshness and aggregate and not explain_score and section in ("", "recommendations"):
+    if advice and freshness and aggregate and not explain_score and section in ("", "recommendations"):
         recorded = f"{facts} [1]\n\n{freshness[1]} [{evidence.index(freshness) + 1}]"
+        if not legacy_untyped(bp):
+            recorded += " The percentage measures the share of checked event indexes with data. Event volume requires counting events."
         if alert_fact:
             recorded += f"\n\n{alert_fact[1]} [2]"
     else:
@@ -336,6 +348,12 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
     except (ValueError, KeyError, TypeError):
         pass
     if recorded:
-        return _answer(snapshot, f"{recorded}\n\nI couldn’t verify a follow-up recommendation.", evidence)
+        # An invalid provider response cannot add claims or choose a different scope.
+        check = ("Confirm the index types before interpreting activity in this report."
+                 if legacy_untyped(bp) else
+                 "Choose one checked event index. Compare its saved event count with a count in Splunk "
+                 "for the same start and end times. If either count is missing, the comparison is inconclusive.")
+        return _answer(snapshot, f"{recorded}\n\nI couldn’t verify a model recommendation.\n\n"
+                       f"**Discovery check**\n\n{check}", evidence)
     return _answer(snapshot, "I couldn’t verify an interpretation. Here are the closest saved passages.\n\n" +
                    "\n".join(f"- {text} [{i}]" for i, (_, text) in enumerate(evidence[:3], 1)), evidence[:3])

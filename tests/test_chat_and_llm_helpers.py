@@ -111,6 +111,22 @@ class OpenAIModelHelperTests(unittest.TestCase):
         self.assertFalse(legacy["prefers_responses_api"])
         self.assertFalse(legacy["reasoning"])
 
+    def test_citation_schema_is_opt_in_and_scoped_to_supported_openai_endpoints(self):
+        messages = [{"role": "user", "content": "Explain the evidence."}]
+        client = OpenAIClient(api_key="test-key", model="gpt-6-luna")
+        for strategy in client._build_openai_request_strategies(messages, 650, 0.1, cited_answer=True):
+            payload = strategy["payload"]
+            shape = (payload["text"]["format"] if strategy["mode"] == "responses"
+                     else payload["response_format"]["json_schema"])
+            self.assertTrue(shape["strict"])
+            self.assertEqual(shape["schema"]["required"], ["answer", "sources"])
+            self.assertFalse(shape["schema"]["additionalProperties"])
+            self.assertEqual(shape["schema"]["properties"]["sources"]["items"]["type"], "integer")
+        custom = OpenAIClient(api_key="test-key", model="gpt-6-luna", endpoint_url="https://example.test/v1")
+        for adapter, requested in [(client, False), (custom, True)]:
+            for strategy in adapter._build_openai_request_strategies(messages, 650, 0.1, cited_answer=requested):
+                self.assertFalse({"response_format", "text"} & strategy["payload"].keys())
+
     def test_responses_payload_keeps_assistant_phase_and_chat_payload_drops_it(self):
         client = OpenAIClient(api_key="test-key", model="gpt-6-luna")
         messages = client._normalize_messages([

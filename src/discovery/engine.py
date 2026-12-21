@@ -966,6 +966,10 @@ class DiscoveryEngine:
         props = schema.get("properties")
         spec = props.get("row_limit") if isinstance(props, dict) else None
         limit = spec.get("maximum") if isinstance(spec, dict) else None
+        # Some gateways advertise an integer page size but no maximum. Request
+        # at most that page, still bounded by Discovery's own inspection cap.
+        if isinstance(spec, dict) and "maximum" not in spec and spec.get("type") == "integer":
+            limit = spec.get("default")
         if type(limit) is int and limit > 0:
             return min(1000, limit)
         return ROW_LIMITS[surface]

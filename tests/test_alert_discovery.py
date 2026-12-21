@@ -112,6 +112,21 @@ class AlertTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(e._step_status["knowledge_objects:alerts"]["metadata"], "inconsistent")
         self.assertEqual(e.dependency_inventory, {})
 
+    async def test_alert_firings_require_separate_history_even_on_followup(self):
+        e, candidates = await collect([saved(1, threshold=True)], [])
+        later = Snapshot("20260102_000000", "new.json", report(e, candidates), False)
+        generate = AsyncMock()
+        for question, prior in [("Suggest how to check alert activity", ""),
+                                ("Recommend a check for these alerts", ""),
+                                ("Did those alerts all fire?", ""),
+                                ("Did they trigger?", "Count the scheduled alerts")]:
+            result = await answer(later, question, prior, generate)
+            self.assertIn("1 alert candidate", result["response"])
+            self.assertIn("last 24 hours", result["response"])
+            self.assertIn("remains unknown", result["response"])
+            self.assertEqual(result["capability_usage"][0]["chunks"][0]["source"], "new.json")
+        generate.assert_not_awaited()
+
     async def test_legacy_comparison_excludes_aliases_and_chat_quotes_report(self):
         e, candidates = await collect([saved(1, threshold=True)], [])
         bp = report(e, candidates)

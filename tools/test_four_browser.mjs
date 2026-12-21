@@ -92,6 +92,11 @@ try {
     await see('Index records · 1');
     await click('Trace dependencies');
     await see('Via Edge request rate');
+    await see('1 of 2 views');
+    await see('1 unresolved');
+    await page.getByText('Review dashboard coverage',{exact:true}).click();
+    await see('Uninspected view');
+    await see('Inspection incomplete');
     await see('Coverage is incomplete.');
     await click('Review the counts');
     await click('Recheck earlier record');

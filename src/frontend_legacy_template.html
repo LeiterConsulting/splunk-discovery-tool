@@ -20475,6 +20475,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             canAuthor: offerDashboard,
                             dashboardDetails: () => {openCapabilitiesOverview(); openCapabilityDetail('splunk_dashboards');},
                             modules: () => {loadCapabilities();setWorkspaceTab('modules4');},
+                            freshness: moduleWorkspaceTabs.find(tab=>tab.id==='index-freshness')?.open,
                             capabilities: openCapabilitiesOverview, settings: openSettings,
                             examples: () => setWorkspaceTab('examples4'),
                         }}/>}
