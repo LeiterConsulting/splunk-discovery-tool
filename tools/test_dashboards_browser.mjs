@@ -548,6 +548,14 @@ async function main() {
             'The card should explain that an existing Constellation installation may need an MCP-enabled build.');
         await snap(page, 'capability-potential', card);
 
+        const summary = page.getByTestId('connection-dashboard-summary');
+        const details = summary.getByRole('button', {name: 'Dashboard details'});
+        const detailsPosition = () => details.evaluate(button => {
+            const rect = button.getBoundingClientRect();
+            const container = button.parentElement.getBoundingClientRect();
+            return [rect.x - container.x, rect.y - container.y];
+        });
+        const beforeCheck = await detailsPosition();
         await runCapabilityAction(page, card, 'install');
         await runCapabilityAction(page, card, 'enable');
         await card.locator('[data-capability-action="disable"]').waitFor({ state: 'visible', timeout: 10000 });
@@ -557,10 +565,13 @@ async function main() {
 
         assert((await card.getByTestId('capability-health').innerText()).includes('Tools unavailable'),
             'A locally enabled package must reflect missing tools on the current connection.');
-        assert((await page.getByTestId('connection-dashboard-summary').innerText()).includes('Ask Chat for panel SPL'));
+        assert((await summary.innerText()).includes('Ask Chat for panel SPL'), 'Show the panel SPL fallback at the top.');
+        const afterCheck = await detailsPosition();
+        assert(beforeCheck.every((value, i) => Math.abs(value - afterCheck[i]) < 1),
+            'The Dashboard details target must stay put when the connection status changes.');
         assert(!/installed and ready/i.test(await card.innerText()),
             'The local health message must not contradict the connection badge.');
-        await page.getByTestId('connection-dashboard-summary').getByRole('button', {name: 'Dashboard details'}).click();
+        await details.click();
         const unavailableDetail = page.getByRole('dialog', {name: 'Splunk Dashboards'});
         const statusText = await unavailableDetail.innerText();
         assert(statusText.includes('Tools unavailable') && !/installed and ready|available now/i.test(statusText),

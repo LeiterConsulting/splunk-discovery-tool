@@ -25,6 +25,8 @@ Three simulated analysts identified both dashboard paths. They found the Chat ac
 
 Two fresh profiles then found the approval step and fallback on both connections. Both wanted easier access to dashboard details. One pointed out that “off” could mean either disabled or uninstalled. The final version links directly to dashboard details, distinguishes these local states and reports the object dependency tool independently. A separate read of both MCP catalogs confirmed the tool lists for the same callers. A missing tool in this view cannot establish whether it is installed or available to another user.
 
+A sixth simulated analyst identified both dashboard paths, the dependency tool and the two freshness limitations on both connections. The dashboard details link moved as a check finished. It now precedes the changing text, and the browser regression checks its position across status changes.
+
 The administrator comparison used controlled profiles in API and browser tests. Tests cover permission checks, a stale workspace, preservation of the active profile, unavailable connections, and exclusion of untrusted tool descriptions. Live analyst checks used each connection independently. The exercise does not establish dashboard creation, permissions on any particular index or usability for human operators.
 
 Run `python -m unittest tests.test_connection_skills tests.test_security_access tests.test_example_reuse`, `npm run test:settings-profiles-browser` and `npm run test:dashboards-browser` for local regression coverage. The decision logic accepts only known tasks. Additional MCP tools need reviewed contracts before Discovery can use them.

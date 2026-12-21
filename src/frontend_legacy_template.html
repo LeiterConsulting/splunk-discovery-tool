@@ -21085,9 +21085,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     {!isCapabilitiesRagView && capabilityList.length > 0 && (
                                                         <>
                                                             <p data-testid="connection-dashboard-summary" className={`mt-3 break-words text-sm font-semibold ${headingClass}`}>
-                                                                {workspaceLabel || 'This connection'} · {dashboardSummary}
-                                                                {dashboardCapability && <button type="button" className="ui-link ml-2 underline"
+                                                                {dashboardCapability && <button type="button" className="ui-link mr-2 underline"
                                                                     onClick={() => openCapabilityDetail('splunk_dashboards')}>Dashboard details</button>}
+                                                                {workspaceLabel || 'This connection'} · {dashboardSummary}
                                                             </p>
                                                             <p data-testid="capabilities-count-summary" className={`mt-1 text-xs ${subtextClass}`}>Local Discovery settings · {capabilityCountSummary}</p>
                                                         </>
