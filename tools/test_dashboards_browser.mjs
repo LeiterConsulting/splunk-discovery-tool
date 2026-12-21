@@ -438,6 +438,10 @@ async function verifyHistoricalChat(page) {
             records:[{recent_event_counts:{web:8}},{recent_event_counts:{web:4}}]}]
     }}), {times:1});
     await pair.getByTestId('pair-0').selectOption(EARLIER_RUN);
+    await pair.getByLabel('Find an index').fill('examp');
+    await pair.getByLabel('Exact name').check();
+    assert(await pair.getByRole('button', {name:'Verify example'}).count() === 0);
+    await pair.getByLabel('Find an index').fill('example');
     await pair.getByRole('button', {name:'Verify example'}).click();
     assert((await pair.innerText()).includes('1 total · 0 up · 1 down · 0 unchanged'));
     assert(await pair.getByTestId('pair-records').evaluate(row => {
@@ -459,6 +463,7 @@ async function verifyHistoricalChat(page) {
     const saved = await pair.getByTestId('pair-records').innerText();
     assert(saved.includes(EARLIER_BLUEPRINT) && saved.includes(OPERATOR_FIXTURE_TIMESTAMP));
     assert(saved.includes('42') && saved.includes('indexes_without_recent_events') && saved.includes('zero unconfirmed'));
+    await pair.getByLabel('Find an index').fill('');
     await pair.getByLabel('Sort changes').selectOption('drop');
     assert((await pair.getByTestId('pair-rows').locator('tbody tr').first().innerText()).includes('-4 events'));
     assert(!(await pair.innerText()).includes('-42 events'), 'Missing counts have no numeric difference.');

@@ -1,4 +1,8 @@
 // Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
+function eventLabel(n) {
+    return Math.abs(n) === 1 ? 'event' : 'events';
+}
+
 function SavedActivityDialog({stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
@@ -54,6 +58,7 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
                     </select>
                 </label>)}
             </div>
+            <p className={muted}>Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC.</p>
             {!valid ? <p className={muted}>Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.</p>
                 : error ? <p role="alert">{error} <button type="button" className={control}
                     onClick={() => {setError(''); retry(n => n+1);}}>Retry</button></p>
@@ -68,6 +73,7 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
 function ActivityEvidence({data, field, control, muted, dark, openReport, ask, request}) {
     const {sources, shared, rows} = data;
     const [query, search] = React.useState('');
+    const [exact, requireExact] = React.useState(false);
     const [filter, choose] = React.useState('all');
     const [page, setPage] = React.useState(0);
     const [expanded, expand] = React.useState(null);
@@ -97,7 +103,8 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
         groups.volume.sort((a,b) => Math.abs(delta(b)) - Math.abs(delta(a)));
         return {all:Object.values(groups).flat(), ...groups};
     }, [rows]);
-    const visible = byState[filter].filter(row => row.name.toLowerCase().includes(query.toLowerCase().trim()));
+    const term = query.trim().toLowerCase();
+    const visible = byState[filter].filter(row => !term || (exact ? row.name.toLowerCase() === term : row.name.toLowerCase().includes(term)));
     if (sort !== 'activity') visible.sort((a,b) => {
         const x = delta(a), y = delta(b);
         if (x == null || y == null) return Number(x == null) - Number(y == null);
@@ -113,7 +120,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
     const count = (active,total) => active + ' of ' + total + ' active (' + (100*active/total).toFixed(2) + '%)';
     const windowLabel = w => w ? w.map(t => new Date(1000*t).toISOString().slice(0,19).replace('T',' ')).join(' – ') + ' UTC'
         : 'Reported 24 hours · exact bounds unavailable';
-    const describe = n => n == null ? 'none reported' : num(n) + ' events';
+    const describe = n => n == null ? 'none reported' : num(n) + ' ' + eventLabel(n);
     const headline = !shared ? 'Index activity could not be verified in both reports'
         : !shared.checked ? 'No indexes were checked in both runs'
         : switches ? (switches === 1 ? 'One shared index changed activity' : switches + ' shared indexes changed activity')
@@ -127,7 +134,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                 {byState.all.slice(0, Math.min(switches, 3)).map(row =>
                     <p key={row.name} className="break-all font-semibold">{row.name} · {describe(row.earlier)} → {describe(row.later)}</p>)}
                 {positive > 0 && <p>Positive counts in both reports · {positive} total · {increases} up · {byState.volume.length-increases} down · {positive-byState.volume.length} unchanged.
-                    {' '}Net change across these indexes only · <strong>{net > 0 ? '+' : ''}{num(net)} events</strong>.</p>}
+                    {' '}Net change across these indexes only · <strong>{net > 0 ? '+' : ''}{num(net)} {eventLabel(net)}</strong>.</p>}
             </>}
             {shared && <p data-testid="pair-coverage">Coverage · {shared.only[0]} checked only earlier, {shared.only[1]} only later.
                 {!!(shared.only[0]+shared.only[1]) && (shared.checked && !switches
@@ -154,6 +161,8 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                 <h3 className="font-semibold mr-auto">Index evidence</h3>
                 <input type="search" className={field + ' w-44 max-w-full'} placeholder="Find an index" aria-label="Find an index"
                     value={query} onChange={e => {search(e.target.value); setPage(0);}}/>
+                <label className="inline-flex gap-1 items-center"><input type="checkbox" checked={exact}
+                    onChange={e => {requireExact(e.target.checked); setPage(0);}}/>Exact name</label>
                 <select aria-label="Filter index changes" value={filter} className={field + ' max-w-full'}
                     onChange={e => {choose(e.target.value); setPage(0);}}>
                     {['all', ...order].map(k => <option key={k} value={k}>{names[k] || 'All indexes'} ({byState[k].length})</option>)}
@@ -165,7 +174,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                     <option value="rise">Largest increase first</option>
                 </select>
             </div>
-            <p className={muted}>Choose Verify to see the saved fields for one index in both reports.</p>
+            <p className={muted}>Choose <strong>Verify</strong> to see saved fields{data.context && ' and run a separate check in Splunk'}.</p>
             <div className="overflow-x-auto">
                 <table className="w-full text-left tabular-nums table-fixed break-words" data-testid="pair-rows">
                     <thead><tr>{['Index','Earlier events','Later events','Change'].map(label =>
@@ -181,7 +190,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                             <td className="p-2">{row.state === 'later_only' ? 'Not checked' : num(row.earlier)}</td><td className="p-2">{row.state === 'earlier_only' ? 'Not checked' : num(row.later)}</td>
                             <td className="p-2">{names[row.state]}
                                 {delta(row) != null && delta(row) !== 0 &&
-                                    <div className="font-semibold">{delta(row) > 0 ? '+' : ''}{num(delta(row))} events</div>}</td>
+                                    <div className="font-semibold">{delta(row) > 0 ? '+' : ''}{num(delta(row))} {eventLabel(delta(row))}</div>}</td>
                         </tr>
                         {expanded === row.name && <tr data-testid="pair-records" ref={records}><td colSpan={4} className={'rounded-lg p-3 ' + tint}>
                             <h4 className="font-semibold break-all">Saved records for {row.name}</h4>
@@ -195,7 +204,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                                         <p>{windowLabel(s.window)}</p>
                                         {!record ? <p>Not checked. No measurement for this index.</p> : <>
                                             <p>{value == null ? 'Listed without recent events. Index type unknown, zero unconfirmed.'
-                                                : value === 0 ? 'Checked event index with zero events.' : num(value) + ' events recorded.'}</p>
+                                                : value === 0 ? 'Checked event index with zero events.' : num(value) + ' ' + eventLabel(value) + ' recorded.'}</p>
                                             <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(record,null,2)}</pre>
                                         </>}
                                     </div>;
@@ -283,7 +292,7 @@ function ActivityFollowup({data,row,control,request,windowLabel,num,dark}) {
                 : result.checks.length === 2 ? 'Both saved counts reproduced' : 'One saved count reproduced'}</strong>
             {result.checks.map(c => <div key={c.side}>
                 <p className="font-medium">{({earlier:'Earlier',later:'Later',current:'Current'})[c.side]} · {windowLabel(c.window)}</p>
-                <p>{c.expected != null && 'Saved ' + num(c.expected) + ' · '}Splunk returned {c.observed == null ? 'no confirmed count' : num(c.observed) + ' events'}{c.reused && ' · Same window reused'}</p>
+                <p>{c.expected != null && 'Saved ' + num(c.expected) + ' · '}Splunk returned {c.observed == null ? 'no confirmed count' : num(c.observed) + ' ' + eventLabel(c.observed)}{c.reused && ' · Same window reused'}</p>
             </div>)}
             {result.planned > result.checks.length && <p>Stopped before the earlier window.</p>}
             {last.state === 'different' && <p>Check for late arrivals, retention or changes in visibility. This difference alone cannot explain the cause.</p>}
