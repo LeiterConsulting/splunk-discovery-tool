@@ -15789,6 +15789,8 @@ async def _checked_connection(saved):
     for key in (freshness.NAME, DASHBOARD_CAPABILITY):
         state = capability_manager.get_capability_state(key)
         local[key] = bool(state.get("installed") and state.get("enabled") and not state.get("restart_required"))
+        if key == freshness.NAME:
+            local["freshness_installed"] = state.get("installed")
 
     async def load_catalog():
         return await get_connection_tool_catalog(SimpleNamespace(mcp=saved), force_refresh=True)

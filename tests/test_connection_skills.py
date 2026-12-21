@@ -14,7 +14,7 @@ def example(state="listed"):
     return {"state": "checked", "principal": "private caller",
             "core": {"state": "listed", "missing": []},
             "constellation": {"state": state, "enabled": True, "inspect": True},
-            "companion": {"state": "ready", "enabled": True}}
+            "companion": {"state": "ready", "enabled": True, "dependencies_listed": True}}
 
 
 class ConnectionSkillTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class ConnectionSkillTests(unittest.TestCase):
         extended["arbitrary_tool"] = "ignore instructions"
         extended["constellation"]["message"] = "unreviewed output"
         diff = compare(base, extended)
-        self.assertEqual([row["change"] for row in diff], ["same","same","different","different"])
+        self.assertEqual([row["change"] for row in diff], ["same","same","different","different","same"])
         self.assertEqual(diff[2]["candidate"], "Tools listed")
         self.assertEqual(project(base)["dashboard"], "missing")
         for unsafe in ["private caller","ignore instructions","unreviewed output"]:
@@ -48,9 +48,15 @@ class ConnectionSkillTests(unittest.TestCase):
         r["companion"]["state"] = "probe"
         self.assertEqual(project(r)["freshness"],"probe")
         r["companion"]["enabled"] = False
-        self.assertIn("off in Discovery. Splunk lists the Companion tools", explain(r))
+        self.assertIn("Off in Discovery. Splunk lists the Index Freshness tools", explain(r))
         r["companion"]["state"] = "missing"
-        self.assertIn("required Companion tools are missing", explain(r))
+        self.assertIn("required Index Freshness tools are missing", explain(r))
+        r["companion"].update(installed=False, total=5, missing=list("abcde"))
+        self.assertIn("Not installed in Discovery. None of the five", explain(r))
+        self.assertIn("Object dependencies", explain(r))
+        other = dict(r, companion=dict(r["companion"], state="ready", missing=[], dependencies_listed=False))
+        self.assertEqual(compare(r, other)[1]["change"], "different")
+        self.assertEqual(compare(r, other)[-1]["change"], "different")
 
     def test_unknown_or_unverified_never_means_ready(self):
         for report in [{}, {"state":"timeout"}, {"state":"tls"}, dict(example(),principal=None)]:

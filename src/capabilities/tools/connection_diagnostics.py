@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 from capabilities.tools import dashboards, index_freshness as freshness
+from discovery_dependencies import TOOL as DEPENDENCIES
 
 CORE = {
     "splunk_get_info": "get_splunk_info",
@@ -54,6 +55,8 @@ async def diagnose(mcp, load_catalog, local):
     constellation.update(enabled=local["splunk_dashboards"], inspect=dashboards.supports_source_inspection(catalog))
     companion = _check(freshness.TOOLS, catalog, freshness.check_schema)
     companion["enabled"] = local[freshness.NAME]
+    companion["installed"] = local.get("freshness_installed")
+    companion["dependencies_listed"] = DEPENDENCIES in catalog["tools"]
     if companion["state"] == "listed":
         if not principal:
             companion.update(state="identity", message=freshness.ERRORS["identity"])

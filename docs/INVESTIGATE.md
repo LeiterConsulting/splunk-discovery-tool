@@ -11,6 +11,7 @@ Open **Chat** with **Latest + live** selected and choose **What can I do here?**
 | Question | What to look for |
 |---|---|
 | Can I search? | A listed search tool means Splunk advertises it to this caller. Access to a specific index still depends on the search. |
+| Can I trace dependencies? | Companion can provide static references from dashboards, macros and data models during discovery. Its dependency tool is separate from the five Index Freshness tools. |
 | Can I check freshness? | The Index Freshness module must be on in Discovery and the Companion must be available to the caller in Splunk. You can still review saved activity with the module off. |
 | Can I make an editable dashboard? | Look for Constellation authoring and whether it can inspect a source. Review the outline before choosing **Create Dashboard**. If the tools are missing, ask for SPL for individual panels. A missing tool alone cannot identify an installation or permissions problem. |
 

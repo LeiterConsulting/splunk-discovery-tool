@@ -560,7 +560,7 @@ async function main() {
         assert((await page.getByTestId('connection-dashboard-summary').innerText()).includes('Ask Chat for panel SPL'));
         assert(!/installed and ready/i.test(await card.innerText()),
             'The local health message must not contradict the connection badge.');
-        await card.getByTitle('View details').click();
+        await page.getByTestId('connection-dashboard-summary').getByRole('button', {name: 'Dashboard details'}).click();
         const unavailableDetail = page.getByRole('dialog', {name: 'Splunk Dashboards'});
         const statusText = await unavailableDetail.innerText();
         assert(statusText.includes('Tools unavailable') && !/installed and ready|available now/i.test(statusText),

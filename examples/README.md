@@ -251,19 +251,19 @@ a Studio view or a Constellation draft.
 
 Run `python3 -B -S src/connection_skills.py` from the repository or `python3 -B -S -m examples.connection_skills` inside the extracted kit. Two synthetic profiles share search and freshness. Only the second lists the required Constellation tools. Change its inspection flag to false to see how planning and inspection differ.
 
-The [standalone example](../src/connection_skills.py) is the same decision logic the app uses. It accepts normalized checks and returns four task labels. The caller supplies verified checks and enforces access. The example needs no server, credentials or model. See the [portable guide](PORTABLE.md) and [tests](../tests/test_connection_skills.py).
+The [standalone example](../src/connection_skills.py) is the same decision logic the app uses. It accepts normalized checks and returns five task labels. The caller supplies verified checks and enforces access. The example needs no server, credentials or model. See the [portable guide](PORTABLE.md) and [tests](../tests/test_connection_skills.py).
 
 ## Export a portable kit
 
-[Download the 3.8.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.8.0/discovery-examples-3.8.0.zip)
+[Download the 3.9.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip)
 or build it from the repository root with Python 3.11 or newer. Use a fresh destination.
 
 ```sh
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.8.0.zip
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.8.0.zip --check
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.9.0.zip
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-3.9.0.zip --check
 ```
 
-The first command creates `dist/discovery-examples-3.8.0.zip` and prints its
+The first command creates `dist/discovery-examples-3.9.0.zip` and prints its
 SHA-256 digest. The second checks that the archive matches the same build on
 your machine. Use `--output path/to/new.zip` for a different destination.
 The [packager](../tools/package_examples.py) includes only the named sources,

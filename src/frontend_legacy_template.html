@@ -3912,12 +3912,16 @@
                         {report.state === 'checked' && <>
                             <p className="mb-2 break-words">TLS verified · {report.principal ? 'Splunk user ' + report.principal : 'Identity unverified'} · {countLabel(report.tool_count, 'tool')}</p>
                             {group('Discovery and chat', report.core)}
+                            {typeof report.companion.dependencies_listed === 'boolean' && <p className="mb-2">
+                                Object dependencies · {report.companion.dependencies_listed ? 'Tool listed' : 'Tool missing'}
+                            </p>}
                             {group('Index Freshness', report.companion, [
                                 report.companion.version && 'Companion ' + report.companion.version,
                                 report.companion.native_tls && 'Local TLS verified',
                                 report.companion.index_count != null && countLabel(report.companion.index_count, 'eligible index', 'eligible indexes'),
                                 report.companion.runtime && report.companion.runtime + 's limit',
-                                report.companion.enabled ? 'Enabled in Discovery' : 'Off in Discovery',
+                                report.companion.installed === false ? 'Not installed in Discovery' :
+                                    report.companion.enabled ? 'Enabled in Discovery' : 'Off in Discovery',
                             ].filter(Boolean).join(' · '))}
                             {group('Constellation', report.constellation,
                                 (report.constellation.inspect ? 'Inspect available' : 'Inspect unavailable') +
@@ -21082,6 +21086,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                         <>
                                                             <p data-testid="connection-dashboard-summary" className={`mt-3 break-words text-sm font-semibold ${headingClass}`}>
                                                                 {workspaceLabel || 'This connection'} · {dashboardSummary}
+                                                                {dashboardCapability && <button type="button" className="ui-link ml-2 underline"
+                                                                    onClick={() => openCapabilityDetail('splunk_dashboards')}>Dashboard details</button>}
                                                             </p>
                                                             <p data-testid="capabilities-count-summary" className={`mt-1 text-xs ${subtextClass}`}>Local Discovery settings · {capabilityCountSummary}</p>
                                                         </>

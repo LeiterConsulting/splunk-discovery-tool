@@ -12,11 +12,13 @@ TASKS = {
     "freshness": "Check index freshness with Companion",
     "dashboard": "Plan an editable dashboard with Constellation",
     "inspect": "Inspect a dashboard source before creating it",
+    "dependencies": "Collect object dependencies during discovery",
 }
 LABELS = {
     "ready": "Ready for review", "listed": "Tools listed", "missing": "Tools missing",
     "off": "Off in Discovery", "incompatible": "Schema mismatch", "probe": "Test mode only",
     "blocked": "Access or setup required", "unknown": "Unverified",
+    "absent": "Not installed in Discovery",
 }
 
 
@@ -45,7 +47,9 @@ def project(report, *, authoring=None):
     for key, name in (("freshness", "companion"), ("dashboard", "constellation")):
         data = report.get(name) or {}
         state = data.get("state")
-        if data.get("enabled") is False:
+        if key == "freshness" and data.get("installed") is False:
+            result[key] = "absent"
+        elif data.get("enabled") is False:
             result[key] = "off"
         elif state in ("missing", "incompatible"):
             result[key] = state
@@ -56,6 +60,9 @@ def project(report, *, authoring=None):
                 result[key] = state
             elif state in {"off", "no_indexes", "denied"}:
                 result[key] = "blocked"
+    dependencies = (report.get("companion") or {}).get("dependencies_listed")
+    if isinstance(dependencies, bool):
+        result["dependencies"] = "listed" if dependencies else "missing"
     view = report.get("constellation") or {}
     if result["dashboard"] in ("ready", "listed"):
         if view.get("inspect") is True:
@@ -67,13 +74,34 @@ def project(report, *, authoring=None):
     return result
 
 
+def _freshness_tools(report):
+    data = report.get("companion") or {}
+    if data.get("state") == "missing":
+        if data.get("total") == 5 and len(data.get("missing") or []) == 5:
+            return "None of the five Index Freshness tools are listed in Splunk."
+        return "Some required Index Freshness tools are missing from this connection."
+    if data.get("state") == "incompatible":
+        return "The Index Freshness tools have incompatible schemas."
+    if data.get("state") in {"ready", "probe", "no_indexes", "listed", "off", "denied"}:
+        return "Splunk lists the Index Freshness tools."
+    return "I couldn’t verify the Index Freshness tools in Splunk."
+
+
+def _label(key, state, report):
+    if key == "freshness" and state in {"off", "absent"}:
+        return LABELS[state] + " · " + _freshness_tools(report)
+    return LABELS[state]
+
+
 def compare(current, candidate):
     """Compare saved profiles without merging their tools, reports or identities."""
     before, after = project(current), project(candidate)
-    return [{"task": title, "current": LABELS[before[key]], "candidate": LABELS[after[key]],
-             "change": ("unknown" if "unknown" in (before[key], after[key]) else
-                        "same" if before[key] == after[key] else "different")}
-            for key, title in TASKS.items()]
+    tasks = []
+    for key, title in TASKS.items():
+        left, right = _label(key, before[key], current), _label(key, after[key], candidate)
+        change = "unknown" if "unknown" in (before[key], after[key]) else "same" if left == right else "different"
+        tasks.append({"task": title, "current": left, "candidate": right, "change": change})
+    return tasks
 
 
 def explain(report, *, authoring=None):
@@ -94,26 +122,22 @@ def explain(report, *, authoring=None):
         else:
             lines.append(f"**Constellation** · {LABELS[state['dashboard']]}. Check the optional Constellation app, MCP registration and authoring access. "
                          "I can still draft panel SPL. Try “Suggest four SPL searches for an ingest dashboard without creating it.”")
+        if state["dependencies"] == "listed":
+            lines.append("**Object dependencies** · Splunk lists the Companion tool for tracing references in dashboards, macros and data models during discovery.")
         if state["freshness"] == "ready":
             lines.append("**Companion** · Open Index Freshness to check an eligible event index with a bounded search. You can return to its progress after a reload.")
-        elif state["freshness"] == "off":
-            remote = (report.get("companion") or {}).get("state")
-            detail = {
-                "missing": "Some required Companion tools are missing from this connection.",
-                "incompatible": "The Companion tools have incompatible schemas.",
-            }.get(remote, "Splunk lists the Companion tools." if remote in {
-                "ready", "probe", "no_indexes", "listed", "off", "denied"
-            } else "I couldn’t verify the Companion tools in Splunk.")
-            lines.append("**Index Freshness** · This module is off in Discovery. " + detail +
+        elif state["freshness"] in {"off", "absent"}:
+            lines.append("**Index Freshness** · " + LABELS[state["freshness"]] + ". " + _freshness_tools(report) +
                          " You can still examine the activity recorded in a saved report.")
         else:
-            lines.append(f"**Companion** · {LABELS[state['freshness']]}. You can still examine the activity recorded in a saved report.")
+            lines.append(f"**Index Freshness** · {LABELS[state['freshness']]}. You can still examine the activity recorded in a saved report.")
     lines.append("This check uses only this connection. It runs no event search and creates no dashboard. Switching connections changes the available tools, reports and Knowledge Base.")
     return "\n\n".join(lines)
 
 
 if __name__ == "__main__":
     base = {"state":"checked", "principal":"example", "core":{"state":"listed", "missing":[]},
-            "companion":{"enabled":True, "state":"ready"}, "constellation":{"enabled":True, "state":"missing"}}
+            "companion":{"enabled":True, "state":"ready", "dependencies_listed":True},
+            "constellation":{"enabled":True, "state":"missing"}}
     extended = {**base, "constellation":{"enabled":True, "state":"listed", "inspect":True}}
     print(json.dumps(compare(base, extended), indent=2))

@@ -344,11 +344,12 @@ class ModuleRouteTests(unittest.TestCase):
         self.assertNotIn(module.STATUS, dict(self.gateway.calls))
 
     def test_diagnostics_are_explicit_read_only_and_do_not_activate(self):
+        from discovery_dependencies import TOOL as dependencies
         self.enable()
         self.manager.save_mcp_config("two", "https://two.example.test/services/mcp", "fixture2", True, activate=False)
         url = "/api/mcp-configs/two/capabilities"
         catalog_data = catalog()
-        catalog_data["tools"].append("splunk_get_user_info")
+        catalog_data["tools"].extend(["splunk_get_user_info", dependencies])
         with patch.object(web_app, "get_connection_tool_catalog", AsyncMock(return_value=catalog_data)) as load:
             r = self.client.post(url)
             self.assertEqual(r.status_code, 200)
@@ -357,6 +358,8 @@ class ModuleRouteTests(unittest.TestCase):
             self.assertTrue(load.call_args.kwargs["force_refresh"])
             self.assertEqual(self.manager.get().active_mcp_config_name, "one")
             self.assertEqual(r.json()["companion"]["state"], "ready")
+            self.assertTrue(r.json()["companion"]["dependencies_listed"])
+            self.assertTrue(r.json()["companion"]["installed"])
             self.assertEqual(r.json()["constellation"]["state"], "missing")
             self.assertEqual([t for t, _ in self.gateway.calls], ["splunk_get_user_info", module.CAPS, module.INDEXES])
             self.assertNotIn("fixture2", r.text)
