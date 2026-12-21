@@ -2,19 +2,17 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Current release](https://img.shields.io/badge/version-3.8.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)
+[![Current release](https://img.shields.io/badge/version-3.8.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.8.0)
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
-**Local review build 3.8.0** adds [targeted checks in Splunk](docs/INVESTIGATE.md#check-a-disputed-count).
+**Current release [3.8.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.8.0)** (December 20, 2026) lets you [recheck a disputed count in Splunk](docs/INVESTIGATE.md#check-a-disputed-count) from two saved reports. Inspect the evidence, replay only the windows that can be verified and see the first disagreement or a fresh count for the last 24 hours.
 
-**Current release [3.7.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0)** (December 20, 2026) lets you [compare two saved reports](docs/INVESTIGATE.md#compare-index-activity) on one Splunk connection. See which indexes reported events in both runs, rank changes in event counts and inspect each saved record. A lower activity percentage can simply mean Discovery checked more indexes.
-
-[Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/splunk-discovery-tool-3.7.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/discovery-examples-3.7.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.7.0/SHA256SUMS)
+[Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.8.0/splunk-discovery-tool-3.8.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.8.0/discovery-examples-3.8.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.8.0/SHA256SUMS)
 
 [Discovery Companion 0.4.6 for Splunk](discovery-companion/README.md) adds caller-scoped dependency evidence and bounded Index Freshness checks. [Constellation](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards from Chat and Report. Both integrations are optional and work independently.
 
-See the [release notes](CHANGELOG.md#370---2026-12-20), [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) and [verification results and limits](docs/QUALIFICATION_3_7.md).
+See the [release notes](CHANGELOG.md#380---2026-12-20), [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) and [verification results and limits](docs/QUALIFICATION_3_8.md).
 
 **Rolling back to 3.5.0?** [Check the SPL Library first](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl). If the same query has different saved time windows, re-saving one on 3.5.0 can overwrite another. Keep those entries read-only until you return to 3.6.0 or later.
 
@@ -87,7 +85,7 @@ git pull
 .\install.ps1 -Restart
 ```
 
-Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the [3.7 upgrade guide](docs/QUALIFICATION_3_7.md#upgrading-and-rolling-back) or see the procedure for [3.5.0 to 3.6.0](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
+Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the [3.8 upgrade guide](docs/QUALIFICATION_3_8.md#upgrading-and-rolling-back) or see the procedure for [3.5.0 to 3.6.0](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
 
 ## ⚙️ First-Time Configuration
 

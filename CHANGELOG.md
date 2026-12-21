@@ -8,13 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Planned
-- Adaptive discovery with context-aware MCP calls and early stopping.
 - Iterative summarization with quality checks.
 
-## [3.8.0] - Local review
+## [3.8.0] - 2026-12-20
 
 ### Added
 - Check one index from Compare reports. Replay the exact recorded windows or request a new count for the last 24 hours. A difference or unconfirmed count stops the replay.
+- [Measure only what the evidence supports](docs/QUALIFICATION_3_8.md). Discovery skips event analytics for complete metric-only inventories and withholds seven-day trends when the daily series is incomplete.
+- Compare reports explains overlapping windows, separates report times from UTC search bounds and supports exact index-name filtering.
 
 ## [3.7.0] - 2026-12-20
 
@@ -833,8 +834,8 @@ Required configuration:
 
 ---
 
-[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.7.0...HEAD
-[3.8.0]: docs/INVESTIGATE.md
+[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.8.0...HEAD
+[3.8.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.8.0
 [3.7.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0
 [3.6.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.6.0
 [3.2.0]: docs/INVESTIGATE.md
