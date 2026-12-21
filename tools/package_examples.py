@@ -15,6 +15,8 @@ DEFAULT_OUTPUT = ROOT / "dist" / "discovery-examples-dev.zip"
 def sources():
     yield "LICENSE", "LICENSE"
     yield "README.md", "examples/PORTABLE.md"
+    yield "examples/connection_skills.py", "src/connection_skills.py"
+    yield "examples/test_connection_skills.py", "tests/test_connection_skills.py"
     yield "show-how-it-works.html", "src/static/show-how-it-works.html"
     for name in (
         "__init__.py", "fixture.py", "web_traffic.py", "walkthrough.py", "challenges.py", "investigation.py",

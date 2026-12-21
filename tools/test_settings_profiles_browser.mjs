@@ -406,6 +406,12 @@ async function main() {
 
             // The fixture is deliberately HTTP. Diagnostics must decline it without changing selection.
             const inactive = profileCard(page, 'Workspace Alpha');
+            await inactive.getByTestId('compare-skills').click();
+            const skills = inactive.getByTestId('skill-comparison');
+            await skills.filter({hasText:'Personal Beta · Unverified'}).waitFor({timeout:10000});
+            assert((await skills.innerText()).includes('Workspace Alpha · Unverified'));
+            assert((await workspaceBadge.innerText()).includes('Personal Beta'));
+            await inactive.getByText('Hide comparison', {exact:true}).click();
             await inactive.getByTestId('check-mcp-capabilities').click();
             await inactive.getByTestId('mcp-capabilities').filter({ hasText: 'No credentials were sent' }).waitFor();
             await page.getByTestId('settings-effective-mcp').filter({ hasText: 'Personal Beta' }).waitFor();

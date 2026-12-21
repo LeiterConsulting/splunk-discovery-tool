@@ -157,6 +157,7 @@ import chat_search
 import spl_cards
 import chat_comparison
 import activity_followup
+import connection_skills
 from chat_agent import (
     CHAT_EVIDENCE_RULES,
     CHAT_PURPOSE,
@@ -15779,6 +15780,11 @@ async def check_saved_mcp_capabilities(request: Request, name: str):
     saved = config_manager.get_mcp_config(name)
     if not saved:
         raise HTTPException(404, "Unknown saved MCP connection.")
+    result = await _checked_connection(saved)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+async def _checked_connection(saved):
     local = {}
     for key in (freshness.NAME, DASHBOARD_CAPABILITY):
         state = capability_manager.get_capability_state(key)
@@ -15791,7 +15797,46 @@ async def check_saved_mcp_capabilities(request: Request, name: str):
         result = await asyncio.wait_for(connection_diagnostics.diagnose(saved, load_catalog, local), timeout=25)
     except asyncio.TimeoutError:
         result = {"state": "timeout", "message": "The capability check timed out. Use Troubleshoot to check this server."}
-    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    return result
+
+
+@app.post("/api/mcp-configs/{name:path}/compare-skills")
+async def compare_mcp_skills(request: Request, name: str):
+    """Compare only the active profile and one explicitly selected saved profile."""
+    require_admin_user(request)
+    config, binding = _chat_search_context(request)
+    current = _mcp_workspace(config)["active_mcp_config_name"]
+    candidate = config_manager.get_mcp_config(name)
+    if not candidate:
+        raise HTTPException(404, "Unknown saved MCP connection.")
+    if not current or current == name:
+        raise HTTPException(409, "Select a different saved profile to compare.")
+    identity = _build_mcp_runtime_identity(SimpleNamespace(mcp=candidate))
+    left, right = await asyncio.gather(_checked_connection(config.mcp), _checked_connection(candidate))
+    active, after = _chat_search_context(request)
+    saved = config_manager.get_mcp_config(name)
+    if (binding != after or _mcp_workspace(active)["active_mcp_config_name"] != current or not saved
+            or _build_mcp_runtime_identity(SimpleNamespace(mcp=saved)) != identity):
+        raise HTTPException(409, "A connection changed. Check both profiles again.")
+    return JSONResponse({"current": current, "candidate": name, "tasks": connection_skills.compare(left, right)},
+                        headers={"Cache-Control":"private, no-store"})
+
+
+async def _connection_guide(config, auth_user):
+    """Use the active connection alone. External descriptions never become prompt text."""
+    if not _chat_search_binding(config, auth_user) or (
+        auth_user and auth_user.get("role") not in {"admin", "analyst"}
+    ):
+        return connection_skills.explain({})
+    report = await _checked_connection(config.mcp)
+    can_create = None
+    if connection_skills.project(report)["dashboard"] == "listed":
+        try:
+            readiness, _ = await asyncio.wait_for(dashboard_readiness(config, auth_user), timeout=25)
+            can_create = readiness.get("can_create") is True
+        except (HTTPException, asyncio.TimeoutError, httpx.HTTPError):
+            pass
+    return connection_skills.explain(report, authoring=can_create)
 
 
 @app.post("/api/mcp-configs/{name:path}/test")
@@ -21449,6 +21494,15 @@ async def chat_with_splunk_logic(
             return {
                 "response": "Choose the saved run under **Source** in Chat, or open **Report Library** and use "
                             "**Ask in Chat**. Then ask again to get the answer and evidence from that run.",
+                "chat_session_id": chat_session_id, "capability_usage": [], "tool_calls": [], "iterations": 0,
+                "follow_on_actions": [], "has_follow_on": False,
+            }
+
+        if connection_skills.requested(safe_message):
+            if status_callback:
+                await status_callback("Checking this connection’s Splunk tools and access", 0, 0.0)
+            return {
+                "response": await _connection_guide(config, auth_user), "connection_guide": True,
                 "chat_session_id": chat_session_id, "capability_usage": [], "tool_calls": [], "iterations": 0,
                 "follow_on_actions": [], "has_follow_on": False,
             }

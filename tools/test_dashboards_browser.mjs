@@ -438,6 +438,7 @@ async function verifyHistoricalChat(page) {
             records:[{recent_event_counts:{web:8}},{recent_event_counts:{web:4}}]}]
     }}), {times:1});
     await pair.getByTestId('pair-0').selectOption(EARLIER_RUN);
+    await pair.getByText('New check only').first().waitFor();
     await pair.getByLabel('Find an index').fill('examp');
     await pair.getByLabel('Exact name').check();
     assert(await pair.getByRole('button', {name:'Verify example'}).count() === 0);

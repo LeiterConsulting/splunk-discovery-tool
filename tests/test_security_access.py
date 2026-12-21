@@ -1553,6 +1553,62 @@ class WebAppLocalAuthTests(unittest.TestCase):
         self.assertTrue(self.client.get("/reports").json()["reports"])
         self.assertEqual(self.client.get(f"/api/capabilities/rag/assets/{asset_id}").status_code, 200)
 
+    def test_admin_compares_skills_without_loading_or_exposing_the_other_profile(self):
+        from tests.test_connection_skills import example
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        scope = self._mcp_scope("tenant-a")
+        activate = self.client.post("/api/mcp-configs/tenant-a/load?target=current")
+        self.assertEqual(activate.status_code, 200)
+        headers = {"X-Discovery-Workspace": scope}
+        api = "/api/mcp-configs/tenant-b/compare-skills"
+        with patch.object(web_app, "_checked_connection", side_effect=[example(),example("missing")]) as check:
+            self.assertEqual(self.client.post(api).status_code, 409)
+            self.assertEqual(self.client.post(api, headers={"X-Discovery-Workspace":"other"}).status_code, 409)
+            check.assert_not_called()
+            r = self.client.post(api, headers=headers)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual([a.args[0].url for a in check.await_args_list],
+                             ["https://tenant-a.example.com/mcp","https://tenant-b.example.com/mcp"])
+            self.assertEqual(r.json()["tasks"][2]["change"],"different")
+            self.assertIn("no-store",r.headers["cache-control"])
+            for field in ("private caller","https","fixture-token"):
+                self.assertNotIn(field, r.text)
+            self.assertEqual(self.client.get("/connection-info").json()["workspace"]["scope_key"],scope)
+
+    def test_guide_uses_only_current_connection_and_respects_historical_mode(self):
+        from tests.test_connection_skills import example
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        self.security_manager.create_user(
+            username="operator", password="AnalystPassword123!", role="analyst", is_enabled=True,
+            require_password_reset=False, mcp_config_name="tenant-a",
+        )
+        self.client.cookies.clear()
+        self.client.post("/api/auth/login", json={"username":"operator","password":"AnalystPassword123!"})
+        scope = self._mcp_scope("tenant-a")
+        question = {"message":"What can you do on this Splunk connection?", "workspace_key":scope}
+        with patch.object(web_app, "_checked_connection", side_effect=[example(),example("missing")]) as check, \
+                patch.object(web_app, "dashboard_readiness", return_value=({"can_create":True},None)) as ready, \
+                patch.object(web_app, "get_or_create_llm_client") as model, \
+                patch.object(web_app, "get_optional_rag_context") as rag, \
+                patch.object(web_app, "execute_mcp_tool_call") as run:
+            self.assertEqual(self.client.post("/api/mcp-configs/tenant-b/compare-skills",
+                                              headers={"X-Discovery-Workspace":scope}).status_code,403)
+            self.client.post("/chat", json={**question, "report_timestamp":"20260101_123456"})
+            check.assert_not_called()
+            reply = self.client.post("/chat", json=question).json()
+            self.assertTrue(reply["connection_guide"])
+            self.assertIn("review the outline",reply["response"])
+            stream = self.client.post("/chat/stream",json=question)
+            self.assertIn("draft panel SPL", stream.text)
+            self.assertNotIn("private caller",stream.text)
+            self.assertNotIn("tenant-b",stream.text)
+            self.assertEqual([a.args[0].url for a in check.await_args_list],["https://tenant-a.example.com/mcp"]*2)
+            ready.assert_awaited_once()
+            for action in (model,rag,run):
+                action.assert_not_called()
+
     def test_comparison_recheck_is_scoped_and_revalidates_saved_evidence(self):
         from tests.test_chat_comparison import snapshot
         self._enable_auth_and_complete_admin_reset()

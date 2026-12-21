@@ -97,9 +97,9 @@ class ReuseTests(unittest.TestCase):
                     else:
                         assert json.loads(output.getvalue())
                 tests = unittest.defaultTestLoader.loadTestsFromNames(
-                    ["examples.recipes.test_recipes", "examples.recipes.test_burst"])
+                    ["examples.recipes.test_recipes", "examples.recipes.test_burst", "examples.test_connection_skills"])
                 result = unittest.TextTestRunner().run(tests)
-                assert result.testsRun == 16 and result.wasSuccessful()
+                assert result.testsRun == 20 and result.wasSuccessful()
             """)
             result = subprocess.run([sys.executable, "-ISB", "-X", "utf8", "-c", script], cwd=root,
                                     capture_output=True, timeout=30, text=True)

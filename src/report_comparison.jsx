@@ -1,8 +1,13 @@
-// Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
 function eventLabel(n) {
     return Math.abs(n) === 1 ? 'event' : 'events';
 }
 
+function replaySides(sources, row) {
+    return sources.flatMap((s,i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null
+        ? [i ? 'later' : 'earlier'] : []);
+}
+
+// Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
 function SavedActivityDialog({stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
@@ -186,7 +191,9 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                                 <button type="button" className="block underline ui-link py-1" aria-expanded={expanded === row.name}
                                     aria-label={(expanded === row.name ? 'Hide records for ' : 'Verify ') + row.name}
                                     onClick={() => expand(expanded === row.name ? null : row.name)}>
-                                    {expanded === row.name ? 'Hide' : 'Verify'}</button></th>
+                                    {expanded === row.name ? 'Hide' : 'Verify'}</button>
+                                {data.context && <span className={'block break-normal text-xs ' + muted}>
+                                    {['New check only', 'One replay', 'Both replayable'][replaySides(sources,row).length]}</span>}</th>
                             <td className="p-2">{row.state === 'later_only' ? 'Not checked' : num(row.earlier)}</td><td className="p-2">{row.state === 'earlier_only' ? 'Not checked' : num(row.later)}</td>
                             <td className="p-2">{names[row.state]}
                                 {delta(row) != null && delta(row) !== 0 &&
@@ -246,8 +253,7 @@ function ActivityFollowup({data,row,control,request,windowLabel,num,dark}) {
         if (result || error) panel.current?.scrollIntoView({block:'nearest'});
     }, [result,error]);
     const [first,second] = data.sources;
-    const replay = data.sources.flatMap((s,i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null
-        ? [i ? 'later' : 'earlier'] : []);
+    const replay = replaySides(data.sources,row);
     const run = async mode => {
         if (pending.current) return;
         const ctl = new AbortController();

@@ -3834,6 +3834,43 @@
         };
 
 
+        function SkillComparison({current, profile, request, dark}) {
+            const [view, setView] = useState(null);
+            const compare = async () => {
+                setView({pending:true});
+                try {
+                    const response = await request('/api/mcp-configs/' + encodeURIComponent(profile) + '/compare-skills',
+                        {method:'POST',cache:'no-store'});
+                    if (!response.ok) throw Error();
+                    const body = await response.json();
+                    if (body.current !== current || body.candidate !== profile) throw Error();
+                    setView(body);
+                } catch {
+                    setView({error:true});
+                }
+            };
+            return <div className="mt-2 text-sm">
+                <button type="button" data-testid="compare-skills" className="font-semibold underline underline-offset-2"
+                    onClick={compare} disabled={view?.pending}>{view?.pending ? 'Checking both connections…' : 'Compare skills with ' + current}</button>
+                {view && !view.pending && <button type="button" className="ml-3 underline" onClick={() => setView(null)}>Hide comparison</button>}
+                {view?.error && <p role="alert">Unable to compare profiles. Check the active connection and try again.</p>}
+                {view?.tasks && <section role="status" data-testid="skill-comparison" className={'mt-2 space-y-2 rounded-lg border p-3 ' +
+                        (dark ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-800')}>
+                    <h4 className="font-semibold">What would change in Chat?</h4>
+                    <p>Only {current} is active. Switching changes the tools, Report Library and Knowledge Base together.</p>
+                    {view.tasks.map(row => <div className="border-t pt-2" key={row.task}>
+                        <p className="font-medium">{row.task}
+                            {row.change === 'different' && <strong className={dark ? 'text-indigo-300' : 'text-indigo-800'}> · Changes</strong>}</p>
+                        <div className="grid sm:grid-cols-2 gap-x-3 break-words">
+                            <span>{current} · {row.current}</span><span>{profile} · {row.candidate}</span>
+                        </div>
+                    </div>)}
+                    <p>Read-only checks. A listed tool still needs permission at run time. No search ran and no dashboard was created.</p>
+                    <p>Use Load to switch, then ask Chat “What can you do here?” for next steps.</p>
+                </section>}
+            </div>;
+        }
+
         function McpCapabilityCheck({ profile, request, dark, formatMissionDateTime }) {
             const [report, setReport] = useState(null);
             const check = async () => {
@@ -16910,7 +16947,7 @@
                 const userMessage = (resolvedOverride || chatInput || '').trim();
                 if (!userMessage) return;
                 const goalIdForRequest = selectedStamp ? '' : (activeChatGoalIdRef.current || '');
-                setChatInput('');
+                if (!options?.connectionGuide) setChatInput('');
                 if (freshContext) {
                     setServerConversationHistory(null);
                 }
@@ -16929,10 +16966,10 @@
                 try {
                     // Use streaming endpoint for real-time status updates
                     // Fresh contextual launches intentionally bypass prior chat state.
-                    const historyToSend = freshContext || selectedStamp
+                    const historyToSend = freshContext || selectedStamp || options?.connectionGuide
                         ? []
                         : (serverConversationHistory ||
-                            chatMessages.slice(-10).map(msg => ({
+                            chatMessages.filter(msg => !msg.connection_guide).slice(-10).map(msg => ({
                                 type: msg.type,
                                 content: msg.content
                             })));
@@ -17005,7 +17042,7 @@
                                             });
                                         }
 
-                                        const mergedFollowOnActions = selectedStamp ? [] : mergeAssistantFollowOnActions(
+                                        const mergedFollowOnActions = selectedStamp || result.connection_guide ? [] : mergeAssistantFollowOnActions(
                                             result.response,
                                             result.follow_on_actions,
                                         );
@@ -17014,6 +17051,7 @@
                                             id: Date.now() + 1,
                                             type: 'assistant',
                                             content: result.response,
+                                            connection_guide: !!result.connection_guide,
                                             report_timestamp: reportStamp(result.report_timestamp) || undefined,
                                             compare_report_timestamp: reportStamp(result.compare_report_timestamp) || undefined,
                                             timestamp: new Date().toISOString(),
@@ -22486,7 +22524,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             <span>{incognitoState.reason === 'policy_unreadable' ? incognitoState.explanation : 'Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.'}</span>
                                         </p>
                                     )}
-                                    {(chatReportOptions.length > 0 || chatReport || compareReport) && (
+                                        {!chatReport && canRunLiveModules && <button type="button" disabled={isTyping}
+                                            data-testid="connection-guide" title="Check this connection without running a search"
+                                            onClick={() => sendChatMessage('What can you do on this Splunk connection?', {connectionGuide:true})}
+                                            className={'mb-2 text-xs font-semibold underline underline-offset-2 disabled:opacity-50 ' + subtextClass}>
+                                            What can I do here?
+                                        </button>}
+                                        {(chatReportOptions.length > 0 || chatReport || compareReport) && (
                                         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                                             {compareReportsButton(chatReport, compareReport)}
                                             <label htmlFor="chat-report-source" className={`font-medium ${subtextClass}`}>Source</label>
@@ -25278,6 +25322,9 @@ ${querySpl}`,
                                                                 </div>
                                                             </div>
                                                             {isCapabilityAdmin && <McpCapabilityCheck formatMissionDateTime={formatMissionDateTime} profile={profile} request={fetch} dark={isDarkTheme} />}
+                                                            {isCapabilityAdmin && !active && effectiveMcpName &&
+                                                                <SkillComparison key={effectiveMcpName + ':' + profile.name} current={effectiveMcpName}
+                                                                    profile={profile.name} request={fetch} dark={isDarkTheme}/>}
                                                         </div>
                                                     );
                                                 })}

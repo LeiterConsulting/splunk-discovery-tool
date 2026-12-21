@@ -2513,6 +2513,35 @@
     tabs[nextIndex].focus();
     tabs[nextIndex].click();
   };
+  function SkillComparison({ current, profile, request, dark }) {
+    const [view, setView] = useState(null);
+    const compare = async () => {
+      setView({ pending: true });
+      try {
+        const response = await request(
+          "/api/mcp-configs/" + encodeURIComponent(profile) + "/compare-skills",
+          { method: "POST", cache: "no-store" }
+        );
+        if (!response.ok) throw Error();
+        const body = await response.json();
+        if (body.current !== current || body.candidate !== profile) throw Error();
+        setView(body);
+      } catch {
+        setView({ error: true });
+      }
+    };
+    return /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-sm" }, /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        "data-testid": "compare-skills",
+        className: "font-semibold underline underline-offset-2",
+        onClick: compare,
+        disabled: view == null ? void 0 : view.pending
+      },
+      (view == null ? void 0 : view.pending) ? "Checking both connections…" : "Compare skills with " + current
+    ), view && !view.pending && /* @__PURE__ */ React.createElement("button", { type: "button", className: "ml-3 underline", onClick: () => setView(null) }, "Hide comparison"), (view == null ? void 0 : view.error) && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "Unable to compare profiles. Check the active connection and try again."), (view == null ? void 0 : view.tasks) && /* @__PURE__ */ React.createElement("section", { role: "status", "data-testid": "skill-comparison", className: "mt-2 space-y-2 rounded-lg border p-3 " + (dark ? "bg-gray-900 text-gray-100" : "bg-white text-gray-800") }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "What would change in Chat?"), /* @__PURE__ */ React.createElement("p", null, "Only ", current, " is active. Switching changes the tools, Report Library and Knowledge Base together."), view.tasks.map((row) => /* @__PURE__ */ React.createElement("div", { className: "border-t pt-2", key: row.task }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, row.task, row.change === "different" && /* @__PURE__ */ React.createElement("strong", { className: dark ? "text-indigo-300" : "text-indigo-800" }, " · Changes")), /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-2 gap-x-3 break-words" }, /* @__PURE__ */ React.createElement("span", null, current, " · ", row.current), /* @__PURE__ */ React.createElement("span", null, profile, " · ", row.candidate)))), /* @__PURE__ */ React.createElement("p", null, "Read-only checks. A listed tool still needs permission at run time. No search ran and no dashboard was created."), /* @__PURE__ */ React.createElement("p", null, "Use Load to switch, then ask Chat “What can you do here?” for next steps.")));
+  }
   function McpCapabilityCheck({ profile, request, dark, formatMissionDateTime }) {
     const [report, setReport] = useState(null);
     const check = async () => {
@@ -3138,6 +3167,9 @@
   function eventLabel(n) {
     return Math.abs(n) === 1 ? "event" : "events";
   }
+  function replaySides(sources, row) {
+    return sources.flatMap((s, i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null ? [i ? "later" : "earlier"] : []);
+  }
   function SavedActivityDialog({ stamps, initial, request, workspace, close, openReport, ask, dark, button, muted }) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
@@ -3348,7 +3380,7 @@
         onClick: () => expand(expanded === row.name ? null : row.name)
       },
       expanded === row.name ? "Hide" : "Verify"
-    )), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "later_only" ? "Not checked" : num(row.earlier)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "earlier_only" ? "Not checked" : num(row.later)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, names[row.state], delta(row) != null && delta(row) !== 0 && /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, delta(row) > 0 ? "+" : "", num(delta(row)), " ", eventLabel(delta(row))))), expanded === row.name && /* @__PURE__ */ React.createElement("tr", { "data-testid": "pair-records", ref: records }, /* @__PURE__ */ React.createElement("td", { colSpan: 4, className: "rounded-lg p-3 " + tint }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold break-all" }, "Saved records for ", row.name), /* @__PURE__ */ React.createElement("p", null, "Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 mt-2" }, sources.map((s, i) => {
+    ), data.context && /* @__PURE__ */ React.createElement("span", { className: "block break-normal text-xs " + muted }, ["New check only", "One replay", "Both replayable"][replaySides(sources, row).length])), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "later_only" ? "Not checked" : num(row.earlier)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "earlier_only" ? "Not checked" : num(row.later)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, names[row.state], delta(row) != null && delta(row) !== 0 && /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, delta(row) > 0 ? "+" : "", num(delta(row)), " ", eventLabel(delta(row))))), expanded === row.name && /* @__PURE__ */ React.createElement("tr", { "data-testid": "pair-records", ref: records }, /* @__PURE__ */ React.createElement("td", { colSpan: 4, className: "rounded-lg p-3 " + tint }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold break-all" }, "Saved records for ", row.name), /* @__PURE__ */ React.createElement("p", null, "Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 mt-2" }, sources.map((s, i) => {
       const record = row.records[i], value = i ? row.later : row.earlier;
       return /* @__PURE__ */ React.createElement("div", { key: s.file, className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("strong", null, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", { className: "text-xs break-all" }, s.file), /* @__PURE__ */ React.createElement("p", null, windowLabel2(s.window)), !record ? /* @__PURE__ */ React.createElement("p", null, "Not checked. No measurement for this index.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, value == null ? "Listed without recent events. Index type unknown, zero unconfirmed." : value === 0 ? "Checked event index with zero events." : num(value) + " " + eventLabel(value) + " recorded."), /* @__PURE__ */ React.createElement("pre", { className: "whitespace-pre-wrap break-all text-xs" }, JSON.stringify(record, null, 2))));
     })), data.context && /* @__PURE__ */ React.createElement(ActivityFollowup, { ...{ data, row, control, request, windowLabel: windowLabel2, num, dark } })))))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", className: "mr-auto " + muted }, visible.length ? page * 10 + 1 + "–" + Math.min(page * 10 + 10, visible.length) + " of " + visible.length : "No matches for this filter"), visible.length > 10 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: !page, onClick: () => setPage(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: page * 10 + 10 >= visible.length, onClick: () => setPage(page + 1) }, "Next"))), /* @__PURE__ */ React.createElement("p", { className: muted }, legacy ? "The table shows the event counts each report recorded." : "Only event indexes with a recorded check are compared.", " An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.")), /* @__PURE__ */ React.createElement("details", { className: "rounded-lg border p-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "How to verify the evidence"), /* @__PURE__ */ React.createElement("p", { className: "mt-2" }, "In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement."), sources.map((s) => /* @__PURE__ */ React.createElement("p", { className: "mt-2 break-all", key: s.file }, s.file, " · ", s.complete ? "Activity counts reconciled" : "Activity not verified"))), ask && /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: ask }, "Use both reports in Chat"));
@@ -3368,7 +3400,7 @@
       if (result || error) (_a = panel.current) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
     }, [result, error]);
     const [first, second] = data.sources;
-    const replay = data.sources.flatMap((s, i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null ? [i ? "later" : "earlier"] : []);
+    const replay = replaySides(data.sources, row);
     const run = async (mode) => {
       var _a;
       if (pending.current) return;
@@ -13728,7 +13760,7 @@ What should we check first? Run the first search that helps.`);
       const userMessage = (resolvedOverride || chatInput || "").trim();
       if (!userMessage) return;
       const goalIdForRequest = selectedStamp ? "" : activeChatGoalIdRef.current || "";
-      setChatInput("");
+      if (!(options == null ? void 0 : options.connectionGuide)) setChatInput("");
       if (freshContext) {
         setServerConversationHistory(null);
       }
@@ -13742,7 +13774,7 @@ What should we check first? Run the first search that helps.`);
         timestamp: (/* @__PURE__ */ new Date()).toISOString()
       }]);
       try {
-        const historyToSend = freshContext || selectedStamp ? [] : serverConversationHistory || chatMessages.slice(-10).map((msg) => ({
+        const historyToSend = freshContext || selectedStamp || (options == null ? void 0 : options.connectionGuide) ? [] : serverConversationHistory || chatMessages.filter((msg) => !msg.connection_guide).slice(-10).map((msg) => ({
           type: msg.type,
           content: msg.content
         }));
@@ -13801,7 +13833,7 @@ What should we check first? Run the first search that helps.`);
                       timestamp: (/* @__PURE__ */ new Date()).toISOString()
                     });
                   }
-                  const mergedFollowOnActions = selectedStamp ? [] : mergeAssistantFollowOnActions(
+                  const mergedFollowOnActions = selectedStamp || result.connection_guide ? [] : mergeAssistantFollowOnActions(
                     result.response,
                     result.follow_on_actions
                   );
@@ -13809,6 +13841,7 @@ What should we check first? Run the first search that helps.`);
                     id: Date.now() + 1,
                     type: "assistant",
                     content: result.response,
+                    connection_guide: !!result.connection_guide,
                     report_timestamp: reportStamp(result.report_timestamp) || void 0,
                     compare_report_timestamp: reportStamp(result.compare_report_timestamp) || void 0,
                     timestamp: (/* @__PURE__ */ new Date()).toISOString(),
@@ -17285,7 +17318,18 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             className: `rounded-full border px-3 py-1 text-xs text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${goalQuestionButtonClass}`
           },
           question
-        )))), incognitoUnavailable && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-xs" }, "Incognito status unavailable. Check it before sending sensitive text."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": "chat-incognito-note", className: `mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? "text-emerald-200" : "text-emerald-800"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-secret mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoState.reason === "policy_unreadable" ? incognitoState.explanation : "Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.")), (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
+        )))), incognitoUnavailable && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-xs" }, "Incognito status unavailable. Check it before sending sensitive text."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": "chat-incognito-note", className: `mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? "text-emerald-200" : "text-emerald-800"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-secret mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoState.reason === "policy_unreadable" ? incognitoState.explanation : "Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.")), !chatReport && canRunLiveModules && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            disabled: isTyping,
+            "data-testid": "connection-guide",
+            title: "Check this connection without running a search",
+            onClick: () => sendChatMessage("What can you do on this Splunk connection?", { connectionGuide: true }),
+            className: "mb-2 text-xs font-semibold underline underline-offset-2 disabled:opacity-50 " + subtextClass
+          },
+          "What can I do here?"
+        ), (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
           "select",
           {
             id: "chat-report-source",
@@ -18546,7 +18590,16 @@ ${querySpl}`,
     )), /* @__PURE__ */ React.createElement("div", { id: "mcp-configs-list", className: "space-y-2 max-h-96 overflow-y-auto" }, mcpProfilesStatus === "loading" && /* @__PURE__ */ React.createElement("p", { className: "py-4 text-center text-sm text-gray-500" }, "Loading configurations…"), mcpProfilesStatus === "error" && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "py-4 text-center text-sm text-red-700" }, "Could not load saved MCP servers."), mcpProfilesStatus === "ready" && !orderedMCPConfigs.length && /* @__PURE__ */ React.createElement("p", { className: "py-4 text-center text-sm text-gray-500" }, "No MCP servers saved yet."), orderedMCPConfigs.map((profile) => {
       const active = profile.name === effectiveMcpName;
       const profileButton = "rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60";
-      return /* @__PURE__ */ React.createElement("div", { key: profile.name, "data-mcp-card": profile.name, className: `rounded-lg border p-4 ${active ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h5", { className: "break-words font-semibold text-gray-900" }, profile.name), active && /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-profile", className: "rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800" }, "Active"), !profile.token && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-amber-800" }, "No token")), profile.description && /* @__PURE__ */ React.createElement("p", { className: "break-words text-sm text-gray-600" }, profile.description), /* @__PURE__ */ React.createElement("p", { className: "break-all text-sm text-gray-600" }, profile.url), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, profile.verify_ssl ? "Verifies TLS certificates" : "TLS certificate verification off")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => testMCPConfig(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700` }, "Test"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => loadMCPConfigIntoSettings(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700`, title: "Use this saved MCP connection" }, switchingMCPProfile === profile.name ? "Switching…" : "Load"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => deleteMCPConfig(profile.name), className: `${profileButton} bg-red-600 hover:bg-red-700` }, "Delete"))), isCapabilityAdmin && /* @__PURE__ */ React.createElement(McpCapabilityCheck, { formatMissionDateTime, profile, request: fetch2, dark: isDarkTheme }));
+      return /* @__PURE__ */ React.createElement("div", { key: profile.name, "data-mcp-card": profile.name, className: `rounded-lg border p-4 ${active ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h5", { className: "break-words font-semibold text-gray-900" }, profile.name), active && /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-profile", className: "rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800" }, "Active"), !profile.token && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-amber-800" }, "No token")), profile.description && /* @__PURE__ */ React.createElement("p", { className: "break-words text-sm text-gray-600" }, profile.description), /* @__PURE__ */ React.createElement("p", { className: "break-all text-sm text-gray-600" }, profile.url), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, profile.verify_ssl ? "Verifies TLS certificates" : "TLS certificate verification off")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => testMCPConfig(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700` }, "Test"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => loadMCPConfigIntoSettings(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700`, title: "Use this saved MCP connection" }, switchingMCPProfile === profile.name ? "Switching…" : "Load"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => deleteMCPConfig(profile.name), className: `${profileButton} bg-red-600 hover:bg-red-700` }, "Delete"))), isCapabilityAdmin && /* @__PURE__ */ React.createElement(McpCapabilityCheck, { formatMissionDateTime, profile, request: fetch2, dark: isDarkTheme }), isCapabilityAdmin && !active && effectiveMcpName && /* @__PURE__ */ React.createElement(
+        SkillComparison,
+        {
+          key: effectiveMcpName + ":" + profile.name,
+          current: effectiveMcpName,
+          profile: profile.name,
+          request: fetch2,
+          dark: isDarkTheme
+        }
+      ));
     })))), showMCPConfigForm && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-3" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-server mr-2 text-indigo-600", "aria-hidden": "true" }), loadedMCPConfigName ? "Edit Configuration" : "New Configuration"), /* @__PURE__ */ React.createElement(
       "button",
       {
