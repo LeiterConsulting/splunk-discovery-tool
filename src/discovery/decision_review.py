@@ -101,6 +101,13 @@ def build(report, rows, action, *, question="", challenge=False):
     complete = bool(result and result["quiet"] is not None and result["empty"] is not None)
     claims, checks = [], {}
     ref = activity or coverage
+    if challenge and activity and re.search(
+            r"\b(?:overdue|due|deadlines?|missed delivery|late arrivals?|no rows|zero results)\b", question, re.I):
+        claims.append(_claim(
+            "No individual delivery can be confirmed due from the activity record. A zero or missing row "
+            "cannot distinguish a missed batch from late arrival or limited access. Match each index to a "
+            "producer, obtain its schedule and tolerance for that window, and confirm source visibility "
+            "with the owner before checking the expected batch.", activity))
     if action in ("retire", "both"):
         claims.append(_claim(
             "Do not retire indexes on this evidence. One quiet window cannot establish disuse "
@@ -166,9 +173,10 @@ def build(report, rows, action, *, question="", challenge=False):
             "A missed required delivery can justify escalation even without an alert. "
             "Match each alert search to its feed and check scheduled runs and trigger history.", alerts))
         checks["alerts"] = _claim(
-            "Check the current delivery first. Match the alert search to each feed, then inspect scheduled runs "
+            ("Check the current delivery first. " if activity else "") +
+            "Match the alert search to each feed, then inspect scheduled runs "
             "and trigger history for the same period.",
-            alerts)
+            activity, alerts)
     return Review(claims, checks)
 
 
@@ -204,7 +212,8 @@ def history_row(report, result):
 
 def challenge_rows(report, rows, question, action=""):
     """Return only the additional, scoped records needed for an explicit challenge."""
-    if not _position(rows, "Activity") or not (DETAIL.search(question) or (action and ALERT.search(question))):
+    if not _position(rows, "Activity") or not (DETAIL.search(question) or (action and ALERT.search(question))
+                                              or re.search(r"\b(?:due|overdue|missed delivery)\b", question, re.I)):
         return []
     subject = re.search(r"\b(?:quiet|empty|stale|checked|positive|inactive|historical|arrivals?|index(?:es)?|"
                         r"activity|events?|feeds?|ingest\w*|outage|gap\w*)\b", question, re.I)
@@ -254,3 +263,46 @@ def reviewed_narrative(report, rows, text, purpose=""):
         return claim["text"] + (f" ({labels})" if labels else "")
     return ("## Executive Summary\n\n" + "\n\n".join(map(source, review.claims))
             + "\n\n## Next Check\n\n" + source(next(iter(review.checks.values()))))
+
+
+def shared_decision(report, rows, review, answer, sources):
+    """Publish only supported statements. Keep model output out of executable fields."""
+    check, accepted = review.select(answer, sources)
+
+    def cited(item):
+        return item["text"] + " " + " ".join(f"[{i}]" for i in item["cited"])
+
+    note = ("AI selected this check from the cited options." if accepted else
+            "Discovery chose this check locally because the model’s choice and record numbers did not match.")
+    narrative = ("## Executive Summary\n\n" + "\n\n".join(map(cited, review.claims))
+                 + "\n\n## Next Check\n\n" + cited(check) + "\n\n" + note)
+    reference = ", ".join(f"[{i}] {rows[i-1]['title']}" for i in check["cited"])
+    tasks = [dict(
+        title="Review the evidence with the service owner", description=check["text"],
+        priority="MEDIUM", category="Data Quality", finding_reference=reference,
+        prerequisites=["Confirm access to the selected environment."],
+        steps=[dict(number=1, action=check["text"], spl="")], verification_spl="",
+        expected_outcome="Record what the owner confirmed, what remains unknown and the supporting evidence.",
+        environmental_change=False, environment_evidence=[], impact="", estimated_time="", rollback="",
+    )]
+    queries = []
+    ref = _position(rows, "Activity")
+    data = activity_breakdown(report) if ref else None
+    if data and data["quiet"]:
+        # One exact window, up to 25 explicitly scoped names. These are event
+        # times. Missing result rows cannot prove receipt or non-delivery.
+        names = data["quiet"][:25]
+        start, end = data["bounds"]
+        if start > 0 and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", name) for name in names):
+            scope = " OR ".join(f"index={name}" for name in names)
+            queries.append(dict(
+                title="Recheck the saved event window",
+                description=(f"First {len(names)} of {len(data['quiet'])} quiet indexes in name order. "
+                             "Only matching indexes return rows. Check access and late arrivals separately."),
+                spl=f"search {scope} earliest={start} latest={end} | stats count by index",
+                query_source="saved_activity", category="Data Quality", use_case="Data Quality",
+                priority="MEDIUM", difficulty="Beginner", finding_reference=f"[{ref}] Activity",
+                environment_evidence=[f"index:{name}" for name in names],
+            ))
+    return narrative, queries, tasks, {"claims": review.claims, "check": check,
+                                      "selection": "model" if accepted else "local"}

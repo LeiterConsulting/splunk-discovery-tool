@@ -5304,7 +5304,7 @@
       const names = params.getAll("index");
       return names.length === 1 && names[0].trim() ? params : new URLSearchParams();
     }
-    function Workspace({ selection, modulePage, reading, actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy, slots, pageName, chatMode, tools, modules, summaryRuns, account }) {
+    function Workspace({ selection, modulePage, reading, openingReport, actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy, slots, pageName, chatMode, tools, modules, summaryRuns, account }) {
       var _a, _b;
       const [review, link] = useState2(() => synthetic ? reviewTarget() : null);
       const [resume, setResume] = useState2(null);
@@ -5463,7 +5463,7 @@
         return () => window.removeEventListener("popstate", back);
       }, [active, workspace, identity]);
       useEffect2(() => {
-        if (!active || location.hash) return;
+        if (!active || location.hash || openingReport) return;
         const log = visits.current;
         if (log.back) {
           log.back = false;
@@ -5476,7 +5476,7 @@
           stamp: name === "Summary" ? selectedRuns[0] : null
         });
         history[n ? "pushState" : "replaceState"]({ ...history.state, discovery: { id: log.id, n } }, "");
-      }, [active, workspace, identity, route]);
+      }, [active, workspace, identity, route, openingReport]);
       return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, target === handoffIdentity && focus && /* @__PURE__ */ React.createElement(
         ConfirmAction,
         {
@@ -8772,10 +8772,12 @@
     };
     useEffect(() => {
       if (!isLoadingSummary || !currentSessionId) return;
+      let cancelled = false;
       const interval = setInterval(async () => {
         try {
           const response = await fetch2(`/summarize-progress/${currentSessionId}`);
           const progress2 = await response.json();
+          if (cancelled || !response.ok || !summaryRequestAbortRef.current) return;
           setSummaryProgress((prev) => {
             if (!progress2 || typeof progress2 !== "object") {
               return prev;
@@ -8791,7 +8793,10 @@
           console.error("Progress check failed:", error);
         }
       }, 500);
-      return () => clearInterval(interval);
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
     }, [isLoadingSummary, currentSessionId]);
     useEffect(() => {
       var _a2;
@@ -16772,8 +16777,10 @@ What should we check first? Run the first search that helps.`);
       }
     };
     const reportRequest = useRef(0);
+    const [openingArtifact, setOpeningArtifact] = useState(false);
     const showSavedRuns = () => {
       ++reportRequest.current;
+      setOpeningArtifact(false);
       setArchiveOpen(false);
       setSelectedReport(null);
       setReportContent(null);
@@ -16810,21 +16817,30 @@ What should we check first? Run the first search that helps.`);
         if (sequence !== reportRequest.current) return;
         console.error("Error loading report:", error);
         addMessage("error", { message: `Failed to load report: ${error.message}` });
+      } finally {
+        if (sequence === reportRequest.current) setOpeningArtifact(false);
       }
     };
     const openArtifactInWorkspace = async (filename, path = []) => {
       var _a2;
-      focusReportPath(Array.isArray(path) ? path : []);
+      focusReportPath(Array.isArray(path) ? path.map(String) : []);
       if (!filename) {
         throw new Error("No artifact filename was returned.");
       }
+      if (fourActive) setIsSummaryModalOpen(false);
       const sequence = ++reportRequest.current;
+      setOpeningArtifact(true);
       setArchiveOpen(false);
       setSelectedReport(null);
       setReportContent(null);
       setIsReportFullViewOpen(false);
       setWorkspaceTab(fourActive ? "reports4" : "artifacts");
-      await Promise.all([loadReports(), loadV2Artifacts()]);
+      try {
+        await Promise.all([loadReports(), loadV2Artifacts()]);
+      } catch (error) {
+        if (sequence === reportRequest.current) setOpeningArtifact(false);
+        throw error;
+      }
       if (sequence !== reportRequest.current) return;
       if (fourActive) {
         const stamp = (_a2 = filename.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)) == null ? void 0 : _a2[1];
@@ -16903,14 +16919,19 @@ What should we check first? Run the first search that helps.`);
       const requestController = new AbortController();
       summaryRequestAbortRef.current = requestController;
       try {
+        const request = { timestamp: sessionId };
+        if (options.reconnectOnly) {
+          request.reconnect_only = true;
+        } else if (options.savedOnly) {
+          request.saved_only = true;
+        } else if (options.design) {
+          request.summary_design = briefForModel(options.design);
+          request.workspace_key = workspaceKey;
+        }
         const response = await fetch2("/summarize-session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            timestamp: sessionId,
-            ...options.savedOnly ? { saved_only: true } : {},
-            ...options.design ? { summary_design: briefForModel(options.design), workspace_key: workspaceKey } : {}
-          }),
+          body: JSON.stringify(request),
           signal: requestController.signal
         });
         let result = null;
@@ -16922,22 +16943,27 @@ What should we check first? Run the first search that helps.`);
           try {
             result = JSON.parse(rawText);
           } catch {
-            throw new Error(`Summarization failed (${response.status}): ${rawText.slice(0, 200) || "Non-JSON server response"}`);
+            throw new Error(`Could not read the summary response (${response.status}).`);
           }
         }
+        if (summaryRequestAbortRef.current !== requestController) return;
         if (!response.ok) {
           const requestError = new Error((result == null ? void 0 : result.error) || (result == null ? void 0 : result.detail) || `Summarization failed (${response.status})`);
           requestError.status = response.status;
           throw requestError;
         }
-        if (result == null ? void 0 : result.error) {
-          addMessage("error", { message: result.error });
-          closeSummaryModal();
-          return;
+        if (result == null ? void 0 : result.error) throw new Error(result.error);
+        if ((result == null ? void 0 : result.session_id) && result.session_id !== sessionId) {
+          throw new Error("The returned summary belongs to a different run. Reopen the selected run.");
         }
         setSummaryData(result);
+        if (fourActive && !options.savedOnly) loadReports();
       } catch (error) {
-        if ((error == null ? void 0 : error.name) === "AbortError") {
+        if (summaryRequestAbortRef.current !== requestController || (error == null ? void 0 : error.name) === "AbortError") {
+          return;
+        }
+        if (fourActive) {
+          setSummaryProgress({ stage: "error", progress: 0, message: error.message || "Summary unavailable." });
           return;
         }
         if (Number(error == null ? void 0 : error.status) === 409) {
@@ -16951,8 +16977,8 @@ What should we check first? Run the first search that helps.`);
       } finally {
         if (summaryRequestAbortRef.current === requestController) {
           summaryRequestAbortRef.current = null;
+          setIsLoadingSummary(false);
         }
-        setIsLoadingSummary(false);
       }
     };
     const confirmSummaryAction = async () => {
@@ -16960,7 +16986,11 @@ What should we check first? Run the first search that helps.`);
       const initialProgress = (summaryActionDialog == null ? void 0 : summaryActionDialog.initialProgress) && typeof summaryActionDialog.initialProgress === "object" ? summaryActionDialog.initialProgress : null;
       closeSummaryActionDialog();
       if (pendingSessionId) {
-        await executeSummaryOpen(pendingSessionId, { initialProgress, design: summaryActionDialog.design });
+        await executeSummaryOpen(pendingSessionId, {
+          initialProgress,
+          reconnectOnly: summaryActionDialog.reconnectOnly,
+          design: summaryActionDialog.design
+        });
       }
     };
     const abortSummaryRun = async () => {
@@ -17021,6 +17051,7 @@ What should we check first? Run the first search that helps.`);
       if (hasActiveSummaryWorker) {
         setSummaryActionDialog({
           sessionId,
+          reconnectOnly: true,
           initialProgress: activeSummaryProgress,
           tone: "amber",
           icon: "fa-rotate-right",
@@ -18108,20 +18139,33 @@ What should we check first? Run the first search that helps.`);
       return text ? `${text.charAt(0).toUpperCase()}${text.slice(1).toLowerCase()}` : "";
     };
     const renderExecutiveControlSummary = () => {
-      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2, _l2, _m2, _n2, _o2, _p2, _q2, _r2, _s2, _t2, _u2, _v2, _w2, _x2, _y2;
+      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2, _l2, _m2, _n2, _o2, _p2, _q2, _r2, _s2, _t2;
       const summaryPoints = (section, fallback) => {
         const lines = [...(section == null ? void 0 : section.paragraphs) || [], ...(section == null ? void 0 : section.items) || []];
-        return lines.length ? lines : [fallback];
+        return lines.length || !fallback ? lines : [fallback];
       };
-      const narrativeParagraphs = ((_a2 = executiveNarrativeSection == null ? void 0 : executiveNarrativeSection.paragraphs) == null ? void 0 : _a2.length) ? executiveNarrativeSection.paragraphs.slice(1, 4) : summaryData.ai_summary ? [summaryData.ai_summary] : [];
-      const hasTrendStory = !!trendStorySection && (trendStorySection.paragraphs.length > 0 || trendStorySection.items.length > 0);
+      const [headline, ...narrativeParagraphs] = summaryPoints(
+        executiveNarrativeSection,
+        "No executive summary was recorded for this run."
+      );
+      const trendPoints = summaryPoints(trendStorySection);
+      const riskPoints = summaryPoints(riskAreasSection);
+      const hasTrendStory = trendPoints.length > 0;
+      const remainingSections = summarySections.filter((section) => ![
+        executiveNarrativeSection,
+        priorityActionsSection,
+        quickWinsSection,
+        riskAreasSection,
+        trendStorySection,
+        nextLoopSection
+      ].includes(section));
       const summaryIconClass = isDarkTheme ? "text-indigo-300" : "text-indigo-600";
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `border rounded-xl overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${isDarkTheme ? "text-indigo-300" : "text-indigo-700"}` }, "Executive Summary"), /* @__PURE__ */ React.createElement("h3", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, fourActive && typeof ((_b2 = summaryData.summary_design) == null ? void 0 : _b2.purpose) === "string" ? summaryData.summary_design.purpose : "What this run found"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, ((_c2 = executiveNarrativeSection == null ? void 0 : executiveNarrativeSection.paragraphs) == null ? void 0 : _c2[0]) || "No executive summary was recorded for this run.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, readinessScore != null ? readinessScore : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, getReadinessLabel(readinessScore))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Open Risks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_g2 = (_f2 = (_d2 = summaryData.risk_register) == null ? void 0 : _d2.length) != null ? _f2 : (_e2 = summaryData.v2_context) == null ? void 0 : _e2.risk_register) != null ? _g2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Risks to address")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Coverage Gaps"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, summaryData.coverage_assessed === false ? "N/A" : (_k2 = (_j2 = (_h2 = summaryData.coverage_gaps) == null ? void 0 : _h2.length) != null ? _j2 : (_i2 = summaryData.v2_context) == null ? void 0 : _i2.coverage_gaps) != null ? _k2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Missing or incomplete coverage")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Admin Tasks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_m2 = (_l2 = summaryData.admin_tasks) == null ? void 0 : _l2.length) != null ? _m2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Ready to start"))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 p-6 xl:grid-cols-[minmax(0,1.55fr),minmax(320px,0.95fr)]" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, (narrativeParagraphs.length > 0 || hasTrendStory) && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Details")), narrativeParagraphs.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, narrativeParagraphs.map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))), hasTrendStory && /* @__PURE__ */ React.createElement("div", { className: `${narrativeParagraphs.length > 0 ? "mt-4 " : ""}rounded-lg border px-4 py-3 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Trend"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 space-y-2" }, (trendStorySection.paragraphs.length > 0 ? trendStorySection.paragraphs : trendStorySection.items).slice(0, 2).map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Priority Actions")), /* @__PURE__ */ React.createElement("ol", { className: "space-y-3" }, summaryPoints(priorityActionsSection, "This summary lists no priority actions.").slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-950 text-indigo-200" : "bg-indigo-50 text-indigo-700"}` }, idx + 1), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bolt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Quick Wins")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, (((_n2 = quickWinsSection == null ? void 0 : quickWinsSection.items) == null ? void 0 : _n2.length) ? quickWinsSection.items : ["This summary lists no quick wins."]).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-check-circle mt-1 ${isDarkTheme ? "text-green-300" : "text-green-700"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))))), /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-chart-bar ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "By the Numbers")), /* @__PURE__ */ React.createElement("dl", { className: `divide-y text-sm ${isDarkTheme ? "divide-gray-800" : "divide-gray-200"}` }, [
-        ["Evidence steps", (_p2 = (_o2 = summaryData.trend_signals) == null ? void 0 : _o2.evidence_steps) != null ? _p2 : "N/A"],
-        ["High-priority recommendations", (_r2 = (_q2 = summaryData.trend_signals) == null ? void 0 : _q2.high_priority_recommendations) != null ? _r2 : "N/A"],
-        ["Use case categories", (_u2 = (_t2 = (_s2 = summaryData.stats) == null ? void 0 : _s2.categories) == null ? void 0 : _t2.length) != null ? _u2 : "N/A"],
-        ["Data sources to classify", (_w2 = (_v2 = summaryData.stats) == null ? void 0 : _v2.unknown_items) != null ? _w2 : "N/A"]
-      ].map(([label, value]) => /* @__PURE__ */ React.createElement("div", { key: label, className: "flex items-center justify-between gap-3 py-2" }, /* @__PURE__ */ React.createElement("dt", { className: summaryLabelClass }, label), /* @__PURE__ */ React.createElement("dd", { className: `font-semibold tabular-nums ${headingClass}` }, value)))), trendDomainEntries.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Recommendations by Area"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, trendDomainEntries.map(([domain, count]) => /* @__PURE__ */ React.createElement("span", { key: domain, className: `inline-flex items-center rounded-full border px-2.5 py-1 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold mr-2 capitalize" }, domain.replace(/_/g, " ")), /* @__PURE__ */ React.createElement("span", null, count))))), (((_x2 = riskAreasSection == null ? void 0 : riskAreasSection.items) == null ? void 0 : _x2.length) > 0 || coverageGapItems.length > 0) && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Main Risks"), /* @__PURE__ */ React.createElement("ul", { className: "mt-2 space-y-2" }, (((_y2 = riskAreasSection == null ? void 0 : riskAreasSection.items) == null ? void 0 : _y2.length) ? riskAreasSection.items : coverageGapItems.map((gap) => gap.gap)).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-sync-alt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Next Check")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryPoints(nextLoopSection, "This summary does not say when to check again.").slice(0, 5).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-arrow-rotate-right mt-1 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item)))), summaryData.recursive_investigations && summaryData.recursive_investigations.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4 space-y-2" }, summaryData.recursive_investigations.slice(0, 2).map((loop, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: `rounded-lg border px-3 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, loop.loop || `Check ${idx + 1}`), loop.next_iteration_trigger && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("strong", null, "Trigger:"), " ", loop.next_iteration_trigger)))))))), summaryData.risk_register && summaryData.risk_register.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `${summaryCardClass} border rounded-lg p-5` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: `text-lg font-semibold flex items-center ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-shield-alt mr-2 ${isDarkTheme ? "text-red-300" : "text-red-600"}`, "aria-hidden": "true" }), "Top Risks", /* @__PURE__ */ React.createElement("span", { className: `ml-2 text-sm font-normal ${summaryLabelClass}` }, "(", Math.min(summaryData.risk_register.length, 6), ")")), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${mutedTextClass}` }, "The gaps most likely to cause outages, blind spots, or lost confidence.")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryData.risk_register.slice(0, 6).map((risk, idx) => {
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `border rounded-xl overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${isDarkTheme ? "text-indigo-300" : "text-indigo-700"}` }, "Executive Summary"), /* @__PURE__ */ React.createElement("h3", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, fourActive && typeof ((_a2 = summaryData.summary_design) == null ? void 0 : _a2.purpose) === "string" ? summaryData.summary_design.purpose : "What this run found"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, headline)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, readinessScore != null ? readinessScore : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, getReadinessLabel(readinessScore))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Open Risks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_e2 = (_d2 = (_b2 = summaryData.risk_register) == null ? void 0 : _b2.length) != null ? _d2 : (_c2 = summaryData.v2_context) == null ? void 0 : _c2.risk_register) != null ? _e2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Risks to address")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Coverage Gaps"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, summaryData.coverage_assessed === false ? "N/A" : (_i2 = (_h2 = (_f2 = summaryData.coverage_gaps) == null ? void 0 : _f2.length) != null ? _h2 : (_g2 = summaryData.v2_context) == null ? void 0 : _g2.coverage_gaps) != null ? _i2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Missing or incomplete coverage")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Admin Tasks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_k2 = (_j2 = summaryData.admin_tasks) == null ? void 0 : _j2.length) != null ? _k2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Ready to start"))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 p-6 xl:grid-cols-[minmax(0,1.55fr),minmax(320px,0.95fr)]" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, (narrativeParagraphs.length > 0 || hasTrendStory || remainingSections.length > 0) && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Details")), narrativeParagraphs.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, narrativeParagraphs.map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))), remainingSections.map((section, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: "mt-4 space-y-2 text-sm leading-6" }, /* @__PURE__ */ React.createElement("strong", null, section.title), /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap" }, section.body))), hasTrendStory && /* @__PURE__ */ React.createElement("div", { className: `${narrativeParagraphs.length > 0 ? "mt-4 " : ""}rounded-lg border px-4 py-3 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Trend"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 space-y-2" }, trendPoints.map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Priority Actions")), /* @__PURE__ */ React.createElement("ol", { className: "space-y-3" }, summaryPoints(priorityActionsSection, "This summary lists no priority actions.").map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-950 text-indigo-200" : "bg-indigo-50 text-indigo-700"}` }, idx + 1), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bolt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Quick Wins")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryPoints(quickWinsSection, "This summary lists no quick wins.").map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-check-circle mt-1 ${isDarkTheme ? "text-green-300" : "text-green-700"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))))), /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-chart-bar ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "By the Numbers")), /* @__PURE__ */ React.createElement("dl", { className: `divide-y text-sm ${isDarkTheme ? "divide-gray-800" : "divide-gray-200"}` }, [
+        ["Evidence steps", (_m2 = (_l2 = summaryData.trend_signals) == null ? void 0 : _l2.evidence_steps) != null ? _m2 : "N/A"],
+        ["High-priority recommendations", (_o2 = (_n2 = summaryData.trend_signals) == null ? void 0 : _n2.high_priority_recommendations) != null ? _o2 : "N/A"],
+        ["Use case categories", (_r2 = (_q2 = (_p2 = summaryData.stats) == null ? void 0 : _p2.categories) == null ? void 0 : _q2.length) != null ? _r2 : "N/A"],
+        ["Data sources to classify", (_t2 = (_s2 = summaryData.stats) == null ? void 0 : _s2.unknown_items) != null ? _t2 : "N/A"]
+      ].map(([label, value]) => /* @__PURE__ */ React.createElement("div", { key: label, className: "flex items-center justify-between gap-3 py-2" }, /* @__PURE__ */ React.createElement("dt", { className: summaryLabelClass }, label), /* @__PURE__ */ React.createElement("dd", { className: `font-semibold tabular-nums ${headingClass}` }, value)))), trendDomainEntries.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Recommendations by Area"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, trendDomainEntries.map(([domain, count]) => /* @__PURE__ */ React.createElement("span", { key: domain, className: `inline-flex items-center rounded-full border px-2.5 py-1 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold mr-2 capitalize" }, domain.replace(/_/g, " ")), /* @__PURE__ */ React.createElement("span", null, count))))), (riskPoints.length > 0 || coverageGapItems.length > 0) && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Main Risks"), /* @__PURE__ */ React.createElement("ul", { className: "mt-2 space-y-2" }, (riskPoints.length ? riskPoints : coverageGapItems.map((gap) => gap.gap)).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-sync-alt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Next Check")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryPoints(nextLoopSection, "This summary does not say when to check again.").map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-arrow-rotate-right mt-1 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item)))), summaryData.recursive_investigations && summaryData.recursive_investigations.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4 space-y-2" }, summaryData.recursive_investigations.slice(0, 2).map((loop, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: `rounded-lg border px-3 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, loop.loop || `Check ${idx + 1}`), loop.next_iteration_trigger && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("strong", null, "Trigger:"), " ", loop.next_iteration_trigger)))))))), summaryData.risk_register && summaryData.risk_register.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `${summaryCardClass} border rounded-lg p-5` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: `text-lg font-semibold flex items-center ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-shield-alt mr-2 ${isDarkTheme ? "text-red-300" : "text-red-600"}`, "aria-hidden": "true" }), "Top Risks", /* @__PURE__ */ React.createElement("span", { className: `ml-2 text-sm font-normal ${summaryLabelClass}` }, "(", Math.min(summaryData.risk_register.length, 6), ")")), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${mutedTextClass}` }, "The gaps most likely to cause outages, blind spots, or lost confidence.")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryData.risk_register.slice(0, 6).map((risk, idx) => {
         const severityMeta = getQueryPriorityMeta(risk.severity || "medium");
         const riskDomain = String(risk.domain || "").replace(/_/g, " ").trim();
         return /* @__PURE__ */ React.createElement("li", { key: idx, className: `${summaryInsetClass} border rounded-lg p-4` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-1 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${severityMeta.className}` }, formatSummaryLevel(risk.severity, "medium"), " risk"), riskDomain && /* @__PURE__ */ React.createElement("span", { className: `text-xs capitalize ${summaryLabelClass}` }, riskDomain)), /* @__PURE__ */ React.createElement("p", { className: `font-semibold ${headingClass}` }, risk.risk || "Unnamed risk"), risk.impact && /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-1 leading-6 ${mutedTextClass}` }, risk.impact), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement(
@@ -18600,6 +18644,30 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         throw Error("Could not verify the selected run. Reopen the report and retry.");
       return value;
     };
+    const renderSummaryEvidence = () => {
+      const rows = Array.isArray(summaryData.summary_records) ? summaryData.summary_records : summaryData.evidence_brief;
+      if (!Array.isArray(rows) || !rows.length) return null;
+      const file = reportBlueprint(currentSessionId);
+      const available = reportStamp(currentSessionId) && reports.some((report) => report.name === file);
+      return /* @__PURE__ */ React.createElement("details", { className: "d4-run-products" }, /* @__PURE__ */ React.createElement("summary", null, "Check the evidence used for this interpretation"), !available && /* @__PURE__ */ React.createElement("p", null, "The source report is unavailable in this workspace. Showing saved references only."), rows.map((row, i) => {
+        if (typeof (row == null ? void 0 : row.title) !== "string" || typeof row.text !== "string") return null;
+        const paths = Array.isArray(row.paths) ? row.paths.filter((path) => Array.isArray(path) && path.length && path.every((key) => typeof key === "string" || Number.isSafeInteger(key) && key >= 0)) : [];
+        return /* @__PURE__ */ React.createElement("article", { key: i, className: "mt-3" }, /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, "[", i + 1, "] ", row.title), " · ", row.text), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, !paths.length && /* @__PURE__ */ React.createElement("small", null, "No field reference was saved for this record."), paths.map((path, j) => {
+          const pointer = "/" + path.map((key) => String(key).replaceAll("~", "~0").replaceAll("/", "~1")).join("/");
+          return available ? /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              key: j,
+              type: "button",
+              className: "d4-link",
+              "aria-label": "Inspect " + row.title + " · " + pointer,
+              onClick: () => openArtifactInWorkspace(file, path)
+            },
+            pointer
+          ) : /* @__PURE__ */ React.createElement("code", { key: j }, pointer);
+        })));
+      }));
+    };
     const runProducts = (stamp, kind) => {
       if (!reportStamp(stamp)) return null;
       const available = chatReportOptions.includes(stamp);
@@ -18924,6 +18992,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         pageName: fourPage,
         modulePage: moduleWorkspaceTabs.some((t) => t.isActive),
         reading: workspaceTab === "reports4" && !!selectedReport,
+        openingReport: workspaceTab === "reports4" && openingArtifact && !selectedReport,
         selection: isChatTab || isChatOpen ? {
           reports: [chatReport, compareReport].filter(Boolean),
           index: chatFocus == null ? void 0 : chatFocus.index,
@@ -21344,7 +21413,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           className: `flex-shrink-0 rounded-md px-3 py-1.5 text-sm font-medium bg-red-600 text-white hover:bg-red-700 ${isAbortingSummary ? "cursor-wait" : ""}`
         },
         isAbortingSummary ? "Stopping..." : "Stop Summary"
-      ))))) : summaryData ? /* @__PURE__ */ React.createElement("div", null, renderIncognitoNote(summaryData.incognito, { testId: "summary-incognito-note", className: "mb-4" }), summaryData.knowledge_base_warning && /* @__PURE__ */ React.createElement("div", { role: "status", className: `mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-800 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, summaryData.knowledge_base_warning), fourActive && runProducts(currentSessionId, "Summary"), fourActive && activeTab === "summary" && Array.isArray((summaryData == null ? void 0 : summaryData.summary_records) || (summaryData == null ? void 0 : summaryData.evidence_brief)) && /* @__PURE__ */ React.createElement("details", { className: "d4-run-products" }, /* @__PURE__ */ React.createElement("summary", null, "Check the evidence used for this interpretation"), (summaryData.summary_records || summaryData.evidence_brief).map((row, i) => /* @__PURE__ */ React.createElement("p", { key: i }, /* @__PURE__ */ React.createElement("strong", null, row.title), " · ", row.text))), activeTab === "summary" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-summary", role: "tabpanel", "aria-labelledby": "summary-tab-summary", className: "space-y-6" }, renderExecutiveControlSummary(), summaryInfographicCapability.available && /* @__PURE__ */ React.createElement("div", { className: "flex justify-center pb-2" }, /* @__PURE__ */ React.createElement(
+      ))))) : summaryData ? /* @__PURE__ */ React.createElement("div", null, renderIncognitoNote(summaryData.incognito, { testId: "summary-incognito-note", className: "mb-4" }), summaryData.knowledge_base_warning && /* @__PURE__ */ React.createElement("div", { role: "status", className: `mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-800 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, summaryData.knowledge_base_warning), fourActive && runProducts(currentSessionId, "Summary"), fourActive && activeTab === "summary" && renderSummaryEvidence(), activeTab === "summary" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-summary", role: "tabpanel", "aria-labelledby": "summary-tab-summary", className: "space-y-6" }, renderExecutiveControlSummary(), summaryInfographicCapability.available && /* @__PURE__ */ React.createElement("div", { className: "flex justify-center pb-2" }, /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -21646,7 +21715,10 @@ ${querySpl}`,
             ].map((stat) => /* @__PURE__ */ React.createElement("div", { key: stat.key, className: `flex flex-col-reverse rounded-lg border p-3 text-center ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("dt", { className: `text-xs ${summaryLabelClass}` }, stat.label), /* @__PURE__ */ React.createElement("dd", { className: `text-base font-semibold ${headingClass}` }, stat.value)))), history2.time_to_success && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-2 mb-3 text-xs ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-clock mr-1", "aria-hidden": "true" }), "Time to success: ", /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, history2.time_to_success)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-64 overflow-y-auto pr-1" }, (_c2 = history2.verifications) == null ? void 0 : _c2.map((ver, vIdx) => /* @__PURE__ */ React.createElement("div", { key: vIdx, className: `rounded-lg p-3 border-l-4 ${ver.status === "success" ? isDarkTheme ? "bg-green-950/30 border-green-500" : "bg-green-50 border-green-500" : ver.status === "partial" ? isDarkTheme ? "bg-amber-950/30 border-amber-500" : "bg-amber-50 border-amber-500" : isDarkTheme ? "bg-red-950/30 border-red-500" : "bg-red-50 border-red-500"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold ${ver.status === "success" ? isDarkTheme ? "text-green-300" : "text-green-800" : ver.status === "partial" ? isDarkTheme ? "text-amber-300" : "text-amber-800" : isDarkTheme ? "text-red-300" : "text-red-800"}` }, "Attempt ", vIdx + 1, ": ", getVerificationStatusLabel(ver.status)), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${summaryLabelClass}` }, formatMissionDateTime(ver.timestamp))), /* @__PURE__ */ React.createElement("p", { className: `text-xs leading-5 ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, ver.message)))));
           })());
         })()), task.rollback && /* @__PURE__ */ React.createElement("div", { className: taskSurfaceClass }, /* @__PURE__ */ React.createElement("h5", { className: `font-semibold mb-1 flex items-center text-sm ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-undo mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "How to Undo"), /* @__PURE__ */ React.createElement("p", { className: `text-sm leading-6 ${mutedTextClass}` }, task.rollback)))))));
-      }) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border border-dashed p-6 text-center ${isDarkTheme ? "border-gray-700 bg-gray-900 text-gray-300" : "border-gray-300 bg-gray-50 text-gray-600"}` }, /* @__PURE__ */ React.createElement("p", { className: `text-sm font-semibold ${headingClass}` }, "No tasks match this filter."), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2" }, "Choose another filter to see more tasks.")))) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border border-dashed p-8 text-center ${isDarkTheme ? "border-gray-700 bg-gray-900 text-gray-300" : "border-gray-300 bg-gray-50 text-gray-600"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-tasks text-2xl mb-3 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-sm font-semibold ${headingClass}` }, "No admin tasks for this run."), /* @__PURE__ */ React.createElement("p", { className: "mt-2 text-sm" }, "This summary did not include recommended tasks. Ask in Chat for next steps.")))) : /* @__PURE__ */ React.createElement("div", { className: `text-center py-12 ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-exclamation-circle text-3xl mb-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", null, "No summary is available for this run.")))))
+      }) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border border-dashed p-6 text-center ${isDarkTheme ? "border-gray-700 bg-gray-900 text-gray-300" : "border-gray-300 bg-gray-50 text-gray-600"}` }, /* @__PURE__ */ React.createElement("p", { className: `text-sm font-semibold ${headingClass}` }, "No tasks match this filter."), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2" }, "Choose another filter to see more tasks.")))) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border border-dashed p-8 text-center ${isDarkTheme ? "border-gray-700 bg-gray-900 text-gray-300" : "border-gray-300 bg-gray-50 text-gray-600"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-tasks text-2xl mb-3 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-sm font-semibold ${headingClass}` }, "No admin tasks for this run."), /* @__PURE__ */ React.createElement("p", { className: "mt-2 text-sm" }, "This summary did not include recommended tasks. Ask in Chat for next steps.")))) : /* @__PURE__ */ React.createElement("div", { className: `text-center py-12 ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-exclamation-circle text-3xl mb-3", "aria-hidden": "true" }), fourActive && summaryProgress.stage === "error" ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { role: "alert" }, summaryProgress.message), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button mt-4", onClick: () => {
+        closeSummaryModal();
+        setWorkspaceTab("reports4");
+      } }, "Back to saved runs")) : /* @__PURE__ */ React.createElement("p", null, "No summary is available for this run.")))))
     )), isSettingsOpen && (personalSettings || config) && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50", onClick: closeSettings }, /* @__PURE__ */ React.createElement("div", { className: `settings-modal-shell ${personalSettings ? "d4-personal" : ""} rounded-xl shadow-2xl w-full max-w-5xl h-5/6 flex flex-col ${isDarkTheme ? "bg-gray-800" : "bg-white"}`, onClick: (e) => e.stopPropagation(), role: "dialog", "aria-modal": "true", "aria-labelledby": "settings-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeSettings) }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b flex justify-between items-center ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, fourActive ? /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "gear", size: 25 }) : /* @__PURE__ */ React.createElement("i", { className: "fas fa-cog text-2xl text-indigo-600 mr-3" }), /* @__PURE__ */ React.createElement("h2", { id: "settings-modal-title", className: `text-xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Settings")), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: closeSettings, className: `${isDarkTheme ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`, "aria-label": "Close settings" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-times text-xl" }))), /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-settings-body" : "flex-1 overflow-y-auto p-6 space-y-6" }, fourActive && leaveAccount && /* @__PURE__ */ React.createElement(
       DiscoveryFour.ConfirmAction,
       {

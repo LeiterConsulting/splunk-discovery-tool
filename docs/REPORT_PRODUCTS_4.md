@@ -42,7 +42,7 @@ Try **Should I retire indexes with no events?** with Index activity selected. Fo
 
 Each finding carries its own record numbers. The brief and Chat show the full findings. A follow-up carries up to 1,600 characters of complete statements as untrusted context. Discovery reads the selected report again. **Show the evidence** returns the selected records locally. Previously displayed advice cannot establish new facts.
 
-These checks apply to recognized decision language. Other model interpretations still require independent review. The shared summary worker also checks its narrative before saving and indexing. Proposed tasks and SPL need separate review.
+These checks apply to recognized decision language. Other model interpretations still require independent review.
 
 ## Summary behavior
 
@@ -53,6 +53,17 @@ These checks apply to recognized decision language. Other model interpretations 
 For a run without a saved summary, **Review shared generation** opens a separate confirmation. Creating the summary saves the author's wording with the run for its readers. It can also enter the Knowledge Base. Incognito omits optional owner context from the model and shared summary. Audience and purpose still pass through normal masking. Free text may contain unrecognized names. Avoid secrets.
 
 The standard narrative uses bounded report excerpts and the local evidence brief. A tailored narrative uses the selected records and preserves them in the saved file. The operational panels still cover the full run. Tasks and proposed SPL no longer have a minimum quota. An empty task response leaves the task list empty. Template searches remain separately labeled. Saved summaries are preserved. Tailor another brief from the same findings without replacing the original.
+
+For a tailored retirement or paging decision, Discovery computes the claims and their citations from the selected records. The model gets one request to choose a supported next check. The summary identifies a local fallback if the check and references do not match. The owner review is manual. When the run supports a replay, Discovery proposes a separate count by index for up to 25 quiet indexes in name order, using the original event window. A missing row cannot prove a delivery was due. Confirm producer schedules, access and late arrivals before acting.
+
+Open **Check the evidence used for this interpretation**. Match the statement's number to the saved record and follow a field link to the findings file. **Back** returns to the summary. A missing source leaves the stored reference visible.
+
+### Recover a shared summary
+
+- **Reconnect** can join existing work or read a saved result. It cannot submit another generation. If no work or readable result remains, review the run before retrying. A workspace change requires reopening the run in the intended connection.
+- Publication stages a complete file in the report directory and creates its final name once. The volume must support same-directory hard links. An existing or unreadable result is preserved for inspection.
+- A saved summary can still need indexing. An administrator can select **Reindex** in the same workspace. A complete, current report index clears the warning. Reading a summary alone never clears it. An interruption before publication leaves the run incomplete.
+- Incognito learns names from the selected findings file, including older runs. It masks report text before shortening excerpts. Review the saved content before sharing. Incognito protects outbound model requests and does not make the saved report anonymous.
 
 ## Reuse in another Splunk application
 

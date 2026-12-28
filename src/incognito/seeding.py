@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from .masker import spl_field_values
+from .session import IncognitoSession
 from .vocabulary import is_shipped_content_app
 
 SAVED_SEARCH_TYPES = frozenset({"saved_searches", "savedsearches", "alerts", "reports"})
@@ -112,6 +113,36 @@ def inventory_from_blueprint(blueprint: Any) -> Dict[str, List[str]]:
         add("role", _split_list(overview.get("authenticated_user_roles")))
 
     return {namespace: list(dict.fromkeys(values)) for namespace, values in found.items()}
+
+
+def learn_summary_names(session: Optional[IncognitoSession], blueprint: Any) -> int:
+    """Mask the exact snapshot being summarized, even when it predates the recent-file cache."""
+    if session is None or not session.active:
+        return 0
+    if not isinstance(blueprint, Mapping):
+        session.unsupported("Incognito mode could not read the selected discovery report.")
+
+    names = inventory_from_blueprint(blueprint)
+    # The shared summary also uses host and index fields on untyped ledger rows.
+    for row in blueprint.get("finding_ledger") or ():
+        if not isinstance(row, Mapping) or not isinstance(row.get("data"), Mapping):
+            continue
+        data = row["data"]
+        for field in ("host", "hostname", "hosts"):
+            names["host"].extend(_strings(data.get(field)))
+        names["index"].extend(_strings(data.get("index")))
+        if "totalEventCount" in data:
+            names["index"].extend(_strings(data.get("title")))
+
+    # Quiet and empty names in report excerpts can outlive the capped inventory.
+    metrics = blueprint.get("discovery_metrics")
+    freshness = metrics.get("freshness") if isinstance(metrics, Mapping) else None
+    if isinstance(freshness, Mapping):
+        for field in ("stale_indexes", "empty_indexes"):
+            names["index"].extend(_strings(freshness.get(field)))
+    for key in ("host", "index"):
+        names[key] = list(dict.fromkeys(names[key]))
+    return session.learn_names(names)
 
 
 BLUEPRINT_GLOB = "v2_intelligence_blueprint_*.json"

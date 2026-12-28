@@ -1628,6 +1628,11 @@ class WebAppLocalAuthTests(unittest.TestCase):
         scope = self._mcp_scope("tenant-a")
         headers = {"X-Discovery-Workspace": scope}
         stale = {"X-Discovery-Workspace": self._mcp_scope("tenant-b")}
+        for method, path in (("POST", "/summarize-session"), ("POST", "/abort-summary"),
+                             ("GET", "/summarize-progress/20261228_011447")):
+            denied = self.client.request(method, path, headers=stale)
+            self.assertEqual(denied.status_code, 409)
+            self.assertEqual(denied.headers.get("X-Discovery-Workspace-Changed"), "1")
         with patch.object(web_app, "_checked_connection", new_callable=AsyncMock) as check:
             self.assertEqual(self.client.post(route).status_code, 409)
             self.assertEqual(self.client.post(route, headers=stale).status_code, 409)
@@ -2277,7 +2282,11 @@ Environment summary.
             output_dir.mkdir(exist_ok=True)
             session_id = "20260518_091500"
             summary_path = output_dir / f"v2_ai_summary_{session_id}.json"
-            summary_path.write_text(json.dumps({"schema_version": "2.0"}), encoding="utf-8")
+            # Older compatible summaries may identify the run only by filename.
+            summary_path.write_text(json.dumps({
+                "schema_version": "2.0", "trend_signals": {}, "risk_register": [],
+                "recursive_investigations": [], "ai_summary": "Saved interpretation",
+            }), encoding="utf-8")
 
             web_app._set_summarization_progress(
                 session_id,
@@ -2292,9 +2301,134 @@ Environment summary.
             self.assertEqual(summary_entry["stage"], "complete")
             self.assertEqual(summary_entry["progress"], 100)
             self.assertIn("saved artifacts", summary_entry["message"].lower())
+            self.assertFalse(summary_entry.get("knowledge_base_warning"))
         finally:
             web_app.summarization_progress = original_summarization_progress
             web_app._persist_runtime_state()
+
+    def test_interrupted_summary_requires_a_readable_compatible_file_for_the_same_run(self):
+        stamp = "20260518_091500"
+        directory = web_app._discovery_scope_output_dir("one")
+        path = web_app._summary_artifact_path(stamp, "one")
+        key = web_app._summary_progress_storage_key(stamp, "one")
+        snapshot = {key: {"stage": "indexing", "progress": 98, "worker_pid": 123}}
+        saved = {"schema_version": "2.0", "trend_signals": {}, "risk_register": [],
+                 "recursive_investigations": [], "ai_summary": "Saved interpretation", "timestamp": stamp}
+        with patch.object(web_app, "_is_runtime_worker_process", return_value=False), \
+             patch.object(web_app, "_is_process_running", return_value=False):
+            for invalid in ('{"partial":', '[]', '{"schema_version":"2.0"}',
+                            json.dumps({**saved, "timestamp": "20260518_091501"})):
+                with self.subTest(invalid=invalid):
+                    path.write_text(invalid, encoding="utf-8")
+                    restored = web_app._restore_summarization_progress(snapshot)
+                    self.assertEqual(restored[key]["stage"], "interrupted")
+                    self.assertEqual(path.read_text(encoding="utf-8"), invalid)
+            original = json.dumps(saved)
+            path.write_text(original, encoding="utf-8")
+            restored = web_app._restore_summarization_progress(snapshot)
+            self.assertEqual(restored[key]["stage"], "complete")
+            self.assertIsNone(restored[key]["worker_pid"])
+            self.assertIn("Reindex", restored[key]["knowledge_base_warning"])
+            self.assertIn(restored[key]["knowledge_base_warning"], restored[key]["message"])
+            blueprint = directory / f"v2_intelligence_blueprint_{stamp}.json"
+            blueprint.write_text("{}", encoding="utf-8")
+            with patch.object(web_app, "summarization_progress", restored), \
+                 patch.object(web_app, "_persist_runtime_state"), \
+                 patch.object(web_app, "build_context_explorer_payload", return_value={"anchors": {}}), \
+                 patch.object(web_app.capability_manager, "reindex_capability") as reindex:
+                for read_only in (True, False):
+                    reopened = web_app._load_cached_summary_if_available(
+                        stamp, blueprint, scope_key="one", mark_from_cache=True,
+                        completion_message="Available", read_only=read_only,
+                    )
+                    self.assertIn("Reindex", reopened["knowledge_base_warning"])
+                    self.assertEqual(reopened["ai_summary"], saved["ai_summary"])
+                    self.assertIn("context_explorer", reopened)
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+                reindex.assert_not_called()
+
+    def test_reindex_clears_only_confirmed_summary_warnings_in_its_workspace(self):
+        stamp = "20260518_091500"
+        saved = {"session_id": stamp, "schema_version": "2", "trend_signals": {}, "risk_register": [],
+                 "recursive_investigations": [], "ai_summary": "Evidence"}
+        directory = web_app._discovery_scope_output_dir("one")
+        with patch.dict(web_app.summarization_progress, {}, clear=True), \
+             patch.object(web_app, "_sync_runtime_state_from_disk"), patch.object(web_app, "_persist_runtime_state"):
+            for scope in ("one", "two"):
+                self._register_discovery_session_fixture(stamp, scope_key=scope)
+                web_app._summary_artifact_path(stamp, scope).write_text(json.dumps(saved), encoding="utf-8")
+                web_app._set_summarization_progress(stamp, scope_key=scope, stage="complete",
+                                                      knowledge_base_warning="Reindex")
+            for ok, indexed, state in ((False, 2, "current"), (True, 1, "current"), (True, 2, "outdated"),
+                                       (True, 2, "current")):
+                result = {"ok": ok, "state": {"index_freshness": {"state": state}},
+                          "details": {"index_summary": {"report_library": {
+                              "eligible_files": 2, "indexed_files": indexed}}}}
+                expected = ok and indexed == 2 and state == "current"
+                self.assertEqual(web_app._confirm_reindexed_summaries(directory, result), expected)
+                self.assertEqual(web_app._get_summarization_progress(stamp, "one")["knowledge_base_warning"],
+                                 None if expected else "Reindex")
+                self.assertEqual(web_app._get_summarization_progress(stamp, "two")["knowledge_base_warning"], "Reindex")
+
+    def test_worker_failure_or_abort_cannot_be_overridden_by_a_cached_file(self):
+        stamp = "20260518_091500"
+        web_app._discovery_scope_output_dir()
+        path = web_app._summary_artifact_path(stamp)
+        path.write_text(json.dumps({
+            "session_id": stamp, "schema_version": "2", "trend_signals": {}, "risk_register": [],
+            "recursive_investigations": [], "ai_summary": "Existing interpretation",
+        }), encoding="utf-8")
+        with patch.object(web_app, "_sync_runtime_state_from_disk"), \
+             patch.object(web_app, "_set_summarization_progress") as progress:
+            for stage, status in (("error", 500), ("aborted", 409), ("interrupted", 500)):
+                restored = web_app._restore_summarization_progress({stamp: {"stage": stage}})
+                self.assertEqual(restored[stamp]["stage"], stage)
+                with patch.object(web_app, "summarization_progress", restored):
+                    with self.assertRaises(web_app.HTTPException) as failure:
+                        asyncio.run(web_app._wait_for_summary_result(stamp, timeout_seconds=0))
+                    self.assertEqual(failure.exception.status_code, status)
+                    reopened = web_app._load_cached_summary_if_available(
+                        stamp, mark_from_cache=True, completion_message="", read_only=True
+                    )
+                    self.assertEqual(reopened["ai_summary"], "Existing interpretation")
+            progress.assert_not_called()
+
+    def test_completed_worker_with_no_readable_summary_fails_immediately(self):
+        stamp = "20260518_091500"
+        with patch.object(web_app, "_sync_runtime_state_from_disk"), \
+             patch.object(web_app, "summarization_progress", {stamp: {"stage": "complete"}}), \
+             patch.object(web_app, "_set_summarization_progress") as progress:
+            with self.assertRaises(web_app.HTTPException) as failure:
+                asyncio.run(web_app._wait_for_summary_result(stamp, timeout_seconds=0))
+            self.assertEqual(failure.exception.status_code, 500)
+            self.assertEqual(progress.call_args.kwargs["stage"], "error")
+
+    def test_summary_publication_never_exposes_a_partial_file_or_replaces_a_winner(self):
+        stamp = "20260518_091500"
+        directory = web_app._discovery_scope_output_dir()
+        final = web_app._summary_artifact_path(stamp)
+        payload = {"ai_summary": "Saved interpretation"}
+        with patch.object(web_app, "_refresh_discovery_knowledge_base", new=AsyncMock(return_value=None)) as index, \
+             patch.object(web_app, "load_discovery_sessions") as catalog:
+            with patch.object(os, "fsync", side_effect=OSError("private error text")), \
+                 patch("builtins.print") as log:
+                warning = asyncio.run(web_app._save_summary_and_index(stamp, payload))
+                self.assertIn("could not be saved", warning)
+                self.assertNotIn("private error text", str(log.call_args_list))
+                self.assertFalse(final.exists())
+                self.assertEqual(list(directory.glob(".summary-*.tmp")), [])
+            catalog.assert_not_called()
+            index.assert_not_awaited()
+            self.assertIsNone(asyncio.run(web_app._save_summary_and_index(stamp, payload)))
+            self.assertEqual(json.loads(final.read_text(encoding="utf-8")), payload)
+            for competing in ({"ai_summary": "Generic"}, {"ai_summary": "Designed", "summary_design": {}}):
+                with self.assertRaises(web_app.HTTPException) as duplicate:
+                    asyncio.run(web_app._save_summary_and_index(stamp, competing))
+                self.assertEqual(duplicate.exception.status_code, 409)
+                self.assertEqual(json.loads(final.read_text(encoding="utf-8")), payload)
+                self.assertEqual(list(directory.glob(".summary-*.tmp")), [])
+            catalog.assert_called_once()
+            index.assert_awaited_once()
 
     def test_oidc_config_can_be_enabled_when_ready(self):
         stage_oidc = self.client.post(

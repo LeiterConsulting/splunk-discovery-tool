@@ -5952,10 +5952,12 @@
             useEffect(() => {
                 if (!isLoadingSummary || !currentSessionId) return;
 
+                let cancelled = false;
                 const interval = setInterval(async () => {
                     try {
                         const response = await fetch(`/summarize-progress/${currentSessionId}`);
                         const progress = await response.json();
+                        if (cancelled || !response.ok || !summaryRequestAbortRef.current) return;
                         setSummaryProgress((prev) => {
                             if (!progress || typeof progress !== 'object') {
                                 return prev;
@@ -5972,7 +5974,7 @@
                     }
                 }, 500); // Poll every 500ms
 
-                return () => clearInterval(interval);
+                return () => { cancelled = true; clearInterval(interval); };
             }, [isLoadingSummary, currentSessionId]);
 
             useEffect(() => {
@@ -17649,8 +17651,10 @@
             };
 
             const reportRequest = useRef(0);
+            const [openingArtifact, setOpeningArtifact] = useState(false);
             const showSavedRuns = () => {
                 ++reportRequest.current;
+                setOpeningArtifact(false);
                 setArchiveOpen(false);
                 setSelectedReport(null);
                 setReportContent(null);
@@ -17689,22 +17693,32 @@
                     if (sequence !== reportRequest.current) return;
                     console.error('Error loading report:', error);
                     addMessage('error', { message: `Failed to load report: ${error.message}` });
+                } finally {
+                    if (sequence === reportRequest.current) setOpeningArtifact(false);
                 }
             };
 
             const openArtifactInWorkspace = async (filename, path=[]) => {
-                focusReportPath(Array.isArray(path)?path:[]);
+                // FieldReader uses string keys for both object fields and array positions.
+                focusReportPath(Array.isArray(path) ? path.map(String) : []);
                 if (!filename) {
                     throw new Error('No artifact filename was returned.');
                 }
 
+                if (fourActive) setIsSummaryModalOpen(false);
                 const sequence = ++reportRequest.current;
+                setOpeningArtifact(true);
                 setArchiveOpen(false);
                 setSelectedReport(null);
                 setReportContent(null);
                 setIsReportFullViewOpen(false);
                 setWorkspaceTab(fourActive ? 'reports4' : 'artifacts');
-                await Promise.all([loadReports(), loadV2Artifacts()]);
+                try {
+                    await Promise.all([loadReports(), loadV2Artifacts()]);
+                } catch (error) {
+                    if (sequence === reportRequest.current) setOpeningArtifact(false);
+                    throw error;
+                }
                 if (sequence !== reportRequest.current) return;
                 if (fourActive) {
                     const stamp=filename.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)?.[1];
@@ -17794,11 +17808,19 @@
                 summaryRequestAbortRef.current = requestController;
 
                 try {
+                    const request = { timestamp: sessionId };
+                    if (options.reconnectOnly) {
+                        request.reconnect_only = true;
+                    } else if (options.savedOnly) {
+                        request.saved_only = true;
+                    } else if (options.design) {
+                        request.summary_design = briefForModel(options.design);
+                        request.workspace_key = workspaceKey;
+                    }
                     const response = await fetch('/summarize-session', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ timestamp: sessionId, ...(options.savedOnly ? {saved_only:true} : {}),
-                            ...(options.design ? {summary_design:briefForModel(options.design),workspace_key:workspaceKey} : {}) }),
+                        body: JSON.stringify(request),
                         signal: requestController.signal,
                     });
 
@@ -17812,25 +17834,31 @@
                         try {
                             result = JSON.parse(rawText);
                         } catch {
-                            throw new Error(`Summarization failed (${response.status}): ${rawText.slice(0, 200) || 'Non-JSON server response'}`);
+                            throw new Error(`Could not read the summary response (${response.status}).`);
                         }
                     }
 
+                    if (summaryRequestAbortRef.current !== requestController) return;
                     if (!response.ok) {
                         const requestError = new Error(result?.error || result?.detail || `Summarization failed (${response.status})`);
                         requestError.status = response.status;
                         throw requestError;
                     }
 
-                    if (result?.error) {
-                        addMessage('error', { message: result.error });
-                        closeSummaryModal();
-                        return;
+                    if (result?.error) throw new Error(result.error);
+                    if (result?.session_id && result.session_id !== sessionId) {
+                        throw new Error('The returned summary belongs to a different run. Reopen the selected run.');
                     }
 
                     setSummaryData(result);
+                    if (fourActive && !options.savedOnly) loadReports();
                 } catch (error) {
-                    if (error?.name === 'AbortError') {
+                    if (summaryRequestAbortRef.current !== requestController || error?.name === 'AbortError') {
+                        return;
+                    }
+
+                    if (fourActive) {
+                        setSummaryProgress({stage:'error', progress:0, message:error.message || 'Summary unavailable.'});
                         return;
                     }
 
@@ -17846,8 +17874,8 @@
                 } finally {
                     if (summaryRequestAbortRef.current === requestController) {
                         summaryRequestAbortRef.current = null;
+                        setIsLoadingSummary(false);
                     }
-                    setIsLoadingSummary(false);
                 }
             };
 
@@ -17859,7 +17887,9 @@
                 closeSummaryActionDialog();
 
                 if (pendingSessionId) {
-                    await executeSummaryOpen(pendingSessionId, { initialProgress, design:summaryActionDialog.design });
+                    await executeSummaryOpen(pendingSessionId, {
+                        initialProgress, reconnectOnly: summaryActionDialog.reconnectOnly, design: summaryActionDialog.design
+                    });
                 }
             };
 
@@ -17932,6 +17962,7 @@
                 if (hasActiveSummaryWorker) {
                     setSummaryActionDialog({
                         sessionId,
+                        reconnectOnly: true,
                         initialProgress: activeSummaryProgress,
                         tone: 'amber',
                         icon: 'fa-rotate-right',
@@ -19315,12 +19346,17 @@
             const renderExecutiveControlSummary = () => {
                 const summaryPoints=(section,fallback)=>{
                     const lines=[...(section?.paragraphs||[]),...(section?.items||[])];
-                    return lines.length?lines:[fallback];
+                    return lines.length || !fallback ? lines : [fallback];
                 };
-                const narrativeParagraphs = executiveNarrativeSection?.paragraphs?.length
-                    ? executiveNarrativeSection.paragraphs.slice(1, 4)
-                    : (summaryData.ai_summary ? [summaryData.ai_summary] : []);
-                const hasTrendStory = !!trendStorySection && (trendStorySection.paragraphs.length > 0 || trendStorySection.items.length > 0);
+                const [headline, ...narrativeParagraphs] = summaryPoints(executiveNarrativeSection,
+                    'No executive summary was recorded for this run.');
+                const trendPoints = summaryPoints(trendStorySection);
+                const riskPoints = summaryPoints(riskAreasSection);
+                const hasTrendStory = trendPoints.length > 0;
+                const remainingSections = summarySections.filter(section => ![
+                    executiveNarrativeSection, priorityActionsSection, quickWinsSection,
+                    riskAreasSection, trendStorySection, nextLoopSection
+                ].includes(section));
                 const summaryIconClass = isDarkTheme ? 'text-indigo-300' : 'text-indigo-600';
                 return (
                 <>
@@ -19336,7 +19372,7 @@
                                                                             ? summaryData.summary_design.purpose : 'What this run found'}
                                                                     </h3>
                                                                     <p className={`mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
-                                                                        {executiveNarrativeSection?.paragraphs?.[0] || 'No executive summary was recorded for this run.'}
+                                                                        {headline}
                                                                     </p>
                                                                 </div>
                                                                 <div className="grid grid-cols-2 gap-3 xl:w-[440px]">
@@ -19366,7 +19402,7 @@
 
                                                         <div className="grid gap-6 p-6 xl:grid-cols-[minmax(0,1.55fr),minmax(320px,0.95fr)]">
                                                             <div className="space-y-6">
-                                                                {(narrativeParagraphs.length > 0 || hasTrendStory) && (
+                                                                {(narrativeParagraphs.length > 0 || hasTrendStory || remainingSections.length > 0) && (
                                                                 <div className={`rounded-lg border p-5 ${isDarkTheme ? 'bg-gray-950 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
                                                                     <div className="flex items-center gap-2 mb-3">
                                                                         <i className={`fas fa-brain ${summaryIconClass}`} aria-hidden="true"></i>
@@ -19379,11 +19415,17 @@
                                                                         ))}
                                                                     </div>
                                                                     )}
+                                                                    {remainingSections.map((section, idx) => (
+                                                                        <div key={idx} className="mt-4 space-y-2 text-sm leading-6">
+                                                                            <strong>{section.title}</strong>
+                                                                            <p className="whitespace-pre-wrap">{section.body}</p>
+                                                                        </div>
+                                                                    ))}
                                                                     {hasTrendStory && (
                                                                         <div className={`${narrativeParagraphs.length > 0 ? 'mt-4 ' : ''}rounded-lg border px-4 py-3 ${summaryCardClass}`}>
                                                                             <div className={`text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}`}>Trend</div>
                                                                             <div className="mt-2 space-y-2">
-                                                                                {(trendStorySection.paragraphs.length > 0 ? trendStorySection.paragraphs : trendStorySection.items).slice(0, 2).map((paragraph, idx) => (
+                                                                                {trendPoints.map((paragraph, idx) => (
                                                                                     <p key={idx} className={`text-sm leading-6 ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>{paragraph}</p>
                                                                                 ))}
                                                                             </div>
@@ -19399,7 +19441,7 @@
                                                                             <h4 className={`text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Priority Actions</h4>
                                                                         </div>
                                                                         <ol className="space-y-3">
-                                                                            {summaryPoints(priorityActionsSection,'This summary lists no priority actions.').slice(0, 3).map((item, idx) => (
+                                                                            {summaryPoints(priorityActionsSection,'This summary lists no priority actions.').map((item, idx) => (
                                                                                 <li key={idx} className={`flex items-start gap-3 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
                                                                                     <span className={`mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? 'bg-indigo-950 text-indigo-200' : 'bg-indigo-50 text-indigo-700'}`}>{idx + 1}</span>
                                                                                     <span className="leading-6">{item}</span>
@@ -19414,7 +19456,7 @@
                                                                             <h4 className={`text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Quick Wins</h4>
                                                                         </div>
                                                                         <ul className="space-y-3">
-                                                                            {(quickWinsSection?.items?.length ? quickWinsSection.items : ['This summary lists no quick wins.']).slice(0, 3).map((item, idx) => (
+                                                                            {summaryPoints(quickWinsSection,'This summary lists no quick wins.').map((item, idx) => (
                                                                                 <li key={idx} className={`flex items-start gap-3 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
                                                                                     <i className={`fas fa-check-circle mt-1 ${isDarkTheme ? 'text-green-300' : 'text-green-700'}`} aria-hidden="true"></i>
                                                                                     <span className="leading-6">{item}</span>
@@ -19457,11 +19499,11 @@
                                                                         </div>
                                                                         </div>
                                                                     )}
-                                                                    {(riskAreasSection?.items?.length > 0 || coverageGapItems.length > 0) && (
+                                                                    {(riskPoints.length > 0 || coverageGapItems.length > 0) && (
                                                                         <div className={`mt-4 rounded-lg border px-4 py-3 ${summaryInsetClass}`}>
                                                                             <div className={`text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}`}>Main Risks</div>
                                                                             <ul className="mt-2 space-y-2">
-                                                                                {(riskAreasSection?.items?.length ? riskAreasSection.items : coverageGapItems.map((gap) => gap.gap)).slice(0, 3).map((item, idx) => (
+                                                                                {(riskPoints.length ? riskPoints : coverageGapItems.map((gap) => gap.gap)).map((item, idx) => (
                                                                                     <li key={idx} className={`text-sm leading-6 ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>{item}</li>
                                                                                 ))}
                                                                             </ul>
@@ -19475,7 +19517,7 @@
                                                                         <h4 className={`text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Next Check</h4>
                                                                     </div>
                                                                     <ul className="space-y-3">
-                                                                        {summaryPoints(nextLoopSection,'This summary does not say when to check again.').slice(0, 5).map((item, idx) => (
+                                                                        {summaryPoints(nextLoopSection,'This summary does not say when to check again.').map((item, idx) => (
                                                                             <li key={idx} className={`flex items-start gap-3 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
                                                                                 <i className={`fas fa-arrow-rotate-right mt-1 ${summaryLabelClass}`} aria-hidden="true"></i>
                                                                                 <span className="leading-6">{item}</span>
@@ -20265,6 +20307,35 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     throw Error('Could not verify the selected run. Reopen the report and retry.');
                 return value;
             };
+            const renderSummaryEvidence = () => {
+                const rows = Array.isArray(summaryData.summary_records) ? summaryData.summary_records : summaryData.evidence_brief;
+                if (!Array.isArray(rows) || !rows.length) return null;
+                const file = reportBlueprint(currentSessionId);
+                const available = reportStamp(currentSessionId) && reports.some(report => report.name === file);
+                return <details className="d4-run-products">
+                    <summary>Check the evidence used for this interpretation</summary>
+                    {!available && <p>The source report is unavailable in this workspace. Showing saved references only.</p>}
+                    {rows.map((row, i) => {
+                        if (typeof row?.title !== 'string' || typeof row.text !== 'string') return null;
+                        const paths = Array.isArray(row.paths) ? row.paths.filter(path =>
+                            Array.isArray(path) && path.length && path.every(key =>
+                                typeof key === 'string' || (Number.isSafeInteger(key) && key >= 0))) : [];
+                        return <article key={i} className="mt-3">
+                            <p><strong>[{i+1}] {row.title}</strong> · {row.text}</p>
+                            <div className="d4-inline">
+                                {!paths.length && <small>No field reference was saved for this record.</small>}
+                                {paths.map((path, j) => {
+                                    const pointer = '/' + path.map(key => String(key).replaceAll('~','~0').replaceAll('/','~1')).join('/');
+                                    return available ? <button key={j} type="button" className="d4-link"
+                                        aria-label={'Inspect ' + row.title + ' · ' + pointer}
+                                        onClick={() => openArtifactInWorkspace(file, path)}>{pointer}</button>
+                                        : <code key={j}>{pointer}</code>;
+                                })}
+                            </div>
+                        </article>;
+                    })}
+                </details>;
+            };
             const runProducts = (stamp,kind) => {
                 if (!reportStamp(stamp)) return null;
                 const available=chatReportOptions.includes(stamp);
@@ -20794,6 +20865,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         pageName={fourPage}
                         modulePage={moduleWorkspaceTabs.some(t=>t.isActive)}
                         reading={workspaceTab==='reports4' && !!selectedReport}
+                        openingReport={workspaceTab==='reports4' && openingArtifact && !selectedReport}
                         selection={isChatTab || isChatOpen ? {reports:[chatReport,compareReport].filter(Boolean),
                             index:chatFocus?.index, origin:'Chat'} :
                             workspaceTab==='investigate' ? {...workScope,origin:'Investigate'} :
@@ -24632,10 +24704,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             )}
                                             {/* Executive Summary Tab */}
                                             {fourActive && runProducts(currentSessionId,'Summary')}
-                                            {fourActive && activeTab==='summary' && Array.isArray(summaryData?.summary_records || summaryData?.evidence_brief) && <details className="d4-run-products">
-                                                <summary>Check the evidence used for this interpretation</summary>
-                                                {(summaryData.summary_records || summaryData.evidence_brief).map((row,i)=><p key={i}><strong>{row.title}</strong> · {row.text}</p>)}
-                                            </details>}
+                                            {fourActive && activeTab==='summary' && renderSummaryEvidence()}
                                             {activeTab === 'summary' && (
                                                 <div id="summary-tabpanel-summary" role="tabpanel" aria-labelledby="summary-tab-summary" className="space-y-6">
                                                     {renderExecutiveControlSummary()}
@@ -25833,7 +25902,13 @@ ${querySpl}`,
                                     ) : (
                                         <div className={`text-center py-12 ${mutedTextClass}`}>
                                             <i className="fas fa-exclamation-circle text-3xl mb-3" aria-hidden="true"></i>
-                                            <p>No summary is available for this run.</p>
+                                            {fourActive && summaryProgress.stage === 'error' ? <>
+                                                <p role="alert">{summaryProgress.message}</p>
+                                                <button type="button" className="d4-button mt-4" onClick={() => {
+                                                    closeSummaryModal();
+                                                    setWorkspaceTab('reports4');
+                                                }}>Back to saved runs</button>
+                                            </> : <p>No summary is available for this run.</p>}
                                         </div>
                                     )}
                                 </div>

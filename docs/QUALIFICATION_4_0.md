@@ -157,4 +157,24 @@ Discovery authored the findings from checked data. Model output selected a propo
 
 The normal launcher was restored. The earlier and new findings files matched their pre-review digests. Both libraries retained the prior entries and added one run each. Temporary accounts were removed. The Python suite passed 1,164 tests and the frontend sync check passed.
 
-**P7 remains open.** Interactive downloads and their challenges ran live. Shared narrative generation and indexing safeguards used scripted providers. Qualify new shared products, task safety, Knowledge Base readback and unseen incoming handoffs separately before release review.
+## Shared summaries and incoming handoffs · 28 December 2026
+
+The next pass used isolated copies of the two runs above. The findings files matched the original digests. It exercised the application worker, authenticated in-process API, local Chroma index and real OpenAI and Ollama requests with Incognito active. The live libraries were left unchanged. The .52 assignment was a service owner considering index retirement. The .210 assignment was an incoming analyst deciding whether to page ingestion. Each provider handled both assignments.
+
+Four fresh agent reviewers received one handoff each without a provider label. Each wrote a challenge before seeing Chat's answer. One reviewer found that a proposed check included both delivery and alert execution but cited only the alert settings. After the fix both providers generated the shift handoff again and the two shift reviewers checked the new references.
+
+| Check | Result |
+| --- | --- |
+| Defensible decision | 4/4 |
+| Full citation support | 3/4 initially, 4/4 after correction |
+| Incoming challenge resolved | 4/4 |
+| Saved narrative retrieved from the correct workspace | 4/4 |
+| Proposed card matched the original index names and event window | 4/4 |
+
+Each final decision summary used one model request to choose a check. Each challenge used one further request. Showing the evidence reopened the same five records locally. The owner tasks contained no executable steps. The search cards passed preparation without dispatch. No live delivery, retirement or escalation was tested. These repeated cases evaluate specific product paths and cannot rank models.
+
+An injected indexing failure preserved a readable result with a warning. A scoped rebuild indexed five of five eligible files, restored retrieval and left the result byte-for-byte unchanged. A simulated worker exit before publication produced an interrupted state. Reconnecting without a result returned a conflict and launched zero workers. Other tests covered a partial file, a mismatched run, competing saves, stale workspace headers and incomplete index coverage. Eight offline prompts from the general pipeline passed the selected identifier checks after masking was moved ahead of excerpt truncation.
+
+The separate synthetic Chromium exercise followed a numbered record into an array element and returned to the summary in one Back action. The final frontend sync check and all 1,177 Python tests passed. An earlier run correctly flagged a stale server when the frontend manifest changed mid-suite.
+
+**P7 remains open.** Verify the updated server and browser together on 8004 before release review. The private replicas do not establish live publication, recovery across a real process restart or storage support on other platforms.

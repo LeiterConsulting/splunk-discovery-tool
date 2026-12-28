@@ -140,9 +140,14 @@ class SummaryDesignTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(web_app, "_discovery_scope_output_dir", return_value=Path(tmp)), \
                 patch.object(web_app, "_summary_artifact_path", return_value=Path(tmp)/"cached.json"), \
                 patch.object(web_app, "_launch_runtime_job_worker") as launch:
-            for extra in ({"saved_only": True}, {"workspace_key": "two"}, {"summary_design": {"tools": True}}):
+            for extra in ({"saved_only": True}, {"reconnect_only": True},
+                          {"workspace_key": "two"}, {"summary_design": {"tools": True}}):
                 with self.assertRaises(web_app.HTTPException):
                     await web_app._summarize_session_impl({**request, **extra}, request_scope_key="one")
+            with self.assertRaises(web_app.HTTPException) as stopped:
+                await web_app._summarize_session_impl({"timestamp": self.snapshot.timestamp,
+                                                       "reconnect_only": True}, request_scope_key="one")
+            self.assertEqual(stopped.exception.status_code, 409)
             saved = Path(tmp)/"cached.json"
             saved.write_text("original")
             with self.assertRaises(web_app.HTTPException) as failure:

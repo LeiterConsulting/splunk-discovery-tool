@@ -62,6 +62,30 @@ class DecisionReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Do not retire", r["response"])
             self.assertNotIn("Approve retirement.", r["response"])
 
+    def test_shared_decision_can_replay_only_known_quiet_indexes_in_the_original_window(self):
+        import spl_cards
+
+        rows = selected_rows(self.bp, self.design)
+        review = decision_review.build(self.bp, rows, "retire")
+        text, queries, tasks, metadata = decision_review.shared_decision(
+            self.bp, rows, review, "Approve retirement", [2])
+        self.assertNotIn("Approve retirement", text)
+        self.assertEqual(metadata["selection"], "local")
+        self.assertEqual(tasks[0]["verification_spl"], "")
+        self.assertEqual(len(queries), 1)
+        query = queries[0]["spl"]
+        self.assertIn("index=orders ", query)
+        self.assertNotIn("unused", query)
+        freshness = self.bp["discovery_metrics"]["freshness"]
+        start, end = [str(freshness[k]) for k in ("earliest_time", "latest_time")]
+        args = spl_cards.prepare(spl_cards.CardSearch(query=query, earliest=start, latest=end), int(end)+100)
+        self.assertEqual([args["earliest_time"], args["latest_time"]], [start, end])
+        self.assertNotIn("earliest", args["query"])
+        self.bp["discovery_step_status"]["analytics:recent_index_activity"]["truncated"] = True
+        rows = selected_rows(self.bp, self.design)
+        review = decision_review.build(self.bp, rows, "retire")
+        self.assertEqual(decision_review.shared_decision(self.bp, rows, review, "scope", [4])[1], [])
+
     async def test_challenge_gets_exact_group_and_independent_totals_only_from_report(self):
         r = await self.turn("history", [2], "Which quiet indexes? List their names and reconcile the counts.",
                             "Approve retirement of invented_name.")
@@ -82,12 +106,15 @@ class DecisionReviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_alerts_do_not_imply_firing_or_breach(self):
         self.design.update(purpose="Should we escalate missing checkout traffic?", topics=["activity","alerts","gaps"])
-        r = await self.turn("alerts", [2], "Were these alerts triggered? What justifies paging?")
+        r = await self.turn("alerts", [1, 2], "Were these alerts triggered? What justifies paging?")
         self.assertEqual(r["report_route"], "model")
         self.assertIn("Hold the page", r["response"])
         self.assertIn("fresh check", r["response"])
         self.assertIn("actual firing", r["response"])
         self.assertIn("trigger history", r["summary_product"]["check"])
+        self.assertIn("[1] [2]", r["summary_product"]["check"])
+        incomplete = await self.turn("alerts", [2], "Were these alerts triggered? What justifies paging?")
+        self.assertEqual(incomplete["report_route"], "fallback")
         unsafe = await self.turn("Page now. The activity window is longer.", [1, 2])
         self.assertNotIn("Page now", str(unsafe))
         self.assertNotIn("window is longer", str(unsafe))
@@ -110,7 +137,7 @@ class DecisionReviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_check_now_uses_saved_scope_for_names_without_claiming_a_live_result(self):
         self.design.update(purpose="Should I page?", topics=["activity", "alerts"])
-        answer = await self.turn("alerts", [2], "Can I wait for an alert? How do I check the feed now?")
+        answer = await self.turn("alerts", [1, 2], "Can I wait for an alert? How do I check the feed now?")
         self.assertIn("_indextime", answer["response"])
         self.assertIn("deadline plus tolerance", answer["response"])
         self.assertIn("orders", answer["summary_product"]["records"][-1]["text"])
@@ -118,7 +145,7 @@ class DecisionReviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_long_handoff_preserves_full_reader_and_bounded_follow_up(self):
         self.design.update(purpose="Should I page or retire the indexes?", topics=["activity", "alerts"])
-        answer = await self.turn("alerts", [2], "Why hold the page? Verify scope and firing.")
+        answer = await self.turn("alerts", [1, 2], "Why hold the page? Verify scope and firing.")
         p = answer["summary_product"]
         text = " ".join(c["text"] for c in p["claims"])
         self.assertGreater(len(text), 1600)

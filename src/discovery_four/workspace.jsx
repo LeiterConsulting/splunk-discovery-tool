@@ -72,7 +72,7 @@ function reviewTarget() {
     return names.length===1 && names[0].trim() ? params : new URLSearchParams()
 }
 
-function Workspace({selection,modulePage,reading,actions,stamps,workspace,workspaceName,synthetic,dark,request,active,identity,privacy,slots,pageName,chatMode,tools,modules,summaryRuns,account}) {
+function Workspace({selection,modulePage,reading,openingReport,actions,stamps,workspace,workspaceName,synthetic,dark,request,active,identity,privacy,slots,pageName,chatMode,tools,modules,summaryRuns,account}) {
     // Only the synthetic preview accepts a link. No notes, ratings or evidence are inherited.
     const [review,link]=useState(()=>synthetic ? reviewTarget() : null)
     const [resume,setResume]=useState(null)
@@ -180,14 +180,16 @@ function Workspace({selection,modulePage,reading,actions,stamps,workspace,worksp
         return ()=>window.removeEventListener('popstate',back)
     },[active,workspace,identity])
     useEffect(()=>{
-        if(!active || location.hash) return
+        // Following a citation passes through an empty library while the record loads.
+        // Back should return to the citing page in one step.
+        if(!active || location.hash || openingReport) return
         const log=visits.current
         if(log.back){log.back=false;return}
         const n=log.next++
         log.routes.set(n,{route:modulePage?'Modules':route,
             file:reading?selection?.report:null,stamp:name==='Summary'?selectedRuns[0]:null})
         history[n?'pushState':'replaceState']({...history.state,discovery:{id:log.id,n}},'')
-    },[active,workspace,identity,route])
+    },[active,workspace,identity,route,openingReport])
     return <div ref={page} hidden={!active} className={'d4 '+(synthetic?'d4-synthetic ':'')+(dark?'d4-dark ':'')+(menu?'d4-open':'')}>
         {target===handoffIdentity && focus && <ConfirmAction title="Which investigation are you handing off?"
             description={<>

@@ -378,6 +378,16 @@ try {
         console.error((await page.locator('body').innerText()).slice(-650),failures);
         throw e;
     });
+    const savedProduct=page.locator('.d4-summary');
+    await savedProduct.getByText(/This count measures index membership/).waitFor();
+    await savedProduct.getByText(/Compare the same indexes across runs/).first().waitFor();
+    await savedProduct.getByText('Check the evidence used for this interpretation').click();
+    await savedProduct.getByText('[1] Activity',{exact:true}).waitFor();
+    await savedProduct.getByRole('button',{name:'Inspect Activity · /finding_ledger/0/data'}).click();
+    await see('/finding_ledger/0/data');
+    assert.equal(await page.locator('.d4-pointer').innerText(),'/finding_ledger/0/data');
+    await page.goBack();
+    await savedProduct.waitFor();
     await nav('Overview');
     await page.goBack();
     await page.locator('.d4-summary').waitFor();

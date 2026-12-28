@@ -355,7 +355,18 @@ class IncognitoLeakSuite(unittest.TestCase):
         web_app.save_discovery_sessions(sessions)
         design = dict(version=1, audience="Shift lead", purpose="Can we retire quiet indexes?",
                       context="Unverified note about contoso", topics=["activity"], style="decision")
-        summary = self.check_shared_retirement_advice(stamp, summary_design=design)
+        self.model.requests.clear()
+        self.model.scripted = [lambda _: '{"answer":"Approve retirement.","sources":[1]}']
+        summary = self.run_summary(stamp, summary_design=design)
+        self.assertEqual(len(self.model.requests), 1)
+        self.assert_nothing_identifying_sent()
+        self.assert_clean_afterwards()
+        self.assertNotIn("Approve retirement.", json.dumps(summary))
+        self.assertIn("Do not retire", summary["ai_summary"])
+        self.assertIn("## Next Check", summary["ai_summary"])
+        self.assertEqual(summary["decision_review"]["selection"], "local")
+        self.assertEqual(len(summary["admin_tasks"]), 1)
+        self.assertEqual(summary["admin_tasks"][0]["verification_spl"], "")
         self.assertEqual(summary["summary_design"], {**design, "context": ""})
         self.assertEqual([row["title"] for row in summary["summary_records"]],
                          ["Activity", "Coverage", "Index history"])
@@ -363,7 +374,44 @@ class IncognitoLeakSuite(unittest.TestCase):
         self.assertIn(["finding_ledger"], summary["summary_records"][2]["paths"])
         self.assertTrue(coverage["limited"])
         self.assertIn("partial object definition coverage", coverage["text"])
-        self.assertIn("partial object definition coverage", self.model.requests[2])
+        self.assertIn("Coverage describes", self.model.requests[0])
+        self.assertNotIn("Unverified note", self.model.requests[0])
+
+    def test_shared_worker_masks_names_before_excerpt_boundaries(self):
+        stamp = self.run_discovery()
+        text = "a " * 1245 + "contoso_prod arrived."
+        (self.report_dir / f"v2_insights_brief_{stamp}.md").write_text(text, encoding="utf-8")
+        self.model.requests.clear()
+        self.run_summary(stamp)
+        self.assertEqual(len(self.model.requests), 4)
+        self.assert_nothing_identifying_sent()
+        self.assert_clean_afterwards()
+
+    def test_shared_worker_does_not_cache_a_failed_narrative(self):
+        stamp = self.run_discovery()
+        def unavailable(_):
+            raise TimeoutError("private upstream diagnostic")
+        self.model.scripted = [self.model.answer, self.model.answer, unavailable]
+        with self.assertRaisesRegex(RuntimeError, "could not write the summary"):
+            self.run_summary(stamp)
+        self.assertFalse((self.report_dir / f"v2_ai_summary_{stamp}.json").exists())
+
+    def test_shared_worker_filters_unsupported_proposals_before_saving(self):
+        stamp = self.run_discovery()
+        self.model.scripted = [
+            lambda _: "{}",
+            lambda _: json.dumps([{"title": "Unreviewed write", "spl": "index=main | outputlookup example.csv"},
+                                  {"title": "Unscoped", "spl": "error | stats count"}]),
+            lambda _: "Check the selected records.",
+            lambda _: json.dumps([{"title": "Retire all quiet indexes", "description": "Approved",
+                                    "finding_reference": "Inventory"},
+                                   {"title": "Apply change", "description": "Check",
+                                    "verification_spl": "index=main | outputlookup example.csv"}]),
+        ]
+        summary = self.run_summary(stamp)
+        self.assertEqual(summary["admin_tasks"], [])
+        self.assertFalse(any(q["query_source"] == "ai_finding" for q in summary["spl_queries"]))
+        self.assertNotIn("example.csv", json.dumps(summary))
 
     def test_ai_summary_and_infographic(self):
         timestamp = self.run_discovery()
