@@ -12877,10 +12877,13 @@ def _connection_info(request: Request) -> Dict[str, Any]:
         }
 
         status = "connected" if llm_configured and mcp_configured else "partial" if llm_configured or mcp_configured else "disconnected"
+        # A role change can remove controls without changing the assigned workspace.
+        user = getattr(request.state, "auth_user", None)
         
         return {
             "llm": llm_info,
             "mcp": mcp_info,
+            "access_role": user.get("role") if isinstance(user, dict) else None,
             "workspace": {
                 "scope_key": workspace["scope_key"],
                 "scope_label": workspace["scope_label"],

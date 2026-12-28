@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The disposable downgrade test checks out the original v3.5.0 tag.
+          # Disposable upgrade tests pin the original 3.5.0 and 3.9.0 releases.
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -45,6 +45,8 @@ jobs:
         run: python -B tools/check_installer.py
       - name: Check saved connections, reports and Knowledge Base across rollback
         run: python -B tools/check_upgrade_36.py
+      - name: Verify 3.9 upgrade, rollback, re-upgrade and both stopped backups
+        run: python -B tools/check_upgrade_40.py
 
   validate:
     name: Validate (${{ matrix.os }})
@@ -120,6 +122,12 @@ jobs:
 
       - name: Run sign-in and account browser regression
         run: npm run test:auth-browser
+
+      - name: Check 4.0 report isolation and session revocation in multiple tabs
+        run: node tools/test_four_privacy.mjs
+
+      - name: Run 4.0 browser and decision recovery on a private preview
+        run: python -B tools/test_four_restart.py
 
       - name: Run settings profile browser regression
         run: npm run test:settings-profiles-browser

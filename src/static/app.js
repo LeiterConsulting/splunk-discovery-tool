@@ -7268,6 +7268,7 @@
   function WorkspaceApp() {
     var _a, _b;
     const [connectionInfo, setConnectionInfo] = useState(null);
+    const [accessEnded, setAccessEnded] = useState(false);
     const [workspaceTab, setWorkspaceTab] = useState(() => freshnessNavigation("dt-freshness-open") ? "index-freshness" : previewFour ? "briefing4" : "mission");
     useEffect(() => {
       freshnessNavigation("dt-freshness-open", workspaceTab === "index-freshness" ? "1" : null);
@@ -7299,6 +7300,12 @@
       const requestId = ++connectionRequestRef.current;
       try {
         const response = await window.fetch("/connection-info", { cache: "no-store" });
+        if (requestId !== connectionRequestRef.current) return;
+        const destination = response.redirected ? new URL(response.url) : null;
+        if (response.status === 401 || (destination == null ? void 0 : destination.origin) === window.location.origin && destination.pathname === "/") {
+          setAccessEnded(true);
+          return;
+        }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = await response.json();
         if (requestId === connectionRequestRef.current) {
@@ -7312,17 +7319,34 @@
       }
     };
     useEffect(() => {
+      if (accessEnded) {
+        window.location.replace(previewFour ? "/?ui=4" : "/");
+        return;
+      }
       refreshConnection();
       const timer = setInterval(refreshConnection, 5e3);
-      return () => clearInterval(timer);
-    }, []);
+      const onVisible = () => {
+        if (!document.hidden) refreshConnection();
+      };
+      const onRestore = (event) => {
+        if (event.persisted) refreshConnection();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      window.addEventListener("pageshow", onRestore);
+      return () => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", onVisible);
+        window.removeEventListener("pageshow", onRestore);
+      };
+    }, [accessEnded]);
+    if (accessEnded) return /* @__PURE__ */ React.createElement("p", { role: "status", className: "p-6" }, "Sign in to continue.");
     if (!connectionInfo) return /* @__PURE__ */ React.createElement("p", { role: "status", className: "p-6" }, "Checking Splunk connection…");
     const workspaceKey = (_a = connectionInfo.workspace) == null ? void 0 : _a.scope_key;
     const storageScope = (_b = connectionInfo.workspace) == null ? void 0 : _b.storage_key;
     return /* @__PURE__ */ React.createElement(
       App,
       {
-        key: storageScope || "standalone",
+        key: JSON.stringify([storageScope, connectionInfo.access_role]),
         connectionInfo,
         refreshConnection,
         applyConnectionInfo,

@@ -4216,6 +4216,7 @@
 
         function WorkspaceApp() {
             const [connectionInfo, setConnectionInfo] = useState(null);
+            const [accessEnded, setAccessEnded] = useState(false);
             const [workspaceTab, setWorkspaceTab] = useState(() =>
                 freshnessNavigation('dt-freshness-open') ? 'index-freshness' : previewFour ? 'briefing4' : 'mission');
             useEffect(() => {
@@ -4251,6 +4252,14 @@
                 const requestId = ++connectionRequestRef.current;
                 try {
                     const response = await window.fetch('/connection-info', { cache: 'no-store' });
+                    if (requestId !== connectionRequestRef.current) return;
+                    // Authentication middleware redirects a signed-out GET to the sign-in
+                    // page. Fetch follows it and returns HTML with a successful status.
+                    const destination = response.redirected ? new URL(response.url) : null;
+                    if (response.status === 401 || (destination?.origin === window.location.origin && destination.pathname === '/')) {
+                        setAccessEnded(true);
+                        return;
+                    }
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     const result = await response.json();
                     if (requestId === connectionRequestRef.current) {
@@ -4265,17 +4274,31 @@
             };
 
             useEffect(() => {
+                if (accessEnded) {
+                    window.location.replace(previewFour ? '/?ui=4' : '/');
+                    return;
+                }
                 refreshConnection();
                 const timer = setInterval(refreshConnection, 5000);
-                return () => clearInterval(timer);
-            }, []);
+                // Background tabs may have their timers suspended.
+                const onVisible = () => { if (!document.hidden) refreshConnection(); };
+                const onRestore = event => { if (event.persisted) refreshConnection(); };
+                document.addEventListener('visibilitychange', onVisible);
+                window.addEventListener('pageshow', onRestore);
+                return () => {
+                    clearInterval(timer);
+                    document.removeEventListener('visibilitychange', onVisible);
+                    window.removeEventListener('pageshow', onRestore);
+                };
+            }, [accessEnded]);
 
+            if (accessEnded) return <p role="status" className="p-6">Sign in to continue.</p>;
             if (!connectionInfo) return <p role="status" className="p-6">Checking Splunk connection…</p>;
             const workspaceKey = connectionInfo.workspace?.scope_key;
             const storageScope = connectionInfo.workspace?.storage_key;
             return (
                 <App
-                    key={storageScope || 'standalone'}
+                    key={JSON.stringify([storageScope, connectionInfo.access_role])}
                     connectionInfo={connectionInfo}
                     refreshConnection={refreshConnection}
                     applyConnectionInfo={applyConnectionInfo}

@@ -498,9 +498,16 @@ try {
         await see('Recheck permissions.');
         await see('Inspect original boundaries.');
     }
-    for(const theme of ['light','dark','neo']) {
+    for(const theme of ['light','dark','neo','system']) {
         await page.evaluate(name=>localStorage.setItem('dt4sms_theme_preference',name),theme);
         await view();
+        if(theme==='system') {
+            for(const colorScheme of ['dark','light']) {
+                await page.emulateMedia({colorScheme});
+                await page.locator('html[data-theme="'+colorScheme+'"] .d4').waitFor();
+                assert.deepEqual((await page.evaluate(auditContrast,'.d4')).failures,[]);
+            }
+        }
         for(const step of ['Briefing','Inspect saved records','Chat','Appearance settings']) {
             if(step==='Chat') {
                 await nav(step);
