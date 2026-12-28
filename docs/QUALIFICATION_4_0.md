@@ -300,9 +300,46 @@ In 4.0 the reader used **All saved runs** to return to the list 156 times. The 3
 
 A separate synthetic restart check caught a transient contrast failure when switching system themes. The two account labels briefly blended into their backgrounds during color interpolation. The 4.0 header now changes both colors together. Across four system switches the original labels failed in 23 of 176 sampled frames and the updated labels failed in 0 of 179. The [browser test](../tools/test_four_browser.mjs) also checks for color transitions on those controls. The restart check then recovered three decision revisions with matching evidence. The benchmark above predates this header change.
 
+## Persistent evidence reader retest
+
+**28 December 2026 · RC1 remains on hold.** The [reader](REPORT_PRODUCTS_4.md#reuse-the-reader) keeps the current run in view and highlights reported limits on the specific file. Opening related sources together cut browser selections from 384 to 243 on completed paths. The standard brief still took **212 distinct reads**, 78 above the limit and 20 more than the previous 4.0 interface.
+
+| Outgoing investigation measure | Individual | Read together | Read together with an efficiency prompt |
+|---|---:|---:|---:|
+| Correct scoped decisions | 36/36 | 36/36 | 36/36 |
+| Required records opened and cited inline | 96/96 | 96/96 | 95/96 |
+| Distinct reads | 206 | 212 | 130 |
+| Additional records cited | 77 | 78 | 32 |
+| Opened without citing | 33 | 38 | 3 |
+| Reads after the last required source | 99 | 114 | 31 |
+| Report body requests | 206 | 213 | 130 |
+| Record text bytes | 33,699 | 34,654 | 24,096 |
+| Decoded response body bytes | 44,225 | 45,671 | 30,744 |
+| Browser selections including navigation | 308 | 243 | 153 |
+
+We used the [same cases and scoring rules](#matched-evidence-benchmark) with 18 fresh simulated analysts, six per column. The first group used the persistent navigator with individual opens at `90563b4`. The other groups used `5168942` with **Read together** and individual opens. Each member counts separately, including optional checks. The first group saw the optional directory command first. The later groups saw both choices together. The last group alone received an extra instruction to start with the minimum sufficient evidence and expand for a material gap, contradiction or credible challenge. No group saw a target, key or hard stop. The extra instruction is a separate experiment. No group on first submission met all three requirements.
+
+The standard group used 42 multi-file selections to open 90 records, plus 123 single opens. One record was re-opened. The browser transcription helper stopped on an ambiguous heading for the first three analysts. After narrowing the helper to the file heading we replayed their original choices, confirmed matching plans and text, and resumed with the same people. The interrupted path added 44 clicks and 24 requests for 22 records already counted, totaling 287 clicks, 237 requests and 51,057 response bytes including the replay. The table covers completed paths. No record was excluded from the distinct count.
+
+### Where the reads went
+
+The directory suggested 108 of the 276 available records across 36 cases using filename terms only. All 96 required sources appeared among those suggestions in this corpus. The standard group opened all 108 plus 104 from **More sources**. In all 36 cases they kept reading after the final required source. The 114 reads after that point are a retrospective count in display order. A challenge can still be justified, and a single click can open more than one record. Even removing all 38 uncited reads would leave 174.
+
+### What the review changed
+
+Independent reviewers checked each handoff against the records that analyst opened. Every group made 11 use, 8 exclude and 17 hold decisions, retained six sound preliminary explanations, corrected 30 mistaken ones and named a resolving check for all 17 holds. No critical errors were identified. One analyst described a visible name and location as a visible link. Others described the first page as timing out when it had returned before the interruption, or treated released metadata as proof of how the custodian verified a fact. Check the wording as well as the citations.
+
+The efficiency prompt brought the count to **130 reads with 95/96 required citations**. One analyst correctly held the Guardrails redirect, but opened the inventory comparison without the earlier report. That report shows only a shell, so it cannot establish what the original controls did. The original handoff lacked this baseline.
+
+In a **reviewer-assisted correction**, the reviewer explicitly requested the missing baseline. The same analyst received one additional scoped read, revised the handoff, then checked the causal wording without another read. A separate reviewer accepted the corrected account. The file deletion is consistent with the broken link. Neither the cause nor a working replacement has been established.
+
+The corrected set reached **36/36 decisions and 96/96 required citations in 131 reads**. That includes 131 report requests, 155 selections, 24,315 text bytes and 31,014 response bytes. The correction is separate from the sealed results above. The next product check should show when a comparison lacks an inspected baseline, then test whether analysts catch that gap before submitting without a reviewer supplying the missing record.
+
+We separately checked the deployed application on 8004 with two signed-in lab profiles. Each run list loaded without a report body request. Opening two files showed two read markers and a file-specific limit. Paired products and the findings versus summary comparison showed the correct files in order. The saved file inventories and content hashes on both profiles matched across the update. These checks used saved reports. The scored workspaces ran in isolation, with a text transcription of actual Chromium controls. No live searches, model calls, receiving-shift scores or unaided timing claims are included.
+
 ## RC1 assessment · 28 December 2026
 
-**Hold RC1.** The tested recovery path passed with the [rollback limitation](#what-survived-the-version-switch). The [matched benchmark](#matched-evidence-benchmark) missed the read budget. Independent reproduction and the release build remain open. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
+**Hold RC1.** The tested recovery path passed with the [rollback limitation](#what-survived-the-version-switch). The [reader retest](#persistent-evidence-reader-retest) reached the target only after a reviewer identified an omitted baseline. Independent reproduction and the release build remain open. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
 
 ### Build and platform evidence
 
@@ -315,6 +352,6 @@ A separate synthetic restart check caught a transient contrast failure when swit
 
 ### Outstanding evidence in priority order
 
-1. **Reproduction and cost.** Repeat the [matched benchmark](#matched-evidence-benchmark) after improving the reader. Require 36 correct decisions with 96 required citations in at most 134 logical reads without a hard stop. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
+1. **Reproduction and cost.** Repeat the [matched benchmark](#matched-evidence-benchmark) after improving baseline checks. Require 36 correct decisions with 96 required citations in at most 134 logical reads before reviewer intervention, without a hard stop. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
 2. **Release parity.** Sign off the [12 parity rows](DISCOVERY_4.md#39-parity-register) or document approved exceptions. Recheck changed paths on the release revision. Retain the lab, caller, provider, citations, failures and recovery costs per successful investigation. Earlier live tests provide useful results on particular revisions. The [remaining workflow checks](REPORT_PRODUCTS_4.md) include native SPL, external integrations, accessible navigation and export review.
 3. **Platform and artifact validation.** Run the hosted matrix on the proposed revision. Independently verify screen-reader use and whole keyboard journeys. During P8, confirm version labels, release notes, license and example contents, checksums and the same install, upgrade and restore checks on exact Windows and Unix packages. Keep stable data separate throughout.
