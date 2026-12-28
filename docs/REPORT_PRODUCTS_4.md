@@ -32,6 +32,18 @@ From **Report Library**, choose **Tailor summary** on one run. The same editor i
 
 The workspace remembers up to twelve recent designs in memory. Download your template or brief before a reload, account, privacy or connection change. Each recipient selects a report they can access. A template cannot grant access, change a provider or launch a job.
 
+## Challenge a retirement or escalation decision
+
+Try **Should I retire indexes with no events?** with Index activity selected. For an on-call reader, try **Should I page the ingestion team?** with Index activity and Alert configuration. For these decisions the application writes the findings from the selected records. The model can prioritize a proposed check only when its choice and references match an allowed pair. If that fails, Discovery selects the check locally. The activity calculation is independent of this choice.
+
+- **Check the denominator.** Confirm the time bounds, the activity step and its ledger, index types and enabled scope. The event indexes with positive counts, prior data but no events in the window, and an empty classification must reconcile. Ask Chat which quiet indexes were involved. The local list shows up to 25 complete identifiers in name order. Inspect the original array for the remainder.
+- **Challenge an empty classification.** Individual ledger entries can be sampled. If 60 of 90 empty classifications have records showing zero historical events, the other 30 remain unconfirmed. Search and macro coverage describes inspected definitions. It cannot settle actual usage, owner approval or retention policy. Clear those separately for each proposed change.
+- **Test the urgency.** A scheduled alert need never have fired. Verify its search, execution and trigger history. Confirm expected deliveries, access and tolerance. In a separate live investigation, include older event times when looking for late arrivals. Compare the expected batch’s ingestion time with the agreed deadline. A saved report cannot run this check or authorize a page.
+
+Each finding carries its own record numbers. The brief and Chat show the full findings. A follow-up carries up to 1,600 characters of complete statements as untrusted context. Discovery reads the selected report again. **Show the evidence** returns the selected records locally. Previously displayed advice cannot establish new facts.
+
+These checks apply to recognized decision language. Other model interpretations still require independent review. The shared summary worker also checks its narrative before saving and indexing. Proposed tasks and SPL need separate review.
+
 ## Summary behavior
 
 **View saved summary** requests only a compatible cached artifact for the selected run. Missing or incompatible cached data returns a conflict. The read path does not create a worker, update progress, backfill a file on disk or reindex the library. The interactive preview has its own synthetic handler.
@@ -44,6 +56,7 @@ The standard narrative uses bounded report excerpts and the local evidence brief
 
 ## Reuse in another Splunk application
 
+- [Decision review](../src/discovery/decision_review.py) computes cited statements and allowed next checks without storage, model or network access. [Contract tests](../tests/test_decision_review.py) show how the caller validates a model selection and handles a challenge.
 - [Evidence brief](../src/discovery/report_brief.py) and [activity validation](../src/discovery/index_activity.py) operate on an already authorized blueprint. Each row includes display text, a limitation flag and existing field paths. Pass in the right document under your application's own access policy.
 - [Summary design](../src/discovery/summary_design.py) validates a versioned selection and computes its records. [The editor](../src/discovery_four/summary.jsx) receives the run and callbacks from its host. [Contract tests](../tests/test_summary_design.py) cover selection, citations, privacy and preservation of existing artifacts.
 - [Report reader](../src/discovery_four/surfaces.jsx) navigates nested objects and arrays. The host owns fetching, permissions, exporting and routing. [Report finder](../src/discovery_four/workspace.jsx) takes the caller's grouped files, available Chat selections and actions.
@@ -59,9 +72,9 @@ The most useful difference from 3.9 is that the analyst can take a statement fro
 | Briefing and overview | Missing and zero cases, change labels, investigation scope | Independent first-use timing against 3.9 |
 | Collection, reports and packages | Existing runs in both labs, fixture package and browser navigation | Fresh paired collection through package export, cancellation and reconnect |
 | Investigate and decisions | Scoped review, independent records and protected handoff choice | Blind incoming review of unseen evidence and conflicting claims |
-| Chat | Dated source boundaries, local cited answers, one synthetic provider pair | Multi-turn accuracy, unsupported advice and cost per successful unseen case |
+| Chat | Dated source boundaries, local evidence and live challenges to owner and shift briefs on both providers | Unseen multi-turn cases and cost per successful investigation |
 | SPL cards | Browser chart, table, report and library controls | Native execution, expansion, bounded time windows and timezone parity |
-| Summaries and task verification | Saved-only reads, synthetic worker resumption and abort, shared evidence | New generation through both models, grounding audit, task validation and infographic |
+| Summaries and task verification | Tailored downloads on fresh reports, cited checks and scripted shared-summary safeguards | Live shared generation, indexing, task validation and infographic |
 | Knowledge Base and libraries | Source-first navigation, management separation and report isolation | Import, opt-in, reindex, retrieval and deletion across connections |
 | Modules and Companion | Disposable build, test, publish, reuse and rollback | Live freshness recovery, optional module states and removal |
 | Constellation | Both plan origins, draft restoration, reinspection and disposable creation | Live create, interrupted reply, Studio and editable copy |

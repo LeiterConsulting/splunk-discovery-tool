@@ -12,7 +12,7 @@ from typing import Any
 from chat_agent import CHAT_PURPOSE
 from capabilities.tools.dashboard_service import dashboard_chat_intent
 from report_review import dependency_question, named_indexes, reference_summary, review
-from discovery import alerts, summary_design
+from discovery import alerts, decision_review, summary_design
 from discovery.report_brief import evidence_brief
 from discovery.index_activity import event_counts, event_window, legacy_untyped, metric_points
 from knowledge_library.ranking import BM25, query_terms, tokenize
@@ -362,27 +362,67 @@ def _cited_answer(response, count):
 async def tailored_summary(snapshot, design, mode, question, claim, generate, *, private=False):
     """One bounded interpretation at most. Keep the facts available on a provider failure."""
     rows = summary_design.selected_rows(snapshot.blueprint, design, partial=snapshot.partial)
-    evidence = [(summary_design.source_label(row), row["text"]) for row in rows]
     route, interpretation, cited = "local", "", []
     show_records = mode == "question" and re.fullmatch(
         r"(?:(?:please )?(?:give me|show(?: me)?|list|repeat) (?:the |an? )?)?(?:supporting )?"
         r"(?:evidence(?: brief)?|records|sources|citations|saved facts)[?.!]*", question.strip(), re.I)
-    if mode != "evidence" and not show_records:
-        model_design = summary_design.for_provider(design, private=private)
-        response = await generate(summary_design.design_messages(model_design, rows, question, claim))
-        interpretation, cited = _cited_answer(response, len(rows))
-        if (len(interpretation) > 1600 or re.search(r"[<>\x60]|\]\(", interpretation)
-                or summary_design.conflicts_with_records(interpretation, cited, rows)):
-            interpretation, cited = "", []
-        route = "model" if interpretation else "fallback"
-
     # The driver is the first requested topic. Mandatory limitations always travel with the product.
     check = summary_design.CHECKS[design["topics"][0]]
     if COMPARATIVE.search(question + " " + design["purpose"]):
         check = ("A change needs a baseline. Compare the same indexes, units, time bounds relative to each "
                  "period and access in a second report. Check for gaps or overlap.")
-    parts = []
-    if interpretation:
+    parts, claims, review_note = [], [], ""
+    if mode != "evidence" and not show_records:
+        model_design = summary_design.for_provider(design, private=private)
+        request = question + " " + design["purpose"]
+        action = decision_review.intent(request) or decision_review.intent(claim)
+        challenge = mode == "question"
+        # Only the selected report can contribute additional facts. Never send
+        # the expanded list of identifiers or untrusted prior claims to the check selector.
+        more = decision_review.challenge_rows(snapshot.blueprint, rows, question, action) if challenge else []
+        rows.extend(more)
+        guarded = bool(action or more or decision_review.needs_review(request) or decision_review.needs_review(claim))
+        review = decision_review.build(snapshot.blueprint, rows, action, question=question,
+                                       challenge=challenge) if guarded else None
+        messages = (review.messages(model_design, question) if review else
+                    summary_design.design_messages(model_design, rows, question, claim))
+        response = await generate(messages)
+        interpretation, cited = _cited_answer(response, len(rows))
+        if not review and decision_review.needs_review(interpretation):
+            review = decision_review.build(snapshot.blueprint, rows, decision_review.intent(interpretation),
+                                           question=question, challenge=challenge)
+        if review:
+            selected, verified = review.select(interpretation, cited)
+            route = "model" if verified else "fallback"
+            claims = review.claims
+            check = selected["text"] + " " + " ".join(f"[{i}]" for i in selected["cited"])
+            interpretation = review.carry()
+            cited = sorted({i for c in claims for i in c["cited"]})
+            notes = []
+            if challenge:
+                notes.append("I rechecked this saved run.")
+                if re.search(r"\b(?:approv(?:e|ed) (?:the )?(?:retir|decommission)|page now|retire (?:the|all|them))", claim, re.I):
+                    notes.append("Disregard any earlier recommendation to act on silence alone.")
+            if not verified:
+                notes.append("The model did not return a matching check and record number. "
+                             "Discovery selected the next check locally. This check selection is separate from "
+                             "the activity counts calculated from the report.")
+            elif challenge and re.search(r"\b(?:verif\w*|proposed check)\b", question, re.I):
+                notes.append("Check verification compares the model’s choice with the allowed checks and record "
+                             "numbers. It is separate from the activity counts calculated from the report.")
+            review_note = " ".join(notes)
+        else:
+            if (len(interpretation) > decision_review.MAX_PRIOR_CLAIM or re.search(r"[<>\x60]|\]\(", interpretation)
+                    or summary_design.conflicts_with_records(interpretation, cited, rows)):
+                interpretation, cited = "", []
+            route = "model" if interpretation else "fallback"
+
+    evidence = [(summary_design.source_label(row), row["text"]) for row in rows]
+    if claims:
+        if review_note:
+            parts.append(review_note)
+        parts.extend(c["text"] + " " + " ".join(f"[{i}]" for i in c["cited"]) for c in claims)
+    elif interpretation:
         parts.append("**Model interpretation** · " + interpretation + " " + " ".join(f"[{i}]" for i in cited))
     elif route == "fallback":
         parts.append("The model did not return a usable cited answer. Review the selected records below.")
@@ -395,6 +435,7 @@ async def tailored_summary(snapshot, design, mode, question, claim, generate, *,
     result["summary_product"] = {
         "records": [dict(row, source=field) for row, (field, _) in zip(rows, evidence)],
         "interpretation": interpretation, "cited": cited, "check": check,
+        **({"claims": claims, "review": review_note} if claims else {}),
     }
     return result
 
@@ -569,6 +610,16 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
             evidence.extend(passages[:2])
     response = await generate(report_messages(snapshot, question, evidence, previous, facts_shown=bool(recorded)))
     body, indices = _cited_answer(response, len(evidence))
+    if decision_review.needs_review(body) or decision_review.needs_review(question):
+        rows = evidence_brief(bp)
+        checked = decision_review.build(bp, rows, decision_review.intent(question) or decision_review.intent(body),
+                                        question=question, challenge=True)
+        checks = [*checked.claims, next(iter(checked.checks.values()))]
+        support = list(evidence) if recorded else []
+        offset = len(support)
+        support.extend((summary_design.source_label(r), r["text"]) for r in rows)
+        notes = [c["text"] + " " + " ".join(f"[{offset+i}]" for i in c["cited"]) for c in checks]
+        return _answer(snapshot, "\n\n".join(filter(None, [recorded, *notes])), support, "fallback")
     if body:
         if recorded:
             return _answer(snapshot, f"{recorded}\n\n{body}", evidence, "model")

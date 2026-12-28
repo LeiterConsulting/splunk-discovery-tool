@@ -33,6 +33,28 @@ function SummaryPurpose({design}){
         {design.context.trim()&&<p><b>Owner context · unverified</b> {design.context}</p>}
     </div>
 }
+// Use the same wording and record numbers in the preview and the handoff file.
+function briefReading(product,route){
+    if(!product)return {title:'Summary outline'}
+    const claims=Array.isArray(product.claims)?product.claims:[]
+    const citedLine=({text,cited})=>[text,...cited.map(i=>'['+i+']')].join(' ')
+    const model=route==='model'
+    const fallback=route==='fallback'
+    if(claims.length){
+        return {
+            title:model?'Report findings · AI helped choose the focus':'Report findings · Discovery',
+            origin:'Discovery wrote these findings using the numbered records below. Figures come from the saved report.',
+            lines:claims.map(citedLine),
+            review:product.review||(fallback?'Discovery withheld the model’s wording and used the saved evidence.':''),
+        }
+    }
+    return {
+        title:product.interpretation?'Model interpretation · verify independently':'Evidence only',
+        lines:product.interpretation?[citedLine({text:product.interpretation,cited:product.cited})]:[],
+        review:product.review||(fallback?'A cited interpretation was unavailable. Review the saved records below.':''),
+        unavailable:fallback&&!product.interpretation,
+    }
+}
 function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode,onClose,onBuild,onInspect,onChat,onSave}) {
     const [design,setDesign]=useState(()=>validBrief(initial?.design)?initial.design:briefPreset('decision'))
     const [result,show]=useState(initial?.result||null)
@@ -42,6 +64,7 @@ function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode
     const dialog=useRef(null), importFile=useRef(null), controller=useRef(null), preview=useRef(null)
     const valid=validBrief(design)
     const product=result?.summary_product
+    const reading=briefReading(product,result?.report_route)
     React.useLayoutEffect(()=>{
         const node=dialog.current
         node.showModal()
@@ -90,7 +113,8 @@ function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode
     function download(){
         const text=[summaryContract.styles[design.style]+' · '+design.audience,workspace+' · '+label(stamp)+' server time',result.report_source,
             '\nPurpose',design.purpose, ...(design.context.trim()?['\nOwner context · unverified',design.context]:[]),
-            ...(product.interpretation?['\nModel interpretation · verify independently',product.interpretation+' '+product.cited.map(i=>'['+i+']').join(' ')]:[]),
+            '\n'+reading.title,...(reading.origin?[reading.origin]:[]),...reading.lines,
+            ...(reading.review?['\nReview note',reading.review]:[]),
             '\nSaved records', ...product.records.map((r,i)=>'['+(i+1)+'] '+r.title+' · '+r.text+'\n    '+r.source),
             '\nNext check',product.check].join('\n')
         briefFile('discovery-'+stamp+'-'+design.style+'.txt',text)
@@ -131,13 +155,15 @@ function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode
                 {tip&&<p role="status">{tip}</p>}
             </fieldset>
             <section className="d4-design-preview" aria-label="Tailored summary" ref={preview} tabIndex="-1">
-                <div className="d4-label">{product?result.report_route==='model'?'Model interpretation + evidence':'Evidence only':'Summary outline'}</div>
+                <div className="d4-label">{reading.title}</div>
                 {valid?<SummaryPurpose design={design}/>:<p role="alert">Enter an audience and purpose and choose at least one section.</p>}
                 {!product&&<><ol>{design.topics.map(k=><li key={k}>{summaryContract.topics[k]}</li>)}<li>Coverage limits</li><li>Next check</li></ol>
                     <p>Build a separate brief from this run. Original files and the Knowledge Base stay unchanged.</p></>}
                 {product&&<>
-                    {product.interpretation&&<p><strong>Model interpretation · verify independently</strong><br/>{product.interpretation} {product.cited.map(i=>'['+i+']').join(' ')}</p>}
-                    {result.report_route==='fallback'&&<p role="alert">A cited interpretation was unavailable. The saved evidence is still available.</p>}
+                    {reading.origin&&<small>{reading.origin}</small>}
+                    {reading.lines.map((line,i)=><p key={i}>{line}</p>)}
+                    {reading.review&&<p role={reading.unavailable?'alert':'status'}><strong>Review note</strong><br/>{reading.review}</p>}
+                    <strong>Saved records</strong>
                     {product.records.map((r,i)=><article key={i}>
                         <strong>[{i+1}] {r.title}</strong><p>{r.text}</p>
                         {r.paths.length>0&&<button className="d4-link" type="button" onClick={()=>onInspect(r.paths[0],draft)}>
@@ -153,7 +179,7 @@ function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode
                 {error&&<p role="alert">{error}</p>}
                 <div className="d4-inline">
                     {!product&&<Action disabled={!valid||!!pending} primary onClick={()=>build('evidence')}>{pending==='evidence'?'Reading…':'Build from evidence'}</Action>}
-                    {model&&<Action disabled={!valid||!!pending} onClick={()=>build('interpret')}>{pending==='interpret'?'Writing…':product?.interpretation?'Interpret again':'Interpret with AI'}</Action>}
+                    {model&&<Action disabled={!valid||!!pending} onClick={()=>build('interpret')}>{pending==='interpret'?'Writing…':reading.lines?.length?'Interpret again':'Interpret with AI'}</Action>}
                 </div>
                 <small>{model?'AI sends selected excerpts, audience and purpose'+(privateMode?'':' and owner context')+' to '+model+'. Provider charges may apply.':'Evidence only · No model available here.'}
                     {privateMode?' Incognito keeps optional owner context out of model requests and shared summaries. Keep secrets out of all fields.':''}</small>

@@ -16,7 +16,7 @@ from discovery.summary_design import narrative_prompt, selected_rows, validate_d
 class SummaryDesignTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.design = dict(version=1, style="handoff", audience="Shift lead",
-                           purpose="Should we escalate missing checkout traffic?",
+                           purpose="Which records should we inspect for missing checkout traffic?",
                            context="A colleague believes spend doubled.", topics=["activity", "risks"])
         self.snapshot = chat_reports.Snapshot("20261024_090000", "original.json", {
             "overview": {"total_indexes": 41003}, "risk_register": [{"risk": "Unrelated"}, {"risk": "Checkout"}],
@@ -89,7 +89,7 @@ class SummaryDesignTests(unittest.IsolatedAsyncioTestCase):
         for text, refs, route in (
             ("Escalation is unsupported. Index inventory size is unavailable.", [1, 2], "fallback"),
             ("The inventory and coverage sections are incomplete.", [1], "fallback"),
-            ("Review the inventory and inspect the coverage before escalating.", [1], "model"),
+            ("Review the inventory and inspect the coverage before deciding.", [1], "model"),
         ):
             model = AsyncMock(return_value=json.dumps({"answer": text, "sources": refs}))
             reply = await chat_reports.tailored_summary(self.snapshot, design, "interpret", "", "", model)

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import chat_reports
 import web_app
-from discovery.report_brief import evidence_brief, summary_instructions
+from discovery.report_brief import activity_breakdown, definition_coverage, evidence_brief, summary_instructions
 
 
 def example():
@@ -28,6 +28,111 @@ def example():
                            dict(window, checked_indexes=2, recent_event_counts={"web": 750},
                                 indexes_without_recent_events=["orders"])}}],
     }
+
+
+class EvidenceDetails(unittest.TestCase):
+    def test_reconciled_classes_are_exact_and_stay_out_of_the_brief(self):
+        report = example()
+        report["overview"]["total_indexes"] = 7
+        report["discovered_inventory"]["index_types"].update(
+            z_private="event", a_private="event", unused="event", gauges="metric", unknown="unknown")
+        groups = dict(stale_indexes=["z_private", "orders"], empty_indexes=["unused", "a_private"])
+        report["discovery_metrics"]["freshness"].update(groups, checked_indexes=5)
+        report["finding_ledger"][0]["data"]["data"].update(
+            groups, checked_indexes=5, indexes_without_recent_events=["orders", "a_private", "unused", "z_private"])
+        # There are no individual index records. The analytics record corroborates the named classes.
+        self.assertEqual(activity_breakdown(report), dict(checked=5, active=1, typed=True, bounds=[100, 86500],
+                                                         quiet=("orders", "z_private"), empty=("a_private", "unused")))
+        rows = evidence_brief(report)
+        self.assertIn("7", rows[0]["text"])
+        self.assertFalse(rows[1]["limited"])
+        for text in ("1 of 5 checked event indexes", "Historically populated but quiet · 2",
+                     "Classified as empty · 2", "expected arrivals", "event volume", "retirement"):
+            self.assertIn(text, rows[1]["text"])
+        self.assertIn(["discovered_inventory", "index_types"], rows[1]["paths"])
+        for name in ("z_private", "a_private", "orders", "unused"):
+            self.assertNotIn(name, summary_instructions("20261024_090000", rows))
+
+    def test_missing_or_conflicting_records_do_not_become_empty_sets(self):
+        for case in ("missing_class", "inconsistent_class", "partial", "metric", "disabled",
+                     "overlap", "duplicate", "wrong_window", "duplicate_ledger"):
+            with self.subTest(case=case):
+                report = example()
+                fresh = report["discovery_metrics"]["freshness"]
+                sample = report["finding_ledger"][0]["data"]["data"]
+                if case == "missing_class":
+                    del fresh["empty_indexes"]
+                elif case == "inconsistent_class":
+                    sample.update(stale_indexes=[], empty_indexes=["orders"])
+                elif case == "partial":
+                    sample["truncated"] = True
+                elif case == "metric":
+                    report["discovered_inventory"]["index_types"]["orders"] = "metric"
+                elif case == "disabled":
+                    report["discovered_inventory"]["disabled_indexes"] = ["orders"]
+                elif case == "overlap":
+                    sample["indexes_without_recent_events"] = fresh["stale_indexes"] = ["web"]
+                elif case == "duplicate":
+                    sample["checked_indexes"] = fresh["checked_indexes"] = 3
+                    sample["indexes_without_recent_events"] = fresh["stale_indexes"] = ["orders", "orders"]
+                elif case == "wrong_window":
+                    sample["latest_time"] = "96500"
+                else:
+                    report["finding_ledger"] *= 2
+                self.assertIsNone(activity_breakdown(report))
+                row = evidence_brief(report)[1]
+                self.assertTrue(row["limited"])
+                self.assertIn("unavailable", row["text"])
+                self.assertNotIn("Classified as empty", row["text"])
+
+    def test_legacy_reports_retain_membership_without_asserting_typed_silence(self):
+        for missing in ("types", "bounds"):
+            report = example()
+            if missing == "types":
+                del report["discovered_inventory"]["index_types"]
+            else:
+                for node in (report["discovery_metrics"]["freshness"], report["finding_ledger"][0]["data"]["data"]):
+                    del node["earliest_time"], node["latest_time"]
+            details = activity_breakdown(report)
+            self.assertEqual(details["active"], 1)
+            self.assertEqual(details["typed"], missing != "types")
+            self.assertIsNone(details["quiet"])
+            self.assertIsNone(details["empty"])
+            row = evidence_brief(report)[1]
+            self.assertTrue(row["limited"])
+            self.assertNotIn("Classified as empty", row["text"])
+
+    def test_definition_coverage_uses_intersection_and_omits_hidden_alert_topic(self):
+        report = example()
+        scope = "b" * 64
+        source = dict(status="ok", verified=1, identity_scope=scope)
+        obj = dict(app="private_app", name="private_title", inspected=True, disabled=False)
+        flags = dict(condition=True, threshold=False, tracked=False, scheduled=True)
+        report["object_dependencies"] = graph = {
+            "limited": False,
+            "objects": [dict(obj, kind="views", app="eai:appName"), dict(obj, kind="views", inspected=False),
+                        dict(obj, kind="saved_searches"), dict(obj, kind="alerts", alert_flags=flags)],
+            "sources": {"views": dict(source, verified=2), "saved_searches": source,
+                        "macros": dict(source, verified=0), "alerts": dict(source, policy="saved-search-alerts-v1")},
+        }
+        coverage = definition_coverage(report)
+        self.assertEqual(coverage["views"], dict(listed=2, scoped=1, inspected=1, scoped_inspected=0, limited=True))
+        self.assertEqual(coverage["saved_searches"]["scoped_inspected"], 1)
+        self.assertEqual(coverage["macros"]["listed"], 0)
+        self.assertFalse(coverage["macros"]["limited"])
+        self.assertEqual(coverage["alerts"]["listed"], 1)
+        row = evidence_brief(report)[2]
+        self.assertTrue(row["limited"])
+        self.assertIn("views 0 of 2", row["text"])
+        self.assertIn("saved searches 1 of 1", row["text"])
+        for private in ("alert", "private_app", "private_title", scope):
+            self.assertNotIn(private, str(row))
+        graph["sources"]["alerts"]["identity_scope"] = "c" * 64
+        graph["sources"]["saved_searches"]["status"] = "limited"
+        self.assertNotIn("alerts", definition_coverage(report))
+        self.assertTrue(definition_coverage(report)["saved_searches"]["limited"])
+        self.assertEqual(definition_coverage({"object_dependencies": {"objects": [None]}}), {})
+        self.assertIn("views unavailable", evidence_brief(example())[2]["text"])
 
 
 class RunEvidence(unittest.IsolatedAsyncioTestCase):

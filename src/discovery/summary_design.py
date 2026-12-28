@@ -3,8 +3,8 @@
 import json
 import re
 
-from . import alerts
-from .report_brief import evidence_brief
+from . import alerts, decision_review
+from .report_brief import activity_breakdown, evidence_brief
 
 FIELDS = {"audience": 100, "purpose": 360, "context": 800}
 TOPICS = {
@@ -88,7 +88,11 @@ def _selected_entry(report, topic, terms):
     if not matches:
         return "No readable entry in the first 100 records.", [[key]]
     _, i, text = max(matches, key=lambda item: item[0])
-    return f"One recorded example from {len(entries)} entries · {text}", [[key, i]]
+    # A compact quotation must not turn a prefix into a plausible object name.
+    # The full quiet list is available via the reconciled activity record in Chat.
+    if topic == "gaps" and "hold historical events" in text:
+        text = text.partition(": ")[0].rstrip(".…") + ". Inspect Activity for the exact names."
+    return f"Entry {i+1} of {len(entries)} · {text}", [[key, i]]
 
 
 def selected_rows(report, design, *, partial=False):
@@ -113,6 +117,10 @@ def selected_rows(report, design, *, partial=False):
             limited = not paths or len(paths[0]) < 2
         rows.append(dict(title=TOPICS[topic], text=text, paths=paths, limited=limited))
     rows.append(coverage)
+    if "activity" in design["topics"] and decision_review.intent(design["purpose"]):
+        history = decision_review.history_row(report, activity_breakdown(report))
+        if history:
+            rows.append(history)
     return rows
 
 

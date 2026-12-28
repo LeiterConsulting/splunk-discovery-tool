@@ -129,3 +129,32 @@ The full Python run passed 1,122 tests. Frontend build and sync, lint, whitespac
 - Local Ollama sometimes answered outside the JSON contract. The native client now requests the same fixed answer and source fields as OpenAI on cited turns. A parser can retain a single leading object and discard trailing commentary. Competing objects are rejected. Ordinary Chat and other generators keep their existing formats.
 - In the final four synthetic Ollama controls (two repetitions each with and without the activity step receipt), all four used the requested structure and declined escalation. One incorrectly declared inventory unavailable. Another discussed additional sections without citing them. Replaying those four outputs through the additional citation and inventory checks retained two interpretations and fell back to the records for the other two. This is a narrow regression control. It does not measure general accuracy, prove every sentence, or validate arbitrary context. A correct escalation decision can still have a weak explanation.
 - Keep P7 open for a fresh live collection, provider-generated shared summary, independent claim audit and incoming analyst review. See [summary design and sharing](REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader).
+
+## Cited decisions and Chat challenges · 28 December 2026
+
+Two fresh MCP collections through the live 4.0 application on port 8004 each completed 28 of 28 collection steps. Both catalogs flagged partial definition coverage. The results below are a separate readback of the saved reports, not a second live measurement. Each 24-hour event window had its own bounds. Counts measure event index membership.
+
+| Lab | Positive / checked | Quiet with prior events | Classified empty | Explicit zero totals | Empty without a corroborating total | Scoped and fully inspected views |
+| --- | --- | --- | --- | --- | --- | --- |
+| .52 | 6 / 115 | 16 | 93 | 59 | 34 | 196 / 452 |
+| .210 | 15 / 124 | 2 | 107 | 80 | 27 | 523 / 882 |
+
+The two runs each recorded 109 indexes without events. Their underlying categories differ. In the earlier .210 snapshot, three were quiet with history and 106 were classified empty. All four new .210 briefs used the new counts. The change in category counts alone does not explain why they changed. No retirement, delivery deadline or current incident was verified.
+
+Four agent reviewers each received two downloaded briefs without provider labels. Browser automation submitted their questions verbatim. The cases crossed both connections, two audiences (service owner and incoming shift) and two providers (OpenAI and Ollama). Each session used Incognito and a temporary analyst account. A test-only launcher selected the local model for the designated accounts. Reviewers evaluated decisions separately from supporting citations and Chat resolution. Repeat rounds used the same questions and reports.
+
+| Measure | Initial | Final |
+| --- | --- | --- |
+| Defensible decisions | 8/8 | 8/8 |
+| Full citation support | 6/8 | 8/8 |
+| Challenge fully answered | 5/8 | 8/8 |
+| Model check and sources accepted | 10/16 | 14/16 |
+| Exact findings file reopened through Chat | 8/8 | 8/8 |
+
+The initial gaps concerned the limits of dependency evidence, the meaning of a rejected check, and how to verify current delivery without waiting for an alert. An intermediate pass failed four evidence follow-ups when the expanded interpretation exceeded the 1,600-character request limit. The handoff now carries whole statements within the existing limit. A further review found that individual history counts needed their own evidence record in the download. The final browser run verified the same numbered history record in each brief, Chat challenge and local evidence turn. All eight citations reopened the original findings file and navigated to the activity fields.
+
+Discovery authored the findings from checked data. Model output selected a proposed check and references. On the final pass OpenAI supplied an accepted pair on six of eight turns, Ollama on eight of eight. Both OpenAI owner follow-ups used the disclosed local fallback. All eight additional requests to show the evidence stayed local. This is a regression result on repeated questions, not an independent measure of general model accuracy. Selected report Chat did not run a live search.
+
+The normal launcher was restored. The earlier and new findings files matched their pre-review digests. Both libraries retained the prior entries and added one run each. Temporary accounts were removed. The Python suite passed 1,164 tests and the frontend sync check passed.
+
+**P7 remains open.** Interactive downloads and their challenges ran live. Shared narrative generation and indexing safeguards used scripted providers. Qualify new shared products, task safety, Knowledge Base readback and unseen incoming handoffs separately before release review.

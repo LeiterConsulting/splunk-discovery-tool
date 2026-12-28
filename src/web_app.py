@@ -87,7 +87,7 @@ from workbench import decisions
 from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
 from discovery.report_brief import evidence_brief, summary_instructions
-from discovery import summary_design
+from discovery import decision_review, summary_design
 from discovery.m26_14_advisor import (
     build_profile_from_blueprint as build_m26_14_profile_from_blueprint,
     get_validation_pack as get_m26_14_validation_pack,
@@ -18792,7 +18792,10 @@ Operator runbook excerpt
 Developer handoff excerpt
 {classification_report[:2000]}"""
     if design:
-        selected = summary_design.selected_rows(discovery_data, design)
+        catalog_entry = _find_discovery_session_record(timestamp, scope_key=request_scope_key) or {}
+        quality = catalog_entry.get("discovery_quality")
+        partial = isinstance(quality, dict) and quality.get("definition_coverage") == "partial"
+        selected = summary_design.selected_rows(discovery_data, design, partial=partial)
         session = current_incognito_session()
         model_design = summary_design.for_provider(design, private=bool(session and session.active))
         summary_prompt = summary_design.narrative_prompt(timestamp, model_design, selected)
@@ -18815,6 +18818,12 @@ Developer handoff excerpt
         )
     except Exception:
         ai_summary = "The model could not write a summary. Review the collected evidence and retry later."
+
+    # Review the same records used for the narrative before it reaches the saved file or index.
+    ai_summary = decision_review.reviewed_narrative(
+        discovery_data, selected if design else checked_rows, ai_summary,
+        purpose=design["purpose"] if design else "",
+    )
     
     # Update progress - Admin tasks generation
     _set_summarization_progress(
@@ -21596,7 +21605,7 @@ async def chat_with_splunk_logic(
             claim = request.get("brief_claim", "")
             if (not request.get("report_timestamp") or "compare_report_timestamp" in request
                     or mode not in ("evidence", "interpret", "question") or not isinstance(claim, str)
-                    or len(claim) > 1600 or (claim and mode != "question")):
+                    or len(claim) > decision_review.MAX_PRIOR_CLAIM or (claim and mode != "question")):
                 return {"error": "Choose one saved run and a valid summary mode."}
             try:
                 design = summary_design.validate_design(request.get("summary_design"))

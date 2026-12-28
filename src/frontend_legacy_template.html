@@ -17353,6 +17353,7 @@
                                             connection_guide: !!result.connection_guide,
                                             guide_workspace: result.connection_guide ? workspaceLabel : undefined,
                                             report_route: result.report_route,
+                                            report_has_claims: Array.isArray(result.summary_product?.claims) && result.summary_product.claims.length > 0,
                                             review_index: scopedReview?.index,
                                             review_revisions: scopedReview?.revisions,
                                             report_timestamp: reportStamp(result.report_timestamp) || undefined,
@@ -22909,8 +22910,10 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                 <summary>How Discovery answered</summary>
                                                                 <p>{msg.compare_report_timestamp
                                                                     ? 'Discovery compared the two saved reports locally. Shared names and changes in coverage are separate. No other Chat history or model was used.'
-                                                                    : msg.report_route==='model' ? 'The configured model interpreted excerpts from this report. Discovery supplied the citations.'
-                                                                    : msg.report_route==='fallback' ? 'The model interpretation could not be verified. Discovery kept the saved evidence.'
+                                                                    : msg.report_route==='model' && msg.report_has_claims ? 'The model helped choose what to emphasize. Discovery wrote the findings and took figures from the cited records. It can withhold model wording that fails its checks.'
+                                                                    : msg.report_route==='fallback' && msg.report_has_claims ? 'Discovery withheld the model’s wording and wrote the findings using checked facts from the cited records.'
+                                                                    : msg.report_route==='model' ? 'The model interpreted excerpts from this report. Discovery supplied the citations and can replace unsupported wording with checked report facts.'
+                                                                    : msg.report_route==='fallback' ? 'The model did not provide a usable interpretation. Discovery kept the saved evidence.'
                                                                     : msg.report_route==='local' ? 'Discovery read the selected report locally. No model was used.'
                                                                     : 'Discovery used the selected report. The answering method was not recorded.'} No live search or Knowledge Base retrieval was used.</p>
                                                             </details>}

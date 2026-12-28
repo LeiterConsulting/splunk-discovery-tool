@@ -324,6 +324,47 @@ class IncognitoLeakSuite(unittest.TestCase):
         self.assert_nothing_identifying_sent()
         self.assert_clean_afterwards()
 
+    def check_shared_retirement_advice(self, timestamp, **options):
+        approval = "Approve retiring quiet indexes."
+        self.model.requests.clear()
+        self.model.scripted = [RecordingModel.answer, RecordingModel.answer, lambda _: approval, lambda _: "[]"]
+        review = web_app.decision_review
+        with mock.patch.object(review, "reviewed_narrative", wraps=review.reviewed_narrative) as check:
+            summary = self.run_summary(timestamp, **options)
+        check.assert_called_once()
+        self.assertEqual(check.call_args.args[1], summary.get("summary_records", summary["evidence_brief"]))
+        self.assertEqual(check.call_args.args[2], approval)
+        self.assertEqual(check.call_args.kwargs["purpose"], options.get("summary_design", {}).get("purpose", ""))
+        self.assertNotIn(approval, json.dumps(summary))
+        self.assertIn("## Executive Summary", summary["ai_summary"])
+        self.assertIn("## Next Check", summary["ai_summary"])
+        self.assertEqual(summary["admin_tasks"], [])
+        self.assertEqual(len(self.model.requests), 4)
+        self.assert_nothing_identifying_sent()
+        self.assert_clean_afterwards()
+        return summary
+
+    def test_shared_default_narrative_cannot_save_retirement_approval(self):
+        summary = self.check_shared_retirement_advice(self.run_discovery())
+        self.assertNotIn("summary_design", summary)
+
+    def test_shared_designed_narrative_preserves_partial_coverage_and_reviews_approval(self):
+        stamp = self.run_discovery()
+        sessions = web_app.load_discovery_sessions()
+        sessions[0]["discovery_quality"]["definition_coverage"] = "partial"
+        web_app.save_discovery_sessions(sessions)
+        design = dict(version=1, audience="Shift lead", purpose="Can we retire quiet indexes?",
+                      context="Unverified note about contoso", topics=["activity"], style="decision")
+        summary = self.check_shared_retirement_advice(stamp, summary_design=design)
+        self.assertEqual(summary["summary_design"], {**design, "context": ""})
+        self.assertEqual([row["title"] for row in summary["summary_records"]],
+                         ["Activity", "Coverage", "Index history"])
+        coverage = summary["summary_records"][1]
+        self.assertIn(["finding_ledger"], summary["summary_records"][2]["paths"])
+        self.assertTrue(coverage["limited"])
+        self.assertIn("partial object definition coverage", coverage["text"])
+        self.assertIn("partial object definition coverage", self.model.requests[2])
+
     def test_ai_summary_and_infographic(self):
         timestamp = self.run_discovery()
         self.model.requests.clear()

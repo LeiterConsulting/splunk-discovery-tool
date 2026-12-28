@@ -4393,7 +4393,29 @@
       if (!validBrief(design)) return null;
       return /* @__PURE__ */ React.createElement("div", { className: "d4-purpose" }, /* @__PURE__ */ React.createElement("strong", null, summaryContract.styles[design.style], " · ", design.audience), /* @__PURE__ */ React.createElement("p", null, design.purpose), design.context.trim() && /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Owner context · unverified"), " ", design.context));
     }
+    function briefReading(product, route) {
+      if (!product) return { title: "Summary outline" };
+      const claims = Array.isArray(product.claims) ? product.claims : [];
+      const citedLine = ({ text, cited }) => [text, ...cited.map((i) => "[" + i + "]")].join(" ");
+      const model = route === "model";
+      const fallback = route === "fallback";
+      if (claims.length) {
+        return {
+          title: model ? "Report findings · AI helped choose the focus" : "Report findings · Discovery",
+          origin: "Discovery wrote these findings using the numbered records below. Figures come from the saved report.",
+          lines: claims.map(citedLine),
+          review: product.review || (fallback ? "Discovery withheld the model’s wording and used the saved evidence." : "")
+        };
+      }
+      return {
+        title: product.interpretation ? "Model interpretation · verify independently" : "Evidence only",
+        lines: product.interpretation ? [citedLine({ text: product.interpretation, cited: product.cited })] : [],
+        review: product.review || (fallback ? "A cited interpretation was unavailable. Review the saved records below." : ""),
+        unavailable: fallback && !product.interpretation
+      };
+    }
     function SummaryDesigner({ stamp, workspace, initial, model, canSave, busy, privateMode, onClose, onBuild, onInspect, onChat, onSave }) {
+      var _a;
       const [design, setDesign] = useState2(() => validBrief(initial == null ? void 0 : initial.design) ? initial.design : briefPreset("decision"));
       const [result, show] = useState2((initial == null ? void 0 : initial.result) || null);
       const [pending, wait] = useState2("");
@@ -4402,12 +4424,13 @@
       const dialog = useRef2(null), importFile = useRef2(null), controller = useRef2(null), preview = useRef2(null);
       const valid = validBrief(design);
       const product = result == null ? void 0 : result.summary_product;
+      const reading = briefReading(product, result == null ? void 0 : result.report_route);
       React.useLayoutEffect(() => {
         const node = dialog.current;
         node.showModal();
         return () => {
-          var _a;
-          (_a = controller.current) == null ? void 0 : _a.abort();
+          var _a2;
+          (_a2 = controller.current) == null ? void 0 : _a2.abort();
           node.close();
         };
       }, []);
@@ -4426,8 +4449,8 @@
         change({ ...preset, context: design.context });
       }
       async function loadTemplate(e) {
-        var _a;
-        const file = (_a = e.target.files) == null ? void 0 : _a[0];
+        var _a2;
+        const file = (_a2 = e.target.files) == null ? void 0 : _a2[0];
         e.target.value = "";
         if (!file) return;
         try {
@@ -4453,8 +4476,8 @@
           if (!call.signal.aborted) {
             show(value);
             requestAnimationFrame(() => {
-              var _a, _b;
-              (_a = preview.current) == null ? void 0 : _a.focus({ preventScroll: true });
+              var _a2, _b;
+              (_a2 = preview.current) == null ? void 0 : _a2.focus({ preventScroll: true });
               if (dialog.current) dialog.current.scrollTop = Math.max(0, (((_b = preview.current) == null ? void 0 : _b.offsetTop) || 0) - dialog.current.querySelector("header").offsetHeight);
             });
           }
@@ -4472,7 +4495,10 @@
           "\nPurpose",
           design.purpose,
           ...design.context.trim() ? ["\nOwner context · unverified", design.context] : [],
-          ...product.interpretation ? ["\nModel interpretation · verify independently", product.interpretation + " " + product.cited.map((i) => "[" + i + "]").join(" ")] : [],
+          "\n" + reading.title,
+          ...reading.origin ? [reading.origin] : [],
+          ...reading.lines,
+          ...reading.review ? ["\nReview note", reading.review] : [],
           "\nSaved records",
           ...product.records.map((r, i) => "[" + (i + 1) + "] " + r.title + " · " + r.text + "\n    " + r.source),
           "\nNext check",
@@ -4510,7 +4536,7 @@
           const { context, ...portable } = design;
           briefFile("discovery-" + design.style + ".json", JSON.stringify(portable, null, 2), "application/json");
           notify("Template contains your wording and topic choices. Context and report data were left out.");
-        } }, "Download template")), /* @__PURE__ */ React.createElement("small", null, "Templates include audience, purpose, format and topics. Loading one replaces these choices and clears owner context."), tip && /* @__PURE__ */ React.createElement("p", { role: "status" }, tip)), /* @__PURE__ */ React.createElement("section", { className: "d4-design-preview", "aria-label": "Tailored summary", ref: preview, tabIndex: "-1" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, product ? result.report_route === "model" ? "Model interpretation + evidence" : "Evidence only" : "Summary outline"), valid ? /* @__PURE__ */ React.createElement(SummaryPurpose, { design }) : /* @__PURE__ */ React.createElement("p", { role: "alert" }, "Enter an audience and purpose and choose at least one section."), !product && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("ol", null, design.topics.map((k) => /* @__PURE__ */ React.createElement("li", { key: k }, summaryContract.topics[k])), /* @__PURE__ */ React.createElement("li", null, "Coverage limits"), /* @__PURE__ */ React.createElement("li", null, "Next check")), /* @__PURE__ */ React.createElement("p", null, "Build a separate brief from this run. Original files and the Knowledge Base stay unchanged.")), product && /* @__PURE__ */ React.createElement(React.Fragment, null, product.interpretation && /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, "Model interpretation · verify independently"), /* @__PURE__ */ React.createElement("br", null), product.interpretation, " ", product.cited.map((i) => "[" + i + "]").join(" ")), result.report_route === "fallback" && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "A cited interpretation was unavailable. The saved evidence is still available."), product.records.map((r, i) => /* @__PURE__ */ React.createElement("article", { key: i }, /* @__PURE__ */ React.createElement("strong", null, "[", i + 1, "] ", r.title), /* @__PURE__ */ React.createElement("p", null, r.text), r.paths.length > 0 && /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => onInspect(r.paths[0], draft) }, "Inspect ", r.title.toLowerCase(), " ", /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true" }, "↗")))), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, "Next check"), /* @__PURE__ */ React.createElement("br", null), product.check), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: download }, "Download brief"), model && /* @__PURE__ */ React.createElement(Action, { disabled: busy || !!pending, primary: true, onClick: () => onChat(draft) }, "Use in Chat")), /* @__PURE__ */ React.createElement("small", null, "The text download includes context and references. ", model ? "Chat uses this design until you clear it or change reports." : "")), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, !product && /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, primary: true, onClick: () => build("evidence") }, pending === "evidence" ? "Reading…" : "Build from evidence"), model && /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, onClick: () => build("interpret") }, pending === "interpret" ? "Writing…" : (product == null ? void 0 : product.interpretation) ? "Interpret again" : "Interpret with AI")), /* @__PURE__ */ React.createElement("small", null, model ? "AI sends selected excerpts, audience and purpose" + (privateMode ? "" : " and owner context") + " to " + model + ". Provider charges may apply." : "Evidence only · No model available here.", privateMode ? " Incognito keeps optional owner context out of model requests and shared summaries. Keep secrets out of all fields." : ""), canSave && /* @__PURE__ */ React.createElement("div", { className: "d4-design-save" }, /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, onClick: () => onSave(draft) }, "Review shared generation"), /* @__PURE__ */ React.createElement("small", null, "Create the first saved summary for this run with this design and separate operational panels."))))
+        } }, "Download template")), /* @__PURE__ */ React.createElement("small", null, "Templates include audience, purpose, format and topics. Loading one replaces these choices and clears owner context."), tip && /* @__PURE__ */ React.createElement("p", { role: "status" }, tip)), /* @__PURE__ */ React.createElement("section", { className: "d4-design-preview", "aria-label": "Tailored summary", ref: preview, tabIndex: "-1" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, reading.title), valid ? /* @__PURE__ */ React.createElement(SummaryPurpose, { design }) : /* @__PURE__ */ React.createElement("p", { role: "alert" }, "Enter an audience and purpose and choose at least one section."), !product && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("ol", null, design.topics.map((k) => /* @__PURE__ */ React.createElement("li", { key: k }, summaryContract.topics[k])), /* @__PURE__ */ React.createElement("li", null, "Coverage limits"), /* @__PURE__ */ React.createElement("li", null, "Next check")), /* @__PURE__ */ React.createElement("p", null, "Build a separate brief from this run. Original files and the Knowledge Base stay unchanged.")), product && /* @__PURE__ */ React.createElement(React.Fragment, null, reading.origin && /* @__PURE__ */ React.createElement("small", null, reading.origin), reading.lines.map((line, i) => /* @__PURE__ */ React.createElement("p", { key: i }, line)), reading.review && /* @__PURE__ */ React.createElement("p", { role: reading.unavailable ? "alert" : "status" }, /* @__PURE__ */ React.createElement("strong", null, "Review note"), /* @__PURE__ */ React.createElement("br", null), reading.review), /* @__PURE__ */ React.createElement("strong", null, "Saved records"), product.records.map((r, i) => /* @__PURE__ */ React.createElement("article", { key: i }, /* @__PURE__ */ React.createElement("strong", null, "[", i + 1, "] ", r.title), /* @__PURE__ */ React.createElement("p", null, r.text), r.paths.length > 0 && /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => onInspect(r.paths[0], draft) }, "Inspect ", r.title.toLowerCase(), " ", /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true" }, "↗")))), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, "Next check"), /* @__PURE__ */ React.createElement("br", null), product.check), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: download }, "Download brief"), model && /* @__PURE__ */ React.createElement(Action, { disabled: busy || !!pending, primary: true, onClick: () => onChat(draft) }, "Use in Chat")), /* @__PURE__ */ React.createElement("small", null, "The text download includes context and references. ", model ? "Chat uses this design until you clear it or change reports." : "")), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, !product && /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, primary: true, onClick: () => build("evidence") }, pending === "evidence" ? "Reading…" : "Build from evidence"), model && /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, onClick: () => build("interpret") }, pending === "interpret" ? "Writing…" : ((_a = reading.lines) == null ? void 0 : _a.length) ? "Interpret again" : "Interpret with AI")), /* @__PURE__ */ React.createElement("small", null, model ? "AI sends selected excerpts, audience and purpose" + (privateMode ? "" : " and owner context") + " to " + model + ". Provider charges may apply." : "Evidence only · No model available here.", privateMode ? " Incognito keeps optional owner context out of model requests and shared summaries. Keep secrets out of all fields." : ""), canSave && /* @__PURE__ */ React.createElement("div", { className: "d4-design-save" }, /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, onClick: () => onSave(draft) }, "Review shared generation"), /* @__PURE__ */ React.createElement("small", null, "Create the first saved summary for this run with this design and separate operational panels."))))
       );
     }
     const { useState: useState2, useRef: useRef2, useEffect: useEffect2, useMemo } = React;
@@ -16335,7 +16361,7 @@ What should we check first? Run the first search that helps.`);
       return turn && turn.workspace === workspaceKey && turn.stamp === chatReport && turn.brief === activeBrief && turn.other === compareReport && turn.session === chatSessionId && !missingChatReport && (!turn.index || turn.index === (chatFocus == null ? void 0 : chatFocus.index) && turn.index === (current == null ? void 0 : current.index) && current.pair.join() === [turn.stamp, turn.other].sort().join() && JSON.stringify(turn.revisions) === JSON.stringify(current.revisions));
     };
     const sendChatMessage = async (overrideMessage = null, options = {}) => {
-      var _a2, _b2, _c2;
+      var _a2, _b2, _c2, _d2;
       if (options.retry && !canRetryReport(options.retry)) return;
       if (isTyping) return;
       const freshContext = Boolean(options == null ? void 0 : options.freshContext);
@@ -16470,6 +16496,7 @@ What should we check first? Run the first search that helps.`);
                     connection_guide: !!result.connection_guide,
                     guide_workspace: result.connection_guide ? workspaceLabel : void 0,
                     report_route: result.report_route,
+                    report_has_claims: Array.isArray((_d2 = result.summary_product) == null ? void 0 : _d2.claims) && result.summary_product.claims.length > 0,
                     review_index: scopedReview == null ? void 0 : scopedReview.index,
                     review_revisions: scopedReview == null ? void 0 : scopedReview.revisions,
                     report_timestamp: reportStamp(result.report_timestamp) || void 0,
@@ -20289,7 +20316,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           const openReplyPanel = replyPanels.some((panel) => panel.key === chatReplyPanels[msg.id]) ? chatReplyPanels[msg.id] : null;
           const replyPanelId = (key) => `chat-reply-${msg.id}-${key}`;
           const nextActions = msg.has_follow_on ? visibleFollowOnActions(msg) : [];
-          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, msg.connection_guide && /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-guide-scope", className: `mb-2 break-words text-xs font-medium ${subtextClass}` }, msg.guide_workspace || "Splunk connection", " · Checked ", new Date(msg.timestamp).toUTCString()), /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true, cards: inline ? cards : void 0, reply: msg, question })), msg.report_timestamp && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-x-4 gap-y-1" }, fourActive && /* @__PURE__ */ React.createElement("details", { className: "d4-explain" }, /* @__PURE__ */ React.createElement("summary", null, "How Discovery answered"), /* @__PURE__ */ React.createElement("p", null, msg.compare_report_timestamp ? "Discovery compared the two saved reports locally. Shared names and changes in coverage are separate. No other Chat history or model was used." : msg.report_route === "model" ? "The configured model interpreted excerpts from this report. Discovery supplied the citations." : msg.report_route === "fallback" ? "The model interpretation could not be verified. Discovery kept the saved evidence." : msg.report_route === "local" ? "Discovery read the selected report locally. No model was used." : "Discovery used the selected report. The answering method was not recorded.", " No live search or Knowledge Base retrieval was used.")), msg.compare_report_timestamp && (fourActive && msg.review_index ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link underline", onClick: () => {
+          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, msg.connection_guide && /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-guide-scope", className: `mb-2 break-words text-xs font-medium ${subtextClass}` }, msg.guide_workspace || "Splunk connection", " · Checked ", new Date(msg.timestamp).toUTCString()), /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true, cards: inline ? cards : void 0, reply: msg, question })), msg.report_timestamp && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-x-4 gap-y-1" }, fourActive && /* @__PURE__ */ React.createElement("details", { className: "d4-explain" }, /* @__PURE__ */ React.createElement("summary", null, "How Discovery answered"), /* @__PURE__ */ React.createElement("p", null, msg.compare_report_timestamp ? "Discovery compared the two saved reports locally. Shared names and changes in coverage are separate. No other Chat history or model was used." : msg.report_route === "model" && msg.report_has_claims ? "The model helped choose what to emphasize. Discovery wrote the findings and took figures from the cited records. It can withhold model wording that fails its checks." : msg.report_route === "fallback" && msg.report_has_claims ? "Discovery withheld the model’s wording and wrote the findings using checked facts from the cited records." : msg.report_route === "model" ? "The model interpreted excerpts from this report. Discovery supplied the citations and can replace unsupported wording with checked report facts." : msg.report_route === "fallback" ? "The model did not provide a usable interpretation. Discovery kept the saved evidence." : msg.report_route === "local" ? "Discovery read the selected report locally. No model was used." : "Discovery used the selected report. The answering method was not recorded.", " No live search or Knowledge Base retrieval was used.")), msg.compare_report_timestamp && (fourActive && msg.review_index ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link underline", onClick: () => {
             const current = investigation.current;
             if ((current == null ? void 0 : current.workspace) === workspaceKey && current.index === msg.review_index && current.pair.join() === [msg.report_timestamp, msg.compare_report_timestamp].sort().join() && JSON.stringify(current.revisions) === JSON.stringify(msg.review_revisions)) {
               current.inspect();
