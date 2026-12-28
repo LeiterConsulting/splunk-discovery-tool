@@ -172,8 +172,10 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
         const back=e=>{
             const spot=e.state?.discovery
             if(!spot||spot.id!==log.id||!log.routes.has(spot.n)||location.hash) return
+            const entry=log.routes.get(spot.n)
             log.back=true
-            routeTo.current(log.routes.get(spot.n))
+            log.restoring=entry.route==='reader' && entry.file ? entry.file : null
+            routeTo.current(entry)
             requestAnimationFrame(()=>{log.back=false})
         }
         window.addEventListener('popstate',back)
@@ -184,12 +186,14 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
         // Back should return to the citing page in one step.
         if(!active || location.hash || openingReport) return
         const log=visits.current
-        if(log.back){log.back=false;return}
+        const restored=log.restoring && reading && actions.currentFile===log.restoring
+        log.restoring=null
+        if(log.back||restored){log.back=false;return}
         const n=log.next++
         log.routes.set(n,{route:modulePage?'Modules':route,
-            file:reading?selection?.report:null,stamp:name==='Summary'?selectedRuns[0]:null})
+            file:reading?actions.currentFile:null,stamp:name==='Summary'?selectedRuns[0]:null})
         history[n?'pushState':'replaceState']({...history.state,discovery:{id:log.id,n}},'')
-    },[active,workspace,identity,route,openingReport])
+    },[active,workspace,identity,route,openingReport,reading?actions.currentFile:null])
     return <div ref={page} hidden={!active} className={'d4 '+(synthetic?'d4-synthetic ':'')+(dark?'d4-dark ':'')+(menu?'d4-open':'')}>
         {target===handoffIdentity && focus && <ConfirmAction title="Which investigation are you handing off?"
             description={<>
@@ -354,25 +358,18 @@ function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic,reques
 }
 
 // Report dates and artifacts come from the caller's current catalog.
-function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,update,display,synthetic,side=false}) {
+function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,update,display,synthetic,opened,side=false}) {
     const {term='',expanded=''}=view
     const query=term.trim().toLowerCase()
     const runs=groups.filter(({timestamp:t,reports})=>t.includes(query) ||
         (t!=='other'&&label(t).includes(query)) || reports.some(r=>r.name.toLowerCase().includes(query)))
     const page=Math.min(view.page||0,Math.max(0,Math.ceil(runs.length/8)-1))
     const turn=n=>update({...view,page:n})
-    const kinds=[
-        ['v2_intelligence_blueprint_', 'Structured evidence'],
-        ['v2_operator_runbook_', 'Operator actions'],
-        ['v2_developer_handoff_', 'Engineering handoff'],
-        ['v2_insights_brief_', 'Leadership brief'],
-        ['v2_ai_summary_', 'Model interpretation']
-    ]
     return <section className="d4-finder" aria-labelledby="report-library-heading">
         <div className="d4-spread"><h2 id="report-library-heading">Saved discoveries</h2>{compare}</div>
         <div className="d4-spread">
             <input type="search" value={term} placeholder="Filter by date or filename" aria-label="Find saved discoveries"
-                onChange={e=>update({term:e.target.value,page:0,expanded:''})}/>
+                onChange={e=>update({...view,term:e.target.value,page:0,expanded:''})}/>
             <small role="status">{runs.length} of {groups.length} groups · server time</small>
         </div>
         {!side&&<p>Read the collected evidence, check what the summary inferred or ask a question limited to one run.</p>}
@@ -396,11 +393,7 @@ function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,u
                             {reports.length} {reports.length===1?'file':'files'} <I n={visible?'up':'down'}/></Action>
                     </div>
                 </div>
-                {visible&&<div className="d4-products">{reports.map(r=>
-                    <button type="button" key={r.name} data-testid="discovery-report-row" onClick={()=>open(r.name)}>
-                        <strong>{kinds.find(([prefix])=>r.name.startsWith(prefix))?.[1]||display(r.name)}</strong>
-                        <span>{r.name}</span>
-                    </button>)}</div>}
+                {visible&&<SourceQuestions files={reports} filter={query} {...{display,open,opened}}/>}
             </article>
         })}
         {!runs.length&&<p>No saved discovery matches this filter.</p>}

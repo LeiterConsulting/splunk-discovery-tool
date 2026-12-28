@@ -3710,6 +3710,202 @@
       const n = Math.abs(seconds);
       return (seconds > 0 ? "Overlap" : "Gap") + " · " + Math.floor(n / 3600) + "h " + Math.floor(n % 3600 / 60) + "m " + n % 60 + "s";
     }
+    const readerTopics = [
+      [
+        "observations",
+        "What did Discovery measure?",
+        "Check the recorded scope, collection limits and original fields.",
+        /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/
+      ],
+      [
+        "pages",
+        "Did collection reach the last page?",
+        "Match the run and cursor before combining pages. A gap leaves missing rows unresolved.",
+        /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt)\b/
+      ],
+      [
+        "inventory",
+        "What changed in the inventory?",
+        "Compare the same caller and scope. A missing entry alone cannot prove removal.",
+        /\b(inventory comparison|prior views|prior inventory|inventory delta|report comparison|previous inventory)\b/
+      ],
+      [
+        "identity",
+        "Which object was active?",
+        "Follow the original ID through the cutoff. Titles can be reused.",
+        /\b(object history|object lifecycle|audit history|current identity|custodian response|object registry|registry record|lifecycle history)\b/
+      ],
+      [
+        "access",
+        "What could the caller see?",
+        "Check the principal, grant and effective time. Limited visibility leaves content unverified.",
+        /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/
+      ],
+      [
+        "location",
+        "What happened at the original path?",
+        "A path response and file history answer different questions. Neither establishes a replacement.",
+        /\b(view read|file history|path history|file audit|view response|endpoint response)\b/
+      ],
+      [
+        "definition",
+        "What does the calculation include?",
+        "Match the panel to its bound search, version and time. Check filters in both layers.",
+        /\b(panel|search definition|saved search|dashboard definition|linked search|spl definition|search pipeline)\b/
+      ],
+      [
+        "context",
+        "How was it interpreted?",
+        "Check each interpretation against the source findings.",
+        /\b(ai summary|executive summary|insights brief|summary infographic|data classification)\b/
+      ],
+      [
+        "actions",
+        "What should we do next?",
+        "Check prerequisites and who owns the next step.",
+        /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/
+      ]
+    ];
+    function readerQuestions(files) {
+      const groups = /* @__PURE__ */ new Map();
+      const more = [];
+      for (const file of files) {
+        const words = file.name.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+        const topic = !/\b(preview|training|mirror|example)\b/.test(words) && readerTopics.find(([, , , matches]) => matches.test(words));
+        if (!topic) {
+          more.push(file);
+          continue;
+        }
+        const [id] = topic;
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(file);
+      }
+      const questions = readerTopics.filter(([id]) => groups.has(id)).map(([id, title, hint]) => ({ id, title, hint, files: groups.get(id) }));
+      if (!questions.length) return { questions: [{
+        id: "files",
+        title: "What do the saved files show?",
+        hint: "Check the source, scope and time before relying on a record.",
+        files
+      }], more: [] };
+      return { questions, more };
+    }
+    function readerRevision(file) {
+      var _a, _b;
+      return JSON.stringify([file.name, (_a = file.modified_at) != null ? _a : file.modified, (_b = file.size_bytes) != null ? _b : file.size]);
+    }
+    function readerGaps(reportContent) {
+      var _a, _b, _c, _d;
+      const gaps = [];
+      const add = (title, detail, next) => gaps.push({ title, detail, next });
+      const record = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+      const values = (v) => record(v) ? Object.values(v) : [];
+      const body = reportContent == null ? void 0 : reportContent.content;
+      if ((reportContent == null ? void 0 : reportContent.type) === "text" && typeof body === "string") {
+        if (/(?:^|[.·]\s+)(?:HTTP (?:401(?: Unauthorized)?|403(?: Forbidden)?)|(?:Read|Access) denied)(?=[.\s]*$|\. )/im.test(body))
+          add(
+            "Access denied",
+            "The file reports a denied read. That response cannot establish the object’s state.",
+            "Check the caller and permissions for the requested object."
+          );
+        if (/(?:^|[.·]\s+)(?:(?:The )?(?:(?:old|saved|requested|original) )?(?:path|lookup|request) returned )?HTTP 404(?: Not Found)?(?=[.\s]*$|\. | to )/im.test(body))
+          add(
+            "Location unresolved",
+            "The file reports a 404. That response cannot prove deletion.",
+            "Check the exact app, owner, object ID and caller at the requested time."
+          );
+        const timeout = /(?:^|[.·]\s+)(?:The )?(?:Effective read|Read|(?:Definition )?request|Page \d+)(?: for (?![^.!?\r\n]{0,200}\b(?:not|never)\b)[^.!?\r\n]{1,200})? timed out(?=[.\s]*$|\. )/im;
+        const interrupted = /(?:^|[.·]\s+)(?:Timeout before page \d+|Pages? \d+(?: and \d+)? never returned|Cursor expired)(?=[.\s]*$|\. )/im;
+        const stop = interrupted.exec(body);
+        if (stop || timeout.test(body)) {
+          const reason = /cursor/i.test(stop == null ? void 0 : stop[0]) ? "The cursor expired." : /never returned/i.test(stop == null ? void 0 : stop[0]) ? "One or more pages did not return." : "The read timed out.";
+          add(
+            "Read interrupted",
+            reason + " That read cannot establish absence.",
+            "Check the original read and any continuation for the same caller and snapshot."
+          );
+        }
+        if (/(?:^|[.·]\s+)(?:Read unavailable|No historical readback|No usable definition|View names only|Inspection · view_shell)(?=[.\s]*$|\. | \()/im.test(body))
+          add(
+            "Evidence unavailable",
+            "The file describes a read or definition limit.",
+            "Find the original record and definition for the requested time."
+          );
+        if (/(?:^|[.·]\s+)(?:Ambiguous scope|Scope(?: is|:)? ambiguous|Scope mismatch)(?=[.\s]*$|\. |: )/im.test(body))
+          add(
+            "Scope unresolved",
+            "The file flags an ambiguous or mismatched scope.",
+            "Compare the requested installation, caller and app with the returned scope."
+          );
+        if (/^[-*] (?:24h ingest volume: Unavailable|Event activity is unverified|Metric activity could not be verified)\b/im.test(body))
+          add(
+            "Measurement unavailable",
+            "The brief flags an unverified measurement.",
+            "Check the collection status, units and search times in the original report."
+          );
+        return gaps;
+      }
+      if ((reportContent == null ? void 0 : reportContent.type) !== "json" || !record(body)) return gaps;
+      const steps = values(body.discovery_step_status);
+      const failed = steps.filter((s) => (s == null ? void 0 : s.status) === "error").length;
+      const skipped = steps.filter((s) => (s == null ? void 0 : s.status) === "skipped").length;
+      const counts = (a, n, b, m) => [n && `${a} · ${n}.`, m && `${b} · ${m}.`].filter(Boolean).join(" ");
+      if (failed || skipped) add(
+        "Collection steps incomplete",
+        counts("Failed", failed, "Skipped", skipped) + " These steps cannot confirm an empty result.",
+        "Review Discovery step status and check the affected tools and access."
+      );
+      const metrics = body.discovery_metrics;
+      if (steps.some((s) => (s == null ? void 0 : s.truncated) === true) || values(metrics == null ? void 0 : metrics.truncated).includes(true) || values((_a = body.overview) == null ? void 0 : _a.truncated).includes(true))
+        add(
+          "Results truncated",
+          "At least one collection reached a limit. Other rows may exist.",
+          "Check the flagged steps and their row limits before using totals."
+        );
+      const graph = body.object_dependencies;
+      const sources = values(graph == null ? void 0 : graph.sources);
+      const sourceIssues = sources.filter((s) => ["limited", "inconsistent", "unavailable", "unverified"].includes(s == null ? void 0 : s.status));
+      if ((graph == null ? void 0 : graph.limited) === true || sourceIssues.length)
+        add(
+          "Dependency coverage limited",
+          (graph == null ? void 0 : graph.limited) === true ? "The dependency inventory records an inspection limit." : `Sources with an incomplete or unverified response · ${sourceIssues.length}.`,
+          "Compare the source inventories and check caller access before ruling out consumers."
+        );
+      const objects = Array.isArray(graph == null ? void 0 : graph.objects) ? graph.objects : [];
+      const incomplete = objects.filter((o) => ["views", "macros", "saved_searches", "alerts", "data_models"].includes(o == null ? void 0 : o.kind) && (o.inspected === false || ["limited", "partial", "unavailable"].includes(o.inspection))).length;
+      const unresolved = objects.filter((o) => (o == null ? void 0 : o.app) === "(unassigned)" || values(o == null ? void 0 : o.bindings).some((b) => ["unverified", "not_visible", "ambiguous"].includes(b))).length;
+      if (incomplete || unresolved) add(
+        "Definitions need review",
+        counts("Without full inspection", incomplete, "With unresolved app or binding", unresolved) + (incomplete && unresolved ? " Counts may overlap." : ""),
+        "Review the original definitions and app bindings. Static references cannot rule out runtime use."
+      );
+      const brief = (_b = reportContent.evidence_brief) != null ? _b : body.evidence_brief;
+      const limited = (title) => Array.isArray(brief) && brief.some((row) => (row == null ? void 0 : row.title) === title && row.limited === true);
+      const activity = metrics == null ? void 0 : metrics.freshness;
+      if ((activity == null ? void 0 : activity.status) === "unknown" || (activity == null ? void 0 : activity.truncated) === true || (activity == null ? void 0 : activity.status) !== "not_applicable" && limited("Activity"))
+        add(
+          "Event activity uncertain",
+          "The saved activity check is incomplete or unverified. Missing counts cannot establish zero.",
+          "Check the event window, index types and activity ledger for this run."
+        );
+      if (((_c = metrics == null ? void 0 : metrics.metric_activity) == null ? void 0 : _c.status) === "unknown" || ((_d = metrics == null ? void 0 : metrics.metric_activity) == null ? void 0 : _d.truncated) === true)
+        add(
+          "Metric activity uncertain",
+          "The metric check cannot establish a point count for this window.",
+          "Check the metric search separately from event counts."
+        );
+      if (body.coverage_assessed === false || !gaps.length && limited("Coverage"))
+        add(
+          "Coverage unverified",
+          "The report flags a limit in its coverage assessment.",
+          "Check the source report for collection status and inspected definitions."
+        );
+      if (limited("Inventory")) add(
+        "Inventory or readiness unavailable",
+        "The brief flags a missing or invalid inventory total or readiness estimate.",
+        "Review the original overview and score basis before using these figures."
+      );
+      return gaps.slice(0, 6);
+    }
     const art = {
       home: "M3 3h18v18H3z M3 9h18 M10 9v12",
       chat: "M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5",
@@ -5207,6 +5403,71 @@
         }
       ), /* @__PURE__ */ React.createElement("small", null, "2 saved reports"), /* @__PURE__ */ React.createElement("button", { disabled: busy, "aria-label": "Ask Chat" }, /* @__PURE__ */ React.createElement(I, { n: "arrow" })));
     }
+    function SourceQuestions({ files, open, display, opened, current, pending, filter = "" }) {
+      const { questions, more } = readerQuestions(files);
+      const [all, showAll] = useState2(false);
+      const [expanded, expand] = useState2(false);
+      const matchingExtra = !!filter && more.some((r) => r.name.toLowerCase().includes(filter));
+      const extraSelected = more.some((r) => r.name === (pending || current));
+      useEffect2(() => {
+        if (extraSelected || matchingExtra) expand(true);
+      }, [extraSelected, matchingExtra]);
+      const seen = (r) => opened == null ? void 0 : opened.get(readerRevision(r));
+      const inspected = files.filter(seen).length;
+      const rows = (list) => /* @__PURE__ */ React.createElement("div", { className: "d4-products" }, list.map((r) => {
+        const status = seen(r);
+        const active = current === r.name;
+        return /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            key: r.name,
+            type: "button",
+            "data-testid": "discovery-report-row",
+            "data-file": r.name,
+            title: r.name,
+            "aria-current": active ? "true" : void 0,
+            onClick: () => open(r.name)
+          },
+          /* @__PURE__ */ React.createElement("strong", null, display(r.name)),
+          (all || filter) && /* @__PURE__ */ React.createElement("span", { className: "d4-source-name" }, r.name),
+          /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
+        );
+      }));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => showAll(!all) }, all ? "Group by question" : "All files")), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("small", null, "Suggested by filename · Check the scope inside each source."), questions.map((q) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("h4", null, q.title), /* @__PURE__ */ React.createElement("small", null, q.hint), rows(q.files))), more.length > 0 && /* @__PURE__ */ React.createElement("details", { open: expanded, onToggle: (e) => expand(e.currentTarget.open) }, /* @__PURE__ */ React.createElement("summary", null, "More sources · ", more.length), /* @__PURE__ */ React.createElement("small", null, "Check a separate claim, another scope or a conflicting account."), rows(more))));
+    }
+    function SourceRail({ group, opened, display, open, current, pending }) {
+      const ref = useRef2(null);
+      const [expanded, expand] = useState2(false);
+      useEffect2(() => {
+        const box = ref.current;
+        const active = box == null ? void 0 : box.querySelector("[aria-current=true]");
+        if (!active || !box.clientHeight) return;
+        const { top, bottom } = active.getBoundingClientRect();
+        const bounds = box.getBoundingClientRect();
+        if (top < bounds.top || bottom > bounds.bottom) box.scrollTop += top - bounds.top - 30;
+      }, [current, expanded]);
+      return /* @__PURE__ */ React.createElement("aside", { className: "d4-source-rail", "aria-label": "Sources for this run", ref }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: "d4-source-toggle",
+          "aria-expanded": expanded,
+          onClick: () => expand(!expanded)
+        },
+        /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }),
+        expanded ? "Close sources" : "Review sources",
+        " · ",
+        group.reports.length,
+        /* @__PURE__ */ React.createElement(I, { n: expanded ? "up" : "down", size: 15 })
+      ), /* @__PURE__ */ React.createElement("div", { className: expanded ? "" : "d4-source-compact" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 15 }), " Evidence reader"), /* @__PURE__ */ React.createElement("h3", null, group.timestamp === "other" ? "Undated files · verify each run" : label(group.timestamp)), /* @__PURE__ */ React.createElement(SourceQuestions, { ...{ opened, display, current, pending }, open: (file) => {
+        expand(false);
+        open(file);
+      }, files: group.reports })));
+    }
+    function ReaderGaps({ gaps }) {
+      if (!gaps.length) return null;
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-reader-gaps", "data-testid": "reader-gaps", "aria-label": "Evidence limits" }, /* @__PURE__ */ React.createElement("h3", null, /* @__PURE__ */ React.createElement(I, { n: "flag", size: 16 }), " Limits in this file"), gaps.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.title }, /* @__PURE__ */ React.createElement("strong", null, g.title), " · ", g.detail, " ", /* @__PURE__ */ React.createElement("span", null, g.next))));
+    }
     function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus }) {
       const [result, receive] = useState2(null);
       const [name, select] = useState2(initialName);
@@ -5453,8 +5714,10 @@
           var _a3;
           const spot = (_a3 = e.state) == null ? void 0 : _a3.discovery;
           if (!spot || spot.id !== log.id || !log.routes.has(spot.n) || location.hash) return;
+          const entry = log.routes.get(spot.n);
           log.back = true;
-          routeTo.current(log.routes.get(spot.n));
+          log.restoring = entry.route === "reader" && entry.file ? entry.file : null;
+          routeTo.current(entry);
           requestAnimationFrame(() => {
             log.back = false;
           });
@@ -5465,18 +5728,20 @@
       useEffect2(() => {
         if (!active || location.hash || openingReport) return;
         const log = visits.current;
-        if (log.back) {
+        const restored = log.restoring && reading && actions2.currentFile === log.restoring;
+        log.restoring = null;
+        if (log.back || restored) {
           log.back = false;
           return;
         }
         const n = log.next++;
         log.routes.set(n, {
           route: modulePage ? "Modules" : route,
-          file: reading ? selection == null ? void 0 : selection.report : null,
+          file: reading ? actions2.currentFile : null,
           stamp: name === "Summary" ? selectedRuns[0] : null
         });
         history[n ? "pushState" : "replaceState"]({ ...history.state, discovery: { id: log.id, n } }, "");
-      }, [active, workspace, identity, route, openingReport]);
+      }, [active, workspace, identity, route, openingReport, reading ? actions2.currentFile : null]);
       return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, target === handoffIdentity && focus && /* @__PURE__ */ React.createElement(
         ConfirmAction,
         {
@@ -5571,19 +5836,12 @@
         return /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section d4-spread", key: stamp }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, label(stamp)), /* @__PURE__ */ React.createElement("small", null, saved ? "Saved summary" : "No saved summary")), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.report("v2_intelligence_blueprint_" + stamp + ".json") }, "Read report"), /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.tailor(stamp) }, "Tailor summary"), (saved || !synthetic) && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.summary(stamp, { hasSummary: saved }) }, saved ? "Open summary" : "Review generation options")));
       }), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 10, ...{ page, turn } })), tools === "dashboards4" && !synthetic && /* @__PURE__ */ React.createElement(DashboardStart, { ...{ actions: actions2, request } }), tools === "dashboards4" && synthetic && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("h2", null, "Plan a dashboard with Constellation"), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard." : "Authoring is unavailable on this connection. Check the capability and privacy settings, or explore a synthetic four-panel plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗")))), tools === "examples4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Each example opens in its own tab with the original data and reusable files."), examples.map(([title, description], i) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Example 0", i + 1), /* @__PURE__ */ React.createElement("h2", null, title), /* @__PURE__ */ React.createElement("p", null, description), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#" + title.toLowerCase(), target: "_blank", rel: "noreferrer" }, "Open ", title, " ↗")))));
     }
-    function ReportFinder({ stamps, groups, open, ask, busy, summary, tailor, compare, view, update, display, synthetic, side = false }) {
+    function ReportFinder({ stamps, groups, open, ask, busy, summary, tailor, compare, view, update, display, synthetic, opened, side = false }) {
       const { term = "", expanded = "" } = view;
       const query = term.trim().toLowerCase();
       const runs = groups.filter(({ timestamp: t, reports }) => t.includes(query) || t !== "other" && label(t).includes(query) || reports.some((r) => r.name.toLowerCase().includes(query)));
       const page = Math.min(view.page || 0, Math.max(0, Math.ceil(runs.length / 8) - 1));
       const turn = (n) => update({ ...view, page: n });
-      const kinds = [
-        ["v2_intelligence_blueprint_", "Structured evidence"],
-        ["v2_operator_runbook_", "Operator actions"],
-        ["v2_developer_handoff_", "Engineering handoff"],
-        ["v2_insights_brief_", "Leadership brief"],
-        ["v2_ai_summary_", "Model interpretation"]
-      ];
       return /* @__PURE__ */ React.createElement("section", { className: "d4-finder", "aria-labelledby": "report-library-heading" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", { id: "report-library-heading" }, "Saved discoveries"), compare), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(
         "input",
         {
@@ -5591,7 +5849,7 @@
           value: term,
           placeholder: "Filter by date or filename",
           "aria-label": "Find saved discoveries",
-          onChange: (e) => update({ term: e.target.value, page: 0, expanded: "" })
+          onChange: (e) => update({ ...view, term: e.target.value, page: 0, expanded: "" })
         }
       ), /* @__PURE__ */ React.createElement("small", { role: "status" }, runs.length, " of ", groups.length, " groups · server time")), !side && /* @__PURE__ */ React.createElement("p", null, "Read the collected evidence, check what the summary inferred or ask a question limited to one run."), runs.slice(page * 8, page * 8 + 8).map(({ timestamp: stamp, reports, hasSummary }) => {
         var _a;
@@ -5600,13 +5858,10 @@
         const file = "v2_intelligence_blueprint_" + stamp + ".json";
         const available = reports.some((r) => r.name === file);
         const saved = reports.some((r) => r.name === "v2_ai_summary_" + stamp + ".json");
-        return /* @__PURE__ */ React.createElement("article", { key: stamp, "data-run": stamp }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, stamp === stamps[0] ? "Most recent findings · " : "", saved ? "Saved summary" : hasSummary ? "Legacy summary in files" : "No saved summary"), /* @__PURE__ */ React.createElement("h3", null, stamp === "other" ? "Other reports" : label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement(Action, { onClick: () => open(file) }, "Read findings"), ready && !side && /* @__PURE__ */ React.createElement(Action, { onClick: () => tailor(stamp) }, "Tailor summary"), (saved || ready && !synthetic) && /* @__PURE__ */ React.createElement(Action, { onClick: () => summary(stamp, { hasSummary: saved }) }, saved ? "View summary" : "Review generation options"), ready && /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat"), /* @__PURE__ */ React.createElement(Action, { "aria-expanded": visible, onClick: () => update({ ...view, expanded: visible ? "-" : stamp }) }, reports.length, " ", reports.length === 1 ? "file" : "files", " ", /* @__PURE__ */ React.createElement(I, { n: visible ? "up" : "down" })))), visible && /* @__PURE__ */ React.createElement("div", { className: "d4-products" }, reports.map((r) => {
-          var _a2;
-          return /* @__PURE__ */ React.createElement("button", { type: "button", key: r.name, "data-testid": "discovery-report-row", onClick: () => open(r.name) }, /* @__PURE__ */ React.createElement("strong", null, ((_a2 = kinds.find(([prefix]) => r.name.startsWith(prefix))) == null ? void 0 : _a2[1]) || display(r.name)), /* @__PURE__ */ React.createElement("span", null, r.name));
-        })));
+        return /* @__PURE__ */ React.createElement("article", { key: stamp, "data-run": stamp }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, stamp === stamps[0] ? "Most recent findings · " : "", saved ? "Saved summary" : hasSummary ? "Legacy summary in files" : "No saved summary"), /* @__PURE__ */ React.createElement("h3", null, stamp === "other" ? "Other reports" : label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement(Action, { onClick: () => open(file) }, "Read findings"), ready && !side && /* @__PURE__ */ React.createElement(Action, { onClick: () => tailor(stamp) }, "Tailor summary"), (saved || ready && !synthetic) && /* @__PURE__ */ React.createElement(Action, { onClick: () => summary(stamp, { hasSummary: saved }) }, saved ? "View summary" : "Review generation options"), ready && /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat"), /* @__PURE__ */ React.createElement(Action, { "aria-expanded": visible, onClick: () => update({ ...view, expanded: visible ? "-" : stamp }) }, reports.length, " ", reports.length === 1 ? "file" : "files", " ", /* @__PURE__ */ React.createElement(I, { n: visible ? "up" : "down" })))), visible && /* @__PURE__ */ React.createElement(SourceQuestions, { files: reports, filter: query, ...{ display, open, opened } }));
       }), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this filter."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
     }
-    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
+    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, ReaderGaps, readerGaps, readerRevision, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
   })();
   const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
@@ -16804,13 +17059,52 @@ What should we check first? Run the first search that helps.`);
     };
     const reportRequest = useRef(0);
     const [openingArtifact, setOpeningArtifact] = useState(false);
-    const showSavedRuns = () => {
+    const [readerFile, setReaderFile] = useState("");
+    const [readerFailure, setReaderFailure] = useState("");
+    const [openedSources, setOpenedSources] = useState(/* @__PURE__ */ new Map());
+    const readerLimits = React.useMemo(() => fourActive && reportContent ? DiscoveryFour.readerGaps(reportContent) : [], [fourActive, reportContent]);
+    const readerCatalog = useRef(reports);
+    readerCatalog.current = reports;
+    const sourceRevision = useRef(null);
+    const clearReader = () => {
       ++reportRequest.current;
+      sourceRevision.current = null;
+      setReaderFile("");
+      setReaderFailure("");
       setOpeningArtifact(false);
       setArchiveOpen(false);
       setSelectedReport(null);
       setReportContent(null);
       setIsReportFullViewOpen(false);
+    };
+    React.useLayoutEffect(() => {
+      if (!fourActive) return;
+      clearReader();
+      setOpenedSources(/* @__PURE__ */ new Map());
+      updateLibraryView({});
+      focusReportPath([]);
+    }, [fourActive, draftSpace, storageScope, connectionInfo.access_role]);
+    React.useLayoutEffect(() => {
+      if (!fourActive || !readerFile || !sourceRevision.current) return;
+      const listed = reports.find((r) => r.name === readerFile);
+      if (!listed || DiscoveryFour.readerRevision(listed) !== sourceRevision.current) {
+        clearReader();
+        setReaderFailure("The selected file changed or left this library. Select the current record to continue.");
+      }
+    }, [fourActive, reports, readerFile]);
+    useEffect(() => {
+      var _a2;
+      if (!fourActive || !libraryOnly || !discoveryHasFocusedReport || !sourceRevision.current) return;
+      const revision = sourceRevision.current;
+      setOpenedSources((old) => new Map(old).set(revision, { gaps: readerLimits.length }));
+      if (!reportPath.length) {
+        const viewer = discoveryReportViewerRef.current;
+        (_a2 = viewer == null ? void 0 : viewer.querySelector('[data-testid="report-viewer-title"]')) == null ? void 0 : _a2.focus({ preventScroll: true });
+        viewer == null ? void 0 : viewer.scrollIntoView({ block: "start" });
+      }
+    }, [fourActive, libraryOnly, discoveryHasFocusedReport, selectedReport, reportContent]);
+    const showSavedRuns = () => {
+      clearReader();
       requestAnimationFrame(() => {
         var _a2;
         const viewer = discoveryReportViewerRef.current;
@@ -16834,20 +17128,31 @@ What should we check first? Run the first search that helps.`);
           throw new Error((result == null ? void 0 : result.detail) || (result == null ? void 0 : result.error) || `Failed to load report (${response.status})`);
         }
         if (result.error) {
+          if (fourActive) throw new Error("The source is unavailable.");
           addMessage("error", { message: result.error });
           return;
+        }
+        if (fourActive) {
+          const record = readerCatalog.current.find((r) => r.name === filename);
+          if (!record || sourceRevision.current && sourceRevision.current !== DiscoveryFour.readerRevision(record))
+            throw new Error("The catalog changed.");
+          sourceRevision.current = DiscoveryFour.readerRevision(record);
         }
         setSelectedReport(filename);
         setReportContent(result);
       } catch (error) {
         if (sequence !== reportRequest.current) return;
+        if (fourActive) {
+          setReaderFailure("Cannot open this source. Check the active connection and access, or refresh the library. No conclusion can be drawn from this read.");
+          return;
+        }
         console.error("Error loading report:", error);
         addMessage("error", { message: `Failed to load report: ${error.message}` });
       } finally {
         if (sequence === reportRequest.current) setOpeningArtifact(false);
       }
     };
-    const openArtifactInWorkspace = async (filename, path = []) => {
+    const openArtifactInWorkspace = async (filename, path = [], fromLibrary = false) => {
       var _a2;
       focusReportPath(Array.isArray(path) ? path.map(String) : []);
       if (!filename) {
@@ -16855,6 +17160,12 @@ What should we check first? Run the first search that helps.`);
       }
       if (fourActive) setIsSummaryModalOpen(false);
       const sequence = ++reportRequest.current;
+      const listed = fourActive && fromLibrary && reports.find((r) => r.name === filename);
+      if (fourActive) {
+        sourceRevision.current = listed ? DiscoveryFour.readerRevision(listed) : null;
+        setReaderFile(filename);
+        setReaderFailure("");
+      }
       setOpeningArtifact(true);
       setArchiveOpen(false);
       setSelectedReport(null);
@@ -16862,7 +17173,7 @@ What should we check first? Run the first search that helps.`);
       setIsReportFullViewOpen(false);
       setWorkspaceTab(fourActive ? "reports4" : "artifacts");
       try {
-        await Promise.all([loadReports(), loadV2Artifacts()]);
+        if (!listed) await Promise.all([loadReports(), loadV2Artifacts()]);
       } catch (error) {
         if (sequence === reportRequest.current) setOpeningArtifact(false);
         throw error;
@@ -18709,13 +19020,17 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         kind === "Summary" ? summaryData == null ? void 0 : summaryData.summary_design : void 0
       ) }, "Tailor summary"), available && kind !== "Findings file" && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openArtifactInWorkspace(reportBlueprint(stamp)) }, "Read source report"), kind !== "Summary" && (hasSummary || available && !connectionInfo.synthetic_preview) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openSummaryModal(stamp, { hasSummary }) }, hasSummary ? "View saved summary" : "Review generation options"), available && kind !== "Findings file" && /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: isTyping, type: "button", onClick: () => openRunChat(stamp) }, "Ask about source report")), kind === "Summary" && /* @__PURE__ */ React.createElement("p", null, "Model interpretation · ", (summaryData == null ? void 0 : summaryData.coverage_assessed) !== false && Array.isArray(summaryData == null ? void 0 : summaryData.coverage_gaps) ? countLabel(summaryData.coverage_gaps.length, "coverage entry", "coverage entries") + " in this summary" : "coverage assessment unavailable", ". Chat and the source report use the original findings file."));
     };
+    const readerGroups = React.useMemo(() => fourActive ? groupReportsBySession(reports) : [], [fourActive, reports]);
+    const readerGroup = libraryOnly && readerFile && readerGroups.find((g) => g.reports.some((r) => r.name === readerFile));
+    const openReaderSource = (file) => openArtifactInWorkspace(file, [], true);
     const runFinder = (side) => /* @__PURE__ */ React.createElement(
       DiscoveryFour.ReportFinder,
       {
         stamps: chatReportOptions,
         view: libraryView,
+        opened: openedSources,
         update: updateLibraryView,
-        groups: groupReportsBySession(reports),
+        groups: readerGroups,
         busy: isTyping,
         side,
         synthetic: connectionInfo.synthetic_preview,
@@ -18728,7 +19043,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           var _a2, _b2;
           const top = ((_b2 = (_a2 = discoveryReportViewerRef.current) == null ? void 0 : _a2.closest(".d4-panels")) == null ? void 0 : _b2.scrollTop) || 0;
           updateLibraryView((v) => ({ ...v, top, last: reportStamp(getReportSessionTimestamp({ name: file })) || "other" }));
-          openArtifactInWorkspace(file);
+          openReaderSource(file);
         }
       }
     );
@@ -18744,7 +19059,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       const reportContextExcerpt = (reportContent == null ? void 0 : reportContent.type) === "text" ? String((reportContent == null ? void 0 : reportContent.content) || "").slice(0, 900) : "";
       const reportDashboardEntry = reportDashboardPlans[selectedReport] || null;
       const sourceStamp = (_c2 = selectedReport.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)) == null ? void 0 : _c2[1];
-      return /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-inline mb-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: showSavedRuns, className: "d4-link" }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-expanded": archiveOpen, onClick: () => setArchiveOpen(!archiveOpen) }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "book", size: 16 }), archiveOpen ? "Hide archive" : "Browse archive")), /* @__PURE__ */ React.createElement("h2", { "data-testid": "report-viewer-title", className: `text-lg font-semibold ${headingClass}` }, getReportDisplayName(selectedReport)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs break-all ${mutedTextClass}` }, selectedReport), /* @__PURE__ */ React.createElement("div", { className: `mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, selectedReportType), selectedReportSize != null && /* @__PURE__ */ React.createElement("span", null, (selectedReportSize / 1024).toFixed(1), " KB"), selectedReportModifiedAt && /* @__PURE__ */ React.createElement("span", null, "File modified · ", formatMissionDateTime(selectedReportModifiedAt)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", disabled: isTyping, onClick: () => {
+      return /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-inline mb-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: showSavedRuns, className: "d4-link" }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-expanded": archiveOpen, onClick: () => setArchiveOpen(!archiveOpen) }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "book", size: 16 }), archiveOpen ? "Hide archive" : "Browse archive")), /* @__PURE__ */ React.createElement("h2", { tabIndex: fourActive ? -1 : void 0, "data-testid": "report-viewer-title", className: `text-lg font-semibold ${headingClass}` }, getReportDisplayName(selectedReport)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs break-all ${mutedTextClass}` }, selectedReport), /* @__PURE__ */ React.createElement("div", { className: `mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, selectedReportType), selectedReportSize != null && /* @__PURE__ */ React.createElement("span", null, (selectedReportSize / 1024).toFixed(1), " KB"), selectedReportModifiedAt && /* @__PURE__ */ React.createElement("span", null, "File modified · ", formatMissionDateTime(selectedReportModifiedAt)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", disabled: isTyping, onClick: () => {
         selectChatReport(sourceStamp);
         showChatPage();
       } }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "chat", size: 16 }), " Ask about this run"), reportContent.type === "image" && /* @__PURE__ */ React.createElement(
@@ -18789,7 +19104,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: `fas ${(reportDashboardEntry == null ? void 0 : reportDashboardEntry.status) === "loading" ? "fa-spinner fa-spin" : "fa-chart-pie"} mr-1`, "aria-hidden": "true" }),
         "Review dashboard plan"
-      )))), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
+      )))), fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ReaderGaps, { gaps: readerLimits }), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
         DashboardPlanCard,
         {
           draftSpace,
@@ -19791,15 +20106,26 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           }
         )
       )
-    ), fourActive && !libraryOnly && !discoveryHasFocusedReport ? /* @__PURE__ */ React.createElement("button", { className: "d4-button", onClick: () => setWorkspaceTab("reports4") }, "Browse saved runs") : reports.length === 0 ? renderDiscoveryReportLibraryPanel() : /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-archive" + (discoveryHasFocusedReport ? " d4-reading" : " d4-listing") : discoveryWorkspaceSplitClass }, /* @__PURE__ */ React.createElement(
+    ), libraryOnly && readerFailure && !readerGroup && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "d4-reader-gaps" }, readerFailure), fourActive && !libraryOnly && !discoveryHasFocusedReport ? /* @__PURE__ */ React.createElement("button", { className: "d4-button", onClick: () => setWorkspaceTab("reports4") }, "Browse saved runs") : reports.length === 0 ? renderDiscoveryReportLibraryPanel() : /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-archive" + (discoveryHasFocusedReport || readerGroup ? " d4-reading" : " d4-listing") : discoveryWorkspaceSplitClass }, /* @__PURE__ */ React.createElement(
       "div",
       {
         ref: discoveryReportViewerRef,
         className: `order-2 min-w-0 lg:order-1 lg:col-span-2 ${fourActive || libraryOnly || discoveryHasFocusedReport ? "" : "hidden lg:block"}`,
         style: { scrollMarginTop: "7rem" }
       },
-      discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly || fourActive ? runFinder(false) : renderArtifactEmptyState()
-    ), /* @__PURE__ */ React.createElement("div", { className: "order-1 min-w-0 lg:order-2 lg:col-span-1", hidden: fourActive && discoveryHasFocusedReport && !archiveOpen }, fourActive ? discoveryHasFocusedReport && archiveOpen && runFinder(true) : renderDiscoveryReportLibraryPanel())), !libraryOnly && /* @__PURE__ */ React.createElement(
+      readerGroup && (openingArtifact || readerFailure) ? /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", "aria-label": "Source status" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: showSavedRuns }, "All saved runs"), /* @__PURE__ */ React.createElement("h2", null, getReportDisplayName(readerFile)), readerFailure ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { role: "alert" }, readerFailure), /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openReaderSource(readerFile) }, "Retry source"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: loadReports }, "Refresh library")) : /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…")) : discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly || fourActive ? runFinder(false) : renderArtifactEmptyState()
+    ), /* @__PURE__ */ React.createElement("div", { className: "order-1 min-w-0 lg:order-2 lg:col-span-1", hidden: fourActive && !archiveOpen && !readerGroup }, readerGroup && !archiveOpen ? /* @__PURE__ */ React.createElement(
+      DiscoveryFour.SourceRail,
+      {
+        key: readerGroup.timestamp,
+        group: readerGroup,
+        opened: openedSources,
+        display: getReportDisplayName,
+        open: openReaderSource,
+        pending: openingArtifact ? readerFile : "",
+        current: selectedReport
+      }
+    ) : fourActive ? discoveryHasFocusedReport && archiveOpen && runFinder(true) : renderDiscoveryReportLibraryPanel())), !libraryOnly && /* @__PURE__ */ React.createElement(
       "details",
       {
         "data-testid": "discovery-run-details",

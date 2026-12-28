@@ -1472,6 +1472,48 @@
 }
 @media(max-width:435px){.d4-design-topics{grid-template-columns:1fr}}
 
+/* A run stays in view while its individual records change. */
+.d4-source-rail {
+    max-height:calc(100dvh - 216px); overflow:auto; scroll-padding:10px;
+    background:var(--card); color:var(--ink); border:1px solid var(--line);
+    padding:18px; border-radius:14px;
+}
+.d4-source-rail .d4-label {display:flex;align-items:center;gap:6px;color:var(--green)}
+.d4-source-rail h3 {margin:5px 0 0;font-size:17px;font-weight:650}
+.d4-source-questions {margin-top:12px;min-width:0;overflow-wrap:anywhere}
+.d4-source-questions small {font-size:13px;color:var(--muted);line-height:1.45;display:block}
+.d4-source-questions .d4-spread {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.d4-source-questions .d4-link {font-size:13px}
+.d4-question,.d4-source-questions details{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.d4-question h4{font-weight:650;font-size:15px;line-height:1.35;margin:0 0 4px}
+.d4-source-questions summary{cursor:pointer;color:var(--green);font-weight:600;font-size:14px}
+.d4-source-questions details[open] summary{margin-bottom:5px}
+.d4-app .d4-source-questions .d4-products {display:grid;gap:6px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+.d4-app .d4-source-questions .d4-products button {
+    display:grid;gap:4px;padding:10px 12px;background:var(--paper);color:var(--ink);border-radius:9px;
+    min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:left;border:1px solid transparent
+}
+.d4-app .d4-source-questions .d4-products button[aria-current=true] {border-color:var(--green);background:var(--tint);box-shadow:inset 3px 0 var(--green)}
+.d4-source-questions strong{font-size:14px;font-weight:580}
+.d4-source-questions .d4-file-meta{font-size:12px}
+.d4-source-questions .d4-file-meta b{color:var(--amber)}
+.d4-source-name{font-size:12px;overflow-wrap:anywhere}
+.d4-source-rail .d4-source-toggle{display:none}
+.d4-app .d4-source-questions button:focus-visible,.d4-app .d4-source-questions summary:focus-visible {outline:2px solid var(--green);outline-offset:1px}
+.d4-app .d4-source-questions .d4-products button:hover{border-color:var(--green)}
+.d4-app .d4-reader-gaps {background:var(--cream);color:var(--amber);font-size:14px;line-height:1.55;padding:14px 18px;margin:16px 20px;border-radius:10px}
+.d4-reader-gaps h3{display:flex;gap:7px;align-items:center;font-size:15px;font-weight:650}
+.d4-reader-gaps div{margin-top:6px}
+.d4-reader-gaps span{color:var(--ink)}
+@container(max-width:930px) {
+    .d4-source-rail {max-height:52dvh;padding:12px 14px}
+    .d4-source-rail .d4-source-toggle{display:flex;align-items:center;gap:8px;color:var(--green);font-weight:650;width:100%}
+    .d4-source-rail .d4-source-compact,.d4-source-rail .d4-label{display:none}
+    .d4-archive.d4-reading:has(.d4-source-rail){gap:10px}
+    .d4-archive.d4-reading>div:first-child{scroll-margin-top:12px!important}
+    .d4-app .d4-reader-gaps {margin:12px;padding:12px}
+}
+
     </style>
 </head>
 <body class="bg-gray-50">

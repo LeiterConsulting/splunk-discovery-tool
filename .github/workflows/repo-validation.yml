@@ -126,6 +126,9 @@ jobs:
       - name: Check 4.0 report isolation and session revocation in multiple tabs
         run: node tools/test_four_privacy.mjs
 
+      - name: Check 4.0 source grouping and coverage warnings
+        run: node --test tools/test_reader.cjs tools/test_reader_gaps.cjs
+
       - name: Run 4.0 browser and decision recovery on a private preview
         run: python -B tools/test_four_restart.py
 

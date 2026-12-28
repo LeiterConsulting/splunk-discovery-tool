@@ -17679,13 +17679,53 @@
 
             const reportRequest = useRef(0);
             const [openingArtifact, setOpeningArtifact] = useState(false);
-            const showSavedRuns = () => {
+            const [readerFile,setReaderFile] = useState('');
+            const [readerFailure,setReaderFailure] = useState('');
+            const [openedSources,setOpenedSources] = useState(new Map());
+            const readerLimits = React.useMemo(()=>fourActive && reportContent ?
+                DiscoveryFour.readerGaps(reportContent) : [],[fourActive,reportContent]);
+            const readerCatalog = useRef(reports);
+            readerCatalog.current = reports;
+            const sourceRevision = useRef(null);
+            const clearReader = () => {
                 ++reportRequest.current;
+                sourceRevision.current=null;
+                setReaderFile('');
+                setReaderFailure('');
                 setOpeningArtifact(false);
                 setArchiveOpen(false);
                 setSelectedReport(null);
                 setReportContent(null);
                 setIsReportFullViewOpen(false);
+            };
+            // No source bodies, navigation or read markers in browser storage.
+            React.useLayoutEffect(()=>{
+                if(!fourActive) return;
+                clearReader();
+                setOpenedSources(new Map());
+                updateLibraryView({});
+                focusReportPath([]);
+            },[fourActive,draftSpace,storageScope,connectionInfo.access_role]);
+            React.useLayoutEffect(()=>{
+                if(!fourActive || !readerFile || !sourceRevision.current) return;
+                const listed=reports.find(r=>r.name===readerFile);
+                if(!listed || DiscoveryFour.readerRevision(listed)!==sourceRevision.current) {
+                    clearReader();
+                    setReaderFailure('The selected file changed or left this library. Select the current record to continue.');
+                }
+            },[fourActive,reports,readerFile]);
+            useEffect(()=>{
+                if(!fourActive || !libraryOnly || !discoveryHasFocusedReport || !sourceRevision.current) return;
+                const revision=sourceRevision.current;
+                setOpenedSources(old=>new Map(old).set(revision,{gaps:readerLimits.length}));
+                if(!reportPath.length) {
+                    const viewer=discoveryReportViewerRef.current;
+                    viewer?.querySelector('[data-testid="report-viewer-title"]')?.focus({preventScroll:true});
+                    viewer?.scrollIntoView({block:'start'});
+                }
+            },[fourActive,libraryOnly,discoveryHasFocusedReport,selectedReport,reportContent]);
+            const showSavedRuns = () => {
+                clearReader();
                 requestAnimationFrame(() => {
                     const viewer=discoveryReportViewerRef.current;
                     const saved=viewer?.querySelector('[data-run="'+libraryView.last+'"] button');
@@ -17710,14 +17750,24 @@
                     }
 
                     if (result.error) {
+                        if (fourActive) throw new Error('The source is unavailable.');
                         addMessage('error', { message: result.error });
                         return;
                     }
-
+                    if (fourActive) {
+                        const record=readerCatalog.current.find(r=>r.name===filename);
+                        if(!record || (sourceRevision.current && sourceRevision.current!==DiscoveryFour.readerRevision(record)))
+                            throw new Error('The catalog changed.');
+                        sourceRevision.current=DiscoveryFour.readerRevision(record);
+                    }
                     setSelectedReport(filename);
                     setReportContent(result);
                 } catch (error) {
                     if (sequence !== reportRequest.current) return;
+                    if(fourActive) {
+                        setReaderFailure('Cannot open this source. Check the active connection and access, or refresh the library. No conclusion can be drawn from this read.');
+                        return;
+                    }
                     console.error('Error loading report:', error);
                     addMessage('error', { message: `Failed to load report: ${error.message}` });
                 } finally {
@@ -17725,7 +17775,7 @@
                 }
             };
 
-            const openArtifactInWorkspace = async (filename, path=[]) => {
+            const openArtifactInWorkspace = async (filename, path=[], fromLibrary=false) => {
                 // FieldReader uses string keys for both object fields and array positions.
                 focusReportPath(Array.isArray(path) ? path.map(String) : []);
                 if (!filename) {
@@ -17734,6 +17784,12 @@
 
                 if (fourActive) setIsSummaryModalOpen(false);
                 const sequence = ++reportRequest.current;
+                const listed=fourActive && fromLibrary && reports.find(r=>r.name===filename);
+                if(fourActive) {
+                    sourceRevision.current=listed?DiscoveryFour.readerRevision(listed):null;
+                    setReaderFile(filename);
+                    setReaderFailure('');
+                }
                 setOpeningArtifact(true);
                 setArchiveOpen(false);
                 setSelectedReport(null);
@@ -17741,7 +17797,9 @@
                 setIsReportFullViewOpen(false);
                 setWorkspaceTab(fourActive ? 'reports4' : 'artifacts');
                 try {
-                    await Promise.all([loadReports(), loadV2Artifacts()]);
+                    // The directory is already authorized. Fetch only the selected
+                    // file through the authenticated handler on each explicit open.
+                    if(!listed) await Promise.all([loadReports(), loadV2Artifacts()]);
                 } catch (error) {
                     if (sequence === reportRequest.current) setOpeningArtifact(false);
                     throw error;
@@ -20389,13 +20447,16 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     {kind==='Summary' && <p>Model interpretation · {summaryData?.coverage_assessed!==false && Array.isArray(summaryData?.coverage_gaps) ? countLabel(summaryData.coverage_gaps.length,'coverage entry','coverage entries')+' in this summary' : 'coverage assessment unavailable'}. Chat and the source report use the original findings file.</p>}
                 </section>;
             };
+            const readerGroups = React.useMemo(()=>fourActive ? groupReportsBySession(reports) : [],[fourActive,reports]);
+            const readerGroup = libraryOnly && readerFile && readerGroups.find(g=>g.reports.some(r=>r.name===readerFile));
+            const openReaderSource = file=>openArtifactInWorkspace(file,[],true);
             const runFinder = side => <DiscoveryFour.ReportFinder stamps={chatReportOptions} view={libraryView}
-                update={updateLibraryView} groups={groupReportsBySession(reports)} busy={isTyping} side={side}
+                opened={openedSources} update={updateLibraryView} groups={readerGroups} busy={isTyping} side={side}
                 synthetic={connectionInfo.synthetic_preview} compare={compareReportsButton()} summary={openSummaryModal} tailor={tailorSummary}
                 display={getReportDisplayName} ask={openRunChat} open={file=>{
                     const top=discoveryReportViewerRef.current?.closest('.d4-panels')?.scrollTop||0;
                     updateLibraryView(v=>({...v,top,last:reportStamp(getReportSessionTimestamp({name:file}))||'other'}));
-                    openArtifactInWorkspace(file);
+                    openReaderSource(file);
                 }}/>;
             const renderReportViewerPanel = () => {
                 if (!hasSelectedReport) {
@@ -20425,7 +20486,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             <DiscoveryFour.I n="book" size={16}/>{archiveOpen?'Hide archive':'Browse archive'}
                                         </button>
                                     </div>}
-                                    <h2 data-testid="report-viewer-title" className={`text-lg font-semibold ${headingClass}`}>{getReportDisplayName(selectedReport)}</h2>
+                                    <h2 tabIndex={fourActive?-1:undefined} data-testid="report-viewer-title" className={`text-lg font-semibold ${headingClass}`}>{getReportDisplayName(selectedReport)}</h2>
                                     <div className={`mt-1 text-xs break-all ${mutedTextClass}`}>{selectedReport}</div>
                                     <div className={`mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}`}>
                                         <span className={`inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? 'bg-gray-900 border-gray-700 text-gray-200' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
@@ -20497,6 +20558,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 </div>
                             </div>
                         </div>
+                        {fourActive && <DiscoveryFour.ReaderGaps gaps={readerLimits}/>}
                         {offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) &&
                             <div className="px-6 py-3 text-sm" data-testid="report-dashboard-opportunity">
                                 <p>This report includes a grouped search. Inspect its output before choosing the final measures.</p>
@@ -22075,20 +22137,34 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             )}
                                         </section>}
 
+                                        {libraryOnly && readerFailure && !readerGroup && <p role="alert" className="d4-reader-gaps">{readerFailure}</p>}
                                         {fourActive && !libraryOnly && !discoveryHasFocusedReport ?
                                             <button className="d4-button" onClick={()=>setWorkspaceTab('reports4')}>Browse saved runs</button> :
                                             reports.length === 0 ? renderDiscoveryReportLibraryPanel() : (
-                                            <div className={fourActive?'d4-archive'+(discoveryHasFocusedReport?' d4-reading':' d4-listing'):discoveryWorkspaceSplitClass}>
+                                            <div className={fourActive?'d4-archive'+(discoveryHasFocusedReport||readerGroup?' d4-reading':' d4-listing'):discoveryWorkspaceSplitClass}>
                                                 <div
                                                     ref={discoveryReportViewerRef}
                                                     className={`order-2 min-w-0 lg:order-1 lg:col-span-2 ${fourActive || libraryOnly || discoveryHasFocusedReport ? '' : 'hidden lg:block'}`}
                                                     style={{ scrollMarginTop: '7rem' }}
                                                 >
-                                                    {discoveryHasFocusedReport ? renderReportViewerPanel() : (libraryOnly || fourActive) ?
+                                                    {readerGroup && (openingArtifact || readerFailure) ?
+                                                        <section className="d4-card d4-section" aria-label="Source status">
+                                                            <button type="button" className="d4-link" onClick={showSavedRuns}>All saved runs</button>
+                                                            <h2>{getReportDisplayName(readerFile)}</h2>
+                                                            {readerFailure?<><p role="alert">{readerFailure}</p>
+                                                                <button className="d4-button" type="button" onClick={()=>openReaderSource(readerFile)}>Retry source</button>
+                                                                <button className="d4-link" type="button" onClick={loadReports}>Refresh library</button></>:
+                                                                <p role="status">Opening source…</p>}
+                                                        </section> :
+                                                    discoveryHasFocusedReport ? renderReportViewerPanel() : (libraryOnly || fourActive) ?
                                                         runFinder(false) : renderArtifactEmptyState()}
                                                 </div>
-                                                <div className="order-1 min-w-0 lg:order-2 lg:col-span-1" hidden={fourActive && discoveryHasFocusedReport && !archiveOpen}>
-                                                    {fourActive ? (discoveryHasFocusedReport && archiveOpen && runFinder(true)) : renderDiscoveryReportLibraryPanel()}
+                                                <div className="order-1 min-w-0 lg:order-2 lg:col-span-1" hidden={fourActive && !archiveOpen && !readerGroup}>
+                                                    {readerGroup && !archiveOpen ?
+                                                        <DiscoveryFour.SourceRail key={readerGroup.timestamp} group={readerGroup} opened={openedSources}
+                                                            display={getReportDisplayName} open={openReaderSource}
+                                                            pending={openingArtifact?readerFile:''} current={selectedReport}/> :
+                                                        fourActive ? (discoveryHasFocusedReport && archiveOpen && runFinder(true)) : renderDiscoveryReportLibraryPanel()}
                                                 </div>
                                             </div>
                                         )}
