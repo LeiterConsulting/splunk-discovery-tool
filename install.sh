@@ -400,7 +400,7 @@ start_service() {
     PYTHONUNBUFFERED=1 nohup python "$INSTALL_DIR/src/main.py" > "$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
     
-    # Wait for the app to report its port (it moves to the next free port when 8003 is busy)
+    # A configured non-default port is normal. Only the app knows if it had to fall back.
     local started_port=""
     for _ in {1..40}; do
         if ! ps -p "$(cat "$PID_FILE")" > /dev/null 2>&1; then
@@ -416,8 +416,10 @@ start_service() {
     # Verify it started
     if ps -p "$(cat "$PID_FILE")" > /dev/null 2>&1; then
         print_msg "$GREEN" "✓ Service started successfully"
-        if [[ -n "$started_port" ]] && [[ "$started_port" != "$DEFAULT_PORT" ]]; then
-            print_msg "$YELLOW" "⚠ Port $DEFAULT_PORT is in use (possibly by another copy of the app), so this copy uses port $started_port."
+        local fallback
+        fallback=$(grep -Eo 'Preferred port [0-9]+ unavailable; using fallback port [0-9]+' "$LOG_FILE" | tail -1 || true)
+        if [[ -n "$fallback" ]]; then
+            print_msg "$YELLOW" "⚠ $fallback"
         fi
         print_msg "$BLUE" "📡 Web interface: http://localhost:${started_port:-$DEFAULT_PORT}"
         print_msg "$BLUE" "📋 Logs: tail -f $LOG_FILE"

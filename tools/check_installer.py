@@ -19,7 +19,11 @@ def installer(action, env):
         command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", "install.ps1", "-" + action]
     else:
         command = ["bash", "install.sh", "--" + action.lower()]
-    subprocess.run(command, env=env, check=True, timeout=300)
+    result = subprocess.run(command, env=env, timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    output = result.stdout.decode("utf-8", errors="replace")
+    print(output, flush=True)
+    result.check_returncode()
+    return output
 
 
 def check():
@@ -40,7 +44,9 @@ def check():
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     pid = Path(".dt4sms.pid")
     try:
-        installer("Start", env)
+        output = installer("Start", env)
+        if f"http://localhost:{port}" not in output or "Port 8003 is in use" in output or "using fallback port" in output:
+            raise RuntimeError("Installer misreported the explicitly configured loopback port")
         manifest = json.loads(Path(".install_manifest.json").read_text(encoding="utf-8-sig"))
         if manifest["version"] != APP_VERSION or not pid.is_file():
             raise RuntimeError("Installation metadata does not match this checkout")

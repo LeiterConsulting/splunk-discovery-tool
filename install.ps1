@@ -421,7 +421,7 @@ function Start-DT4SMSService {
     }
     $process.Id | Out-File -FilePath $PID_FILE -Encoding UTF8
     
-    # Wait for the app to report its port (it moves to the next free port when 8003 is busy)
+    # A configured non-default port is normal. Only the app knows if it had to fall back.
     $startedPort = $null
     for ($i = 0; $i -lt 40; $i++) {
         if (-not (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) {
@@ -438,8 +438,9 @@ function Start-DT4SMSService {
     # Verify it started
     if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) {
         Write-ColorMsg $ColorGreen "✓ Service started successfully"
-        if ($startedPort -and ($startedPort -ne $DEFAULT_PORT)) {
-            Write-ColorMsg $ColorYellow "⚠ Port $DEFAULT_PORT is in use (possibly by another copy of the app), so this copy uses port $startedPort."
+        $fallback = Select-String -Path $LOG_FILE -Pattern 'Preferred port [0-9]+ unavailable; using fallback port [0-9]+' -ErrorAction SilentlyContinue | Select-Object -Last 1
+        if ($fallback) {
+            Write-ColorMsg $ColorYellow "⚠ $($fallback.Matches[0].Value)"
         }
         if (-not $startedPort) {
             $startedPort = $DEFAULT_PORT
