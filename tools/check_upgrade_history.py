@@ -89,10 +89,13 @@ def check_history(app, client, name, workspace, directory, phase):
         assert row["evidence"] == history["evidence"] and row["question"] == question
         assert row["action"] == "Pause pending verification" and row["ratings"] == ["Incomplete", "Incomplete"]
         stamps = [target["earlier"], target["later"]]
-        for record, stamp, version in zip(row["records"], stamps, history["evidence"], strict=True):
+        expected = [101, 102] if name == "north" else [201, 202]
+        for record, stamp, version, count in zip(row["records"], stamps, history["evidence"], expected, strict=True):
             assert record["workspace"] == scope and record["revision"] == version
             assert record["timestamp"] == stamp and record["index"] == target["index"]
             assert record["file"] == f"v2_intelligence_blueprint_{stamp}.json"
+            assert record["state"] == "present" and record["count"] == count
+            assert record["untyped"] is True and record["window"] is None
     recent = client.get(f"{base}/recent", headers=headers).raise_for_status().json()
     latest, = recent["entries"]
     assert latest["revision"] == 2 and latest["target"] == target and recent["workspace"] == scope

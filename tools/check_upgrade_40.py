@@ -77,7 +77,12 @@ def accounts(app, phase):
         assert connection.url == f"https://{name}.invalid/mcp" and connection.verify_ssl
         assert connection.token == f"{name}-fixture"
     assert config.get().active_mcp_config_name == PROFILES[0]
-    assert config.get_credential("model").api_key == "model-fixture"
+    assert config.get().active_credential_name == "model"
+    for route in (config.get_credential("model"), config.get().llm):
+        assert (route.provider, route.model, route.endpoint_url) == ("custom", "offline", "https://test.invalid")
+        assert route.api_key == "model-fixture"
+    capability = config.get_capability("rag_chromadb")
+    assert capability.installed and capability.enabled
     users = app.security_manager.list_users()
     assert {u["username"]: (u["role"], u["mcp_config_name"]) for u in users} == {
         "north": ("analyst", "north"), "south": ("analyst", "south"), "operator": ("admin", None)}
@@ -90,12 +95,15 @@ def write_evidence(app, name, directory, workspace, provider, generation):
     marker = f"{name}report{generation}"
     runbook = f"v2_operator_runbook_{stamp}.md"
     report = f"v2_intelligence_blueprint_{stamp}.json"
-    summary = f"v2_ai_summary_{stamp}.md"
+    summary = f"v2_ai_summary_{stamp}.json"
     data = blueprint(62, (100 if name == "north" else 200) + generation)
     data["generated_at"] = f"2026-12-{generation:02}T01:01:01Z"
     data["overview"]["description"] = marker
     (directory / runbook).write_text(f"## {marker}\nReview {marker} in the saved window.", encoding="utf-8")
-    (directory / summary).write_text(f"## Handoff\nCheck {marker} before deciding.", encoding="utf-8")
+    (directory / summary).write_text(json.dumps({
+        "schema_version": "2.0", "session_id": stamp, "trend_signals": {}, "risk_register": [],
+        "recursive_investigations": [], "ai_summary": f"Check {marker} before deciding.",
+    }), encoding="utf-8")
     (directory / report).write_text(json.dumps(data), encoding="utf-8")
     app.register_discovery_session(stamp, SimpleNamespace(total_indexes=62), [runbook, report, summary],
                                    {}, {}, [], [], 0, discovery_scope=workspace)
@@ -125,6 +133,14 @@ def library(name, client, workspace, provider, directory, phase):
             content = client.get("/reports/" + path).raise_for_status().json()["content"]
             assert report in str(content) and other not in str(content)
             records[path] = hashlib.sha256((directory / path).read_bytes()).hexdigest()
+        # 3.9 has no saved-only flag. Never request generation during readback.
+        if phase not in OLD:
+            path = f"v2_ai_summary_{stamp}.json"
+            saved = client.post("/summarize-session", headers={"X-Discovery-Workspace": workspace["scope_key"]},
+                                json={"timestamp": stamp, "saved_only": True}).raise_for_status().json()
+            assert saved["from_cache"] and saved["session_id"] == stamp
+            assert saved["ai_summary"] == f"Check {report} before deciding."
+            assert hashlib.sha256((directory / path).read_bytes()).hexdigest() == records[path]
         for marker in (report, f"{name}asset{day}"):
             text = provider.get_context(marker, 6, directory)["context_text"]
             assert marker in text and other not in text
@@ -215,6 +231,7 @@ def run(root, head):
     working.mkdir()
     git(ROOT, "clone", "-q", "--no-local", "--no-checkout", str(ROOT), str(code))
     context = multiprocessing.get_context("spawn")
+    print(f"3.9.0 {RELEASE} → development {head}", flush=True)
     snapshots, backups = {}, {}
     for phase in ("seed", "upgrade", "extend", "rollback", "reopen", "restore", "recover", "sidecopy"):
         revision = RELEASE if phase in OLD else head
