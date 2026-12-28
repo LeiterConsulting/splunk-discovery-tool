@@ -337,9 +337,40 @@ The corrected set reached **36/36 decisions and 96/96 required citations in 131 
 
 We separately checked the deployed application on 8004 with two signed-in lab profiles. Each run list loaded without a report body request. Opening two files showed two read markers and a file-specific limit. Paired products and the findings versus summary comparison showed the correct files in order. The saved file inventories and content hashes on both profiles matched across the update. These checks used saved reports. The scored workspaces ran in isolation, with a text transcription of actual Chromium controls. No live searches, model calls, receiving-shift scores or unaided timing claims are included.
 
+## Historical baseline warning
+
+**28 December 2026 · First submissions only.** The group told the budget passed at exactly 134 reads. The group without a numeric target finished one read over. Both groups reached 36/36 correct decisions and 96/96 required citations on their original submissions.
+
+At `f20c7b9`, a dated group containing both a comparison and a possible earlier record identifies the unopened file. In Chat and Compare reports the warning follows the exact earlier findings revision, regardless of selection order. The reader checks the scoped list and opened markers locally. An explicit open retrieves the source. A failed read leaves it unchecked. Inspection limits still apply after opening.
+
+| Measure across 36 decisions | Before warning | Warning, target hidden | Warning, target disclosed |
+|---|---:|---:|---:|
+| Correct decisions | 36 | 36 | 36 |
+| Required citations out of 96 | 95 | 96 | 96 |
+| Distinct reads | 130 | 135 | 134 |
+| Report body requests | 130 | 135 | 134 |
+| Browser selections | 153 | 162 | 164 |
+| Source text bytes | 24,096 | 24,751 | 24,649 |
+| Response body bytes | 30,744 | 31,654 | 31,501 |
+| Additional citations | 32 | 34 | 36 |
+| Uncited reads | 3 | 5 | 2 |
+| Earlier Guardrails record cited | 5/6 | 6/6 | 6/6 |
+
+The first column is the [original minimum-evidence trial](#persistent-evidence-reader-retest), before any feedback. The two new groups each used six fresh simulated analysts in the same roles. All three used the same cases, initial planning step, available sources and minimum-evidence instruction. The first new group saw no target. After that group finished one read over budget, a separate group learned the shared target of 134 reads, about 22 per analyst. The assignment supplied no source-specific hints. There was no hard limit, mid-exercise score or reviewer assistance. We retained the originals and scored the groups separately. Neither trial measured independent screen navigation, live search performance or model behavior.
+
+The reader displayed the warning on the historical inventory question in all six workspaces in the first group. All six participants cited the earlier record. That record established what had been visible, while the saved shell lacked the definition needed for a functional comparison. A missing view, a path failure and a recorded file deletion still cannot identify a replacement or establish upgrade causation. Of the five additional reads relative to the earlier trial, one was the missing baseline and four were in unrelated cases. The groups used different analysts, so this comparison cannot establish how much the warning itself changed reading behavior.
+
+The group without a numerical target retained six sound preliminary explanations and corrected 30 misleading ones. All 17 holds included a resolving check. Two phrases deserve caution. A registry entry does not demonstrate that navigation worked, and a timeout reading a search definition does not establish that the search timed out during execution. The group given the target also retained all six sound explanations, corrected the 30 misleading ones and gave a specific check for every hold. All 132 of their cited sources matched their opened records. The independent scoring found no critical errors. One handoff attributed a 404 to a move without proving that cause, and another applied the archive date to multiple older reports. Neither issue changed the decision.
+
+The group without a numeric target opened one additional search archive in total. Both groups inspected every required record. A difference this small provides no reliable evidence that reporting the budget improved efficiency. One more distinct source would have exceeded the ceiling in the passing trial. Count every record in a joint open, and keep investigation quality ahead of the target.
+
+### Separate deployment check
+
+The scored cases used the same shipped frontend as 8004 with isolated signed-in workspaces, saved reports and a browser transcription of the analysts' selections. We separately exercised two signed-in lab profiles on 8004. Session lists and hashes for 24 runs with 104 files and 22 runs with 92 files were unchanged. On both profiles Compare reports and Chat correctly chose the earlier source when the newer one was selected first. Inspection made one scoped file request, returning to the same pair cleared the warning and selecting a new baseline restored it. No Chat message or model request was needed. A separate desktop and phone-width check verified denial, retry, source limits and reload behavior.
+
 ## RC1 assessment · 28 December 2026
 
-**Hold RC1.** The tested recovery path passed with the [rollback limitation](#what-survived-the-version-switch). The [reader retest](#persistent-evidence-reader-retest) reached the target only after a reviewer identified an omitted baseline. Independent reproduction and the release build remain open. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
+**Hold RC1.** The tested recovery path passed with the [rollback limitation](#what-survived-the-version-switch). With the [historical baseline warning](#historical-baseline-warning), the team given the read target reached it without help. The team without a numeric target used 135 reads. Independent reproduction and the release build remain open. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
 
 ### Build and platform evidence
 
@@ -352,6 +383,6 @@ We separately checked the deployed application on 8004 with two signed-in lab pr
 
 ### Outstanding evidence in priority order
 
-1. **Reproduction and cost.** Repeat the [matched benchmark](#matched-evidence-benchmark) after improving baseline checks. Require 36 correct decisions with 96 required citations in at most 134 logical reads before reviewer intervention, without a hard stop. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
+1. **Reproduction and cost.** Preserve the [matched benchmark](#historical-baseline-warning) results. Confirm whether the 134-read ceiling holds without announcing the target, using fresh cases and no hard stop. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
 2. **Release parity.** Sign off the [12 parity rows](DISCOVERY_4.md#39-parity-register) or document approved exceptions. Recheck changed paths on the release revision. Retain the lab, caller, provider, citations, failures and recovery costs per successful investigation. Earlier live tests provide useful results on particular revisions. The [remaining workflow checks](REPORT_PRODUCTS_4.md) include native SPL, external integrations, accessible navigation and export review.
 3. **Platform and artifact validation.** Run the hosted matrix on the proposed revision. Independently verify screen-reader use and whole keyboard journeys. During P8, confirm version labels, release notes, license and example contents, checksums and the same install, upgrade and restore checks on exact Windows and Unix packages. Keep stable data separate throughout.
