@@ -78,6 +78,8 @@ Open **Check the evidence used for this interpretation**. Match the statement's 
 
 ## 4.0 assessment
 
+**Upgrading from 3.x to 4.x is not fully reversible.** In the [synthetic 3.9.0 rehearsal](QUALIFICATION_4_0.md#what-survived-the-version-switch), 3.9 could still read the tested reports but could neither display nor edit 4.0 decisions. Restoring a pre-upgrade backup leaves out later reports, summaries and decisions. [Back up both versions separately](QUALIFICATION_4_0.md#preserve-the-runtime) and retain the newer data and key.
+
 The most useful difference from 3.9 is that the analyst can take a statement from the run into a question, inspect its supporting fields and challenge it with a colleague. Surface coverage alone cannot establish continuity or release readiness. Keep the [parity register](DISCOVERY_4.md#39-parity-register) open until each row has qualifying evidence.
 
 | 3.9 capability area | Evidence this pass | Still to qualify |

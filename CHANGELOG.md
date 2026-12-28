@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrading to 4.x
+- **The upgrade from 3.x is not fully reversible.** Back up the complete stopped 3.x installation before upgrading. Keep a separate 4.x backup, including the data and key, before any rollback. In the 3.9.0 rehearsal the decision journal survived, but 3.9 could neither display nor edit 4.x decisions. A pre-upgrade restore excludes later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
+
 ### Planned
 - Iterative summarization with quality checks.
 

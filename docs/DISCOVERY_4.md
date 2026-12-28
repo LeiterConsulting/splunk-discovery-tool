@@ -2,6 +2,8 @@
 
 P4.18 closed exploratory research. Starting with P5, test the working application at a recorded commit. Keep the public MIT project focused on Splunk and MCP. The primary workflow is to discover a consequential change, inspect and challenge it, then show a colleague how to reproduce it. Keep examples small enough to lift into another Splunk app. General-purpose agent marketplaces and unrelated enterprise orchestration are outside this release.
 
+**Discovery 4.x is an upgrade from 3.x and is not fully reversible.** The [isolated rehearsal](QUALIFICATION_4_0.md#what-survived-the-version-switch) started with 3.9.0 and synthetic data. The 4.0 decision journal survived the rollback, but 3.9 could neither display nor edit its history. Take a [full backup](QUALIFICATION_4_0.md#preserve-the-runtime) before upgrading and a separate one before rolling back. Restoring the first backup omits all changes made since then. Preserve the newer runtime and its key so you can recover those changes.
+
 ## Run the live P6 application
 
 Use the project's Python 3.11+ environment and installed dependencies from the repository root. This development launcher is for one trusted local operator with an existing local-password Discovery installation. It uses loopback port **8004**. Keep stable Discovery on **8003**. Stop the synthetic preview before starting the live server on the same port.
@@ -155,7 +157,7 @@ The browser example in [test_four_browser.mjs](../tools/test_four_browser.mjs) i
 
 ## 3.9 parity register
 
-The reference is 3.9.0 plus the header fix at bdc46bd. A bridge means the existing handler or classic screen remains available. It does not count as a qualified 4.0 replacement. Check each row only after end-to-end verification on the release build.
+The workflow comparison uses 3.9.0 with the header fix at `bdc46bd`. A bridge means the existing handler or classic screen remains available. It does not count as a qualified 4.0 replacement. Check each row only after end-to-end verification on the release build.
 
 - [ ] Briefing, overview, historical report pair, active membership, known volumes, missing evidence, a single report and empty states.
 - [ ] Findings, discovery sessions and worker progress, reconnect, cancellation, Report Library, artifacts, exports and runbooks.
@@ -172,7 +174,7 @@ The reference is 3.9.0 plus the header fix at bdc46bd. A bridge means the existi
 
 ## Acceptance gates for RC1
 
-The [3.9 recovery rehearsal and privacy checks](QUALIFICATION_4_0.md#39-recovery-and-access-controls) cover isolated development builds. Use the [full backup procedure](QUALIFICATION_4_0.md#preserve-the-runtime) before switching versions. The optional 8004 development initializer deliberately omits private histories.
+The [3.9 recovery rehearsal and privacy checks](QUALIFICATION_4_0.md#39-recovery-and-access-controls) record results for specific development builds. Keep the installation on 8003 separate. The optional 8004 development initializer omits private histories and cannot replace a [full backup](QUALIFICATION_4_0.md#preserve-the-runtime).
 
 The [P7 register](QUALIFICATION_4_0.md) separates the initial analyst exercise, [blind shift transfers](QUALIFICATION_4_0.md#blind-shift-transfers) and subsequent controls. Both shifts independently reached the ten decisions, including five justified actions. Qualification remains open. A correct decision alone cannot establish that every supporting fact was present.
 
@@ -180,5 +182,5 @@ The [P7 register](QUALIFICATION_4_0.md) separates the initial analyst exercise, 
 2. Repeat the matched 36-decision benchmark on the app with all 96 required citations, at most 134 logical record reads and no hard stop. Report transport requests, payload, retrieval actions and receiving reads separately. Blind unseen cases must cover changed coverage, missing definitions, version reuse, pagination, contradictory corrections and wrong-scope receipts. Freeze their rubric before testing. Measure independent reproduction, challenges and time to the field against 3.9.
 3. Compare both model routes on identical questions, including failures and recovery. Record correctness, required citations, calls, input/output tokens and latency per successful investigation. Keep saved evidence, model inference and live results distinguishable. Qualify each enabled tool against native Splunk on both labs, including graceful absence and lost replies. No duplicate job or dashboard creation.
 4. Prove workspace isolation across users, tabs, profile changes, history and exports. Verify Incognito and offline defaults, redaction, access revocation, safe rendering and provider boundaries. Pass CI, accessibility and platform checks from a clean tree.
-5. Test backup, upgrade from 3.9.0, rollback and re-upgrade on isolated copies. Compare connections, role assignments, reports, knowledge assets, saved SPL windows, goals and histories by identity and content. Document any restore-only path. Keep an intact backup until readback succeeds.
+5. Test backup, upgrade from 3.9.0, rollback and re-upgrade on isolated copies. Compare connections, role assignments, reports, knowledge assets, saved SPL windows, goals and histories by identity and content. Verify the 4.0 journal survives rollback and all decision revisions reopen on 4.0. Document what 3.9 cannot read and any restore-only path. Keep both backups intact until readback succeeds.
 6. Deliver signed-off release notes, local examples, licenses, checksums, install and recovery instructions, packaging logs and residual risks alongside the exact candidate. RC qualification does not authorize a production upgrade or publication.

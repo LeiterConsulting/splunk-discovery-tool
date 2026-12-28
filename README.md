@@ -6,6 +6,8 @@
 
 > Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
 
+> **Upgrading from 3.x to 4.x is not fully reversible.** Back up the entire stopped 3.x installation and its data before upgrading. Keep a separate copy of your 4.x work before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits everything saved since that backup. See the [upgrade and recovery guide](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
+
 **Current release [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)** (December 20, 2026) shows [what the agent can do on this Splunk connection](docs/INVESTIGATE.md#what-can-this-connection-do). Ask in Chat, check which tasks need additional access, or compare two saved MCP profiles as an administrator.
 
 [Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/splunk-discovery-tool-3.9.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/SHA256SUMS)

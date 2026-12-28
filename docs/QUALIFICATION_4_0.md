@@ -201,7 +201,9 @@ The frontend sync check and all 1,179 Python tests passed, including refusal of 
 
 ## 3.9 recovery and access controls
 
-On 28 December 2026 we tested the application at `9c62bab08835c0c7987f5dadc72011f7f9d12f7b` and repeated recovery at `fea14db3f08f5903e931f82812021f4905a28739`, which changes only the test harness. The released starting point was `v3.9.0` at `bdc46bdd6495ccade310cccea489dfcbacf5d3d5`. Both versions still display 3.9.0. The [rehearsal](../tools/check_upgrade_40.py) pins the tag, verifies each checkout and imported application path, and distinguishes the decision module on 4.0. Each step uses a fresh process with separate code and runtime directories. Every account, profile, report, conversation and credential in this exercise is synthetic.
+**The upgrade from 3.x to 4.x is not fully reversible.** The tested rollback preserved the 4.0 decision journal, but only 4.0 could reopen its revisions. Restoring the 3.9.0 backup recovered the state at backup time. It excluded every subsequent change.
+
+On 28 December 2026 we tested the application at `9c62bab08835c0c7987f5dadc72011f7f9d12f7b` and repeated recovery at `fea14db3f08f5903e931f82812021f4905a28739`, which changes only the test harness. The starting point was `v3.9.0` at `bdc46bdd6495ccade310cccea489dfcbacf5d3d5`. Both versions still display 3.9.0. The [rehearsal](../tools/check_upgrade_40.py) pins the tag, verifies each checkout and imported application path, and distinguishes the decision module on 4.0. Each step uses a fresh process with separate code and runtime directories. Every account, profile, report, conversation and credential in this exercise is synthetic.
 
 ### Access changes and sharing
 
@@ -235,8 +237,8 @@ The first rehearsal used a Markdown placeholder. The strengthened check uses run
 For a real installation, use a maintenance window. Allow collection and indexing to finish and stop writes before copying. Record the exact program revision, dependency environment, runtime location, profile assignments, representative report names and hashes, and matching library assets and SPL windows. Keep each backup private and outside the checkout.
 
 - Copy the matching `.config.key`, `config.encrypted`, `security.db` and sidecars, the entire `output/` tree including hidden folders, and any external storage, CA or referenced files. Keep permissions restrictive. Verify the inventory and hashes before startup. Missing keys or an unexpected empty workspace are reasons to stop and check the runtime location before saving or reindexing.
-- Change the code and compatible dependencies while preserving the runtime and paths. Verify sign-in, profiles, scoped reports, retrieval, windows and private histories. Preserve another complete stopped copy before any downgrade. To roll back, restore the old code and its dependencies against the current data first. Keep the journal for the next upgrade.
-- If the older reader cannot use the data, restore the matching pre-upgrade set into a **separate** stopped runtime and verify it before use. The first backup predates subsequent edits. Retain the newer runtime and backup until those changes have been reconciled. The 8004 initializer skips histories and does not synchronize two installations.
+- After verifying the pre-upgrade backup, upgrade the code and dependencies while preserving the runtime and paths. Verify sign-in, profiles, scoped reports, retrieval, windows and private histories. Before rolling back, take a second complete stopped backup, including the 4.0 journal and its installation key. Test the earlier code and dependencies only on a separate copy of the newer data. Verify which records the older version can read.
+- If you need to restore the pre-upgrade state, use the matching 3.x code, dependencies and backup in a **separate** stopped runtime. Verify it before use. Overwriting the newer runtime with that backup would lose later edits. Retain the newer runtime and backup so you can reopen decisions in 4.x and reconcile changes. The 8004 initializer skips histories and does not synchronize the two installations. Keep the installation on 8003 separate.
 
 ### Repeat locally
 
@@ -250,9 +252,57 @@ node tools/test_four_privacy.mjs
 python -B tools/test_four_restart.py
 ```
 
+## Matched evidence benchmark
+
+**28 December 2026 · The read budget failed.** The 4.0 Report Library required 192 reads, 58 over the 134 limit. It saved 23 reads relative to 3.9.0 but involved 133 more button or row selections. Correct decisions and complete record references alone do not clear this gate.
+
+| Outgoing investigation measure | 3.9.0 | 4.0 | 4.0 with experimental guide |
+|---|---:|---:|---:|
+| Correct scoped decisions | 36/36 | 36/36 | 36/36 |
+| Required records opened and cited in the handoff | 96/96 | 96/96 | 96/96 |
+| Total logical reads | 215 | 192 | 147 |
+| Reads above budget | 81 | 58 | 13 |
+| Additional records cited beyond the required set | 78 | 73 | 47 |
+| Opened without citing | 41 | 23 | 4 |
+| Report body requests | 215 | 192 | 147 |
+| Record text bytes | 34,860 | 31,894 | 26,187 |
+| Decoded response body bytes | 45,843 | 41,705 | 33,702 |
+| Browser selections including navigation | 251 | 384 | 294 |
+
+### What was tested
+
+We used isolated checkouts of `v3.9.0` at `bdc46bd` and 4.0 at `ad19dfd`. Eighteen fresh simulated analysts participated, six per column. Each group included Splunk operations, service desk, a dashboard owner, workflow engineering, assurance and service management. We matched prompts, role, scope, prior explanation, source order and variant across columns. Each person covered five synthetic situations and one recorded Guardrails investigation. These were the frozen P4.18 cases, new to the participants. No new Splunk searches, provider calls or incoming shift reads were part of this score.
+
+Each case had its own signed-in test workspace. One original record per text report preserved the ID, title, scope and content. The reader drove Chromium through the real application controls and transcribed the visible directory and chosen reports. Analysts planned before seeing the directory, selected freely and submitted their handoffs outside Discovery. They received no answer key, read target or corrective feedback. This exercised report retrieval in private installations, separate from the live libraries on 8004 and the 3.x installation on 8003. It did not measure unaided screen navigation, Chat generation or decision journal coverage.
+
+The guide was a **separate experiment**. It organized the same sources under predefined questions, showed the size of each group and left other sources available on demand. No automatic reads. The guide was in the test reader only. Its best result cannot replace the application score.
+
+### Scoring and evidence quality
+
+Count each distinct record opened per analyst and case, including every member of a selected pair, optional checks and uncited reads. There was no hard stop. Each case reconciled the selected ID, workspace header, successful response and visible text against the frozen source. Required records had to be opened and cited in the answer. Text cost counts UTF-8 title, scope and body with two newline separators. HTTP counts and bytes cover report bodies alone. They exclude directory, sign-in, application assets and polling. Selections count browser actions, including returning to the list, independently of batched instructions to the reader.
+
+Independent reviewers checked decisions, explanations, references and resolving checks against the opened evidence. In each group analysts correctly used 11, excluded 8 and held 17. They retained 6 sound preliminary conclusions, corrected 30 mistaken ones and supplied a resolving check for each hold. No critical errors were found. Citation coverage does **not** establish the precision of every sentence. Some handoffs equated loss of a named grant with loss of all access at that instant, or generalized the last saved app version across older reports. One guided answer attributed a 404 to a move without evidence of that cause. Wording should keep the exact caller, timestamp and observed condition attached to each fact.
+
+| Reads by question across six analysts | 3.9.0 | 4.0 | With guide |
+|---|---:|---:|---:|
+| Identity and title reuse | 28 | 22 | 13 |
+| Moved dashboard and bound search | 38 | 35 | 22 |
+| Access loss and unknown filters | 38 | 32 | 27 |
+| Pagination and missed cutoff | 41 | 37 | 32 |
+| Changes to a bound predicate | 40 | 35 | 23 |
+| Guardrails and possible replacement | 30 | 31 | 30 |
+
+Median active browser time to the first required record was **3.06 s in 4.0** and **2.62 s in 3.9**. To the full required set it was **4.25 s** and **3.05 s** respectively. The 4.0 route reached the first required record sooner in only 3 of 36 paired trials. The clock included entry into the library and opening records. It excluded login, choosing the initial tab, analyst deliberation and reading. Browser load varied. These timings describe this automated route only. They cannot establish human time to locate or understand a field.
+
+In 4.0 the reader used **All saved runs** to return to the list 156 times. The 3.9 rows remained available. Keep the source list and position available during inspection. Show which question a record can answer and what remains unknown. A guide alone fell short, and removing even all 23 uncited reads would still leave 169. Preserve independent checks and the ability to challenge the proposed sources. Repeat with fresh analysts on the implemented workflow.
+
+### Header contrast follow-up
+
+A separate synthetic restart check caught a transient contrast failure when switching system themes. The two account labels briefly blended into their backgrounds during color interpolation. The 4.0 header now changes both colors together. Across four system switches the original labels failed in 23 of 176 sampled frames and the updated labels failed in 0 of 179. The [browser test](../tools/test_four_browser.mjs) also checks for color transitions on those controls. The restart check then recovered three decision revisions with matching evidence. The benchmark above predates this header change.
+
 ## RC1 assessment · 28 December 2026
 
-**Hold RC1.** The tested recovery path passed. The strongest outstanding issues concern independent reproduction and the release build. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
+**Hold RC1.** The tested recovery path passed with the [rollback limitation](#what-survived-the-version-switch). The [matched benchmark](#matched-evidence-benchmark) missed the read budget. Independent reproduction and the release build remain open. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
 
 ### Build and platform evidence
 
@@ -265,6 +315,6 @@ python -B tools/test_four_restart.py
 
 ### Outstanding evidence in priority order
 
-1. **Reproduction and cost.** Run the matched 36 decisions in the app with 96 required citations, at most 134 logical reads and no hard stop. The [decision journal](../src/workbench/decisions.py) records two index observations. That alone cannot count every underlying source read, optional record or incoming review. Map the frozen scenarios to actual records and instrument those reads separately from HTTP requests, bytes and user actions. Test unseen handoffs and measure time to the supporting field against 3.9.
+1. **Reproduction and cost.** Repeat the [matched benchmark](#matched-evidence-benchmark) after improving the reader. Require 36 correct decisions with 96 required citations in at most 134 logical reads without a hard stop. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
 2. **Release parity.** Sign off the [12 parity rows](DISCOVERY_4.md#39-parity-register) or document approved exceptions. Recheck changed paths on the release revision. Retain the lab, caller, provider, citations, failures and recovery costs per successful investigation. Earlier live tests provide useful results on particular revisions. The [remaining workflow checks](REPORT_PRODUCTS_4.md) include native SPL, external integrations, accessible navigation and export review.
 3. **Platform and artifact validation.** Run the hosted matrix on the proposed revision. Independently verify screen-reader use and whole keyboard journeys. During P8, confirm version labels, release notes, license and example contents, checksums and the same install, upgrade and restore checks on exact Windows and Unix packages. Keep stable data separate throughout.
