@@ -14,6 +14,10 @@ The questions come from filenames. They suggest where to look and never certify 
 
 **Opened** means the file was displayed in this workspace. A limit badge points to warnings in that file. For example, a timeout before the next inventory page leaves any unseen object unresolved. Look for a continuation from the same snapshot and caller. A later inventory alone cannot fill that gap. The warning stays with the original source even when another record resolves the question. A file without a badge can still have gaps.
 
+**Historical baseline unopened** means a dated group contains an inventory comparison and a possible earlier record you have yet to open. Choose the earlier file in the warning or read the records together. Filenames are hints. Check that the earlier record covers the same object and caller, and cite what it actually captured. A dashboard listed without a readable definition can establish earlier visibility while leaving the original filters unknown.
+
+In **Compare reports** and Chat, **Inspect baseline** opens the earlier run's exact findings file even if you selected the newer run first. The warning clears when that file revision opens successfully in the reader. A comparison, a summary or a failed read cannot clear it. The warning returns for a different unopened baseline. Opening a file does not verify its claims or remove its collection limits.
+
 The reader fetches a file only when selected, including on a revisit. It keeps inspection markers in memory for this tab, scoped to the signed-in account, connection and privacy context. A reload clears those markers. To share a decision, cite the original file, time window, scope and field. A marker alone carries no evidence.
 
 ### Reuse the reader

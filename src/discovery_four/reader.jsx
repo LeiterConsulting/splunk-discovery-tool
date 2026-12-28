@@ -1,5 +1,32 @@
 // The navigator owns presentation only. Opening a file always goes through the
 // application's scoped report handler. Its badges describe inspection, never truth.
+function HistoryNotice({files,opened,display,open,current}) {
+    const history=readerHistory(files,opened)
+    if(!history || (current && !history.changes.some(f=>f.name===current))) return null
+    if(!history.prior.length) return current ? <div role="status" className="d4-baseline">
+        <strong>Check the historical baseline</strong> No earlier file is identifiable by name here. Locate the original run before attributing a change.
+    </div> : null
+    if(!history.unopened.length) return null
+    return <div role="status" className="d4-baseline" data-testid="history-notice">
+        <strong>{history.prior.length===1?'Historical baseline unopened':'Earlier files still unopened'}</strong>
+        Check and cite the earlier record alongside the comparison. Verify what it actually captured.
+        {history.unopened.map(file=>open ?
+            <button className="d4-link" key={file.name} type="button" onClick={()=>open(file.name)}>Open {display(file.name)}</button> :
+            <span key={file.name}>{display(file.name)}</span>)}
+    </div>
+}
+
+function PairNotice({pair,reports,opened,open}) {
+    const baseline=readerPairBaseline(pair,reports,opened)
+    if(!baseline) return null
+    const {file,stamp}=baseline
+    return <div role="status" className="d4-baseline" data-testid="pair-baseline">
+        <strong>{file?'Earlier report unopened in this tab':'Earlier report unavailable in this library'}</strong>
+        {label(stamp)} · {file?'Check the original scope, window and collection limits before citing a change.':'Check the connection and refresh the library before citing a change.'}
+        {file && <button type="button" className="d4-link" onClick={()=>open(file.name)}>Inspect baseline</button>}
+    </div>
+}
+
 function SourceQuestions({files,open,display,opened,current,pending,review,filter=''}) {
     const {questions,more}=readerQuestions(files)
     const [all,showAll]=useState(false)
@@ -30,6 +57,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <small role="status">{inspected} of {files.length} opened</small>
             <button type="button" className="d4-link" onClick={()=>showAll(!all)}>{all?'Group by question':'All files'}</button>
         </div>
+        {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
             <small>Start with the question you need to answer. Check scope and time in the records. Suggestions use filenames only.</small>
             {review && paired && readerBundle(paired) &&

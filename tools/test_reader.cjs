@@ -1,6 +1,37 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline}=require('../src/discovery_four/reader.js')
+
+test('a comparison does not stand in for an unopened historical file',()=>{
+    const history={name:'Previous-inventory.csv',modified_at:'old',size:700}
+    const delta={name:'inventory_delta.json'}
+    const files=[delta,history,{name:'training_prior_views.txt'},{name:'previous_inventory_preview.csv'}]
+    const opened=new Map([[readerRevision(delta),{gaps:0}]])
+    assert.deepEqual(readerHistory(files,opened),{changes:[delta],prior:[history],unopened:[history]})
+    opened.set(readerRevision(history),{gaps:2})
+    assert.deepEqual(readerHistory(files,opened).unopened,[])
+    const other={name:'earlier_snapshot.csv'}
+    assert.deepEqual(readerHistory([...files,other],opened).unopened,[other])
+    assert.equal(readerHistory([{...history,modified_at:'new'},delta],opened).unopened.length,1)
+    assert.equal(readerHistory([history],opened),null)
+    assert.equal(readerHistory([{name:'previous_inventory_comparison.json'}],opened).prior.length,0)
+    assert.equal(readerHistory([{name:'inventory_delta.json'},{name:'prior_views.csv'}],new Map()).unopened.length,1)
+})
+
+test('a saved pair uses only the exact earlier blueprint, independent of selection order',()=>{
+    const a='20260702_111212',b='20260702_111213',c='20260703_150500'
+    const files=[a,b,c].map(t=>({name:'v2_intelligence_blueprint_'+t+'.json',size:400}))
+    const summary={name:'v2_ai_summary_'+a+'.json'}
+    const opened=new Map([files[2],summary].map(file=>[readerRevision(file),{gaps:0}]))
+    for(const pair of [[a,c],[c,a]]) assert.deepEqual(readerPairBaseline(pair,files,opened),{stamp:a,file:files[0]})
+    assert.deepEqual(readerPairBaseline([c,a],[summary,...files.slice(1)],opened),{stamp:a,file:undefined})
+    for(const pair of [[a,a],[a,''],['latest',c],[a]]) assert.equal(readerPairBaseline(pair,files,opened),null)
+    opened.set(readerRevision(files[0]),{gaps:1})
+    assert.equal(readerPairBaseline([c,a],files,opened),null)
+    assert.equal(readerPairBaseline([c,b],files,opened).file,files[1])
+    assert.equal(readerPairBaseline([c,a],[{...files[0],size:500}],opened).stamp,a)
+    assert.equal(readerPairBaseline([c,a],files,new Map()).stamp,a)
+})
 
 test('joint review requires a bounded number of small text or JSON sources',()=>{
     const row={name:'report.md',size_bytes:133}

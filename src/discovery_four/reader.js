@@ -6,7 +6,7 @@ const readerTopics = [
     ['pages', 'Did collection reach the last page?', 'Match the run and cursor before combining pages. A gap leaves missing rows unresolved.',
         /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt)\b/],
     ['inventory', 'What changed in the inventory?', 'Compare the same caller and scope. A missing entry alone cannot prove removal.',
-        /\b(inventory comparison|prior views|prior inventory|inventory delta|report comparison|previous inventory)\b/],
+        /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/],
     ['identity', 'Which object was active?', 'Follow the original ID through the cutoff. Titles can be reused.',
         /\b(object history|object lifecycle|audit history|current identity|custodian response|object registry|registry record|lifecycle history)\b/],
     ['access', 'What could the caller see?', 'Check the principal, grant and effective time. Limited visibility leaves content unverified.',
@@ -20,11 +20,12 @@ const readerTopics = [
     ['actions', 'What should we do next?', 'Check prerequisites and who owns the next step.',
         /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/]
 ]
+const readerWords=file=>file.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')
 function readerQuestions(files) {
     const groups=new Map()
     const more=[]
     for(const file of files) {
-        const words=file.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')
+        const words=readerWords(file)
         // Keep derived previews and training examples available for independent checks.
         const topic=!/\b(preview|training|mirror|example)\b/.test(words) &&
             readerTopics.find(([, , ,matches])=>matches.test(words))
@@ -51,4 +52,27 @@ function readerBundle(files) {
 function readerRevision(file) {
     return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size])
 }
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle}
+// Within a dated directory, names can suggest a baseline but cannot prove a pairing.
+// A comparison referring to a previous report is not itself the earlier report.
+function readerHistory(files,opened) {
+    const inventory=readerQuestions(files).questions.find(q=>q.id==='inventory')
+    if(!inventory) return null
+    const changes=[], prior=[]
+    for(const file of inventory.files) {
+        if(/\b(comparison|delta)\b/.test(readerWords(file))) changes.push(file)
+        else prior.push(file)
+    }
+    if(!changes.length) return null
+    return {changes,prior,unopened:prior.filter(file=>!opened?.has(readerRevision(file)))}
+}
+
+// A selected pair supplies an exact earlier run. Never substitute a neighbouring
+// run, a summary, or a file from a different result for the source blueprint.
+function readerPairBaseline(pair,reports,opened) {
+    if(pair.length!==2 || pair[0]===pair[1] || !pair.every(t=>/^\d{8}_\d{6}$/.test(t))) return null
+    const stamp=pair[0]<pair[1]?pair[0]:pair[1]
+    const file=reports.find(r=>r.name==='v2_intelligence_blueprint_'+stamp+'.json')
+    if(file && opened?.has(readerRevision(file))) return null
+    return {stamp,file}
+}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline}

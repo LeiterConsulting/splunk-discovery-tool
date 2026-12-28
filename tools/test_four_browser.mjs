@@ -292,6 +292,25 @@ try {
         if(action==='Report Library') {
             if(await page.getByTestId('report-viewer-title').isVisible()) await click('All saved runs');
             await page.locator('#report-library-heading').waitFor();
+            // A successful aggregate comparison is not an inspection of its baseline.
+            const pairDialog=page.getByTestId('activity-comparison');
+            const notice=pairDialog.getByTestId('pair-baseline');
+            const compare=page.locator('.d4-finder').getByTestId('compare-saved-reports');
+            await compare.click();
+            await pairDialog.getByTestId('pair-0').selectOption(stamps[1]);
+            await pairDialog.getByTestId('pair-1').selectOption(stamps[0]);
+            await notice.getByText('Earlier report unopened in this tab').waitFor();
+            assert((await notice.innerText()).includes('2026-10-03'));
+            await pairDialog.getByTestId('pair-1').selectOption('');
+            await notice.waitFor({state:'detached'});
+            await pairDialog.getByTestId('pair-1').selectOption(stamps[0]);
+            await button('Inspect baseline',notice).click();
+            await page.getByTestId('report-viewer-title').waitFor();
+            await click('All saved runs');
+            await compare.click();
+            await button('Verify sources',pairDialog).waitFor();
+            assert.equal(await notice.count(),0);
+            await button('Close',pairDialog).click();
             const reportRequest=page.waitForResponse(r=>r.url().endsWith('/reports/v2_intelligence_blueprint_20261024_090000.json'));
             await button('Read findings').first().click();
             const reportBody=(await (await reportRequest).json()).content;

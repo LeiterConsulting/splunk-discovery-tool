@@ -20607,6 +20607,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 </div>
                             </div>
                         </div>
+                        {fourActive && readerGroup && readerGroup.timestamp!=='other' &&
+                            <DiscoveryFour.HistoryNotice files={readerGroup.reports} opened={openedSources}
+                                display={getReportDisplayName} open={openReaderSource} current={selectedReport}/>}
                         {fourActive && <DiscoveryFour.ReaderGaps gaps={readerLimits}/>}
                         {offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) &&
                             <div className="px-6 py-3 text-sm" data-testid="report-dashboard-opportunity">
@@ -21283,6 +21286,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     </header>
                     </>}
                     {comparisonDialog && <SavedActivityDialog integrated={fourActive} initial={comparisonDialog}
+                        reports={reports} opened={openedSources}
                         stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
                         button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
                         close={pair => {comparisonPair.current = pair; setComparisonDialog(null);}}
@@ -22855,6 +22859,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     )}
                                     {fourActive && chatReport && !comparingReports && !missingChatReport &&
                                         <button type="button" className="d4-button" onClick={()=>tailorSummary(chatReport)}>Tailor summary</button>}
+                                    {fourActive && comparingReports && !missingChatReport && !missingComparison &&
+                                        <DiscoveryFour.PairNotice pair={[chatReport,compareReport]} reports={reports} opened={openedSources}
+                                            open={file=>{closeChatSurface();openReaderSource(file);}}/>}
                                     {chatReport && <span role="status" className={`font-medium ${isDarkTheme ? 'text-indigo-200' : 'text-indigo-700'}`}>
                                         {missingChatReport ? 'Choose an available source' : comparingReports ? 'Two reports only' : 'Report only'}
                                     </span>}

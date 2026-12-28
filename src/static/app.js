@@ -3234,7 +3234,7 @@
   function replaySides(sources, row) {
     return sources.flatMap((s, i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null ? [i ? "later" : "earlier"] : []);
   }
-  function SavedActivityDialog({ integrated = false, stamps, initial, request, workspace, close, openReport, ask, dark, button, muted }) {
+  function SavedActivityDialog({ integrated = false, stamps, initial, request, workspace, close, openReport, ask, dark, button, muted, reports, opened }) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
     const [view, switchView] = React.useState("overview");
@@ -3310,7 +3310,10 @@
         /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose a discovery run"),
         stamp && !stamps.includes(stamp) && /* @__PURE__ */ React.createElement("option", { value: stamp, disabled: true }, "Unavailable"),
         stamps.map((t) => /* @__PURE__ */ React.createElement("option", { key: t, value: t, disabled: t === pair[1 - i] }, chatReportLabel(t)))
-      )))), /* @__PURE__ */ React.createElement("p", { hidden: view !== "overview", className: muted }, "Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC."), view !== "overview" && /* @__PURE__ */ React.createElement("div", { className: "d4-pair-label" }, [a, b].sort().map((stamp, i) => /* @__PURE__ */ React.createElement("span", { key: stamp }, i ? "Later" : "Earlier", " · ", chatReportLabel(stamp))), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => changeView("overview") }, "Change reports")), !valid ? /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.") : error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(
+      )))), /* @__PURE__ */ React.createElement("p", { hidden: view !== "overview", className: muted }, "Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC."), view !== "overview" && /* @__PURE__ */ React.createElement("div", { className: "d4-pair-label" }, [a, b].sort().map((stamp, i) => /* @__PURE__ */ React.createElement("span", { key: stamp }, i ? "Later" : "Earlier", " · ", chatReportLabel(stamp))), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => changeView("overview") }, "Change reports")), integrated && valid && result && !error && /* @__PURE__ */ React.createElement(DiscoveryFour.PairNotice, { ...{ pair, reports, opened }, open: (file) => {
+        close(pair);
+        openReport(file);
+      } }), !valid ? /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.") : error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -3727,7 +3730,7 @@
         "inventory",
         "What changed in the inventory?",
         "Compare the same caller and scope. A missing entry alone cannot prove removal.",
-        /\b(inventory comparison|prior views|prior inventory|inventory delta|report comparison|previous inventory)\b/
+        /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/
       ],
       [
         "identity",
@@ -3766,11 +3769,12 @@
         /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/
       ]
     ];
+    const readerWords = (file) => file.name.toLowerCase().replace(/[^a-z0-9]+/g, " ");
     function readerQuestions(files) {
       const groups = /* @__PURE__ */ new Map();
       const more = [];
       for (const file of files) {
-        const words = file.name.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+        const words = readerWords(file);
         const topic = !/\b(preview|training|mirror|example)\b/.test(words) && readerTopics.find(([, , , matches]) => matches.test(words));
         if (!topic) {
           more.push(file);
@@ -3799,6 +3803,24 @@
     function readerRevision(file) {
       var _a, _b;
       return JSON.stringify([file.name, (_a = file.modified_at) != null ? _a : file.modified, (_b = file.size_bytes) != null ? _b : file.size]);
+    }
+    function readerHistory(files, opened) {
+      const inventory = readerQuestions(files).questions.find((q) => q.id === "inventory");
+      if (!inventory) return null;
+      const changes = [], prior = [];
+      for (const file of inventory.files) {
+        if (/\b(comparison|delta)\b/.test(readerWords(file))) changes.push(file);
+        else prior.push(file);
+      }
+      if (!changes.length) return null;
+      return { changes, prior, unopened: prior.filter((file) => !(opened == null ? void 0 : opened.has(readerRevision(file)))) };
+    }
+    function readerPairBaseline(pair, reports, opened) {
+      if (pair.length !== 2 || pair[0] === pair[1] || !pair.every((t) => /^\d{8}_\d{6}$/.test(t))) return null;
+      const stamp = pair[0] < pair[1] ? pair[0] : pair[1];
+      const file = reports.find((r) => r.name === "v2_intelligence_blueprint_" + stamp + ".json");
+      if (file && (opened == null ? void 0 : opened.has(readerRevision(file)))) return null;
+      return { stamp, file };
     }
     function readerGaps(reportContent) {
       var _a, _b, _c, _d;
@@ -5410,6 +5432,19 @@
         }
       ), /* @__PURE__ */ React.createElement("small", null, "2 saved reports"), /* @__PURE__ */ React.createElement("button", { disabled: busy, "aria-label": "Ask Chat" }, /* @__PURE__ */ React.createElement(I, { n: "arrow" })));
     }
+    function HistoryNotice({ files, opened, display, open, current }) {
+      const history2 = readerHistory(files, opened);
+      if (!history2 || current && !history2.changes.some((f) => f.name === current)) return null;
+      if (!history2.prior.length) return current ? /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline" }, /* @__PURE__ */ React.createElement("strong", null, "Check the historical baseline"), " No earlier file is identifiable by name here. Locate the original run before attributing a change.") : null;
+      if (!history2.unopened.length) return null;
+      return /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline", "data-testid": "history-notice" }, /* @__PURE__ */ React.createElement("strong", null, history2.prior.length === 1 ? "Historical baseline unopened" : "Earlier files still unopened"), "Check and cite the earlier record alongside the comparison. Verify what it actually captured.", history2.unopened.map((file) => open ? /* @__PURE__ */ React.createElement("button", { className: "d4-link", key: file.name, type: "button", onClick: () => open(file.name) }, "Open ", display(file.name)) : /* @__PURE__ */ React.createElement("span", { key: file.name }, display(file.name))));
+    }
+    function PairNotice({ pair, reports, opened, open }) {
+      const baseline = readerPairBaseline(pair, reports, opened);
+      if (!baseline) return null;
+      const { file, stamp } = baseline;
+      return /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline", "data-testid": "pair-baseline" }, /* @__PURE__ */ React.createElement("strong", null, file ? "Earlier report unopened in this tab" : "Earlier report unavailable in this library"), label(stamp), " · ", file ? "Check the original scope, window and collection limits before citing a change." : "Check the connection and refresh the library before citing a change.", file && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "Inspect baseline"));
+    }
     function SourceQuestions({ files, open, display, opened, current, pending, review, filter = "" }) {
       const { questions, more } = readerQuestions(files);
       const [all, showAll] = useState2(false);
@@ -5443,7 +5478,7 @@
           /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
         );
       }));
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => showAll(!all) }, all ? "Group by question" : "All files")), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("small", null, "Start with the question you need to answer. Check scope and time in the records. Suggestions use filenames only."), review && paired && readerBundle(paired) && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-pair-action", onClick: () => review({
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => showAll(!all) }, all ? "Group by question" : "All files")), review && !current && /* @__PURE__ */ React.createElement(HistoryNotice, { ...{ files, opened, display } }), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("small", null, "Start with the question you need to answer. Check scope and time in the records. Suggestions use filenames only."), review && paired && readerBundle(paired) && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-pair-action", onClick: () => review({
         files: paired,
         title: "Does the summary match the findings?",
         hint: "Compare claims with measurements from the same run. Check units, definitions and coverage."
@@ -5910,7 +5945,7 @@
         return /* @__PURE__ */ React.createElement("article", { key: stamp, "data-run": stamp }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, stamp === stamps[0] ? "Most recent findings · " : "", saved ? "Saved summary" : hasSummary ? "Legacy summary in files" : "No saved summary"), /* @__PURE__ */ React.createElement("h3", null, stamp === "other" ? "Other reports" : label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement(Action, { onClick: () => open(file) }, "Read findings"), ready && !side && /* @__PURE__ */ React.createElement(Action, { onClick: () => tailor(stamp) }, "Tailor summary"), (saved || ready && !synthetic) && /* @__PURE__ */ React.createElement(Action, { onClick: () => summary(stamp, { hasSummary: saved }) }, saved ? "View summary" : "Review generation options"), ready && /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat"), /* @__PURE__ */ React.createElement(Action, { "aria-expanded": visible, onClick: () => update({ ...view, expanded: visible ? "-" : stamp }) }, reports.length, " ", reports.length === 1 ? "file" : "files", " ", /* @__PURE__ */ React.createElement(I, { n: visible ? "up" : "down" })))), visible && /* @__PURE__ */ React.createElement(SourceQuestions, { files: reports, review: stamp === "other" ? null : review, filter: query, ...{ display, open, opened } }));
       }), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this filter."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
     }
-    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, readerBundle, ReaderGaps, readerGaps, readerRevision, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
+    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, ReaderGaps, readerGaps, readerRevision, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
   })();
   const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
@@ -19213,7 +19248,16 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: `fas ${(reportDashboardEntry == null ? void 0 : reportDashboardEntry.status) === "loading" ? "fa-spinner fa-spin" : "fa-chart-pie"} mr-1`, "aria-hidden": "true" }),
         "Review dashboard plan"
-      )))), fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ReaderGaps, { gaps: readerLimits }), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
+      )))), fourActive && readerGroup && readerGroup.timestamp !== "other" && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.HistoryNotice,
+        {
+          files: readerGroup.reports,
+          opened: openedSources,
+          display: getReportDisplayName,
+          open: openReaderSource,
+          current: selectedReport
+        }
+      ), fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ReaderGaps, { gaps: readerLimits }), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
         DashboardPlanCard,
         {
           draftSpace,
@@ -19748,6 +19792,8 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       {
         integrated: fourActive,
         initial: comparisonDialog,
+        reports,
+        opened: openedSources,
         stamps: chatReportOptions,
         workspace: workspaceLabel,
         request: fetch2,
@@ -20666,7 +20712,18 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           onClick: () => sendChatMessage("Compare these reports. What changed and what reflects coverage differences?")
         },
         fourActive ? "Ask Chat" : "Compare runs"
-      ), fourActive && chatReport && !comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => tailorSummary(chatReport) }, "Tailor summary"), chatReport && /* @__PURE__ */ React.createElement("span", { role: "status", className: `font-medium ${isDarkTheme ? "text-indigo-200" : "text-indigo-700"}` }, missingChatReport ? "Choose an available source" : comparingReports ? "Two reports only" : "Report only"));
+      ), fourActive && chatReport && !comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => tailorSummary(chatReport) }, "Tailor summary"), fourActive && comparingReports && !missingChatReport && !missingComparison && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.PairNotice,
+        {
+          pair: [chatReport, compareReport],
+          reports,
+          opened: openedSources,
+          open: (file) => {
+            closeChatSurface();
+            openReaderSource(file);
+          }
+        }
+      ), chatReport && /* @__PURE__ */ React.createElement("span", { role: "status", className: `font-medium ${isDarkTheme ? "text-indigo-200" : "text-indigo-700"}` }, missingChatReport ? "Choose an available source" : comparingReports ? "Two reports only" : "Report only"));
       const chatColumnClass = "mx-auto w-full max-w-4xl";
       const chatDividerClass = isDarkTheme ? "border-gray-700" : "border-gray-200";
       const chatSectionLabelClass = `text-xs font-semibold uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-600"}`;
