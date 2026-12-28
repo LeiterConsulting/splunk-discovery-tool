@@ -3789,6 +3789,13 @@
       }], more: [] };
       return { questions, more };
     }
+    function readerBundle(files) {
+      return files.length >= 2 && files.length <= 3 && files.every((file) => {
+        var _a;
+        const size = (_a = file.size_bytes) != null ? _a : file.size;
+        return Number.isSafeInteger(size) && size >= 0 && size <= 3 * 1024 * 1024 && /\.(?:json|md|markdown|txt|csv)$/i.test(file.name);
+      });
+    }
     function readerRevision(file) {
       var _a, _b;
       return JSON.stringify([file.name, (_a = file.modified_at) != null ? _a : file.modified, (_b = file.size_bytes) != null ? _b : file.size]);
@@ -5403,7 +5410,7 @@
         }
       ), /* @__PURE__ */ React.createElement("small", null, "2 saved reports"), /* @__PURE__ */ React.createElement("button", { disabled: busy, "aria-label": "Ask Chat" }, /* @__PURE__ */ React.createElement(I, { n: "arrow" })));
     }
-    function SourceQuestions({ files, open, display, opened, current, pending, filter = "" }) {
+    function SourceQuestions({ files, open, display, opened, current, pending, review, filter = "" }) {
       const { questions, more } = readerQuestions(files);
       const [all, showAll] = useState2(false);
       const [expanded, expand] = useState2(false);
@@ -5412,6 +5419,9 @@
       useEffect2(() => {
         if (extraSelected || matchingExtra) expand(true);
       }, [extraSelected, matchingExtra]);
+      const original = files.find((r) => /^v2_intelligence_blueprint_/.test(r.name));
+      const summary = files.find((r) => /^v2_ai_summary_/.test(r.name));
+      const paired = original && summary && [original, summary];
       const seen = (r) => opened == null ? void 0 : opened.get(readerRevision(r));
       const inspected = files.filter(seen).length;
       const rows = (list) => /* @__PURE__ */ React.createElement("div", { className: "d4-products" }, list.map((r) => {
@@ -5433,9 +5443,26 @@
           /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
         );
       }));
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => showAll(!all) }, all ? "Group by question" : "All files")), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("small", null, "Suggested by filename · Check the scope inside each source."), questions.map((q) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("h4", null, q.title), /* @__PURE__ */ React.createElement("small", null, q.hint), rows(q.files))), more.length > 0 && /* @__PURE__ */ React.createElement("details", { open: expanded, onToggle: (e) => expand(e.currentTarget.open) }, /* @__PURE__ */ React.createElement("summary", null, "More sources · ", more.length), /* @__PURE__ */ React.createElement("small", null, "Check a separate claim, another scope or a conflicting account."), rows(more))));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => showAll(!all) }, all ? "Group by question" : "All files")), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("small", null, "Start with the question you need to answer. Check scope and time in the records. Suggestions use filenames only."), review && paired && readerBundle(paired) && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-pair-action", onClick: () => review({
+        files: paired,
+        title: "Does the summary match the findings?",
+        hint: "Compare claims with measurements from the same run. Check units, definitions and coverage."
+      }) }, /* @__PURE__ */ React.createElement(I, { n: "layers", size: 15 }), " Compare findings and summary · 2 files"), questions.map((q) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("h4", null, q.title), /* @__PURE__ */ React.createElement("small", null, q.hint), review && readerBundle(q.files) && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "read-question",
+          className: "d4-pair-action",
+          "aria-label": "Read " + q.files.length + " sources together · " + q.title,
+          onClick: () => review(q)
+        },
+        /* @__PURE__ */ React.createElement(I, { n: "layers", size: 15 }),
+        " Read together · ",
+        q.files.length,
+        " files"
+      ), rows(q.files))), more.length > 0 && /* @__PURE__ */ React.createElement("details", { open: expanded, onToggle: (e) => expand(e.currentTarget.open) }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length), /* @__PURE__ */ React.createElement("small", null, "Check a separate claim, another scope or a conflicting account."), rows(more))));
     }
-    function SourceRail({ group, opened, display, open, current, pending }) {
+    function SourceRail({ group, opened, display, open, current, pending, review }) {
       const ref = useRef2(null);
       const [expanded, expand] = useState2(false);
       useEffect2(() => {
@@ -5459,7 +5486,10 @@
         " · ",
         group.reports.length,
         /* @__PURE__ */ React.createElement(I, { n: expanded ? "up" : "down", size: 15 })
-      ), /* @__PURE__ */ React.createElement("div", { className: expanded ? "" : "d4-source-compact" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 15 }), " Evidence reader"), /* @__PURE__ */ React.createElement("h3", null, group.timestamp === "other" ? "Undated files · verify each run" : label(group.timestamp)), /* @__PURE__ */ React.createElement(SourceQuestions, { ...{ opened, display, current, pending }, open: (file) => {
+      ), /* @__PURE__ */ React.createElement("div", { className: expanded ? "" : "d4-source-compact" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 15 }), " Evidence reader"), /* @__PURE__ */ React.createElement("h3", null, group.timestamp === "other" ? "Undated files · verify each run" : label(group.timestamp)), /* @__PURE__ */ React.createElement(SourceQuestions, { ...{ opened, display, current, pending }, review: group.timestamp === "other" ? null : (q) => {
+        expand(false);
+        review(q);
+      }, open: (file) => {
         expand(false);
         open(file);
       }, files: group.reports })));
@@ -5467,6 +5497,25 @@
     function ReaderGaps({ gaps }) {
       if (!gaps.length) return null;
       return /* @__PURE__ */ React.createElement("section", { className: "d4-reader-gaps", "data-testid": "reader-gaps", "aria-label": "Evidence limits" }, /* @__PURE__ */ React.createElement("h3", null, /* @__PURE__ */ React.createElement(I, { n: "flag", size: 16 }), " Limits in this file"), gaps.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.title }, /* @__PURE__ */ React.createElement("strong", null, g.title), " · ", g.detail, " ", /* @__PURE__ */ React.createElement("span", null, g.next))));
+    }
+    function QuestionReview({ question, display, open, back }) {
+      const heading = useRef2(null);
+      useEffect2(() => {
+        var _a;
+        (_a = heading.current) == null ? void 0 : _a.focus();
+      }, [question.title]);
+      return /* @__PURE__ */ React.createElement("section", { "aria-label": "Read together", className: "d4-together d4-card d4-section" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: back }, /* @__PURE__ */ React.createElement(I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("h2", { ref: heading, tabIndex: -1 }, question.title), /* @__PURE__ */ React.createElement("p", null, question.hint), question.files.map((file, i) => {
+        const item = question.results[i];
+        return /* @__PURE__ */ React.createElement("article", { "data-testid": "question-record", "data-file": file.name, key: file.name }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, display(file.name)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(file.name) }, (item == null ? void 0 : item.failed) ? "Retry separately" : "Open separately", " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 }))), /* @__PURE__ */ React.createElement("small", null, file.name), !item ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…") : item.failed ? /* @__PURE__ */ React.createElement("p", { className: "d4-reader-gaps", role: "alert" }, "Source unavailable. Check the file and access before relying on this comparison.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ReaderGaps, { gaps: item.gaps }), item.body.type === "json" ? /* @__PURE__ */ React.createElement(QuestionJson, { body: item.body }) : /* @__PURE__ */ React.createElement("pre", null, item.body.content)));
+      }), /* @__PURE__ */ React.createElement("p", null, "Check the caller and time on each record. If a claim is still open or sources disagree, inspect another source or name the missing check."));
+    }
+    function QuestionJson({ body }) {
+      var _a;
+      const summary = (_a = body.content) == null ? void 0 : _a.ai_summary;
+      const brief = Array.isArray(body.evidence_brief) ? body.evidence_brief.filter((r) => typeof (r == null ? void 0 : r.text) === "string") : [];
+      const complete = /* @__PURE__ */ React.createElement("pre", null, JSON.stringify(body.content, null, 2));
+      if (!brief.length && typeof summary !== "string") return complete;
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, brief.map((r, i) => /* @__PURE__ */ React.createElement("p", { key: i }, /* @__PURE__ */ React.createElement("strong", null, typeof r.title === "string" ? r.title : "Finding"), " · ", r.text)), typeof summary === "string" && /* @__PURE__ */ React.createElement("pre", null, summary), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Complete JSON"), complete));
     }
     function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus }) {
       const [result, receive] = useState2(null);
@@ -5836,7 +5885,7 @@
         return /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section d4-spread", key: stamp }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, label(stamp)), /* @__PURE__ */ React.createElement("small", null, saved ? "Saved summary" : "No saved summary")), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.report("v2_intelligence_blueprint_" + stamp + ".json") }, "Read report"), /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.tailor(stamp) }, "Tailor summary"), (saved || !synthetic) && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.summary(stamp, { hasSummary: saved }) }, saved ? "Open summary" : "Review generation options")));
       }), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 10, ...{ page, turn } })), tools === "dashboards4" && !synthetic && /* @__PURE__ */ React.createElement(DashboardStart, { ...{ actions: actions2, request } }), tools === "dashboards4" && synthetic && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("h2", null, "Plan a dashboard with Constellation"), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard." : "Authoring is unavailable on this connection. Check the capability and privacy settings, or explore a synthetic four-panel plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗")))), tools === "examples4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Each example opens in its own tab with the original data and reusable files."), examples.map(([title, description], i) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Example 0", i + 1), /* @__PURE__ */ React.createElement("h2", null, title), /* @__PURE__ */ React.createElement("p", null, description), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#" + title.toLowerCase(), target: "_blank", rel: "noreferrer" }, "Open ", title, " ↗")))));
     }
-    function ReportFinder({ stamps, groups, open, ask, busy, summary, tailor, compare, view, update, display, synthetic, opened, side = false }) {
+    function ReportFinder({ stamps, groups, open, ask, busy, summary, tailor, compare, view, update, display, synthetic, opened, review, side = false }) {
       const { term = "", expanded = "" } = view;
       const query = term.trim().toLowerCase();
       const runs = groups.filter(({ timestamp: t, reports }) => t.includes(query) || t !== "other" && label(t).includes(query) || reports.some((r) => r.name.toLowerCase().includes(query)));
@@ -5858,10 +5907,10 @@
         const file = "v2_intelligence_blueprint_" + stamp + ".json";
         const available = reports.some((r) => r.name === file);
         const saved = reports.some((r) => r.name === "v2_ai_summary_" + stamp + ".json");
-        return /* @__PURE__ */ React.createElement("article", { key: stamp, "data-run": stamp }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, stamp === stamps[0] ? "Most recent findings · " : "", saved ? "Saved summary" : hasSummary ? "Legacy summary in files" : "No saved summary"), /* @__PURE__ */ React.createElement("h3", null, stamp === "other" ? "Other reports" : label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement(Action, { onClick: () => open(file) }, "Read findings"), ready && !side && /* @__PURE__ */ React.createElement(Action, { onClick: () => tailor(stamp) }, "Tailor summary"), (saved || ready && !synthetic) && /* @__PURE__ */ React.createElement(Action, { onClick: () => summary(stamp, { hasSummary: saved }) }, saved ? "View summary" : "Review generation options"), ready && /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat"), /* @__PURE__ */ React.createElement(Action, { "aria-expanded": visible, onClick: () => update({ ...view, expanded: visible ? "-" : stamp }) }, reports.length, " ", reports.length === 1 ? "file" : "files", " ", /* @__PURE__ */ React.createElement(I, { n: visible ? "up" : "down" })))), visible && /* @__PURE__ */ React.createElement(SourceQuestions, { files: reports, filter: query, ...{ display, open, opened } }));
+        return /* @__PURE__ */ React.createElement("article", { key: stamp, "data-run": stamp }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, stamp === stamps[0] ? "Most recent findings · " : "", saved ? "Saved summary" : hasSummary ? "Legacy summary in files" : "No saved summary"), /* @__PURE__ */ React.createElement("h3", null, stamp === "other" ? "Other reports" : label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement(Action, { onClick: () => open(file) }, "Read findings"), ready && !side && /* @__PURE__ */ React.createElement(Action, { onClick: () => tailor(stamp) }, "Tailor summary"), (saved || ready && !synthetic) && /* @__PURE__ */ React.createElement(Action, { onClick: () => summary(stamp, { hasSummary: saved }) }, saved ? "View summary" : "Review generation options"), ready && /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat"), /* @__PURE__ */ React.createElement(Action, { "aria-expanded": visible, onClick: () => update({ ...view, expanded: visible ? "-" : stamp }) }, reports.length, " ", reports.length === 1 ? "file" : "files", " ", /* @__PURE__ */ React.createElement(I, { n: visible ? "up" : "down" })))), visible && /* @__PURE__ */ React.createElement(SourceQuestions, { files: reports, review: stamp === "other" ? null : review, filter: query, ...{ display, open, opened } }));
       }), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this filter."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
     }
-    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, ReaderGaps, readerGaps, readerRevision, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
+    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, readerBundle, ReaderGaps, readerGaps, readerRevision, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
   })();
   const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
@@ -17066,7 +17115,20 @@ What should we check first? Run the first search that helps.`);
     const readerCatalog = useRef(reports);
     readerCatalog.current = reports;
     const sourceRevision = useRef(null);
+    const [readerQuestion, setReaderQuestion] = useState(null);
+    const questionRequest = useRef(null);
+    const closeQuestion = () => {
+      var _a2;
+      (_a2 = questionRequest.current) == null ? void 0 : _a2.abort();
+      questionRequest.current = null;
+      setReaderQuestion(null);
+    };
+    useEffect(() => () => {
+      var _a2;
+      return (_a2 = questionRequest.current) == null ? void 0 : _a2.abort();
+    }, []);
     const clearReader = () => {
+      closeQuestion();
       ++reportRequest.current;
       sourceRevision.current = null;
       setReaderFile("");
@@ -17085,13 +17147,19 @@ What should we check first? Run the first search that helps.`);
       focusReportPath([]);
     }, [fourActive, draftSpace, storageScope, connectionInfo.access_role]);
     React.useLayoutEffect(() => {
-      if (!fourActive || !readerFile || !sourceRevision.current) return;
-      const listed = reports.find((r) => r.name === readerFile);
-      if (!listed || DiscoveryFour.readerRevision(listed) !== sourceRevision.current) {
+      if (!fourActive || !readerFile) return;
+      if (readerQuestion && !libraryOnly) {
+        clearReader();
+        return;
+      }
+      if (!readerQuestion && !sourceRevision.current) return;
+      const revisions = (readerQuestion == null ? void 0 : readerQuestion.files.map(DiscoveryFour.readerRevision)) || [sourceRevision.current];
+      const available = new Set(reports.map(DiscoveryFour.readerRevision));
+      if (revisions.some((key) => !available.has(key))) {
         clearReader();
         setReaderFailure("The selected file changed or left this library. Select the current record to continue.");
       }
-    }, [fourActive, reports, readerFile]);
+    }, [fourActive, reports, readerFile, readerQuestion, libraryOnly]);
     useEffect(() => {
       var _a2;
       if (!fourActive || !libraryOnly || !discoveryHasFocusedReport || !sourceRevision.current) return;
@@ -17162,6 +17230,7 @@ What should we check first? Run the first search that helps.`);
       const sequence = ++reportRequest.current;
       const listed = fourActive && fromLibrary && reports.find((r) => r.name === filename);
       if (fourActive) {
+        closeQuestion();
         sourceRevision.current = listed ? DiscoveryFour.readerRevision(listed) : null;
         setReaderFile(filename);
         setReaderFailure("");
@@ -19023,12 +19092,52 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
     const readerGroups = React.useMemo(() => fourActive ? groupReportsBySession(reports) : [], [fourActive, reports]);
     const readerGroup = libraryOnly && readerFile && readerGroups.find((g) => g.reports.some((r) => r.name === readerFile));
     const openReaderSource = (file) => openArtifactInWorkspace(file, [], true);
+    const readQuestion = async (question) => {
+      var _a2, _b2;
+      const { files } = question;
+      if (!libraryOnly || !DiscoveryFour.readerBundle(files)) return;
+      const group = readerGroups.find((g) => g.timestamp !== "other" && files.every((file) => g.reports.includes(file)));
+      if (!group) return;
+      if (!readerFile) {
+        const top = ((_b2 = (_a2 = discoveryReportViewerRef.current) == null ? void 0 : _a2.closest(".d4-panels")) == null ? void 0 : _b2.scrollTop) || 0;
+        updateLibraryView((v) => ({ ...v, top, last: group.timestamp }));
+      }
+      clearReader();
+      const controller = new AbortController();
+      const { signal } = controller;
+      questionRequest.current = controller;
+      let results = [];
+      setReaderFile(files[0].name);
+      setReaderQuestion({ ...question, results });
+      for (const file of files) {
+        if (signal.aborted) return;
+        let item;
+        try {
+          const response = await fetch2("/reports/" + encodeURIComponent(file.name), { signal, cache: "no-store" });
+          if (!response.ok) throw new Error();
+          const body = await response.json();
+          if (body.error || body.type !== "json" && !(body.type === "text" && typeof body.content === "string"))
+            throw new Error();
+          item = { body, gaps: DiscoveryFour.readerGaps(body) };
+        } catch {
+          item = { failed: true };
+        }
+        if (signal.aborted) return;
+        results = results.concat(item);
+        setReaderQuestion({ ...question, results });
+        if (!item.failed) setOpenedSources((old) => new Map(old).set(
+          DiscoveryFour.readerRevision(file),
+          { gaps: item.gaps.length }
+        ));
+      }
+    };
     const runFinder = (side) => /* @__PURE__ */ React.createElement(
       DiscoveryFour.ReportFinder,
       {
         stamps: chatReportOptions,
         view: libraryView,
         opened: openedSources,
+        review: readQuestion,
         update: updateLibraryView,
         groups: readerGroups,
         busy: isTyping,
@@ -19338,7 +19447,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         chatMode: isChatTab ? "full" : isChatOpen ? "side" : "",
         pageName: fourPage,
         modulePage: moduleWorkspaceTabs.some((t) => t.isActive),
-        reading: workspaceTab === "reports4" && !!selectedReport,
+        reading: workspaceTab === "reports4" && !!(selectedReport || readerQuestion),
         openingReport: workspaceTab === "reports4" && openingArtifact && !selectedReport,
         selection: isChatTab || isChatOpen ? {
           reports: [chatReport, compareReport].filter(Boolean),
@@ -20113,7 +20222,15 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         className: `order-2 min-w-0 lg:order-1 lg:col-span-2 ${fourActive || libraryOnly || discoveryHasFocusedReport ? "" : "hidden lg:block"}`,
         style: { scrollMarginTop: "7rem" }
       },
-      readerGroup && (openingArtifact || readerFailure) ? /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", "aria-label": "Source status" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: showSavedRuns }, "All saved runs"), /* @__PURE__ */ React.createElement("h2", null, getReportDisplayName(readerFile)), readerFailure ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { role: "alert" }, readerFailure), /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openReaderSource(readerFile) }, "Retry source"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: loadReports }, "Refresh library")) : /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…")) : discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly || fourActive ? runFinder(false) : renderArtifactEmptyState()
+      readerGroup && readerQuestion ? /* @__PURE__ */ React.createElement(
+        DiscoveryFour.QuestionReview,
+        {
+          question: readerQuestion,
+          display: getReportDisplayName,
+          open: openReaderSource,
+          back: showSavedRuns
+        }
+      ) : readerGroup && (openingArtifact || readerFailure) ? /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", "aria-label": "Source status" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: showSavedRuns }, "All saved runs"), /* @__PURE__ */ React.createElement("h2", null, getReportDisplayName(readerFile)), readerFailure ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { role: "alert" }, readerFailure), /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openReaderSource(readerFile) }, "Retry source"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: loadReports }, "Refresh library")) : /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…")) : discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly || fourActive ? runFinder(false) : renderArtifactEmptyState()
     ), /* @__PURE__ */ React.createElement("div", { className: "order-1 min-w-0 lg:order-2 lg:col-span-1", hidden: fourActive && !archiveOpen && !readerGroup }, readerGroup && !archiveOpen ? /* @__PURE__ */ React.createElement(
       DiscoveryFour.SourceRail,
       {
@@ -20122,6 +20239,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         opened: openedSources,
         display: getReportDisplayName,
         open: openReaderSource,
+        review: readQuestion,
         pending: openingArtifact ? readerFile : "",
         current: selectedReport
       }

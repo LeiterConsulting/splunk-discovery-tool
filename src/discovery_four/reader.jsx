@@ -1,12 +1,15 @@
 // The navigator owns presentation only. Opening a file always goes through the
 // application's scoped report handler. Its badges describe inspection, never truth.
-function SourceQuestions({files,open,display,opened,current,pending,filter=''}) {
+function SourceQuestions({files,open,display,opened,current,pending,review,filter=''}) {
     const {questions,more}=readerQuestions(files)
     const [all,showAll]=useState(false)
     const [expanded,expand]=useState(false)
     const matchingExtra=!!filter && more.some(r=>r.name.toLowerCase().includes(filter))
     const extraSelected=more.some(r=>r.name===(pending||current))
     useEffect(()=>{if(extraSelected||matchingExtra) expand(true)},[extraSelected,matchingExtra])
+    const original=files.find(r=>/^v2_intelligence_blueprint_/.test(r.name))
+    const summary=files.find(r=>/^v2_ai_summary_/.test(r.name))
+    const paired=original&&summary&&[original,summary]
     const seen=r=>opened?.get(readerRevision(r))
     const inspected=files.filter(seen).length
     const rows=list=><div className="d4-products">{list.map(r=>{
@@ -28,14 +31,24 @@ function SourceQuestions({files,open,display,opened,current,pending,filter=''}) 
             <button type="button" className="d4-link" onClick={()=>showAll(!all)}>{all?'Group by question':'All files'}</button>
         </div>
         {all ? rows(files) : <>
-            <small>Suggested by filename · Check the scope inside each source.</small>
+            <small>Start with the question you need to answer. Check scope and time in the records. Suggestions use filenames only.</small>
+            {review && paired && readerBundle(paired) &&
+                <button type="button" className="d4-pair-action" onClick={()=>review({files:paired,
+                    title:'Does the summary match the findings?',hint:'Compare claims with measurements from the same run. Check units, definitions and coverage.'})}>
+                    <I n="layers" size={15}/> Compare findings and summary · 2 files
+                </button>}
             {questions.map(q=><section className="d4-question" key={q.id}>
                 <h4>{q.title}</h4>
                 <small>{q.hint}</small>
+                {review && readerBundle(q.files) &&
+                    <button type="button" data-testid="read-question" className="d4-pair-action"
+                        aria-label={'Read '+q.files.length+' sources together · '+q.title} onClick={()=>review(q)}>
+                        <I n="layers" size={15}/> Read together · {q.files.length} files
+                    </button>}
                 {rows(q.files)}
             </section>)}
             {more.length>0&&<details open={expanded} onToggle={e=>expand(e.currentTarget.open)}>
-                <summary>More sources · {more.length}</summary>
+                <summary>More sources for other claims · {more.length}</summary>
                 <small>Check a separate claim, another scope or a conflicting account.</small>
                 {rows(more)}
             </details>}
@@ -43,7 +56,7 @@ function SourceQuestions({files,open,display,opened,current,pending,filter=''}) 
     </section>
 }
 
-function SourceRail({group,opened,display,open,current,pending}) {
+function SourceRail({group,opened,display,open,current,pending,review}) {
     const ref=useRef(null)
     const [expanded,expand]=useState(false)
     useEffect(()=>{
@@ -63,7 +76,8 @@ function SourceRail({group,opened,display,open,current,pending}) {
         <div className={expanded?'':'d4-source-compact'}>
             <div className="d4-label"><I n="book" size={15}/> Evidence reader</div>
             <h3>{group.timestamp==='other'?'Undated files · verify each run':label(group.timestamp)}</h3>
-            <SourceQuestions {...{opened,display,current,pending}} open={file=>{expand(false);open(file)}} files={group.reports}/>
+            <SourceQuestions {...{opened,display,current,pending}} review={group.timestamp==='other'?null:
+                q=>{expand(false);review(q)}} open={file=>{expand(false);open(file)}} files={group.reports}/>
         </div>
     </aside>
 }
@@ -74,4 +88,49 @@ function ReaderGaps({gaps}) {
         <h3><I n="flag" size={16}/> Limits in this file</h3>
         {gaps.map(g=><div key={g.title}><strong>{g.title}</strong> · {g.detail} <span>{g.next}</span></div>)}
     </section>
+}
+
+// A group is an explicit request for each named source. Keep failed reads
+// visible alongside successes. No automatic retry, saved bodies or inferred verdict.
+function QuestionReview({question,display,open,back}) {
+    const heading=useRef(null)
+    useEffect(()=>{heading.current?.focus()},[question.title])
+    return <section aria-label="Read together" className="d4-together d4-card d4-section">
+        <button type="button" className="d4-link" onClick={back}><I n="left" size={16}/> All saved runs</button>
+        <h2 ref={heading} tabIndex={-1}>{question.title}</h2>
+        <p>{question.hint}</p>
+        {question.files.map((file,i)=>{
+            const item=question.results[i]
+            return <article data-testid="question-record" data-file={file.name} key={file.name}>
+                <div className="d4-spread">
+                    <h3>{display(file.name)}</h3>
+                    <button className="d4-link" type="button" onClick={()=>open(file.name)}>
+                        {item?.failed?'Retry separately':'Open separately'} <I n="right" size={14}/>
+                    </button>
+                </div>
+                <small>{file.name}</small>
+                {!item ? <p role="status">Opening source…</p> : item.failed ?
+                    <p className="d4-reader-gaps" role="alert">Source unavailable. Check the file and access before relying on this comparison.</p> :
+                    <>
+                        <ReaderGaps gaps={item.gaps}/>
+                        {item.body.type==='json'?
+                            <QuestionJson body={item.body}/>:
+                            <pre>{item.body.content}</pre>}
+                    </>}
+            </article>
+        })}
+        <p>Check the caller and time on each record. If a claim is still open or sources disagree, inspect another source or name the missing check.</p>
+    </section>
+}
+
+function QuestionJson({body}) {
+    const summary=body.content?.ai_summary
+    const brief=Array.isArray(body.evidence_brief)?body.evidence_brief.filter(r=>typeof r?.text==='string'):[]
+    const complete=<pre>{JSON.stringify(body.content,null,2)}</pre>
+    if(!brief.length && typeof summary!=='string') return complete
+    return <>
+        {brief.map((r,i)=><p key={i}><strong>{typeof r.title==='string'?r.title:'Finding'}</strong> · {r.text}</p>)}
+        {typeof summary==='string'&&<pre>{summary}</pre>}
+        <details><summary>Complete JSON</summary>{complete}</details>
+    </>
 }

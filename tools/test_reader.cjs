@@ -1,6 +1,16 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle}=require('../src/discovery_four/reader.js')
+
+test('joint review requires a bounded number of small text or JSON sources',()=>{
+    const row={name:'report.md',size_bytes:133}
+    const second={name:'findings.json',size:1024}
+    assert(readerBundle([row,second]))
+    assert(!readerBundle([row]))
+    assert(!readerBundle([row,second,row,second]))
+    for(const invalid of [{name:'x.png',size:1},{name:'unknown.txt'},{...row,size_bytes:4*1024*1024}])
+        assert(!readerBundle([row,invalid]))
+})
 
 test('questions are hints from names alone, retaining all files and original order within each topic',()=>{
     const names=['operator_runbook.md','inventory_delta.json','training_panel.json','notes.txt','v2_intelligence_blueprint_20260110_021500.json','previous_inventory.csv','v2_ai_summary_20260110_021500.json']

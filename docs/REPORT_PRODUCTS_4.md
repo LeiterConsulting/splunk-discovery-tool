@@ -4,6 +4,22 @@ A colleague asks whether a fall in the share of active indexes means event volum
 
 An example with four indexes in the inventory, two checked and one reporting events gives **50% of checked indexes**. Seven events or seven million events on that one index produce the same percentage. A single measurement cannot prove a drop. Metric indexes require their own units and checks.
 
+## Read the sources together
+
+In **Report Library**, expand the files for one saved run. Start with **What did Discovery measure?** to open the structured findings. The **Evidence reader** stays beside your record as you open the brief, runbook or another source. On smaller screens, use **Review sources**. Use **Browse archive** to look at other runs and **All saved runs** to go back to the original list.
+
+The questions come from filenames. They suggest where to look and never certify a source. **More sources** includes files that did not fit a question and material such as previews. **All files** shows the original filenames and catalog order. A run date identifies a collection, which may differ from the time window, installation or caller inside a record. Verify those details before combining observations. Undated files may come from different runs.
+
+**Read together** requests every listed member of a question. Use **Compare findings and summary** to put the recorded facts next to the saved interpretation. Both controls work with two or three text, CSV, Markdown or JSON files from one dated run, each up to 3 MiB in the directory. They use the normal scoped reader. Each file opens independently, so a denied read leaves the other results available. **Open separately** gives you the full report controls, including export and Chat when available.
+
+**Opened** means the file was displayed in this workspace. A limit badge points to warnings in that file. For example, a timeout before the next inventory page leaves any unseen object unresolved. Look for a continuation from the same snapshot and caller. A later inventory alone cannot fill that gap. The warning stays with the original source even when another record resolves the question. A file without a badge can still have gaps.
+
+The reader fetches a file only when selected, including on a revisit. It keeps inspection markers in memory for this tab, scoped to the signed-in account, connection and privacy context. A reload clears those markers. To share a decision, cite the original file, time window, scope and field. A marker alone carries no evidence.
+
+### Reuse the reader
+
+[Question grouping](../src/discovery_four/reader.js) accepts a catalog of file names. [Coverage checks](../src/discovery_four/reader_gaps.js) accept an opened report response and return short warnings and next checks. Neither helper fetches data or uses a model. The [React components](../src/discovery_four/reader.jsx) use the application's existing authenticated open action. Run the contract checks offline with `node --test tools/test_reader.cjs tools/test_reader_gaps.cjs`.
+
 ## Which product answers which question?
 
 | Product | Question | How to challenge it |

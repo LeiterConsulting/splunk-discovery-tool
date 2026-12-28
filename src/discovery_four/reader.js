@@ -39,7 +39,16 @@ function readerQuestions(files) {
         hint:'Check the source, scope and time before relying on a record.',files}],more:[]}
     return {questions,more}
 }
+// Explicit question reads are for small text products from one dated run.
+// The directory can be incomplete. Always recheck membership when opening.
+function readerBundle(files) {
+    return files.length>=2 && files.length<=3 && files.every(file=>{
+        const size=file.size_bytes??file.size
+        return Number.isSafeInteger(size) && size>=0 && size<=3*1024*1024 &&
+            /\.(?:json|md|markdown|txt|csv)$/i.test(file.name)
+    })
+}
 function readerRevision(file) {
     return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size])
 }
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle}

@@ -39,3 +39,11 @@
     .d4-archive.d4-reading>div:first-child{scroll-margin-top:12px!important}
     .d4-app .d4-reader-gaps {margin:12px;padding:12px}
 }
+.d4-source-questions .d4-pair-action {margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--green);border-radius:8px;color:var(--green);background:var(--tint);font-weight:600;font-size:14px}
+.d4-together article{margin:16px 0;border-top:1px solid var(--line);padding-top:16px}
+.d4-together h2{margin:16px 0 8px;line-height:1.2;font-size:24px}
+.d4-together article h3{font-size:16px}
+.d4-together .d4-spread{display:flex;gap:8px;flex-wrap:wrap}
+.d4-together p,.d4-together article small{color:var(--muted);overflow-wrap:anywhere}
+.d4-together pre{margin-top:10px;background:var(--paper);padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;font-size:14px;line-height:1.6;max-height:48vh;overflow:auto}
+.d4-app .d4-together .d4-reader-gaps{margin:10px 0;color:var(--amber)}

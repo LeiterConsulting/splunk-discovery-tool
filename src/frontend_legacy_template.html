@@ -17687,7 +17687,16 @@
             const readerCatalog = useRef(reports);
             readerCatalog.current = reports;
             const sourceRevision = useRef(null);
+            const [readerQuestion,setReaderQuestion] = useState(null);
+            const questionRequest = useRef(null);
+            const closeQuestion = () => {
+                questionRequest.current?.abort();
+                questionRequest.current=null;
+                setReaderQuestion(null);
+            };
+            useEffect(()=>()=>questionRequest.current?.abort(),[]);
             const clearReader = () => {
+                closeQuestion();
                 ++reportRequest.current;
                 sourceRevision.current=null;
                 setReaderFile('');
@@ -17707,13 +17716,16 @@
                 focusReportPath([]);
             },[fourActive,draftSpace,storageScope,connectionInfo.access_role]);
             React.useLayoutEffect(()=>{
-                if(!fourActive || !readerFile || !sourceRevision.current) return;
-                const listed=reports.find(r=>r.name===readerFile);
-                if(!listed || DiscoveryFour.readerRevision(listed)!==sourceRevision.current) {
+                if(!fourActive || !readerFile) return;
+                if(readerQuestion && !libraryOnly) {clearReader();return;}
+                if(!readerQuestion && !sourceRevision.current) return;
+                const revisions=readerQuestion?.files.map(DiscoveryFour.readerRevision) || [sourceRevision.current];
+                const available=new Set(reports.map(DiscoveryFour.readerRevision));
+                if(revisions.some(key=>!available.has(key))) {
                     clearReader();
                     setReaderFailure('The selected file changed or left this library. Select the current record to continue.');
                 }
-            },[fourActive,reports,readerFile]);
+            },[fourActive,reports,readerFile,readerQuestion,libraryOnly]);
             useEffect(()=>{
                 if(!fourActive || !libraryOnly || !discoveryHasFocusedReport || !sourceRevision.current) return;
                 const revision=sourceRevision.current;
@@ -17786,6 +17798,7 @@
                 const sequence = ++reportRequest.current;
                 const listed=fourActive && fromLibrary && reports.find(r=>r.name===filename);
                 if(fourActive) {
+                    closeQuestion();
                     sourceRevision.current=listed?DiscoveryFour.readerRevision(listed):null;
                     setReaderFile(filename);
                     setReaderFailure('');
@@ -20450,8 +20463,44 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
             const readerGroups = React.useMemo(()=>fourActive ? groupReportsBySession(reports) : [],[fourActive,reports]);
             const readerGroup = libraryOnly && readerFile && readerGroups.find(g=>g.reports.some(r=>r.name===readerFile));
             const openReaderSource = file=>openArtifactInWorkspace(file,[],true);
+            const readQuestion = async question => {
+                const {files}=question;
+                if(!libraryOnly || !DiscoveryFour.readerBundle(files)) return;
+                const group=readerGroups.find(g=>g.timestamp!=='other' && files.every(file=>g.reports.includes(file)));
+                if(!group) return;
+                if(!readerFile) {
+                    const top=discoveryReportViewerRef.current?.closest('.d4-panels')?.scrollTop||0;
+                    updateLibraryView(v=>({...v,top,last:group.timestamp}));
+                }
+                clearReader();
+                const controller=new AbortController();
+                const {signal}=controller;
+                questionRequest.current=controller;
+                let results=[];
+                setReaderFile(files[0].name);
+                setReaderQuestion({...question,results});
+                for(const file of files) {
+                    if(signal.aborted) return;
+                    let item;
+                    try {
+                        const response=await fetch('/reports/'+encodeURIComponent(file.name),{signal,cache:'no-store'});
+                        if(!response.ok) throw new Error();
+                        const body=await response.json();
+                        if(body.error || (body.type!=='json' && !(body.type==='text' && typeof body.content==='string')))
+                            throw new Error();
+                        item={body,gaps:DiscoveryFour.readerGaps(body)};
+                    } catch {
+                        item={failed:true};
+                    }
+                    if(signal.aborted) return;
+                    results=results.concat(item);
+                    setReaderQuestion({...question,results});
+                    if(!item.failed) setOpenedSources(old=>new Map(old).set(
+                        DiscoveryFour.readerRevision(file),{gaps:item.gaps.length}));
+                }
+            };
             const runFinder = side => <DiscoveryFour.ReportFinder stamps={chatReportOptions} view={libraryView}
-                opened={openedSources} update={updateLibraryView} groups={readerGroups} busy={isTyping} side={side}
+                opened={openedSources} review={readQuestion} update={updateLibraryView} groups={readerGroups} busy={isTyping} side={side}
                 synthetic={connectionInfo.synthetic_preview} compare={compareReportsButton()} summary={openSummaryModal} tailor={tailorSummary}
                 display={getReportDisplayName} ask={openRunChat} open={file=>{
                     const top=discoveryReportViewerRef.current?.closest('.d4-panels')?.scrollTop||0;
@@ -20960,7 +21009,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         chatMode={isChatTab ? 'full' : isChatOpen ? 'side' : ''}
                         pageName={fourPage}
                         modulePage={moduleWorkspaceTabs.some(t=>t.isActive)}
-                        reading={workspaceTab==='reports4' && !!selectedReport}
+                        reading={workspaceTab==='reports4' && !!(selectedReport||readerQuestion)}
                         openingReport={workspaceTab==='reports4' && openingArtifact && !selectedReport}
                         selection={isChatTab || isChatOpen ? {reports:[chatReport,compareReport].filter(Boolean),
                             index:chatFocus?.index, origin:'Chat'} :
@@ -22147,7 +22196,10 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     className={`order-2 min-w-0 lg:order-1 lg:col-span-2 ${fourActive || libraryOnly || discoveryHasFocusedReport ? '' : 'hidden lg:block'}`}
                                                     style={{ scrollMarginTop: '7rem' }}
                                                 >
-                                                    {readerGroup && (openingArtifact || readerFailure) ?
+                                                    {readerGroup && readerQuestion ?
+                                                        <DiscoveryFour.QuestionReview question={readerQuestion} display={getReportDisplayName}
+                                                            open={openReaderSource} back={showSavedRuns}/> :
+                                                    readerGroup && (openingArtifact || readerFailure) ?
                                                         <section className="d4-card d4-section" aria-label="Source status">
                                                             <button type="button" className="d4-link" onClick={showSavedRuns}>All saved runs</button>
                                                             <h2>{getReportDisplayName(readerFile)}</h2>
@@ -22162,7 +22214,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 <div className="order-1 min-w-0 lg:order-2 lg:col-span-1" hidden={fourActive && !archiveOpen && !readerGroup}>
                                                     {readerGroup && !archiveOpen ?
                                                         <DiscoveryFour.SourceRail key={readerGroup.timestamp} group={readerGroup} opened={openedSources}
-                                                            display={getReportDisplayName} open={openReaderSource}
+                                                            display={getReportDisplayName} open={openReaderSource} review={readQuestion}
                                                             pending={openingArtifact?readerFile:''} current={selectedReport}/> :
                                                         fourActive ? (discoveryHasFocusedReport && archiveOpen && runFinder(true)) : renderDiscoveryReportLibraryPanel()}
                                                 </div>

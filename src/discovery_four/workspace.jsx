@@ -358,7 +358,7 @@ function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic,reques
 }
 
 // Report dates and artifacts come from the caller's current catalog.
-function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,update,display,synthetic,opened,side=false}) {
+function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,update,display,synthetic,opened,review,side=false}) {
     const {term='',expanded=''}=view
     const query=term.trim().toLowerCase()
     const runs=groups.filter(({timestamp:t,reports})=>t.includes(query) ||
@@ -393,7 +393,7 @@ function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,u
                             {reports.length} {reports.length===1?'file':'files'} <I n={visible?'up':'down'}/></Action>
                     </div>
                 </div>
-                {visible&&<SourceQuestions files={reports} filter={query} {...{display,open,opened}}/>}
+                {visible&&<SourceQuestions files={reports} review={stamp==='other'?null:review} filter={query} {...{display,open,opened}}/>}
             </article>
         })}
         {!runs.length&&<p>No saved discovery matches this filter.</p>}
