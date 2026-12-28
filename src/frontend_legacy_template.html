@@ -4966,6 +4966,10 @@
             const headerMcpHost = connectionInfo?.mcp?.host || '';
             const headerMcpLabel = headerMcpHost ? workspaceLabel : '';
             const headerLlmDisplayLabel = String(connectionInfo?.llm?.display_label || '').trim() || 'Not configured';
+            const summaryModel = connectionInfo?.llm?.configured
+                ? {provider:connectionInfo.llm.provider,model:connectionInfo.llm.model} : null;
+            const summaryModelLabel = summaryModel
+                ? formatProviderName(summaryModel.provider)+' · '+summaryModel.model : 'Not configured';
             const connectionInfoStatus = String(connectionInfo?.status || 'disconnected').toLowerCase();
             const canUseSplunkDeeplinks = !!deeplinkCapability?.resolved_web_base_url && !!deeplinkCapability?.installed
                 && !!deeplinkCapability?.enabled
@@ -17817,6 +17821,9 @@
                         request.summary_design = briefForModel(options.design);
                         request.workspace_key = workspaceKey;
                     }
+                    if (options.expectedModel && !options.reconnectOnly && !options.savedOnly) {
+                        request.expected_model = options.expectedModel;
+                    }
                     const response = await fetch('/summarize-session', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
@@ -17888,7 +17895,8 @@
 
                 if (pendingSessionId) {
                     await executeSummaryOpen(pendingSessionId, {
-                        initialProgress, reconnectOnly: summaryActionDialog.reconnectOnly, design: summaryActionDialog.design
+                        initialProgress, reconnectOnly: summaryActionDialog.reconnectOnly, design: summaryActionDialog.design,
+                        expectedModel: summaryActionDialog.expectedModel
                     });
                 }
             };
@@ -17995,12 +18003,12 @@
 
                 if (fourActive && !hasSummary) {
                     setSummaryActionDialog({
-                        design:options.design,canTailor:true,
+                        design:options.design,canTailor:true,expectedModel:summaryModel,
                         sessionId, tone:'amber', icon:'fa-file-lines', eyebrow:'New interpretation · '+workspaceLabel,
                         title:'Create and save a summary?',
                         summary:'Discovery run · '+chatReportLabel(sessionId)+' (server time)',
                         details:[
-                            'Configured model · '+(config?.llm?.model ? formatProviderName(config.llm.provider)+' · '+config.llm.model : headerLlmDisplayLabel || 'Check model settings before continuing'),
+                            'Configured model · '+summaryModelLabel,
                             'The configured provider receives report content to suggest priorities, tasks and SPL. A remote provider may incur charges.',
                             'The summary is a separate interpretation. Verify its claims against the collected records. Suggested SPL is not run by this action.',
                             incognitoActive ? 'Incognito is on. Check the privacy policy before continuing.' : 'The summary can also be indexed by the Knowledge Base when enabled.'
@@ -20344,6 +20352,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     <div className="d4-label">{kind} · {workspaceLabel}</div>
                     <strong>Collected {chatReportLabel(stamp)} · server time</strong>
                     {kind==='Summary' && <DiscoveryFour.SummaryPurpose design={summaryData?.summary_design}/>}
+                    {kind==='Summary' && typeof summaryData?.generation_model?.provider==='string' &&
+                        typeof summaryData.generation_model.model==='string' && summaryData.generation_model.model &&
+                        <p>Model used for this summary · {formatProviderName(summaryData.generation_model.provider)} · {summaryData.generation_model.model}</p>}
                     <div className="d4-inline">
                         {available && <button className="d4-button" type="button" onClick={()=>tailorSummary(stamp,
                             kind==='Summary'?summaryData?.summary_design:undefined)}>Tailor summary</button>}
@@ -22257,7 +22268,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
                     {fourActive && designer?.space===draftSpace && designer && <DiscoveryFour.SummaryDesigner
                         key={designer.stamp} stamp={designer.stamp} initial={designer.initial} workspace={workspaceLabel}
-                        model={!connectionInfo.synthetic_preview && connectionInfo.llm?.configured && !incognitoUnavailable ? headerLlmDisplayLabel : ''}
+                        model={!connectionInfo.synthetic_preview && summaryModel && !incognitoUnavailable ? summaryModelLabel : ''}
                         privateMode={incognitoActive} busy={isTyping}
                         canSave={!connectionInfo.synthetic_preview && !incognitoUnavailable && connectionInfo.llm?.configured &&
                             !reports.some(r=>r.name==='v2_ai_summary_'+designer.stamp+'.json')}

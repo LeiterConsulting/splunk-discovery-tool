@@ -14329,10 +14329,15 @@ async def reindex_capability(name: str, request: Request):
 
 def _confirm_reindexed_summaries(directory: Path, result: Dict[str, Any]) -> bool:
     """Clear a saved warning only after full coverage in that same workspace."""
+    state = result.get("state") or {}
+    # Coverage counts only eligible files. A Markdown-only build excludes every saved JSON summary.
+    extensions = (state.get("config") or {}).get("allowed_extensions")
+    if extensions and ".json" not in {str(ext).lower() for ext in extensions}:
+        return False
     coverage = result.get("details", {}).get("index_summary", {}).get("report_library", {})
     if (not result.get("ok") or not coverage.get("eligible_files")
             or coverage.get("indexed_files") != coverage["eligible_files"]
-            or (result.get("state") or {}).get("index_freshness", {}).get("state") != "current"):
+            or state.get("index_freshness", {}).get("state") != "current"):
         return False
     scope = _discovery_scope_for_dir(directory)
     _sync_runtime_state_from_disk()
@@ -17890,11 +17895,18 @@ async def _wait_for_summary_result(
         await asyncio.sleep(poll_interval_seconds)
 
 
+def summary_model(config: Any) -> Dict[str, str]:
+    """Public model identity only. Never copy endpoints or credentials into a report or job."""
+    return {"provider": normalize_provider_name(config.llm.provider).upper(),
+            "model": str(config.llm.model or "").strip()}
+
+
 async def _handle_summary_background_request(
     request: Dict[str, Any],
     *,
     scope_key: Optional[str] = None,
     incognito_owner_key: Optional[str] = None,
+    generation_config: Any = None,
 ) -> Dict[str, Any]:
     timestamp = request.get("timestamp")
     if not timestamp:
@@ -17935,7 +17947,11 @@ async def _handle_summary_background_request(
     if _summary_artifact_path(safe_timestamp, session_scope_key).exists():
         raise HTTPException(409, detail="An unreadable summary already exists. Review the saved files first.")
 
-    privacy = incognito_job_payload(incognito_owner_key)
+    config = generation_config or config_manager.get()
+    model = summary_model(config)
+    if "expected_model" in request and request["expected_model"] != model:
+        raise HTTPException(409, detail="The summary model changed. Refresh and review the model before creating.")
+    privacy = incognito_job_payload(incognito_owner_key, config)
     if design:
         design = summary_design.for_provider(design, private=privacy["active"])
     try:
@@ -17944,6 +17960,7 @@ async def _handle_summary_background_request(
             {
                 "scope_key": session_scope_key,
                 "timestamp": safe_timestamp,
+                "expected_model": model,
                 **({"summary_design": design} if design else {}),
                 "requested_at": _utcnow_iso(),
                 "incognito": privacy,
@@ -18034,6 +18051,7 @@ async def _summarize_session_impl(
     *,
     request_scope_key: Optional[str] = None,
     incognito_owner_key: Optional[str] = None,
+    generation_config: Any = None,
 ):
     """
     Generate AI-powered summary with SPL queries and contextual questions.
@@ -18092,7 +18110,8 @@ async def _summarize_session_impl(
 
     if not _is_runtime_worker_process():
         return await _handle_summary_background_request(
-            request, scope_key=request_scope_key, incognito_owner_key=incognito_owner_key
+            request, scope_key=request_scope_key, incognito_owner_key=incognito_owner_key,
+            generation_config=generation_config,
         )
 
     output_dir = _discovery_scope_output_dir(request_scope_key, create=False)
@@ -18279,6 +18298,7 @@ async def _summarize_session_impl(
         "session_id": timestamp,
         "schema_version": "2.0",
         "ai_summary": ai_summary,
+        "generation_model": summary_model(config_manager.get()),
         **({"summary_design": model_design, "summary_records": selected} if design else {}),
         **({"decision_review": review_info} if review_info else {}),
         "evidence_brief": checked_rows,
@@ -19189,9 +19209,11 @@ Return ONLY the JSON array, no other text."""
 
 @app.post("/summarize-session")
 async def summarize_session(request: Dict[str, Any], http_request: Request):
-    request_scope_key = _build_discovery_scope_metadata(request=http_request).get("scope_key")
+    config = resolve_effective_runtime_config(request=http_request)
+    request_scope_key = _build_discovery_scope_metadata(request=http_request, runtime_config=config).get("scope_key")
     return await _summarize_session_impl(
-        request, request_scope_key=request_scope_key, incognito_owner_key=incognito_owner(http_request)
+        request, request_scope_key=request_scope_key, incognito_owner_key=incognito_owner(http_request),
+        generation_config=config,
     )
 
 

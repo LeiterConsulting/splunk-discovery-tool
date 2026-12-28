@@ -177,4 +177,24 @@ An injected indexing failure preserved a readable result with a warning. A scope
 
 The separate synthetic Chromium exercise followed a numbered record into an array element and returned to the summary in one Back action. The final frontend sync check and all 1,177 Python tests passed. An earlier run correctly flagged a stale server when the frontend manifest changed mid-suite.
 
-**P7 remains open.** Verify the updated server and browser together on 8004 before release review. The private replicas do not establish live publication, recovery across a real process restart or storage support on other platforms.
+The private replicas left live publication and restart recovery for the following exercise.
+
+## Shared publication and recovery on 8004 · 28 December 2026
+
+Signed-in Chromium sessions published four shared summaries across two MCP connections. The service owner on .52 challenged whether a quiet window justified retirement. The incoming analyst on .210 challenged whether a search with no rows and no fired alert justified paging. Both providers handled both assignments with Incognito active. Each publication used a distinct run because a shared summary is preserved once saved.
+
+| Connection | Initial indexed files | After recovery | Final indexed files | Saved runs before → after |
+| --- | ---: | ---: | ---: | ---: |
+| .52 | 98 | 103 | 104 / 104 | 23 → 24 |
+| .210 | 86 | 91 | 92 / 92 | 21 → 22 |
+
+1. A temporary qualification launcher selected Ollama (llama3.1:8b) for test analysts. Their two matching worker jobs used the local client, confirmed by a separate call receipt. The test injected a failure after each summary was saved and before any index write. Both prior indexes stayed intact. The warning appeared in the reader.
+2. The normal launcher reopened both files after a real restart. Saved-only and reconnect reads preserved the warnings. Each fresh evidence-only discovery completed all 28 steps and rebuilt that workspace’s index. The warnings cleared, the saved bytes stayed unchanged, and search returned each exact summary. Both reports flagged partial definition coverage.
+3. The OpenAI confirmation displayed a saved connection nickname. The submission check caught it before generation. The revised confirmation showed OpenAI and gpt-6-luna. Both normal workers saved one summary with that model recorded. All 184 original files matched their original digests. Each workspace gained four new collection files and two summaries.
+4. Fresh browser sessions found all four summaries through **Connections → Find indexed reports**. Each result reopened from the correct library with its five evidence records and no warning. Requests for the other workspace’s summary returned 404. Both MCP identity checks passed.
+
+All four Chat challenges reopened the exact findings file and its activity fields. All four evidence follow-ups stayed local. The 30 claims carried relevant references. The activity counts, historical totals, object coverage, proposed query scope and applicable alert counts matched the underlying records. All four searches were validated without dispatch. The displayed answer includes the alert-firing limitation even when the short carry-forward text omits it. On the owner challenge, the Activity citation leads to the source containing the full list. A separate sixth record displays the names.
+
+The final worker rejected a different reviewed model on private copies of both new runs. With Ollama selected, both matched the OpenAI evidence records, claims and proposed SPL exactly. Discovery computes these fields. This checks consistent handling of identical inputs and does not rank the models. The two earlier live Ollama files predate the new model label. The temporary routing and fault injection are test instrumentation only. The normal launcher and saved OpenAI route remain active.
+
+The frontend sync check and all 1,179 Python tests passed, including refusal of a changed provider or model and preservation of warnings for a Markdown-only index. **P7 remains open** for the remaining release checks, including upgrade and rollback across supported platforms.

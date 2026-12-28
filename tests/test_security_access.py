@@ -2370,6 +2370,32 @@ Environment summary.
                                  None if expected else "Reindex")
                 self.assertEqual(web_app._get_summarization_progress(stamp, "two")["knowledge_base_warning"], "Reindex")
 
+    def test_markdown_only_reindex_cannot_confirm_or_clear_a_saved_json_summary(self):
+        stamp = "20260518_091500"
+        self._register_discovery_session_fixture(stamp, scope_key="one")
+        directory = web_app._discovery_scope_output_dir("one")
+        capability = self.config_manager.get_capability("rag_chromadb")
+        capability.installed = capability.enabled = True
+        capability.config["allowed_extensions"] = [".md"]
+        self.config_manager.save_capability(capability)
+        saved = {"session_id": stamp, "schema_version": "2", "trend_signals": {}, "risk_register": [],
+                 "recursive_investigations": [], "ai_summary": "Evidence"}
+        result = {"ok": True, "state": {"config": capability.config, "index_freshness": {"state": "current"}},
+                  "details": {"index_summary": {"report_library": {"eligible_files": 1, "indexed_files": 1}}}}
+        with patch.object(web_app, "summarization_progress", {}), \
+             patch.object(web_app.capability_manager, "reindex_capability") as reindex:
+            reindex.return_value.ok = True
+            reindex.return_value.to_dict.return_value = result
+            warning = asyncio.run(web_app._save_summary_and_index(stamp, saved, scope_key="one"))
+            self.assertIn("coverage could not be confirmed", warning)
+            web_app._set_summarization_progress(stamp, scope_key="one", stage="complete", knowledge_base_warning=warning)
+            self.assertFalse(web_app._confirm_reindexed_summaries(directory, result))
+            reopened = web_app._load_cached_summary_if_available(
+                stamp, scope_key="one", mark_from_cache=True, completion_message="", read_only=True
+            )
+            self.assertEqual(reopened["knowledge_base_warning"], warning)
+            self.assertEqual(reopened["ai_summary"], saved["ai_summary"])
+
     def test_worker_failure_or_abort_cannot_be_overridden_by_a_cached_file(self):
         stamp = "20260518_091500"
         web_app._discovery_scope_output_dir()

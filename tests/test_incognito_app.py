@@ -525,13 +525,39 @@ class IncognitoJobTests(IncognitoAppCase):
                 mock.patch.object(web_app, "_set_summarization_progress"), \
                 mock.patch.object(web_app, "_launch_runtime_job_worker", side_effect=launch), \
                 mock.patch.object(web_app, "_wait_for_summary_result", side_effect=finished):
+            expected = web_app.summary_model(web_app.config_manager.get())
+            with self.assertRaises(web_app.HTTPException) as changed:
+                asyncio.run(web_app._handle_summary_background_request(
+                    {"timestamp": "20260101_000000", "expected_model": {**expected, "model": "changed"}},
+                    incognito_owner_key="local",
+                ))
+            self.assertEqual(changed.exception.status_code, 409)
+            self.assertEqual(launched, [])
             result = asyncio.run(web_app._handle_summary_background_request(
-                {"timestamp": "20260101_000000"}, incognito_owner_key="local"
+                {"timestamp": "20260101_000000", "expected_model": expected}, incognito_owner_key="local"
             ))
 
         self.assertEqual(result, {"status": "done"})
         self.assertEqual(launched[0][0], "summary")
+        self.assertEqual(launched[0][1]["expected_model"], expected)
+        self.assertEqual(set(expected), {"provider", "model"})
         self.assertEqual(launched[0][1]["incognito"], {"owner": "local", "active": True})
+
+    def test_summary_worker_rejects_provider_or_model_changes_before_reading_the_report(self):
+        with mock.patch.dict(os.environ):
+            import runtime_job_worker
+        expected = web_app.summary_model(web_app.config_manager.get())
+        with mock.patch.object(web_app, "_sync_runtime_state_from_disk"), \
+                mock.patch.object(web_app, "_set_summarization_progress"), \
+                mock.patch.object(web_app, "open_incognito_session_for_job") as session, \
+                mock.patch.object(web_app, "_summarize_session_impl") as summarize:
+            for key in ("provider", "model"):
+                with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, "model changed"):
+                    asyncio.run(runtime_job_worker._run_summary_job({
+                        "timestamp": "20260101_000000", "expected_model": {**expected, key: "changed"},
+                    }))
+            session.assert_not_called()
+            summarize.assert_not_called()
 
     def test_summary_worker_applies_the_requester_state(self):
         with mock.patch.dict(os.environ):

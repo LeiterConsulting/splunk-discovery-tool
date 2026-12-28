@@ -100,7 +100,10 @@ async def _run_summary_job(payload: Dict[str, Any]) -> None:
         worker_pid=os.getpid(),
         execution_mode="worker",
     )
-    incognito = web_app.open_incognito_session_for_job(payload, "AI summary")
+    config = web_app.config_manager.get()
+    if "expected_model" in payload and payload["expected_model"] != web_app.summary_model(config):
+        raise RuntimeError("The summary model changed before generation. Refresh and review the model before creating.")
+    incognito = web_app.open_incognito_session_for_job(payload, "AI summary", config)
     try:
         with web_app.incognito_session_scope(incognito):
             request = {"timestamp": session_id, "scope_key": scope_key}

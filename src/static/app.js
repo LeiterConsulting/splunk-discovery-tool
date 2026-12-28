@@ -7958,6 +7958,8 @@
     const headerMcpHost = ((_I = connectionInfo == null ? void 0 : connectionInfo.mcp) == null ? void 0 : _I.host) || "";
     const headerMcpLabel = headerMcpHost ? workspaceLabel : "";
     const headerLlmDisplayLabel = String(((_J = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _J.display_label) || "").trim() || "Not configured";
+    const summaryModel = ((_K = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _K.configured) ? { provider: connectionInfo.llm.provider, model: connectionInfo.llm.model } : null;
+    const summaryModelLabel = summaryModel ? formatProviderName(summaryModel.provider) + " · " + summaryModel.model : "Not configured";
     const connectionInfoStatus = String((connectionInfo == null ? void 0 : connectionInfo.status) || "disconnected").toLowerCase();
     const canUseSplunkDeeplinks = !!(deeplinkCapability == null ? void 0 : deeplinkCapability.resolved_web_base_url) && !!(deeplinkCapability == null ? void 0 : deeplinkCapability.installed) && !!(deeplinkCapability == null ? void 0 : deeplinkCapability.enabled) && !(deeplinkCapability == null ? void 0 : deeplinkCapability.restart_required) && String((deeplinkCapability == null ? void 0 : deeplinkCapability.health_status) || "").toLowerCase() === "ready";
     const canUseExportTools = !!(exportCapability == null ? void 0 : exportCapability.installed) && !!(exportCapability == null ? void 0 : exportCapability.enabled) && !(exportCapability == null ? void 0 : exportCapability.restart_required) && String((exportCapability == null ? void 0 : exportCapability.health_status) || "").toLowerCase() === "ready";
@@ -8283,7 +8285,7 @@
     const packagePersonaLabel = workflowTab ? `${workflowTab.charAt(0).toUpperCase()}${workflowTab.slice(1)}` : "Persona";
     const packageTargetLabel = `${selectedPackageSessionLabel} reports, ${packagePersonaLabel} runbook, ${operatorVoiceDefinition.label} style`;
     const isRagContextPreviewReady = !!(ragCapability == null ? void 0 : ragCapability.installed) && !!(ragCapability == null ? void 0 : ragCapability.enabled) && !(ragCapability == null ? void 0 : ragCapability.restart_required) && String((ragCapability == null ? void 0 : ragCapability.health_status) || "").toLowerCase() === "ready" && ragIndexedDocumentCount > 0;
-    const libraryDocsAvailable = !!((_M = (_L = (_K = knowledgeLibrary.data) == null ? void 0 : _K.docs) == null ? void 0 : _L.summary) == null ? void 0 : _M.available);
+    const libraryDocsAvailable = !!((_N = (_M = (_L = knowledgeLibrary.data) == null ? void 0 : _L.docs) == null ? void 0 : _M.summary) == null ? void 0 : _N.available);
     const canUseRagContextPreview = isRagContextPreviewReady || libraryDocsAvailable;
     const activeDetailPreviewTrace = (() => {
       var _a2, _b2, _c2;
@@ -8419,14 +8421,14 @@
     const missionOverview = (latestMissionSession == null ? void 0 : latestMissionSession.overview) || {};
     const quality = latestMissionSession == null ? void 0 : latestMissionSession.discovery_quality;
     const viewCounts = quality == null ? void 0 : quality.view_counts;
-    const definitionCoverage = (quality == null ? void 0 : quality.definition_coverage) === "partial" || ((_N = quality == null ? void 0 : quality.dependency_warnings) == null ? void 0 : _N.length) ? "Partial evidence" : (quality == null ? void 0 : quality.definition_coverage) === "observed" ? "No gaps reported" : "Coverage unknown";
+    const definitionCoverage = (quality == null ? void 0 : quality.definition_coverage) === "partial" || ((_O = quality == null ? void 0 : quality.dependency_warnings) == null ? void 0 : _O.length) ? "Partial evidence" : (quality == null ? void 0 : quality.definition_coverage) === "observed" ? "No gaps reported" : "Coverage unknown";
     const missionStats = (latestMissionSession == null ? void 0 : latestMissionSession.stats) || {};
     const missionFreshness = getMissionFreshnessMeta((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp));
     const missionHasPreviousSession = !!(discoveryDashboard == null ? void 0 : discoveryDashboard.previous);
-    const readinessValue = (_O = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _O.readiness_score;
-    const indexDifference = (_P = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _P.indexes_delta;
+    const readinessValue = (_P = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _P.readiness_score;
+    const indexDifference = (_Q = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _Q.indexes_delta;
     const membershipHeadline = indexDifference == null ? "" : indexDifference === 0 ? "The recorded index count is unchanged. The set of indexes may still differ." : "The inventory lists " + Math.abs(indexDifference).toLocaleString() + (indexDifference > 0 ? " more" : " fewer") + (Math.abs(indexDifference) === 1 ? " index" : " indexes") + " than the previous run. Check coverage before attributing the difference to a change in Splunk.";
-    const missionExecutiveHeadline = readinessValue == null ? "Readiness was not recorded for this run." : ((_R = (_Q = latestMissionSession == null ? void 0 : latestMissionSession.personas) == null ? void 0 : _Q.executive) == null ? void 0 : _R.headline) || "Readiness estimate · " + readinessValue + "/100";
+    const missionExecutiveHeadline = readinessValue == null ? "Readiness was not recorded for this run." : ((_S = (_R = latestMissionSession == null ? void 0 : latestMissionSession.personas) == null ? void 0 : _R.executive) == null ? void 0 : _S.headline) || "Readiness estimate · " + readinessValue + "/100";
     const workspaceMetricTone = {
       shellClass: isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200",
       labelClass: mutedTextClass,
@@ -8439,7 +8441,7 @@
         value: readinessValue == null ? "Unavailable" : readinessValue + "/100",
         detail: [
           (latestMissionSession == null ? void 0 : latestMissionSession.readiness_source) === "reconstructed" ? "Reconstructed from export" : "",
-          describeMissionChange((_S = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _S.readiness_delta),
+          describeMissionChange((_T = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _T.readiness_delta),
           definitionCoverage,
           viewCounts && `${viewCounts.inspected}/${viewCounts.listed} views inspected`
         ].filter(Boolean).join(" · "),
@@ -8453,14 +8455,14 @@
       },
       {
         label: "Indexes",
-        value: formatMissionMetricValue((_T = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _T.total_indexes),
-        detail: describeMissionChange((_U = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _U.indexes_delta),
+        value: formatMissionMetricValue((_U = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _U.total_indexes),
+        detail: describeMissionChange((_V = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _V.indexes_delta),
         ...workspaceMetricTone
       },
       {
         label: "Sourcetypes",
-        value: formatMissionMetricValue((_V = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _V.total_sourcetypes),
-        detail: describeMissionChange((_W = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _W.sourcetypes_delta),
+        value: formatMissionMetricValue((_W = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _W.total_sourcetypes),
+        detail: describeMissionChange((_X = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _X.sourcetypes_delta),
         ...workspaceMetricTone
       },
       {
@@ -8471,12 +8473,12 @@
       },
       {
         label: "Recommendations",
-        value: formatMissionMetricValue((_X = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _X.recommendation_count),
-        detail: describeMissionChange((_Y = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _Y.recommendations_delta),
+        value: formatMissionMetricValue((_Y = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _Y.recommendation_count),
+        detail: describeMissionChange((_Z = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _Z.recommendations_delta),
         ...workspaceMetricTone
       }
     ];
-    const intelligenceStamp = reportStamp((_$ = (__ = (_Z = v2Intelligence == null ? void 0 : v2Intelligence.artifact) == null ? void 0 : _Z.name) == null ? void 0 : __.match(/(\d{8}_\d{6})/)) == null ? void 0 : _$[1]);
+    const intelligenceStamp = reportStamp((_aa = (_$ = (__ = v2Intelligence == null ? void 0 : v2Intelligence.artifact) == null ? void 0 : __.name) == null ? void 0 : _$.match(/(\d{8}_\d{6})/)) == null ? void 0 : _aa[1]);
     const intelligenceHasGaps = Array.isArray(v2Blueprint == null ? void 0 : v2Blueprint.coverage_gaps);
     const intelligenceGapCount = intelligenceHasGaps ? v2CoverageGaps.length : null;
     const intelligenceFindingCount = Array.isArray(v2Blueprint == null ? void 0 : v2Blueprint.finding_ledger) ? v2FindingLedger.length : null;
@@ -8857,7 +8859,7 @@
       };
     }, [
       activeTab,
-      (_aa = config == null ? void 0 : config.llm) == null ? void 0 : _aa.provider,
+      (_ba = config == null ? void 0 : config.llm) == null ? void 0 : _ba.provider,
       currentSessionId,
       isSummaryModalOpen,
       summaryData
@@ -16928,6 +16930,9 @@ What should we check first? Run the first search that helps.`);
           request.summary_design = briefForModel(options.design);
           request.workspace_key = workspaceKey;
         }
+        if (options.expectedModel && !options.reconnectOnly && !options.savedOnly) {
+          request.expected_model = options.expectedModel;
+        }
         const response = await fetch2("/summarize-session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -16989,7 +16994,8 @@ What should we check first? Run the first search that helps.`);
         await executeSummaryOpen(pendingSessionId, {
           initialProgress,
           reconnectOnly: summaryActionDialog.reconnectOnly,
-          design: summaryActionDialog.design
+          design: summaryActionDialog.design,
+          expectedModel: summaryActionDialog.expectedModel
         });
       }
     };
@@ -17033,7 +17039,7 @@ What should we check first? Run the first search that helps.`);
       }
     };
     const openSummaryModal = async (sessionId, options = {}) => {
-      var _a2, _b2, _c2, _d2;
+      var _a2, _b2, _c2;
       if (fourActive && connectionInfo.synthetic_preview && !options.hasSummary) {
         setWorkspaceTab("summaries4");
         return;
@@ -17077,6 +17083,7 @@ What should we check first? Run the first search that helps.`);
         setSummaryActionDialog({
           design: options.design,
           canTailor: true,
+          expectedModel: summaryModel,
           sessionId,
           tone: "amber",
           icon: "fa-file-lines",
@@ -17084,7 +17091,7 @@ What should we check first? Run the first search that helps.`);
           title: "Create and save a summary?",
           summary: "Discovery run · " + chatReportLabel(sessionId) + " (server time)",
           details: [
-            "Configured model · " + (((_d2 = config == null ? void 0 : config.llm) == null ? void 0 : _d2.model) ? formatProviderName(config.llm.provider) + " · " + config.llm.model : headerLlmDisplayLabel || "Check model settings before continuing"),
+            "Configured model · " + summaryModelLabel,
             "The configured provider receives report content to suggest priorities, tasks and SPL. A remote provider may incur charges.",
             "The summary is a separate interpretation. Verify its claims against the collected records. Suggested SPL is not run by this action.",
             incognitoActive ? "Incognito is on. Check the privacy policy before continuing." : "The summary can also be indexed by the Knowledge Base when enabled."
@@ -17878,9 +17885,9 @@ What should we check first? Run the first search that helps.`);
     const riskAreasSection = getSummarySection(summarySections, "Risk Areas");
     const trendStorySection = getSummarySection(summarySections, "Trend Story");
     const nextLoopSection = getSummarySection(summarySections, "Next Check") || getSummarySection(summarySections, "Recursive Next Loop");
-    const readinessScore = typeof ((_ca = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _ca : (_ba = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _ba.readiness_score) === "number" ? (_ea = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _ea : (_da = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _da.readiness_score : null;
+    const readinessScore = typeof ((_da = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _da : (_ca = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _ca.readiness_score) === "number" ? (_fa = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _fa : (_ea = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _ea.readiness_score : null;
     const coverageGapItems = Array.isArray(summaryData == null ? void 0 : summaryData.coverage_gaps) ? summaryData.coverage_gaps.filter((gap) => gap && typeof gap === "object" && gap.gap).slice(0, 3) : [];
-    const trendDomainEntries = ((_fa = summaryData == null ? void 0 : summaryData.trend_signals) == null ? void 0 : _fa.recommendation_by_domain) ? Object.entries(summaryData.trend_signals.recommendation_by_domain).filter(([, count]) => Number(count) > 0) : [];
+    const trendDomainEntries = ((_ga = summaryData == null ? void 0 : summaryData.trend_signals) == null ? void 0 : _ga.recommendation_by_domain) ? Object.entries(summaryData.trend_signals.recommendation_by_domain).filter(([, count]) => Number(count) > 0) : [];
     const contextExplorer = (summaryData == null ? void 0 : summaryData.context_explorer) && typeof summaryData.context_explorer === "object" ? summaryData.context_explorer : {};
     const contextOverview = (contextExplorer == null ? void 0 : contextExplorer.overview) && typeof contextExplorer.overview === "object" ? contextExplorer.overview : {};
     const contextAnchors = (contextExplorer == null ? void 0 : contextExplorer.anchors) && typeof contextExplorer.anchors === "object" ? contextExplorer.anchors : {};
@@ -17993,7 +18000,7 @@ What should we check first? Run the first search that helps.`);
       }))
     ].filter((option) => option.key === "all" || option.count > 0);
     const activeTaskFilterKey = taskFilterOptions.some((option) => option.key === taskFilter) ? taskFilter : "all";
-    const activeTaskFilterLabel = ((_ga = taskFilterOptions.find((option) => option.key === activeTaskFilterKey)) == null ? void 0 : _ga.label) || "All";
+    const activeTaskFilterLabel = ((_ha = taskFilterOptions.find((option) => option.key === activeTaskFilterKey)) == null ? void 0 : _ha.label) || "All";
     const filteredTaskSnapshots = sortedTaskProgressSnapshots.filter(({ task, progress: progress2 }) => {
       if (activeTaskFilterKey === "all") {
         return true;
@@ -18669,10 +18676,11 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       }));
     };
     const runProducts = (stamp, kind) => {
+      var _a2;
       if (!reportStamp(stamp)) return null;
       const available = chatReportOptions.includes(stamp);
       const hasSummary = reports.some((r) => r.name === "v2_ai_summary_" + stamp + ".json");
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-run-products", "aria-label": "Run evidence" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, kind, " · ", workspaceLabel), /* @__PURE__ */ React.createElement("strong", null, "Collected ", chatReportLabel(stamp), " · server time"), kind === "Summary" && /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: summaryData == null ? void 0 : summaryData.summary_design }), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => tailorSummary(
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-run-products", "aria-label": "Run evidence" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, kind, " · ", workspaceLabel), /* @__PURE__ */ React.createElement("strong", null, "Collected ", chatReportLabel(stamp), " · server time"), kind === "Summary" && /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: summaryData == null ? void 0 : summaryData.summary_design }), kind === "Summary" && typeof ((_a2 = summaryData == null ? void 0 : summaryData.generation_model) == null ? void 0 : _a2.provider) === "string" && typeof summaryData.generation_model.model === "string" && summaryData.generation_model.model && /* @__PURE__ */ React.createElement("p", null, "Model used for this summary · ", formatProviderName(summaryData.generation_model.provider), " · ", summaryData.generation_model.model), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => tailorSummary(
         stamp,
         kind === "Summary" ? summaryData == null ? void 0 : summaryData.summary_design : void 0
       ) }, "Tailor summary"), available && kind !== "Findings file" && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openArtifactInWorkspace(reportBlueprint(stamp)) }, "Read source report"), kind !== "Summary" && (hasSummary || available && !connectionInfo.synthetic_preview) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openSummaryModal(stamp, { hasSummary }) }, hasSummary ? "View saved summary" : "Review generation options"), available && kind !== "Findings file" && /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: isTyping, type: "button", onClick: () => openRunChat(stamp) }, "Ask about source report")), kind === "Summary" && /* @__PURE__ */ React.createElement("p", null, "Model interpretation · ", (summaryData == null ? void 0 : summaryData.coverage_assessed) !== false && Array.isArray(summaryData == null ? void 0 : summaryData.coverage_gaps) ? countLabel(summaryData.coverage_gaps.length, "coverage entry", "coverage entries") + " in this summary" : "coverage assessment unavailable", ". Chat and the source report use the original findings file."));
@@ -18926,7 +18934,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       dashboards4: "Dashboards",
       examples4: "How it works",
       "summary-workspace": "Summary"
-    }[workspaceTab] || ((_ha = moduleWorkspaceTabs.find((t) => t.isActive)) == null ? void 0 : _ha.label) || "Modules";
+    }[workspaceTab] || ((_ia = moduleWorkspaceTabs.find((t) => t.isActive)) == null ? void 0 : _ia.label) || "Modules";
     const accountControls = /* @__PURE__ */ React.createElement(React.Fragment, null, incognitoUnavailable && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: loadIncognitoStatus, "aria-label": "Incognito unknown · Retry", title: "Incognito unknown · Retry", className: `rounded-md border p-2 text-xs ${secondaryButtonClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-rotate-right sm:hidden", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Incognito unknown · Retry")), incognitoStatus && /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -18958,7 +18966,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       },
       /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `h-2.5 w-2.5 flex-shrink-0 rounded-full ${headerConnectionMeta.dotClass}` }),
       /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-workspace", className: "max-w-[10rem] truncate font-medium lg:max-w-[18rem]" }, connectionInfo.synthetic_preview ? "Offline preview" : headerMcpLabel || headerConnectionMeta.label),
-      ((_ia = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _ia.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
+      ((_ja = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _ja.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
     ), !authStatus && /* @__PURE__ */ React.createElement("div", { className: "dt4sms-header-account", "aria-hidden": "true" }), headerAuthVisible && /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -18997,7 +19005,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           reports: [chatReport, compareReport].filter(Boolean),
           index: chatFocus == null ? void 0 : chatFocus.index,
           origin: "Chat"
-        } : workspaceTab === "investigate" ? { ...workScope, origin: "Investigate" } : isSummaryTab ? { reports: [currentSessionId], origin: "Summary" } : ["artifacts", "reports4"].includes(workspaceTab) && selectedReport ? { report: selectedReport, origin: "Report" } : ["mission", "intelligence"].includes(workspaceTab) ? { reports: [isIntelligenceTab ? intelligenceStamp : (_ja = discoveryDashboard == null ? void 0 : discoveryDashboard.latest) == null ? void 0 : _ja.timestamp], origin: fourPage } : null,
+        } : workspaceTab === "investigate" ? { ...workScope, origin: "Investigate" } : isSummaryTab ? { reports: [currentSessionId], origin: "Summary" } : ["artifacts", "reports4"].includes(workspaceTab) && selectedReport ? { report: selectedReport, origin: "Report" } : ["mission", "intelligence"].includes(workspaceTab) ? { reports: [isIntelligenceTab ? intelligenceStamp : (_ka = discoveryDashboard == null ? void 0 : discoveryDashboard.latest) == null ? void 0 : _ka.timestamp], origin: fourPage } : null,
         modules: moduleWorkspaceTabs,
         summaryRuns: groupReportsBySession(reports),
         tools: ["connections4", "decisions4", "modules4", "summaries4", "examples4", "dashboards4"].includes(workspaceTab) ? workspaceTab : null,
@@ -19121,7 +19129,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             loadCapabilities();
             setWorkspaceTab("modules4");
           },
-          freshness: (_ka = moduleWorkspaceTabs.find((tab) => tab.id === "index-freshness")) == null ? void 0 : _ka.open,
+          freshness: (_la = moduleWorkspaceTabs.find((tab) => tab.id === "index-freshness")) == null ? void 0 : _la.open,
           capabilities: openCapabilitiesOverview,
           settings: openSettings,
           examples: () => setWorkspaceTab("examples4")
@@ -19334,7 +19342,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           openChatSurface();
           setChatInput((prev) => (prev == null ? void 0 : prev.trim()) ? prev + "\n\n" + question : question);
         },
-        openFreshness: ((_ma = (_la = capabilitiesData.capabilities) == null ? void 0 : _la.index_freshness) == null ? void 0 : _ma.enabled) ? (index) => {
+        openFreshness: ((_na = (_ma = capabilitiesData.capabilities) == null ? void 0 : _ma.index_freshness) == null ? void 0 : _na.enabled) ? (index) => {
           setReviewIndex(index);
           setWorkspaceTab("index-freshness");
         } : null
@@ -19488,11 +19496,11 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           var _a2, _b2;
           return downloadCapabilityExport(((_a2 = exportBuildState.bundle) == null ? void 0 : _a2.download_name) || ((_b2 = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _b2.name));
         },
-        disabled: !(((_na = exportBuildState.bundle) == null ? void 0 : _na.download_name) || ((_oa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _oa.name)),
-        className: `px-3 py-1 whitespace-nowrap rounded ${((_pa = exportBuildState.bundle) == null ? void 0 : _pa.download_name) || ((_qa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _qa.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
+        disabled: !(((_oa = exportBuildState.bundle) == null ? void 0 : _oa.download_name) || ((_pa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _pa.name)),
+        className: `px-3 py-1 whitespace-nowrap rounded ${((_qa = exportBuildState.bundle) == null ? void 0 : _qa.download_name) || ((_ra = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ra.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
       },
       downloadPackageLabel
-    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_ra = exportBuildState.bundle) == null ? void 0 : _ra.bundle_name) || ((_sa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _sa.name))), ((_ta = exportBuildState.bundle) == null ? void 0 : _ta.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_ua = exportBuildState.bundle) == null ? void 0 : _ua.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_va = exportBuildState.bundle) == null ? void 0 : _va.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_wa = exportBuildState.bundle) == null ? void 0 : _wa.bundle_size_bytes) || ((_xa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _xa.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_ya = exportBuildState.bundle) == null ? void 0 : _ya.bundle_size_bytes) || ((_za = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _za.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, !fourActive && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), fourActive && runProducts(intelligenceStamp, "Collected findings"), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
+    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_sa = exportBuildState.bundle) == null ? void 0 : _sa.bundle_name) || ((_ta = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ta.name))), ((_ua = exportBuildState.bundle) == null ? void 0 : _ua.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_va = exportBuildState.bundle) == null ? void 0 : _va.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_wa = exportBuildState.bundle) == null ? void 0 : _wa.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_xa = exportBuildState.bundle) == null ? void 0 : _xa.bundle_size_bytes) || ((_ya = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ya.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_za = exportBuildState.bundle) == null ? void 0 : _za.bundle_size_bytes) || ((_Aa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _Aa.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, !fourActive && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), fourActive && runProducts(intelligenceStamp, "Collected findings"), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
       key: "admin",
       icon: "fa-shield-alt",
       iconClass: "text-rose-600",
@@ -19516,7 +19524,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       audience: "For leadership.",
       items: findingsExecutiveItems,
       emptyText: "This file has no executive narrative. Check the run’s separate summary."
-    })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" }, /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Environment Profile")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-xs mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Splunk"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, v2Overview.splunk_version || "Unknown"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, "License: ", v2Overview.license_state || "Unknown")), /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Data"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Aa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Aa.indexes) || v2Overview.total_indexes), " indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Ba = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Ba.sourcetypes) || v2Overview.total_sourcetypes), " sourcetypes • ", formatMissionMetricValue(((_Ca = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Ca.sources) || v2Overview.total_sources), " sources")), /* @__PURE__ */ React.createElement("div", { className: `col-span-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Users and objects"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Da = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Da.users) || v2Overview.total_users), " users"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Ea = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ea.knowledge_objects) || v2Overview.total_knowledge_objects), " knowledge objects • ", formatMissionMetricValue(((_Fa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Fa.kv_collections) || v2Overview.total_kv_collections), " KV collections")))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stream text-emerald-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Key evidence")), v2FindingLedger.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "No evidence recorded.") : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, v2FindingLedger.slice(0, 6).map((entry, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg p-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `font-medium ${headingClass}` }, "Step ", entry.step || 0, ": ", entry.title || "Discovery step"), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatMissionDateTime(entry.timestamp, "Time not recorded"))), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, summarizeFindingEntry(entry))))))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-fingerprint text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Patterns")), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "Themes that came up repeatedly in the latest run.")), intelligenceNotablePatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" }, hasExpandableIntelligencePatterns && /* @__PURE__ */ React.createElement(
+    })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" }, /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Environment Profile")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-xs mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Splunk"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, v2Overview.splunk_version || "Unknown"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, "License: ", v2Overview.license_state || "Unknown")), /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Data"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Ba = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Ba.indexes) || v2Overview.total_indexes), " indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Ca = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Ca.sourcetypes) || v2Overview.total_sourcetypes), " sourcetypes • ", formatMissionMetricValue(((_Da = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Da.sources) || v2Overview.total_sources), " sources")), /* @__PURE__ */ React.createElement("div", { className: `col-span-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Users and objects"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Ea = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ea.users) || v2Overview.total_users), " users"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Fa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Fa.knowledge_objects) || v2Overview.total_knowledge_objects), " knowledge objects • ", formatMissionMetricValue(((_Ga = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ga.kv_collections) || v2Overview.total_kv_collections), " KV collections")))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stream text-emerald-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Key evidence")), v2FindingLedger.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "No evidence recorded.") : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, v2FindingLedger.slice(0, 6).map((entry, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg p-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `font-medium ${headingClass}` }, "Step ", entry.step || 0, ": ", entry.title || "Discovery step"), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatMissionDateTime(entry.timestamp, "Time not recorded"))), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, summarizeFindingEntry(entry))))))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-fingerprint text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Patterns")), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "Themes that came up repeatedly in the latest run.")), intelligenceNotablePatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" }, hasExpandableIntelligencePatterns && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -19854,7 +19862,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         stamp: designer.stamp,
         initial: designer.initial,
         workspace: workspaceLabel,
-        model: !connectionInfo.synthetic_preview && ((_Ga = connectionInfo.llm) == null ? void 0 : _Ga.configured) && !incognitoUnavailable ? headerLlmDisplayLabel : "",
+        model: !connectionInfo.synthetic_preview && summaryModel && !incognitoUnavailable ? summaryModelLabel : "",
         privateMode: incognitoActive,
         busy: isTyping,
         canSave: !connectionInfo.synthetic_preview && !incognitoUnavailable && ((_Ha = connectionInfo.llm) == null ? void 0 : _Ha.configured) && !reports.some((r) => r.name === "v2_ai_summary_" + designer.stamp + ".json"),
