@@ -42,6 +42,18 @@ class DecisionTests(unittest.TestCase):
     def history(self):
         return self.client.post(self.base+"history", json=self.target)
 
+    def test_shift_observations_are_private_and_cannot_replace_records(self):
+        note = "COUNT DIFFERS · Splunk 999"
+        self.assertEqual(self.save(question="Should we escalate?", observations=note).status_code, 200)
+        entry = self.history().json()["entries"][0]
+        self.assertEqual(entry["question"], "Should we escalate?")
+        self.assertEqual(entry["observations"], note)
+        self.assertEqual(entry["records"][0]["count"], 851)
+        self.assertNotIn(b"COUNT DIFFERS", self.path.read_bytes())
+        self.ctx.owner = "another reader"
+        self.assertEqual(self.history().json()["entries"], [])
+        self.assertEqual(self.save(question="a"*1601).status_code, 422)
+
     def test_durable_history_separate_scope_and_user(self):
         self.assertEqual(self.save().status_code, 200)
         self.assertEqual(self.save(revision=1, note="Review original activity window.").status_code, 200)

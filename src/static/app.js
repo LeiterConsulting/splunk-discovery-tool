@@ -630,7 +630,7 @@
       }
     ), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: `${prefix}-browse-range`, className: labelClass }, "Time range"), /* @__PURE__ */ React.createElement("select", { id: `${prefix}-browse-range`, className: `mt-1 ${inputClass}`, value: earliest, onChange: (event) => onRange(event.target.value) }, !DASHBOARD_TIME_RANGE_OPTIONS.some((option) => option.value === earliest) && /* @__PURE__ */ React.createElement("option", { value: earliest }, "Pick a time range"), DASHBOARD_TIME_RANGE_OPTIONS.map((option) => /* @__PURE__ */ React.createElement("option", { key: option.value, value: option.value }, option.label)))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: `${prefix}-browse-sourcetype`, className: labelClass }, "Sourcetype"), /* @__PURE__ */ React.createElement("select", { id: `${prefix}-browse-sourcetype`, className: `mt-1 ${inputClass}`, value: source.sourcetype, onChange: (event) => onSourcetype(event.target.value), disabled: !canLoadTypes }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All sourcetypes"), source.sourcetype && !types.options.includes(source.sourcetype) && /* @__PURE__ */ React.createElement("option", { value: source.sourcetype }, source.sourcetype), types.options.map((name) => /* @__PURE__ */ React.createElement("option", { key: name, value: name }, name))))), /* @__PURE__ */ React.createElement("div", { role: "status", className: `flex flex-wrap items-center gap-2 text-xs ${subtextClass}` }, error ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", null, error), /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => setRefresh((current) => current + 1) }, "Try Again")) : types.loading ? "Looking up sourcetypes in this time range…" : canLoadTypes ? types.options.length ? "Sourcetype options reflect this index and time range." : "Splunk returned no sourcetypes for this range." : !indexes.loading && !indexes.options.length ? "Splunk returned no index options. You can enter an index in Edit Plan." : ""));
   }
-  function DashboardSourceInspection({ bindingKey, brief, connectionRevision, testIdPrefix, labelClass, subtextClass, buttonClass, onApply, onInspectedSearch, inspectAvailable, repairRequestId }) {
+  function DashboardSourceInspection({ bindingKey, brief, connectionRevision, testIdPrefix, labelClass, subtextClass, buttonClass, onApply, onInspectedSearch, inspectAvailable, repairRequestId, integrated = false }) {
     var _a;
     const [run, setRun] = useState(0);
     const [reviewedConnection, setReviewedConnection] = useState(null);
@@ -737,7 +737,10 @@
     return /* @__PURE__ */ React.createElement("div", { "data-testid": `${testIdPrefix}-inspection`, className: `mt-3 space-y-2 text-xs ${subtextClass}` }, inspectAvailable && !ready && /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => {
       setReviewedConnection(connectionRevision);
       setRun((current) => current + 1);
-    } }, "Inspect search"), ready && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", "data-testid": `${testIdPrefix}-coverage` }, coverage), activeProfile && /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => setRun((current) => current + 1) }, "Refresh inspection")), (activeProfile == null ? void 0 : activeProfile.fit) && /* @__PURE__ */ React.createElement("div", { "data-testid": `${testIdPrefix}-fit`, className: "space-y-2" }, /* @__PURE__ */ React.createElement("p", null, activeProfile.fit.message), ((_a = activeProfile.fit.pages) == null ? void 0 : _a.length) > 0 && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "Review four panels from inspected fields"), /* @__PURE__ */ React.createElement("ol", { className: "list-decimal pl-5 my-2 space-y-1" }, activeProfile.fit.pages[0].panels.map((panel) => /* @__PURE__ */ React.createElement("li", { key: panel }, panel))), /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => onApply(activeProfile.fit.pages) }, "Replace outline with these four panels"))), fields.length > 0 && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, fields.length, " observed ", fields.length === 1 ? "field" : "fields"), /* @__PURE__ */ React.createElement("ul", { className: "mt-1 space-y-1 pl-4", "data-testid": `${testIdPrefix}-sample-fields` }, fields.map((field) => /* @__PURE__ */ React.createElement("li", { key: field.name, className: "break-words" }, /* @__PURE__ */ React.createElement("code", null, field.name), " · ", field.present, "/", sample.rows, " sampled rows", field.numeric > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", field.numeric, " numeric"), field.unit && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", field.unit, " inferred from ", field.basis.replaceAll("_", " "))))))), (fields.length > 0 || repairRequestId) && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: suggestPanels, className: buttonClass, disabled: !!(activeSuggestion == null ? void 0 : activeSuggestion.loading) }, (activeSuggestion == null ? void 0 : activeSuggestion.loading) ? "Suggesting…" : repairRequestId ? "Suggest a fix" : "Suggest panels"), /* @__PURE__ */ React.createElement("span", null, fields.length ? "Uses sampled field coverage with your configured AI model." : "Uses the saved plan and recovery guidance with your configured AI model.")), (activeSuggestion == null ? void 0 : activeSuggestion.error) && /* @__PURE__ */ React.createElement("p", { role: "alert" }, activeSuggestion.error), (activeSuggestion == null ? void 0 : activeSuggestion.pages) && /* @__PURE__ */ React.createElement("div", { className: "space-y-2", "data-testid": `${testIdPrefix}-suggested-panels` }, activeSuggestion.pages.map((page, index) => /* @__PURE__ */ React.createElement("div", { key: index }, /* @__PURE__ */ React.createElement("span", { className: labelClass }, page.name), /* @__PURE__ */ React.createElement("ul", { className: "mt-1 list-disc pl-4" }, page.panels.map((panel, position) => /* @__PURE__ */ React.createElement("li", { key: position }, panel))))), /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => {
+    } }, "Inspect search"), ready && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", "data-testid": `${testIdPrefix}-coverage` }, coverage), activeProfile && /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => setRun((current) => current + 1) }, "Refresh inspection")), (activeProfile == null ? void 0 : activeProfile.fit) && /* @__PURE__ */ React.createElement("div", { "data-testid": `${testIdPrefix}-fit`, className: "space-y-2" }, /* @__PURE__ */ React.createElement("p", null, activeProfile.fit.message), ((_a = activeProfile.fit.pages) == null ? void 0 : _a.length) > 0 && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "Review four panels from inspected fields"), /* @__PURE__ */ React.createElement("ol", { className: "list-decimal pl-5 my-2 space-y-1" }, activeProfile.fit.pages[0].panels.map((panel) => /* @__PURE__ */ React.createElement("li", { key: panel }, panel))), /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: (event) => {
+      if (integrated) event.currentTarget.closest("details").open = false;
+      onApply(activeProfile.fit.pages);
+    } }, "Replace outline with these four panels"))), fields.length > 0 && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, fields.length, " observed ", fields.length === 1 ? "field" : "fields"), /* @__PURE__ */ React.createElement("ul", { className: "mt-1 space-y-1 pl-4", "data-testid": `${testIdPrefix}-sample-fields` }, fields.map((field) => /* @__PURE__ */ React.createElement("li", { key: field.name, className: "break-words" }, /* @__PURE__ */ React.createElement("code", null, field.name), " · ", field.present, "/", sample.rows, " sampled rows", field.numeric > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", field.numeric, " numeric"), field.unit && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", field.unit, " inferred from ", field.basis.replaceAll("_", " "))))))), (fields.length > 0 || repairRequestId) && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: suggestPanels, className: buttonClass, disabled: !!(activeSuggestion == null ? void 0 : activeSuggestion.loading) }, (activeSuggestion == null ? void 0 : activeSuggestion.loading) ? "Suggesting…" : repairRequestId ? "Suggest a fix" : "Suggest panels"), /* @__PURE__ */ React.createElement("span", null, fields.length ? "Uses sampled field coverage with your configured AI model." : "Uses the saved plan and recovery guidance with your configured AI model.")), (activeSuggestion == null ? void 0 : activeSuggestion.error) && /* @__PURE__ */ React.createElement("p", { role: "alert" }, activeSuggestion.error), (activeSuggestion == null ? void 0 : activeSuggestion.pages) && /* @__PURE__ */ React.createElement("div", { className: "space-y-2", "data-testid": `${testIdPrefix}-suggested-panels` }, activeSuggestion.pages.map((page, index) => /* @__PURE__ */ React.createElement("div", { key: index }, /* @__PURE__ */ React.createElement("span", { className: labelClass }, page.name), /* @__PURE__ */ React.createElement("ul", { className: "mt-1 list-disc pl-4" }, page.panels.map((panel, position) => /* @__PURE__ */ React.createElement("li", { key: position }, panel))))), /* @__PURE__ */ React.createElement("button", { type: "button", className: buttonClass, onClick: () => {
       onApply(activeSuggestion.pages);
       setSuggestion(null);
     } }, "Use suggested panels")));
@@ -1129,14 +1132,25 @@
       /* @__PURE__ */ React.createElement("span", { className: "sr-only" }, " (offline example, opens in a new tab)")
     );
   }
-  function DashboardPlanCard({ proposal, operation = null, dismissed = false, isDarkTheme, headingClass, subtextClass, mutedTextClass, incognitoActive = false, connectionRevision = null, testIdPrefix = "dashboard-plan", onChange, onRefresh }) {
-    var _a, _b, _c;
+  function DashboardPlanCard({ draftSpace, integrated = false, proposal, operation = null, dismissed = false, isDarkTheme, headingClass, subtextClass, mutedTextClass, incognitoActive = false, connectionRevision = null, testIdPrefix = "dashboard-plan", onChange, onRefresh }) {
+    var _a, _b, _c, _d, _e, _f;
     const [editing, setEditing] = useState(false);
+    const plans = draftSpace == null ? void 0 : draftSpace.plans;
+    const draftId = JSON.stringify([testIdPrefix, proposal == null ? void 0 : proposal.binding_key, proposal == null ? void 0 : proposal.proposal_id, operation == null ? void 0 : operation.request_id]);
+    const recalled = (proposal == null ? void 0 : proposal.binding_key) && (proposal == null ? void 0 : proposal.proposal_id) && (plans == null ? void 0 : plans.get(draftId));
+    const [planStage, setPlanStage] = useState((recalled == null ? void 0 : recalled.stage) || "review");
     const [pendingSource, setPendingSource] = useState(false);
     const [showSources, setShowSources] = useState(false);
     const [retrying, setRetrying] = useState(false);
-    const [draft, setDraft] = useState(() => sanitizeDashboardBrief((operation == null ? void 0 : operation.brief) || (proposal == null ? void 0 : proposal.brief)) || sanitizeDashboardBrief({}));
-    const [inspection, setInspection] = useState(null);
+    const [draft, setDraft] = useState(() => sanitizeDashboardBrief((recalled == null ? void 0 : recalled.draft) || (operation == null ? void 0 : operation.brief) || (proposal == null ? void 0 : proposal.brief)) || sanitizeDashboardBrief({}));
+    const [inspection, setInspection] = useState(() => (recalled == null ? void 0 : recalled.inspected) ? { key: null } : null);
+    useEffect(() => {
+      if (!plans || !(proposal == null ? void 0 : proposal.binding_key) || !(proposal == null ? void 0 : proposal.proposal_id)) return;
+      plans.delete(draftId);
+      if (dismissed || (operation == null ? void 0 : operation.status) === "created") return;
+      plans.set(draftId, { draft, stage: planStage, inspected: !!inspection || pendingSource });
+      if (plans.size > 32) plans.delete(plans.keys().next().value);
+    }, [plans, draftId, dismissed, operation == null ? void 0 : operation.status, draft, planStage, inspection, pendingSource]);
     const [busy, setBusy] = useState("");
     const [requestError, setRequestError] = useState("");
     const [serverProblems, setServerProblems] = useState([]);
@@ -1308,7 +1322,7 @@
       const showCheck = !operation.missing && operation.can_check && !operation.polling && !["created", "draft_only", "failed", "needs_input"].includes(status);
       const warnings = Array.isArray(receipt.warnings) ? receipt.warnings : [];
       const hasLinks = !!(receipt.view_url || receipt.edit_url);
-      return /* @__PURE__ */ React.createElement("div", { "data-testid": `${testIdPrefix}-receipt`, "data-status": operation.missing ? "missing" : status, className: `mt-3 rounded-lg border p-4 ${cardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${mutedTextClass}` }, "Splunk dashboard"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold break-words ${headingClass}`, "data-testid": `${testIdPrefix}-receipt-title` }, operation.title || ((_a = proposal == null ? void 0 : proposal.brief) == null ? void 0 : _a.title) || "Untitled dashboard"), identityLine), operation.created_at && /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatDashboardTime(operation.created_at))), /* @__PURE__ */ React.createElement("div", { role: "status", className: `mt-3 rounded-md border px-3 py-2 text-sm ${toneClasses[view.tone]}`, "data-testid": `${testIdPrefix}-receipt-status` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2" }, /* @__PURE__ */ React.createElement("i", { className: `fas ${view.icon} mt-1`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, view.heading), /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, view.body), view.detail && view.detail !== view.body && /* @__PURE__ */ React.createElement("p", { className: "mt-1 break-words opacity-90" }, view.detail)))), (status === "created" || status === "draft_only" || status === "indeterminate") && !hasLinks && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${mutedTextClass}` }, "No link came back that matches this connection's Splunk Web address. Open the Constellation app in Splunk Web to find it."), warnings.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: `mt-2 list-disc space-y-1 pl-5 text-xs ${subtextClass}`, "data-testid": `${testIdPrefix}-receipt-warnings` }, warnings.map((warning, index) => /* @__PURE__ */ React.createElement("li", { key: `${warning.code}-${index}` }, warning.message || `Constellation noted ${warning.code}.`))), operation.check_note && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${subtextClass}` }, operation.check_note), stoppedFollowing && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${subtextClass}` }, "The app is not checking this request right now. Click Check Status to ask Splunk."), requestError && /* @__PURE__ */ React.createElement("p", { role: "alert", className: `mt-2 text-sm ${isDarkTheme ? "text-red-300" : "text-red-700"}` }, requestError), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap items-center gap-2" }, receipt.view_url && /* @__PURE__ */ React.createElement("a", { href: receipt.view_url, target: "_blank", rel: "noopener noreferrer", className: primaryButton, "data-testid": `${testIdPrefix}-open-dashboard` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-external-link-alt", "aria-hidden": "true" }), "Open Dashboard"), receipt.edit_url && /* @__PURE__ */ React.createElement("a", { href: receipt.edit_url, target: "_blank", rel: "noopener noreferrer", className: receipt.view_url ? secondaryButton : primaryButton, "data-testid": `${testIdPrefix}-edit-constellation` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-pen-to-square", "aria-hidden": "true" }), "Edit in Constellation"), showCheck && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: checkStatus, disabled: busy === "check", className: secondaryButton, "data-testid": `${testIdPrefix}-check-status` }, /* @__PURE__ */ React.createElement("i", { className: `fas ${busy === "check" ? "fa-spinner fa-spin" : "fa-rotate"}`, "aria-hidden": "true" }), busy === "check" ? "Checking..." : "Check Status"), operation.can_retry && !operation.missing && /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { "data-testid": `${testIdPrefix}-receipt`, "data-four-receipt": integrated || void 0, "data-status": operation.missing ? "missing" : status, className: `mt-3 rounded-lg border p-4 ${cardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${mutedTextClass}` }, "Splunk dashboard"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold break-words ${headingClass}`, "data-testid": `${testIdPrefix}-receipt-title` }, operation.title || ((_a = proposal == null ? void 0 : proposal.brief) == null ? void 0 : _a.title) || "Untitled dashboard"), identityLine), operation.created_at && /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatDashboardTime(operation.created_at))), /* @__PURE__ */ React.createElement("div", { role: "status", className: `mt-3 rounded-md border px-3 py-2 text-sm ${toneClasses[view.tone]}`, "data-testid": `${testIdPrefix}-receipt-status` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2" }, /* @__PURE__ */ React.createElement("i", { className: `fas ${view.icon} mt-1`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, view.heading), /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, view.body), view.detail && view.detail !== view.body && /* @__PURE__ */ React.createElement("p", { className: "mt-1 break-words opacity-90" }, view.detail)))), (status === "created" || status === "draft_only" || status === "indeterminate") && !hasLinks && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${mutedTextClass}` }, "No link came back that matches this connection's Splunk Web address. Open the Constellation app in Splunk Web to find it."), warnings.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: `mt-2 list-disc space-y-1 pl-5 text-xs ${subtextClass}`, "data-testid": `${testIdPrefix}-receipt-warnings` }, warnings.map((warning, index) => /* @__PURE__ */ React.createElement("li", { key: `${warning.code}-${index}` }, warning.message || `Constellation noted ${warning.code}.`))), operation.check_note && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${subtextClass}` }, operation.check_note), stoppedFollowing && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${subtextClass}` }, "The app is not checking this request right now. Click Check Status to ask Splunk."), requestError && /* @__PURE__ */ React.createElement("p", { role: "alert", className: `mt-2 text-sm ${isDarkTheme ? "text-red-300" : "text-red-700"}` }, requestError), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap items-center gap-2" }, receipt.view_url && /* @__PURE__ */ React.createElement("a", { href: receipt.view_url, target: "_blank", rel: "noopener noreferrer", className: primaryButton, "data-testid": `${testIdPrefix}-open-dashboard` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-external-link-alt", "aria-hidden": "true" }), "Open Dashboard"), receipt.edit_url && /* @__PURE__ */ React.createElement("a", { href: receipt.edit_url, target: "_blank", rel: "noopener noreferrer", className: receipt.view_url ? secondaryButton : primaryButton, "data-testid": `${testIdPrefix}-edit-constellation` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-pen-to-square", "aria-hidden": "true" }), "Edit in Constellation"), showCheck && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: checkStatus, disabled: busy === "check", className: secondaryButton, "data-testid": `${testIdPrefix}-check-status` }, /* @__PURE__ */ React.createElement("i", { className: `fas ${busy === "check" ? "fa-spinner fa-spin" : "fa-rotate"}`, "aria-hidden": "true" }), busy === "check" ? "Checking..." : "Check Status"), operation.can_retry && !operation.missing && /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -1319,6 +1333,7 @@
             setRetrying(true);
             const browseSource = (recovery == null ? void 0 : recovery.focus) === "source" && ((_b2 = (_a2 = operation.brief) == null ? void 0 : _a2.source) == null ? void 0 : _b2.kind) === "index";
             setShowSources(browseSource);
+            setPlanStage((recovery == null ? void 0 : recovery.focus) === "panels" ? "panels" : (recovery == null ? void 0 : recovery.focus) === "source" ? "source" : "review");
             setEditing(!browseSource && (recovery == null ? void 0 : recovery.focus) !== "panels");
           },
           className: secondaryButton,
@@ -1332,7 +1347,7 @@
     const liveProblems = findDashboardBriefProblems(draft);
     const shownProblems = [...liveProblems, ...serverProblems.filter((problem) => !liveProblems.some((live) => live.message === problem.message))];
     const notes = Array.isArray(proposal == null ? void 0 : proposal.notes) ? proposal.notes : [];
-    const canBrowseSources = !editing && !incognitoActive && !!(proposal == null ? void 0 : proposal.binding_key) && draft.source.kind === "index";
+    const canBrowseSources = (integrated || !editing) && !incognitoActive && !!(proposal == null ? void 0 : proposal.binding_key) && draft.source.kind === "index";
     const canInspectSource = !incognitoActive && (proposal == null ? void 0 : proposal.source_inspection_available) && proposal.binding_key && !liveProblems.some(({ field }) => field.startsWith("source") || field.startsWith("time_range"));
     const inspectionKey = JSON.stringify([proposal == null ? void 0 : proposal.binding_key, connectionRevision, payload.source, payload.time_range]);
     const inspectedScope = (inspection == null ? void 0 : inspection.key) === inspectionKey ? inspection.scope : null;
@@ -1345,7 +1360,7 @@
       ...current,
       pages: current.pages.map((page, index) => index === pageIndex ? updater(page) : page)
     }));
-    return /* @__PURE__ */ React.createElement("div", { "data-testid": testIdPrefix, className: `mt-3 rounded-lg border p-4 ${cardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold uppercase tracking-wide ${mutedTextClass}` }, retrying ? "Change the dashboard plan" : "Dashboard plan"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs ${isDarkTheme ? "border-gray-600 text-gray-200" : "border-gray-300 text-gray-700"}` }, (proposal == null ? void 0 : proposal.drafted_by) === "ai" ? "Drafted by the AI model" : "Starter plan"), /* @__PURE__ */ React.createElement(ExampleLink, { step: "create" })), identityLine, (proposal == null ? void 0 : proposal.splunk_web_url) && /* @__PURE__ */ React.createElement("p", { className: `text-xs break-all ${mutedTextClass}` }, "Links open at ", proposal.splunk_web_url, proposal.splunk_web_url_source === "derived" ? " (guessed from the connection)" : "")), ((_b = payload.provenance) == null ? void 0 : _b.label) && /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, payload.provenance.kind === "conversation" ? "Based on this chat" : `Based on ${payload.provenance.label}`)), canBrowseSources && /* @__PURE__ */ React.createElement("div", { className: "mt-3" }, /* @__PURE__ */ React.createElement(
+    const sourcePicker = canBrowseSources && /* @__PURE__ */ React.createElement("div", { className: "mt-3" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -1371,7 +1386,8 @@
         ...{ inputClass, labelClass, subtextClass },
         buttonClass: secondaryButton
       }
-    ))), retrying && ((recovery == null ? void 0 : recovery.message) || ((_c = operation == null ? void 0 : operation.receipt) == null ? void 0 : _c.question)) && /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm ${subtextClass}`, "data-testid": `${testIdPrefix}-repair-note` }, (recovery == null ? void 0 : recovery.message) || operation.receipt.question), (canInspectSource || repairRequestId) && /* @__PURE__ */ React.createElement(
+    )));
+    const inspectionView = (canInspectSource || repairRequestId) && /* @__PURE__ */ React.createElement(
       DashboardSourceInspection,
       {
         key: JSON.stringify([proposal.binding_key, payload.source, payload.time_range, repairRequestId]),
@@ -1384,10 +1400,57 @@
         buttonClass: secondaryButton,
         inspectAvailable: canInspectSource,
         repairRequestId,
-        onApply: (pages) => updateDraft((current) => ({ ...current, pages })),
+        integrated,
+        onApply: (pages) => {
+          updateDraft((current) => ({ ...current, pages }));
+          if (integrated) setPlanStage("panels");
+        },
         onInspectedSearch: (scope) => setInspection({ key: inspectionKey, scope })
       }
-    ), needsReinspection && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${subtextClass}`, role: "status" }, "Inspect the updated search before you create the dashboard."), editing ? /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-3", "data-testid": `${testIdPrefix}-editor` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: fieldId("title"), className: labelClass }, "Title"), /* @__PURE__ */ React.createElement("input", { id: fieldId("title"), type: "text", maxLength: DASHBOARD_LIMITS.title, value: draft.title, onChange: (event) => {
+    );
+    if (integrated) return /* @__PURE__ */ React.createElement(
+      DiscoveryFour.DashboardEditor,
+      {
+        ...{
+          draft,
+          payload,
+          updateDraft,
+          setPage,
+          totalPanels,
+          inspectedScope,
+          needsReinspection,
+          createBlocked,
+          incognitoActive,
+          pendingSource,
+          busy,
+          notes,
+          requestError,
+          testIdPrefix,
+          timeRangeLabel,
+          sourcePicker
+        },
+        limits: DASHBOARD_LIMITS,
+        ranges: DASHBOARD_TIME_RANGE_OPTIONS,
+        identity: identityLine,
+        ai: (proposal == null ? void 0 : proposal.drafted_by) === "ai",
+        example: /* @__PURE__ */ React.createElement(ExampleLink, { step: "create" }),
+        origin: ((_b = payload.provenance) == null ? void 0 : _b.kind) === "conversation" ? "Based on this chat" : (_c = payload.provenance) == null ? void 0 : _c.label,
+        web: (proposal == null ? void 0 : proposal.splunk_web_url) && proposal.splunk_web_url + (proposal.splunk_web_url_source === "derived" ? " (inferred)" : ""),
+        repair: retrying && ((recovery == null ? void 0 : recovery.message) || ((_d = operation == null ? void 0 : operation.receipt) == null ? void 0 : _d.question)),
+        step: planStage,
+        choose: setPlanStage,
+        inspection: inspectionView,
+        problems: shownProblems,
+        create: createDashboard,
+        cancel: () => {
+          if (!retrying) return notify({ dashboard_dismissed: true });
+          setRetrying(false);
+          setEditing(false);
+          setRequestError("");
+        }
+      }
+    );
+    return /* @__PURE__ */ React.createElement("div", { "data-testid": testIdPrefix, className: `mt-3 rounded-lg border p-4 ${cardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold uppercase tracking-wide ${mutedTextClass}` }, retrying ? "Change the dashboard plan" : "Dashboard plan"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs ${isDarkTheme ? "border-gray-600 text-gray-200" : "border-gray-300 text-gray-700"}` }, (proposal == null ? void 0 : proposal.drafted_by) === "ai" ? "Drafted by the AI model" : "Starter plan"), /* @__PURE__ */ React.createElement(ExampleLink, { step: "create" })), identityLine, (proposal == null ? void 0 : proposal.splunk_web_url) && /* @__PURE__ */ React.createElement("p", { className: `text-xs break-all ${mutedTextClass}` }, "Links open at ", proposal.splunk_web_url, proposal.splunk_web_url_source === "derived" ? " (guessed from the connection)" : "")), ((_e = payload.provenance) == null ? void 0 : _e.label) && /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, payload.provenance.kind === "conversation" ? "Based on this chat" : `Based on ${payload.provenance.label}`)), sourcePicker, retrying && ((recovery == null ? void 0 : recovery.message) || ((_f = operation == null ? void 0 : operation.receipt) == null ? void 0 : _f.question)) && /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm ${subtextClass}`, "data-testid": `${testIdPrefix}-repair-note` }, (recovery == null ? void 0 : recovery.message) || operation.receipt.question), inspectionView, needsReinspection && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs ${subtextClass}`, role: "status" }, "Inspect the updated search before you create the dashboard."), editing ? /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-3", "data-testid": `${testIdPrefix}-editor` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: fieldId("title"), className: labelClass }, "Title"), /* @__PURE__ */ React.createElement("input", { id: fieldId("title"), type: "text", maxLength: DASHBOARD_LIMITS.title, value: draft.title, onChange: (event) => {
       const value = event.target.value;
       updateDraft((current) => ({ ...current, title: value }));
     }, className: `mt-1 ${inputClass}` })), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: fieldId("purpose"), className: labelClass }, "Purpose"), /* @__PURE__ */ React.createElement("textarea", { id: fieldId("purpose"), rows: 2, maxLength: DASHBOARD_LIMITS.purpose, value: draft.purpose, onChange: (event) => {
@@ -1531,6 +1594,7 @@
         id: (msg == null ? void 0 : msg.id) || `persisted_${idx}_${Date.now()}`,
         type: messageType,
         content: messageContent,
+        scope_recorded: (msg == null ? void 0 : msg.scope_recorded) === true,
         report_timestamp: reportStamp(msg == null ? void 0 : msg.report_timestamp) || void 0,
         compare_report_timestamp: reportStamp(msg == null ? void 0 : msg.compare_report_timestamp) || void 0,
         timestamp: (msg == null ? void 0 : msg.timestamp) || (/* @__PURE__ */ new Date()).toISOString(),
@@ -1588,9 +1652,9 @@
       };
     });
   };
-  const compactPersistedConversationHistory = (history) => {
-    if (!Array.isArray(history)) return null;
-    return history.slice(-16).filter((entry) => entry && typeof entry === "object").map((entry) => ({
+  const compactPersistedConversationHistory = (history2) => {
+    if (!Array.isArray(history2)) return null;
+    return history2.slice(-16).filter((entry) => entry && typeof entry === "object").map((entry) => ({
       role: typeof entry.role === "string" ? entry.role : "user",
       content: typeof entry.content === "string" ? entry.content : ""
     })).filter((entry) => entry.content);
@@ -3170,9 +3234,14 @@
   function replaySides(sources, row) {
     return sources.flatMap((s, i) => s.window && !s.untyped && (i ? row.later : row.earlier) != null ? [i ? "later" : "earlier"] : []);
   }
-  function SavedActivityDialog({ stamps, initial, request, workspace, close, openReport, ask, dark, button, muted }) {
+  function SavedActivityDialog({ integrated = false, stamps, initial, request, workspace, close, openReport, ask, dark, button, muted }) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
+    const [view, switchView] = React.useState("overview");
+    const changeView = (name) => {
+      switchView(name);
+      if (dialog.current) dialog.current.scrollTop = 0;
+    };
     const [result, setResult] = React.useState(null);
     const [error, setError] = React.useState("");
     const [attempt, retry] = React.useState(0);
@@ -3203,6 +3272,7 @@
       return () => controller.abort();
     }, [a, b, valid, attempt]);
     const read = (next) => {
+      changeView("overview");
       setError("");
       setResult(null);
       setPair(next);
@@ -3220,7 +3290,16 @@
         className: "m-auto w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-xl p-0 shadow-xl text-sm backdrop:bg-black/50 " + (dark ? "bg-gray-800 text-gray-100" : "bg-white text-gray-900")
       },
       /* @__PURE__ */ React.createElement("header", { className: "sticky top-0 z-10 flex items-center gap-3 px-4 py-3 border-b " + (dark ? "bg-gray-800 border-gray-600" : "bg-white border-gray-200") }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("h2", { id: "compare-reports-title", className: "text-lg font-semibold" }, "Compare reports"), /* @__PURE__ */ React.createElement("p", { className: "break-words " + muted }, workspace, " · Saved reports")), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: () => close(pair) }, "Close")),
-      /* @__PURE__ */ React.createElement("div", { className: "p-4 space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, pair.map((stamp, i) => /* @__PURE__ */ React.createElement("label", { key: i, className: "grid gap-1 font-medium min-w-0" }, i ? "Second report" : "First report", /* @__PURE__ */ React.createElement(
+      integrated && result && valid && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.SwitchBar,
+        {
+          label: "Comparison view",
+          current: view,
+          choose: changeView,
+          items: [["overview", "Overview", "grid"], ...result.shared ? [["indexes", "Index evidence", "database"]] : [], ["sources", "Verify sources", "book"]]
+        }
+      ),
+      /* @__PURE__ */ React.createElement("div", { className: "p-4 space-y-4" }, /* @__PURE__ */ React.createElement("div", { hidden: view !== "overview", className: "grid gap-3 sm:grid-cols-2" }, pair.map((stamp, i) => /* @__PURE__ */ React.createElement("label", { key: i, className: "grid gap-1 font-medium min-w-0" }, i ? "Second report" : "First report", /* @__PURE__ */ React.createElement(
         "select",
         {
           "data-testid": "pair-" + i,
@@ -3231,7 +3310,7 @@
         /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose a discovery run"),
         stamp && !stamps.includes(stamp) && /* @__PURE__ */ React.createElement("option", { value: stamp, disabled: true }, "Unavailable"),
         stamps.map((t) => /* @__PURE__ */ React.createElement("option", { key: t, value: t, disabled: t === pair[1 - i] }, chatReportLabel(t)))
-      )))), /* @__PURE__ */ React.createElement("p", { className: muted }, "Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC."), !valid ? /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.") : error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(
+      )))), /* @__PURE__ */ React.createElement("p", { hidden: view !== "overview", className: muted }, "Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC."), view !== "overview" && /* @__PURE__ */ React.createElement("div", { className: "d4-pair-label" }, [a, b].sort().map((stamp, i) => /* @__PURE__ */ React.createElement("span", { key: stamp }, i ? "Later" : "Earlier", " · ", chatReportLabel(stamp))), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => changeView("overview") }, "Change reports")), !valid ? /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.") : error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -3246,7 +3325,7 @@
         ActivityEvidence,
         {
           data: result,
-          ...{ field, control, dark, muted, request },
+          ...{ field, control, dark, muted, request, integrated, view, changeView },
           openReport: (file) => {
             close(pair);
             openReport(file);
@@ -3259,7 +3338,7 @@
       ))
     );
   }
-  function ActivityEvidence({ data, field, control, muted, dark, openReport, ask, request }) {
+  function ActivityEvidence({ data, integrated, view, changeView, field, control, muted, dark, openReport, ask, request }) {
     const { sources, shared, rows } = data;
     const [query, search] = React.useState("");
     const [exact, requireExact] = React.useState(false);
@@ -3269,7 +3348,7 @@
     const records = React.useRef(null);
     React.useLayoutEffect(() => {
       const row = records.current;
-      if (!row) return;
+      if (!row || integrated && view !== "indexes") return;
       const parent = row.closest("dialog");
       const box = parent.getBoundingClientRect();
       const top = box.top + parent.querySelector("header").offsetHeight + 8;
@@ -3280,7 +3359,7 @@
           Math.max(0, box.bottom - top - rect.height - 8)
         );
       }
-    }, [expanded]);
+    }, [expanded, view]);
     const [sort, setSort] = React.useState("activity");
     const delta = (row) => row.earlier == null || row.later == null ? null : row.later - row.earlier;
     const legacy = sources.some((s) => s.untyped);
@@ -3289,19 +3368,24 @@
       events_earlier: legacy ? "Events only earlier" : "Active → quiet",
       events_later: legacy ? "Events only later" : "Quiet → active",
       volume: "Event count changed",
-      same: legacy ? "No change reported" : "Same count",
+      same: "Same count",
+      unknown: "Count change unknown",
       earlier_only: "Earlier only",
       later_only: "Later only"
     };
     const order = Object.keys(names);
     const byState = React.useMemo(() => {
       const groups = Object.fromEntries(order.map((k) => [k, []]));
-      rows.forEach((row) => groups[row.state].push(row));
+      rows.forEach((row) => groups[row.state === "same" && delta(row) === null ? "unknown" : row.state].push(row));
       groups.volume.sort((a, b) => Math.abs(delta(b)) - Math.abs(delta(a)));
       return { all: Object.values(groups).flat(), ...groups };
     }, [rows]);
     const term = query.trim().toLowerCase();
-    const visible = byState[filter].filter((row) => !term || (exact ? row.name.toLowerCase() === term : row.name.toLowerCase().includes(term)));
+    const visible = byState[filter].filter((row) => {
+      if (!term) return true;
+      if (!exact) return row.name.toLowerCase().includes(term);
+      return integrated ? row.name === query.trim() : row.name.toLowerCase() === term;
+    });
     if (sort !== "activity") visible.sort((a, b) => {
       const x = delta(a), y = delta(b);
       if (x == null || y == null) return Number(x == null) - Number(y == null);
@@ -3311,17 +3395,17 @@
     const positive = (shared == null ? void 0 : shared.checked) ? shared.active[0] - byState.events_earlier.length : 0;
     const increases = byState.volume.filter((r) => delta(r) > 0).length;
     const net = byState.volume.reduce((sum, r) => sum + delta(r), 0);
-    const num = (n) => n == null ? "None reported" : n.toLocaleString("en-US");
+    const num = (n) => n == null ? "Count unknown" : n.toLocaleString("en-US");
     const line = dark ? "border-gray-600" : "border-gray-200";
     const tint = dark ? "bg-indigo-950 text-indigo-100" : "bg-indigo-50 text-indigo-950";
     const count = (active, total) => active + " of " + total + " active (" + (100 * active / total).toFixed(2) + "%)";
     const windowLabel2 = (w) => w ? w.map((t) => new Date(1e3 * t).toISOString().slice(0, 19).replace("T", " ")).join(" – ") + " UTC" : "Reported 24 hours · exact bounds unavailable";
-    const describe = (n) => n == null ? "none reported" : num(n) + " " + eventLabel(n);
+    const describe = (n) => n == null ? "count unknown" : num(n) + " " + eventLabel(n);
     const headline = !shared ? "Index activity could not be verified in both reports" : !shared.checked ? "No indexes were checked in both runs" : switches ? switches === 1 ? "One shared index changed activity" : switches + " shared indexes changed activity" : shared.active[0] ? "The same indexes reported events in both checks" : "No shared indexes reported events in either check";
-    return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { role: "status", className: "rounded-xl p-4 space-y-1 " + tint }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold" }, headline), !!(shared == null ? void 0 : shared.checked) && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Of ", shared.checked, " indexes checked twice, ", /* @__PURE__ */ React.createElement("strong", null, shared.active[0], " reported activity earlier and ", shared.active[1], " later."), switches > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, " ", byState.events_earlier.length, " ", legacy ? "reported events only earlier" : "went quiet", " · ", byState.events_later.length, " ", legacy ? "only later" : "became active", ".")), byState.all.slice(0, Math.min(switches, 3)).map((row) => /* @__PURE__ */ React.createElement("p", { key: row.name, className: "break-all font-semibold" }, row.name, " · ", describe(row.earlier), " → ", describe(row.later))), positive > 0 && /* @__PURE__ */ React.createElement("p", null, "Positive counts in both reports · ", positive, " total · ", increases, " up · ", byState.volume.length - increases, " down · ", positive - byState.volume.length, " unchanged.", " ", "Net change across these indexes only · ", /* @__PURE__ */ React.createElement("strong", null, net > 0 ? "+" : "", num(net), " ", eventLabel(net)), ".")), shared && /* @__PURE__ */ React.createElement("p", { "data-testid": "pair-coverage" }, "Coverage · ", shared.only[0], " checked only earlier, ", shared.only[1], " only later.", !!(shared.only[0] + shared.only[1]) && (shared.checked && !switches ? " Any change in the overall rate comes from the set of indexes checked." : " Overall percentages cover different sets of indexes.")), /* @__PURE__ */ React.createElement("p", null, !shared && "Incomplete or inconsistent records prevent a reliable match. ", legacy ? "Older reports lack index types. “None reported” cannot confirm a zero." : "Quiet means zero events observed in that window.", " These snapshots cannot establish a current outage."), overlap && /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "The recorded windows overlap. Some of the same events can contribute to both counts.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, sources.map((s, i) => {
+    return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { hidden: view !== "overview", role: "status", className: "rounded-xl p-4 space-y-1 " + tint }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold" }, headline), !!(shared == null ? void 0 : shared.checked) && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Of ", shared.checked, " indexes checked twice, ", /* @__PURE__ */ React.createElement("strong", null, shared.active[0], " reported activity earlier and ", shared.active[1], " later."), switches > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, " ", byState.events_earlier.length, " ", legacy ? "reported events only earlier" : "went quiet", " · ", byState.events_later.length, " ", legacy ? "only later" : "became active", ".")), byState.all.slice(0, Math.min(switches, 3)).map((row) => /* @__PURE__ */ React.createElement("p", { key: row.name, className: "break-all font-semibold" }, row.name, " · ", describe(row.earlier), " → ", describe(row.later))), positive > 0 && /* @__PURE__ */ React.createElement("p", null, "Positive counts in both reports · ", positive, " total · ", increases, " up · ", byState.volume.length - increases, " down · ", positive - byState.volume.length, " unchanged.", " ", "Net change across these indexes only · ", /* @__PURE__ */ React.createElement("strong", null, net > 0 ? "+" : "", num(net), " ", eventLabel(net)), ".")), shared && /* @__PURE__ */ React.createElement("p", { "data-testid": "pair-coverage" }, "Coverage · ", shared.only[0], " checked only earlier, ", shared.only[1], " only later.", !!(shared.only[0] + shared.only[1]) && (shared.checked && !switches ? " Any change in the overall rate comes from the set of indexes checked." : " Overall percentages cover different sets of indexes.")), /* @__PURE__ */ React.createElement("p", null, !shared && "Incomplete or inconsistent records prevent a reliable match. ", legacy ? "Older reports lack index types. A missing count cannot confirm a zero." : "Quiet means zero events observed in that window.", " These snapshots cannot establish a current outage."), /* @__PURE__ */ React.createElement("p", null, DiscoveryFour.windowRelation(sources)), overlap && /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "The recorded windows overlap. Some of the same events can contribute to both counts.")), integrated && view === "overview" && /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => changeView("sources") }, "How to verify these numbers"), shared && /* @__PURE__ */ React.createElement("button", { className: "d4-button d4-confirm", onClick: () => changeView("indexes") }, "Explore ", rows.length, " indexes")), /* @__PURE__ */ React.createElement("div", { hidden: view === "indexes", className: "grid gap-3 sm:grid-cols-2" }, sources.map((s, i) => {
       var _a, _b;
       return /* @__PURE__ */ React.createElement("section", { key: s.timestamp, className: "border rounded-lg p-3 space-y-1 min-w-0 " + line }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", null, "All checked · ", s.coverage), /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "Shared · ", (shared == null ? void 0 : shared.checked) ? count(shared.active[i], shared.checked) : "No comparison"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Inventory · ", (_a = s.inventory) != null ? _a : "unknown", " indexes　 Readiness · ", (_b = s.readiness) != null ? _b : "unknown"), /* @__PURE__ */ React.createElement("p", { className: muted }, "24-hour volume · ", s.volume_mb == null ? "unknown" : num(s.volume_mb) + " MB"), /* @__PURE__ */ React.createElement("p", { className: muted }, windowLabel2(s.window)), /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link text-left underline", onClick: () => openReport(s.file) }, "Open ", i ? "later" : "earlier", " report"));
-    })), shared && /* @__PURE__ */ React.createElement("section", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold mr-auto" }, "Index evidence"), /* @__PURE__ */ React.createElement(
+    })), shared && /* @__PURE__ */ React.createElement("section", { hidden: integrated && view !== "indexes", className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold mr-auto" }, "Index evidence"), /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "search",
@@ -3344,7 +3428,7 @@
           setPage(0);
         }
       }
-    ), "Exact name"), /* @__PURE__ */ React.createElement(
+    ), "Exact name", integrated && exact && " (case-sensitive)"), /* @__PURE__ */ React.createElement(
       "select",
       {
         "aria-label": "Filter index changes",
@@ -3380,29 +3464,44 @@
         onClick: () => expand(expanded === row.name ? null : row.name)
       },
       expanded === row.name ? "Hide" : "Verify"
-    ), data.context && /* @__PURE__ */ React.createElement("span", { className: "block break-normal text-xs " + muted }, ["New check only", "One replay", "Both replayable"][replaySides(sources, row).length])), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "later_only" ? "Not checked" : num(row.earlier)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, row.state === "earlier_only" ? "Not checked" : num(row.later)), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, names[row.state], delta(row) != null && delta(row) !== 0 && /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, delta(row) > 0 ? "+" : "", num(delta(row)), " ", eventLabel(delta(row))))), expanded === row.name && /* @__PURE__ */ React.createElement("tr", { "data-testid": "pair-records", ref: records }, /* @__PURE__ */ React.createElement("td", { colSpan: 4, className: "rounded-lg p-3 " + tint }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold break-all" }, "Saved records for ", row.name), /* @__PURE__ */ React.createElement("p", null, "Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 mt-2" }, sources.map((s, i) => {
+    ), data.context && /* @__PURE__ */ React.createElement("span", { className: "block break-normal text-xs " + muted }, ["New check only", "One replay", "Both replayable"][replaySides(sources, row).length])), [0, 1].map((i) => {
+      var _a, _b;
+      return /* @__PURE__ */ React.createElement("td", { className: "p-2", key: i }, integrated && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: "d4-cell-title" }, i ? "Later" : "Earlier", ((_a = row.points) == null ? void 0 : _a[i]) == null ? " events" : ""), ((_b = row.points) == null ? void 0 : _b[i]) != null ? num(row.points[i]) + " metric points" : row.state === (i ? "earlier_only" : "later_only") ? "Not checked" : num(i ? row.later : row.earlier));
+    }), /* @__PURE__ */ React.createElement("td", { className: "p-2" }, integrated && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: "d4-cell-title" }, "Change"), row.state === "same" && delta(row) === null ? names.unknown : names[row.state], delta(row) != null && delta(row) !== 0 && /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, delta(row) > 0 ? "+" : "", num(delta(row)), " ", eventLabel(delta(row))))), expanded === row.name && /* @__PURE__ */ React.createElement("tr", { "data-testid": "pair-records", ref: records }, /* @__PURE__ */ React.createElement("td", { colSpan: 4, className: "rounded-lg p-3 " + tint }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold break-all" }, "Saved records for ", row.name), /* @__PURE__ */ React.createElement("p", null, "Only this index is shown. Fields come from the recent_index_activity ledger entry or the freshness summary where marked."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 mt-2" }, sources.map((s, i) => {
+      var _a;
       const record = row.records[i], value = i ? row.later : row.earlier;
-      return /* @__PURE__ */ React.createElement("div", { key: s.file, className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("strong", null, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", { className: "text-xs break-all" }, s.file), /* @__PURE__ */ React.createElement("p", null, windowLabel2(s.window)), !record ? /* @__PURE__ */ React.createElement("p", null, "Not checked. No measurement for this index.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, value == null ? "Listed without recent events. Index type unknown, zero unconfirmed." : value === 0 ? "Checked event index with zero events." : num(value) + " " + eventLabel(value) + " recorded."), /* @__PURE__ */ React.createElement("pre", { className: "whitespace-pre-wrap break-all text-xs" }, JSON.stringify(record, null, 2))));
-    })), data.context && /* @__PURE__ */ React.createElement(ActivityFollowup, { ...{ data, row, control, request, windowLabel: windowLabel2, num, dark } })))))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", className: "mr-auto " + muted }, visible.length ? page * 10 + 1 + "–" + Math.min(page * 10 + 10, visible.length) + " of " + visible.length : "No matches for this filter"), visible.length > 10 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: !page, onClick: () => setPage(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: page * 10 + 10 >= visible.length, onClick: () => setPage(page + 1) }, "Next"))), /* @__PURE__ */ React.createElement("p", { className: muted }, legacy ? "The table shows the event counts each report recorded." : "Only event indexes with a recorded check are compared.", " An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.")), /* @__PURE__ */ React.createElement("details", { className: "rounded-lg border p-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "How to verify the evidence"), /* @__PURE__ */ React.createElement("p", { className: "mt-2" }, "In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement."), sources.map((s) => /* @__PURE__ */ React.createElement("p", { className: "mt-2 break-all", key: s.file }, s.file, " · ", s.complete ? "Activity counts reconciled" : "Activity not verified"))), ask && /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: ask }, "Use both reports in Chat"));
+      return /* @__PURE__ */ React.createElement("div", { key: s.file, className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("strong", null, i ? "Later" : "Earlier", " · ", chatReportLabel(s.timestamp)), /* @__PURE__ */ React.createElement("p", { className: "text-xs break-all" }, s.file), /* @__PURE__ */ React.createElement("p", null, windowLabel2(s.window)), ((_a = row.points) == null ? void 0 : _a[i]) != null ? /* @__PURE__ */ React.createElement("p", null, "Outside the event check. Separate recent_metric_points measurement · ", num(row.points[i]), " points.") : !record ? /* @__PURE__ */ React.createElement("p", null, "Outside the event check. No verified event count.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, value == null ? "Count change unknown. Index type unknown, zero unconfirmed." : value === 0 ? "Checked event index with zero events." : num(value) + " " + eventLabel(value) + " recorded."), /* @__PURE__ */ React.createElement("pre", { className: "whitespace-pre-wrap break-all text-xs" }, JSON.stringify(record, null, 2))));
+    })), data.context && /* @__PURE__ */ React.createElement(ActivityFollowup, { ...{ data, row, control, request, windowLabel: windowLabel2, num, dark } })))))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("span", { role: "status", className: "mr-auto " + muted }, visible.length ? page * 10 + 1 + "–" + Math.min(page * 10 + 10, visible.length) + " of " + visible.length : "No matches for this filter"), visible.length > 10 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: !page, onClick: () => setPage(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { type: "button", className: control, disabled: page * 10 + 10 >= visible.length, onClick: () => setPage(page + 1) }, "Next"))), /* @__PURE__ */ React.createElement("p", { className: muted }, legacy ? "The table shows the event counts each report recorded." : "Only event indexes with a recorded check are compared.", " An index checked on just one side may have been outside the other run’s scope. Separate metric measurements and retained totals do not enter event deltas.")), /* @__PURE__ */ React.createElement(
+      "details",
+      {
+        hidden: integrated && view !== "sources",
+        open: integrated && view === "sources" ? true : void 0,
+        className: "rounded-lg border p-3 " + line
+      },
+      /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer font-semibold" }, "How to verify the evidence"),
+      /* @__PURE__ */ React.createElement("p", { className: "mt-2" }, "In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no event measurement."),
+      sources.map((s) => /* @__PURE__ */ React.createElement("p", { className: "mt-2 break-all", key: s.file }, s.file, " · ", s.complete ? "Activity counts reconciled" : "Activity not verified"))
+    ), ask && /* @__PURE__ */ React.createElement("button", { type: "button", className: control, onClick: ask }, "Use both reports in Chat"));
   }
   function ActivityFollowup({ data, row, control, request, windowLabel: windowLabel2, num, dark }) {
+    var _a;
     const [busy, setBusy] = React.useState(false);
     const [result, update] = React.useState(null);
     const [error, warn] = React.useState("");
     const panel = React.useRef(null);
     const pending = React.useRef(null);
     React.useEffect(() => () => {
-      var _a;
-      return (_a = pending.current) == null ? void 0 : _a.abort();
+      var _a2;
+      return (_a2 = pending.current) == null ? void 0 : _a2.abort();
     }, []);
     React.useLayoutEffect(() => {
-      var _a;
-      if (result || error) (_a = panel.current) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+      var _a2;
+      if (result || error) (_a2 = panel.current) == null ? void 0 : _a2.scrollIntoView({ block: "nearest" });
     }, [result, error]);
     const [first, second] = data.sources;
     const replay = replaySides(data.sources, row);
     const run = async (mode) => {
-      var _a;
+      var _a2;
       if (pending.current) return;
       const ctl = new AbortController();
       pending.current = ctl;
@@ -3419,7 +3518,7 @@
         });
         const reply = await r.json();
         if (ctl.signal.aborted) return;
-        if (r.ok && reply.index === row.name && ((_a = reply.checks) == null ? void 0 : _a.length)) update(reply);
+        if (r.ok && reply.index === row.name && ((_a2 = reply.checks) == null ? void 0 : _a2.length)) update(reply);
         else if ([400, 409, 503].includes(r.status) && typeof reply.detail === "string") warn(reply.detail);
         else throw Error();
       } catch {
@@ -3430,6 +3529,8 @@
       }
     };
     const last = result == null ? void 0 : result.checks.at(-1);
+    const metric = ((_a = row.points) == null ? void 0 : _a[1]) != null;
+    if (metric && !replay.length) return /* @__PURE__ */ React.createElement("p", null, "Use a metric search to check points. Event checks cannot verify metric activity.");
     return /* @__PURE__ */ React.createElement(
       "section",
       {
@@ -3440,13 +3541,14 @@
       /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "Check in Splunk · ", row.name),
       /* @__PURE__ */ React.createElement("p", null, replay.length === 2 ? "Replay starts with the later window. A different or unconfirmed count stops the check." : replay.length ? "Only the " + replay[0] + " count has a verified index type and exact window." : "No exact replay is available. The last 24 hours give a new observation and cannot verify either historical window."),
       /* @__PURE__ */ React.createElement("p", null, "Checks access, then runs a read-only event count on this connection. The saved reports stay unchanged."),
-      /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, !!replay.length && /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: control, onClick: () => run("replay") }, replay.length === 2 ? "Replay both windows" : "Replay " + replay[0] + " window"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: control, onClick: () => run("current") }, "Check last 24 hours")),
+      /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, !!replay.length && /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: control, onClick: () => run("replay") }, replay.length === 2 ? "Replay both windows" : "Replay " + replay[0] + " window"), !metric && /* @__PURE__ */ React.createElement("button", { type: "button", disabled: busy, className: control, onClick: () => run("current") }, "Check last 24 hours")),
       busy && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Checking this index through Splunk MCP…"),
       error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error),
       result && /* @__PURE__ */ React.createElement("div", { role: "status", className: "space-y-2", "data-testid": "followup-receipt" }, /* @__PURE__ */ React.createElement("strong", null, last.state === "current" ? "New observation · separate from saved reports" : last.state === "different" ? "Replay differs from the saved count" : last.state === "unconfirmed" ? "Count unconfirmed · no conclusion" : result.checks.length === 2 ? "Both saved counts reproduced" : "One saved count reproduced"), result.checks.map((c) => /* @__PURE__ */ React.createElement("div", { key: c.side }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, { earlier: "Earlier", later: "Later", current: "Current" }[c.side], " · ", windowLabel2(c.window)), /* @__PURE__ */ React.createElement("p", null, c.expected != null && "Saved " + num(c.expected) + " · ", "Splunk returned ", c.observed == null ? "no confirmed count" : num(c.observed) + " " + eventLabel(c.observed), c.reused && " · Same window reused"))), result.planned > result.checks.length && /* @__PURE__ */ React.createElement("p", null, "Stopped before the earlier window."), last.state === "different" && /* @__PURE__ */ React.createElement("p", null, "Check for late arrivals, retention or changes in visibility. This difference alone cannot explain the cause."), /* @__PURE__ */ React.createElement("p", null, result.searches, " count ", result.searches === 1 ? "search" : "searches", " attempted"), /* @__PURE__ */ React.createElement("code", { className: "block break-all" }, result.query))
     );
   }
   const DiscoveryFour = (() => {
+    const summaryContract = { "version": 1, "fields": { "audience": 100, "purpose": 360, "context": 800 }, "topics": { "inventory": "Inventory and readiness", "activity": "Index activity", "alerts": "Alert configuration", "gaps": "Coverage gaps", "risks": "Recorded risks", "recommendations": "Suggested actions" }, "styles": { "decision": "Decision brief", "handoff": "Shift handoff", "technical": "Engineering review" } };
     function interpret(pair) {
       const unavailable = (reason) => ({ ok: false, reason });
       const incomplete = "The saved index checks are incomplete. Coverage, membership and count changes cannot be verified.";
@@ -3470,6 +3572,7 @@
       }
       for (const r of pair.rows) {
         if (!r || typeof r.name !== "string" || !r.name.trim() || ids.has(r.name) || !Array.isArray(r.records) || r.records.length !== 2 || !matches(r, 0) || !matches(r, 1) || !r.records.some(Boolean)) return unavailable(conflict);
+        if (r.points !== void 0 && (!Array.isArray(r.points) || r.points.length !== 2 || r.points.some((v2, i) => v2 !== null && (!Number.isSafeInteger(v2) || v2 < 0 || r.records[i] !== null || !src[i].window || src[i].untyped)))) return unavailable(conflict);
         ids.add(r.name);
         const known = r.records.map(Boolean), v = [r.earlier, r.later], shared = known.every(Boolean);
         const delta = shared && v.every(Number.isSafeInteger) ? v[1] - v[0] : null;
@@ -3534,11 +3637,13 @@
       return interpret(payload);
     }
     function expectedRecord(workspace, source, row, i) {
+      var _a, _b;
       return {
         workspace,
         index: row.name,
         timestamp: source.timestamp,
         file: source.file,
+        metric_points: (_b = (_a = row.points) == null ? void 0 : _a[i]) != null ? _b : null,
         window: source.window,
         untyped: source.untyped,
         fields: row.records[i],
@@ -3553,6 +3658,7 @@
       return keys.length === Object.keys(right).length && keys.every((k) => Object.hasOwn(right, k) && sameFields(left[k], right[k]));
     }
     function assessRecord(expected, receipt) {
+      var _a, _b;
       if (!receipt || typeof receipt !== "object") return "unavailable";
       if (["workspace", "index"].some((k) => receipt[k] !== expected[k])) return "out_of_scope";
       if (receipt.timestamp !== expected.timestamp)
@@ -3562,10 +3668,16 @@
       if (!sameFields(receipt.window, expected.window)) return "different_window";
       if (expected.revision && expected.revision !== receipt.revision) return "changed";
       if (receipt.state !== expected.state || receipt.untyped !== expected.untyped || receipt.count !== expected.count || !sameFields(receipt.fields, expected.fields)) return "changed";
-      if (receipt.state === "not_checked") return "not_checked";
+      if (((_a = receipt.metric_points) != null ? _a : null) !== ((_b = expected.metric_points) != null ? _b : null)) return "changed";
+      if (receipt.state === "not_checked") return receipt.metric_points != null ? "metric" : "not_checked";
       return receipt.count === null ? "unknown" : "matched";
     }
     function describeIndex(row) {
+      var _a;
+      if ((_a = row.points) == null ? void 0 : _a.some(Number.isSafeInteger)) return [
+        "Separate metric check",
+        "Only one event check included this name. Metric points cannot be compared to event counts. Check series cadence before inferring a gap."
+      ];
       if (!row.shared) return ["Coverage differs", "Only one report checked this name. Creation, removal and event count changes remain unverified."];
       if (row.delta === null) return ["Count change unknown", "At least one saved check has no measured count. A missing count cannot establish zero events or an outage."];
       if (row.delta === 0) return ["Same recorded count", "Both saved windows report the same number of events. Activity between them remains unknown."];
@@ -3589,6 +3701,14 @@
       }
       if (result.length !== plan.length && result.at(-1).state === "matched") return null;
       return result;
+    }
+    function windowRelation(sources) {
+      const [a, b] = sources.map((s) => s.window);
+      if (!a || !b) return "Window comparison unavailable · missing bounds";
+      const seconds = Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+      if (!seconds) return "Adjacent windows";
+      const n = Math.abs(seconds);
+      return (seconds > 0 ? "Overlap" : "Gap") + " · " + Math.floor(n / 3600) + "h " + Math.floor(n % 3600 / 60) + "m " + n % 60 + "s";
     }
     const art = {
       home: "M3 3h18v18H3z M3 9h18 M10 9v12",
@@ -3634,6 +3754,765 @@
     function Mark({ size = 32 }) {
       return /* @__PURE__ */ React.createElement("svg", { width: size, height: size, viewBox: "-17 -17 34 34", fill: "none", "aria-hidden": "true" }, Array.from({ length: 13 }, (_, i) => /* @__PURE__ */ React.createElement("path", { key: i, d: "M5.7 4L15 0", stroke: "currentColor", strokeWidth: "2.7", strokeLinecap: "round", transform: "rotate(" + i * 360 / 13 + ")" })));
     }
+    const destinations = {
+      Overview: ["Explore", "What the latest discovery found and where to look next."],
+      Findings: ["Explore", "Review coverage gaps, investigations and the records behind them."],
+      Investigate: ["Explore", "Trace dependencies and test a question against saved evidence."],
+      Decisions: ["Explore", "Reopen a decision with the report pair and evidence that supported it."],
+      "SPL Library": ["Explore", "Revisit saved searches for this connection and bring them into Chat."],
+      Discovery: ["Library", "Collect a snapshot of this environment and follow the run through each stage."],
+      "Report Library": ["Library", "Read the findings from one run or put two reports side by side."],
+      Summaries: ["Library", "Open an existing summary or start from its underlying report."],
+      "Knowledge Base": ["Library", "Choose which documents, reports and saved searches Chat can draw on."],
+      Dashboards: ["Library", "Turn an investigation into a dashboard you can refine in Splunk."],
+      Modules: ["Tools", "Open a focused workflow with the evidence and permissions available here."],
+      Capabilities: ["Tools", "Choose which optional tools Discovery can use."],
+      Connections: ["Workspace", "Review the current Splunk connection and the tools it offers."],
+      "How it works": ["Tools", "Explore synthetic data, inspect the MCP exchange and reuse the examples."]
+    };
+    function PageHeading({ name, workspaceName, synthetic, children }) {
+      const [section, intro] = destinations[name] || ["Modules", ""];
+      return /* @__PURE__ */ React.createElement("header", { className: "d4-panel-title" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, section, " ", /* @__PURE__ */ React.createElement("span", null, "/"), " ", workspaceName), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, name), children && /* @__PURE__ */ React.createElement("div", { className: "d4-toolbar" }, children)), intro && /* @__PURE__ */ React.createElement("p", null, intro), synthetic && /* @__PURE__ */ React.createElement("small", { className: "d4-example-note" }, "Synthetic workspace · live services are unavailable"));
+    }
+    function ConversationTitle({ source, compare, missing, synthetic }) {
+      const scope = missing ? "Source unavailable" : compare ? "Two saved reports" : source ? "One saved report" : synthetic ? "Choose a saved report" : "Latest + live";
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-chat-title" }, /* @__PURE__ */ React.createElement(I, { n: "chat", size: 21 }), /* @__PURE__ */ React.createElement("h2", { id: "chat-modal-title" }, "Chat"), /* @__PURE__ */ React.createElement("span", { className: missing ? "d4-tag" : "d4-tag d4-good" }, scope));
+    }
+    function ConversationStart({ pair, saved, synthetic, missing, children }) {
+      const title = missing ? "Choose an available report" : pair ? "What changed?" : saved ? "What does this report show?" : synthetic ? "Choose a saved discovery" : "What do you want to investigate?";
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-start" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, /* @__PURE__ */ React.createElement(Mark, null), pair ? "Compare saved discoveries" : saved ? "Explore this discovery report" : synthetic ? "Synthetic example" : "Ask about your Splunk environment"), /* @__PURE__ */ React.createElement("h3", null, title), /* @__PURE__ */ React.createElement("p", null, missing ? "Your previous selection is unavailable on this connection. Select a source to continue." : pair ? "Compare the two saved windows, check coverage and open either source. Live searches are off." : saved ? "Answers cite this report alone. Choose a second run to compare, or change the source to check live data." : synthetic ? "Select a report to work with the example data. Live tools are off." : "Start with a question about Splunk. Use a saved report for a historical answer or keep live tools available to check a finding."), !missing && /* @__PURE__ */ React.createElement("div", { className: "d4-starters" }, children));
+    }
+    function ThemeChoice({ value, label: label2, selected, onPick }) {
+      return /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "settings-theme-option-" + value,
+          "aria-pressed": selected,
+          className: "d4-swatch d4-swatch-" + value,
+          onClick: () => onPick(value)
+        },
+        /* @__PURE__ */ React.createElement("span", { className: "d4-swatch-demo", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", null), /* @__PURE__ */ React.createElement("i", null), /* @__PURE__ */ React.createElement("i", null)),
+        /* @__PURE__ */ React.createElement("span", null, label2, selected && /* @__PURE__ */ React.createElement(I, { n: "tick", size: 16 }))
+      );
+    }
+    function PreferencesMenu({ tabs, active, select }) {
+      const icons = { connections: "sliders", users: "grid", access: "lock", appearance: "spark", troubleshoot: "scan", packages: "cube" };
+      return /* @__PURE__ */ React.createElement("nav", { className: "d4-preferences", "aria-label": "Settings sections" }, tabs.map((tab) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key: tab.id,
+          type: "button",
+          "data-testid": "settings-tab-" + tab.id,
+          "aria-pressed": active === tab.id,
+          onClick: () => select(tab.id)
+        },
+        /* @__PURE__ */ React.createElement(I, { n: icons[tab.id] }),
+        tab.label
+      )));
+    }
+    const fieldTitle = (key) => key.replaceAll("_", " ").trim().replace(/^./, (s) => s.toUpperCase()) || "Unnamed field";
+    const nested = (value) => value !== null && typeof value === "object";
+    const valueLabel = (value) => nested(value) ? countFields(Array.isArray(value) ? value.length : Object.keys(value).length, Array.isArray(value) ? "item" : "field") : JSON.stringify(value);
+    const countFields = (n, unit) => n.toLocaleString() + " " + unit + (n === 1 ? "" : "s");
+    function ReportSections({ value, initial = [], brief }) {
+      const [raw, setRaw] = useState2(false);
+      const [query, setQuery] = useState2("");
+      const [path, visit] = useState2(() => initial.every((k, i) => Object.hasOwn(
+        initial.slice(0, i).reduce((v, p) => v == null ? void 0 : v[p], value) || {},
+        k
+      )) ? initial : []);
+      useEffect2(() => {
+        var _a;
+        if (initial.length) (_a = document.getElementById("d4-field-title")) == null ? void 0 : _a.focus();
+      }, []);
+      const [positions, setPositions] = useState2({});
+      const keys = React.useMemo(() => nested(value) && !Array.isArray(value) ? Object.keys(value) : [], [value]);
+      if (!keys.length) return /* @__PURE__ */ React.createElement("div", { className: "d4-record" }, /* @__PURE__ */ React.createElement("pre", null, JSON.stringify(value, null, 2)));
+      const matches = keys.filter((k) => (k + " " + fieldTitle(k)).toLowerCase().includes(query.trim().toLowerCase()));
+      const current = matches.includes(path[0]) ? path : matches.length ? [matches[0]] : [];
+      const focus = (next) => {
+        visit(next);
+        requestAnimationFrame(() => {
+          var _a;
+          return (_a = document.getElementById("d4-field-title")) == null ? void 0 : _a.focus();
+        });
+      };
+      const branch = JSON.stringify(current);
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-record", "aria-label": "Saved report content" }, (brief == null ? void 0 : brief.length) > 0 && /* @__PURE__ */ React.createElement("section", { className: "d4-evidence-brief", "aria-label": "Evidence brief" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Evidence brief · computed from this file"), brief.map((row) => /* @__PURE__ */ React.createElement("article", { key: row.title }, /* @__PURE__ */ React.createElement("strong", null, row.title), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", null, row.text), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, row.paths.map((path2) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key: path2.join("."),
+          type: "button",
+          className: "d4-link",
+          onClick: () => {
+            setQuery("");
+            setRaw(false);
+            focus(path2);
+          }
+        },
+        fieldTitle(path2.at(-1)),
+        " ",
+        /* @__PURE__ */ React.createElement(I, { n: "right", size: 13 })
+      ))))))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, raw ? "Full JSON" : "Report sections"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => setRaw(!raw) }, /* @__PURE__ */ React.createElement(I, { n: raw ? "layers" : "braces", size: 17 }), raw ? "Browse sections" : "View full JSON")), raw ? /* @__PURE__ */ React.createElement("pre", null, JSON.stringify(value, null, 2)) : /* @__PURE__ */ React.createElement("div", { className: "d4-reader" }, /* @__PURE__ */ React.createElement("nav", { className: "d4-sections", "aria-label": "Report sections" }, /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "search",
+          "aria-label": "Filter section names",
+          placeholder: "Filter section names",
+          value: query,
+          onChange: (e) => setQuery(e.target.value)
+        }
+      ), /* @__PURE__ */ React.createElement("small", { role: "status" }, matches.length, " of ", keys.length, " sections"), /* @__PURE__ */ React.createElement("div", null, matches.map((key) => /* @__PURE__ */ React.createElement("div", { key, className: "d4-record-section" }, /* @__PURE__ */ React.createElement("button", { type: "button", "aria-current": current[0] === key ? "true" : void 0, title: key, onClick: () => focus([key]) }, /* @__PURE__ */ React.createElement("span", null, fieldTitle(key)), /* @__PURE__ */ React.createElement(I, { n: "right", size: 15 })))))), current.length ? /* @__PURE__ */ React.createElement(
+        FieldReader,
+        {
+          key: branch,
+          path: current,
+          go: focus,
+          position: positions[branch],
+          onPosition: (next) => setPositions((old) => ({ ...old, [branch]: next })),
+          value: current.reduce((data, key) => data[key], value)
+        }
+      ) : /* @__PURE__ */ React.createElement("p", null, "No section names match. Clear the filter or search the full JSON.")));
+    }
+    function FieldReader({ path, go, value, position, onPosition }) {
+      const { page = 0, term = "" } = position || {};
+      const turn = (n) => onPosition({ page: n, term });
+      const [raw, showRaw] = useState2(false);
+      const array = Array.isArray(value);
+      const fields = React.useMemo(() => nested(value) ? Object.keys(value) : [], [value]);
+      const needle = term.trim().toLowerCase();
+      const itemName = (v) => array && nested(v) ? [v.title, v.name, v.app, v.index].find((t) => typeof t === "string" && t.length > 0) : null;
+      const matches = needle ? fields.filter((k) => [k, array ? "Item " + (Number(k) + 1) : fieldTitle(k), nested(value[k]) ? itemName(value[k]) || "" : String(value[k])].some((t) => t.toLowerCase().includes(needle))) : fields;
+      const start = 10 * page, end = Math.min(matches.length, start + 10);
+      const name = path.at(-1);
+      const pointer = "/" + path.map((k) => k.replaceAll("~", "~0").replaceAll("/", "~1")).join("/");
+      return /* @__PURE__ */ React.createElement("article", { className: "d4-report-fields" }, path.length > 1 && /* @__PURE__ */ React.createElement("div", { className: "d4-crumbs" }, path.slice(0, -1).map((k, i) => /* @__PURE__ */ React.createElement("button", { type: "button", key: i, onClick: () => go(path.slice(0, i + 1)) }, fieldTitle(k), " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 })))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", { id: "d4-field-title", tabIndex: -1 }, fieldTitle(name)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-pressed": raw, onClick: () => showRaw(!raw) }, /* @__PURE__ */ React.createElement(I, { n: "braces", size: 16 }), raw ? "Read fields" : "Section JSON")), /* @__PURE__ */ React.createElement("code", { className: "d4-pointer" }, pointer), raw || !nested(value) ? /* @__PURE__ */ React.createElement("pre", null, JSON.stringify(value, null, 2)) : !fields.length ? /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "This ", array ? "list" : "object", " is empty in the saved report. No activity conclusion follows from this alone.") : /* @__PURE__ */ React.createElement(React.Fragment, null, fields.length > 10 && /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "search",
+          placeholder: "Filter these fields or values",
+          "aria-label": "Filter these fields or values",
+          value: term,
+          onChange: (e) => onPosition({ term: e.target.value, page: 0 })
+        }
+      ), /* @__PURE__ */ React.createElement("dl", null, matches.slice(start, end).map((k) => {
+        const v = value[k];
+        const label2 = array ? "Item " + (Number(k) + 1) : fieldTitle(k);
+        const preview = itemName(v);
+        return /* @__PURE__ */ React.createElement("div", { key: k }, /* @__PURE__ */ React.createElement("dt", null, label2, /* @__PURE__ */ React.createElement("small", null, array ? "[" + k + "]" : k)), /* @__PURE__ */ React.createElement("dd", null, nested(v) ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", "aria-label": "Open " + label2 + (preview ? " · " + preview : ""), onClick: () => go([...path, k]) }, preview && /* @__PURE__ */ React.createElement("span", null, preview), " ", valueLabel(v), " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 16 })) : /* @__PURE__ */ React.createElement("span", null, valueLabel(v))));
+      })), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-pager" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, matches.length ? start + 1 + "–" + end + " of " + countFields(matches.length, array ? "item" : "field") : "No matches at this level"), matches.length > 10 && /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: !page, onClick: () => turn(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: end >= matches.length, onClick: () => turn(page + 1) }, "Next")))));
+    }
+    function SwitchBar({ label: label2, items, current, choose }) {
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-switchbar", role: "group", "aria-label": label2 }, items.map(([key, title, icon]) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key,
+          type: "button",
+          "aria-pressed": key === current,
+          onClick: () => choose(key)
+        },
+        icon && /* @__PURE__ */ React.createElement(I, { n: icon, size: 16 }),
+        title
+      )));
+    }
+    function ScopeSummary({ app, index, rows, names, activity, pending, clear, filter }) {
+      const unresolved = rows.filter((row) => row.gaps.length).length;
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-scope-summary" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, app || "All applications", " ", /* @__PURE__ */ React.createElement("span", null, " / "), " ", index || "All indexes"), (app || index || filter || pending) && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: clear }, "Clear filters")), pending && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Choose an index to apply your search. Results still use the selection above."), /* @__PURE__ */ React.createElement("div", { className: "d4-scope-totals", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, rows.length), "Matching objects"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, names.length), "Referenced indexes"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, unresolved), "Objects with gaps"), index && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, activity), "Activity at capture")));
+    }
+    function ModalFocus() {
+      const anchor = useRef2(null);
+      const opener = useRef2(document.activeElement);
+      React.useLayoutEffect(() => {
+        const panel = anchor.current.closest("[role=dialog]");
+        if (!panel) return;
+        const previous = opener.current;
+        const controls = () => Array.from(panel.querySelectorAll("button, input, select, textarea, a[href], [tabindex]")).filter((el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+        const keepInside = (e) => {
+          if (e.key !== "Tab" || e.defaultPrevented || e.target.closest("dialog,[role=dialog]") !== panel) return;
+          const items = controls();
+          if (!items.length) {
+            e.preventDefault();
+            return;
+          }
+          const i = items.indexOf(document.activeElement);
+          if (i === -1 || (e.shiftKey ? i === 0 : i === items.length - 1)) {
+            e.preventDefault();
+            items[e.shiftKey ? items.length - 1 : 0].focus();
+          }
+        };
+        panel.addEventListener("keydown", keepInside);
+        if (!panel.contains(document.activeElement)) (controls()[0] || anchor.current).focus({ preventScroll: true });
+        return () => {
+          panel.removeEventListener("keydown", keepInside);
+          if (panel.contains(document.activeElement) && (previous == null ? void 0 : previous.isConnected)) previous.focus({ preventScroll: true });
+        };
+      }, []);
+      return /* @__PURE__ */ React.createElement("span", { ref: anchor, tabIndex: -1, className: "sr-only" });
+    }
+    function PackageList({ request }) {
+      const [attempt, retry] = useState2(0);
+      const [packages, receive] = useState2(null);
+      const [failed, fail] = useState2(false);
+      const [query, search] = useState2("");
+      useEffect2(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        async function read() {
+          fail(false);
+          try {
+            const response = await request("/api/dependencies", { signal });
+            if (!response.ok) throw new Error();
+            const { packages: packages2 } = await response.json();
+            if (!Array.isArray(packages2) || !packages2.every((p) => typeof (p == null ? void 0 : p.name) === "string" && typeof p.version === "string")) throw new Error();
+            if (!signal.aborted) receive(packages2);
+          } catch {
+            if (!signal.aborted) fail(true);
+          }
+        }
+        read();
+        return () => controller.abort();
+      }, [attempt]);
+      const term = query.trim().toLowerCase();
+      const rows = packages == null ? void 0 : packages.filter(({ name, version }) => (name + " " + version).toLowerCase().includes(term));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-packages", "aria-label": "Python dependencies" }, /* @__PURE__ */ React.createElement("h3", null, "Installed Python packages"), /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Versions reported by the Discovery server."), failed ? /* @__PURE__ */ React.createElement("div", { role: "alert" }, "Package information is unavailable. ", /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: "d4-link",
+          onClick: () => retry(attempt + 1)
+        },
+        "Try again"
+      )) : !rows ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Reading installed packages…") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "search",
+          "aria-label": "Filter packages",
+          placeholder: "Search by package or version",
+          value: query,
+          onChange: (e) => search(e.target.value)
+        }
+      ), /* @__PURE__ */ React.createElement("p", { className: "d4-hint", role: "status" }, rows.length, " of ", packages.length, " packages"), rows.length ? /* @__PURE__ */ React.createElement("dl", null, rows.map(({ name, version }) => /* @__PURE__ */ React.createElement("div", { key: name }, /* @__PURE__ */ React.createElement("dt", null, name), /* @__PURE__ */ React.createElement("dd", null, version)))) : /* @__PURE__ */ React.createElement("p", null, term ? "No matching packages." : "No packages were returned.")));
+    }
+    function WorkflowNav({ label: label2, items, current, onSelect, disabled }) {
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-flow", role: "group", "aria-label": label2 }, items.map(([id, name], i) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          key: id,
+          disabled: !!disabled,
+          "aria-pressed": id === current,
+          onClick: () => onSelect(id)
+        },
+        /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true" }, i + 1),
+        name
+      )));
+    }
+    function ConfirmAction({ title, description, confirm: confirm2, onConfirm, onCancel, destructive = false }) {
+      const dialog = useRef2(null);
+      const titleId = React.useId();
+      React.useLayoutEffect(() => {
+        const node = dialog.current;
+        node.showModal();
+        return () => node.close();
+      }, []);
+      return /* @__PURE__ */ React.createElement("dialog", { ref: dialog, "aria-labelledby": titleId, className: "d4-confirmation", onKeyDown: (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+      }, onCancel }, /* @__PURE__ */ React.createElement("h3", { id: titleId }, title), /* @__PURE__ */ React.createElement("div", null, description), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: onCancel }, "Cancel"), /* @__PURE__ */ React.createElement(Action, { primary: true, "data-danger": destructive || void 0, onClick: onConfirm }, confirm2)));
+    }
+    const planSteps = [["brief", "Brief"], ["source", "Source"], ["panels", "Panels"], ["review", "Review"]];
+    function planStep(field = "") {
+      if (/^(source|time_range)/.test(field)) return "source";
+      if (/^(pages|panels)/.test(field)) return "panels";
+      return "brief";
+    }
+    function PanelEditor({ draft, update, setPage, limits, total }) {
+      const change = (page, fn) => setPage(page, (current) => ({ ...current, panels: fn(current.panels) }));
+      const move = (page, from, to) => change(page, (panels) => {
+        const copy = panels.slice();
+        copy.splice(to, 0, ...copy.splice(from, 1));
+        return copy;
+      });
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-panel-editor" }, /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Describe what each panel should show. Constellation chooses the layout. Up to ", limits.panelsPerPage, " panels per page and ", limits.panelsTotal, " in total."), draft.pages.map((page, i) => /* @__PURE__ */ React.createElement("section", { key: i }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("label", null, "Page ", i + 1, " name", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          maxLength: limits.pageName,
+          value: page.name,
+          onChange: (e) => {
+            const name = e.target.value;
+            setPage(i, (p) => ({ ...p, name }));
+          }
+        }
+      )), draft.pages.length > 1 && /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => update((d) => ({
+        ...d,
+        pages: d.pages.filter((_, j) => i !== j)
+      })) }, "Remove page")), page.panels.map((panel, j) => /* @__PURE__ */ React.createElement("div", { key: j, className: "d4-panel-input" }, /* @__PURE__ */ React.createElement("span", null, j + 1), /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "aria-label": "Panel " + (j + 1) + " on page " + (i + 1),
+          maxLength: limits.panel,
+          value: panel,
+          rows: 2,
+          placeholder: "Event arrivals over time",
+          onChange: (e) => {
+            const value = e.target.value;
+            change(i, (items) => items.map((p, n) => n === j ? value : p));
+          }
+        }
+      ), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(Action, { icon: "up", "aria-label": "Move panel " + (j + 1) + " up on page " + (i + 1), disabled: !j, onClick: () => move(i, j, j - 1) }), /* @__PURE__ */ React.createElement(Action, { icon: "down", "aria-label": "Move panel " + (j + 1) + " down on page " + (i + 1), disabled: j === page.panels.length - 1, onClick: () => move(i, j, j + 1) }), /* @__PURE__ */ React.createElement(Action, { icon: "exit", "aria-label": "Remove panel " + (j + 1) + " on page " + (i + 1), onClick: () => change(i, (items) => items.filter((_, n) => j !== n)) })))), /* @__PURE__ */ React.createElement(
+        Action,
+        {
+          icon: "plus",
+          disabled: page.panels.length >= limits.panelsPerPage || total >= limits.panelsTotal,
+          onClick: () => change(i, (items) => [...items, ""])
+        },
+        "Add panel"
+      ))), draft.pages.length < limits.pages && /* @__PURE__ */ React.createElement(
+        Action,
+        {
+          icon: "layers",
+          disabled: total >= limits.panelsTotal,
+          onClick: () => update((d) => ({ ...d, pages: [...d.pages, { name: "Page " + (d.pages.length + 1), panels: [""] }] }))
+        },
+        "Add page"
+      ));
+    }
+    function DashboardEditor({
+      draft,
+      payload,
+      updateDraft,
+      setPage,
+      totalPanels,
+      limits,
+      ranges,
+      identity,
+      origin,
+      example,
+      step,
+      choose,
+      busy,
+      sourcePicker,
+      inspection,
+      inspectedScope,
+      needsReinspection,
+      createBlocked,
+      incognitoActive,
+      pendingSource,
+      problems,
+      notes,
+      requestError,
+      repair,
+      create,
+      cancel,
+      testIdPrefix: id,
+      timeRangeLabel,
+      web,
+      ai
+    }) {
+      var _a;
+      const top = useRef2(null);
+      const isReview = step === "review";
+      const source = (inspectedScope == null ? void 0 : inspectedScope.source) || payload.source;
+      const lastStep = useRef2(step);
+      React.useLayoutEffect(() => {
+        if (lastStep.current === step) return;
+        lastStep.current = step;
+        top.current.focus({ preventScroll: true });
+        top.current.scrollIntoView({ block: "start" });
+      }, [step]);
+      const go = (to) => {
+        if (!pendingSource && !busy) choose(to);
+      };
+      const patch = (fields) => updateDraft((d) => ({ ...d, ...fields }));
+      const changeSource = (fields) => updateDraft((d) => ({ ...d, source: { ...d.source, ...fields } }));
+      const query = draft.source.kind === "spl";
+      const title = payload.title || "Untitled dashboard";
+      const count2 = payload.pages.reduce((sum, p) => sum + p.panels.length, 0);
+      const next = planSteps[planSteps.findIndex(([key]) => key === step) + 1];
+      return /* @__PURE__ */ React.createElement("section", { ref: top, tabIndex: -1, className: "d4-plan", "data-testid": id, "aria-label": "Dashboard plan" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, "Constellation · ", ai ? "AI proposal" : "Starter plan"), example), /* @__PURE__ */ React.createElement("h3", { "data-testid": id + "-title" }, title), /* @__PURE__ */ React.createElement("div", { className: "d4-plan-meta" }, identity, /* @__PURE__ */ React.createElement("span", null, origin)), repair && /* @__PURE__ */ React.createElement("p", { className: "d4-caution", "data-testid": id + "-repair-note" }, repair), /* @__PURE__ */ React.createElement(WorkflowNav, { label: "Dashboard plan sections", current: step, items: planSteps, disabled: busy || pendingSource, onSelect: go }), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!busy, className: "d4-plan-body", "data-testid": id + (isReview ? "-summary" : "-editor") }, step === "brief" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("label", null, "Title", /* @__PURE__ */ React.createElement("input", { value: draft.title, maxLength: limits.title, onChange: (e) => patch({ title: e.target.value }) })), /* @__PURE__ */ React.createElement("label", null, "Purpose", /* @__PURE__ */ React.createElement("textarea", { rows: 2, value: draft.purpose, maxLength: limits.purpose, onChange: (e) => patch({ purpose: e.target.value }) })), /* @__PURE__ */ React.createElement("label", null, "Findings to show · optional, one per line", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          rows: 3,
+          value: draft.findings.join("\n"),
+          onChange: (e) => patch({ findings: e.target.value.split("\n") })
+        }
+      )), /* @__PURE__ */ React.createElement("label", null, "Requirements · optional", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          rows: 2,
+          maxLength: limits.requirements,
+          value: draft.requirements,
+          onChange: (e) => patch({ requirements: e.target.value })
+        }
+      ))), step === "source" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-two" }, /* @__PURE__ */ React.createElement("label", null, "Data", /* @__PURE__ */ React.createElement("select", { "aria-label": "Data", value: draft.source.kind, onChange: (e) => patch({ source: e.target.value === "spl" ? { kind: "spl", query: "" } : { kind: "index", index: "", sourcetype: "" } }) }, /* @__PURE__ */ React.createElement("option", { value: "index" }, "An index"), /* @__PURE__ */ React.createElement("option", { value: "spl" }, "A search"))), /* @__PURE__ */ React.createElement("label", null, "Time range", /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          "aria-label": "Time range",
+          value: draft.time_range.earliest,
+          onChange: (e) => patch({ time_range: { earliest: e.target.value, latest: "now" } })
+        },
+        !ranges.some((r) => r.value === draft.time_range.earliest) && /* @__PURE__ */ React.createElement("option", { value: draft.time_range.earliest }, "Pick a time range"),
+        ranges.map((r) => /* @__PURE__ */ React.createElement("option", { key: r.value, value: r.value }, r.label))
+      ))), query ? /* @__PURE__ */ React.createElement("label", null, "Search", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          rows: 4,
+          className: "font-mono",
+          value: draft.source.query,
+          maxLength: limits.query,
+          onChange: (e) => changeSource({ query: e.target.value })
+        }
+      )) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-two" }, /* @__PURE__ */ React.createElement("label", null, "Index", /* @__PURE__ */ React.createElement("input", { maxLength: 120, value: draft.source.index, onChange: (e) => changeSource({ index: e.target.value }) })), /* @__PURE__ */ React.createElement("label", null, "Sourcetype (optional)", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          maxLength: 200,
+          value: draft.source.sourcetype || "",
+          onChange: (e) => changeSource({ sourcetype: e.target.value })
+        }
+      ))), sourcePicker)), isReview && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-purpose" }, payload.purpose), /* @__PURE__ */ React.createElement("div", { className: "d4-plan-source" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("b", null, inspectedScope ? "Inspected SPL" : query ? "Proposed SPL" : "Index and sourcetype"), /* @__PURE__ */ React.createElement("span", null, timeRangeLabel, " · through now")), query ? /* @__PURE__ */ React.createElement("pre", { "data-testid": id + "-source-query" }, source.query || "No search selected") : /* @__PURE__ */ React.createElement("code", null, source.index || "No index selected", source.sourcetype ? " · " + source.sourcetype : ""))), /* @__PURE__ */ React.createElement("div", { hidden: step === "brief" || !inspection, className: "d4-inspect" }, inspection), step === "panels" && /* @__PURE__ */ React.createElement(PanelEditor, { ...{ draft, setPage, limits }, update: updateDraft, total: totalPanels }), isReview && /* @__PURE__ */ React.createElement("section", { "data-testid": id + "-panel-outline" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h4", null, "Panel outline · ", count2), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => go("panels") }, "Edit panels")), payload.pages.map((page, i) => /* @__PURE__ */ React.createElement("div", { className: "d4-plan-page", key: i }, /* @__PURE__ */ React.createElement("b", null, page.name || "Unnamed page"), /* @__PURE__ */ React.createElement("ol", null, page.panels.map((panel, n) => /* @__PURE__ */ React.createElement("li", { key: n }, /* @__PURE__ */ React.createElement("span", null, n + 1), panel)))))), isReview && ((_a = payload.findings) == null ? void 0 : _a.length) > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", null, "Findings"), /* @__PURE__ */ React.createElement("ul", null, payload.findings.map((f, i) => /* @__PURE__ */ React.createElement("li", { key: i }, f)))), isReview && payload.requirements && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", null, "Requirements"), /* @__PURE__ */ React.createElement("p", null, payload.requirements))), !!problems.length && /* @__PURE__ */ React.createElement("div", { className: "d4-caution", role: "alert", "data-testid": id + "-problems" }, problems.map(({ field, message }, i) => /* @__PURE__ */ React.createElement("button", { type: "button", key: i, disabled: !!busy, onClick: () => go(planStep(field)) }, message, " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 })))), notes.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: "d4-hint", "data-testid": id + "-notes" }, notes.map((n, i) => /* @__PURE__ */ React.createElement("li", { key: i }, n))), pendingSource && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Choose an index or clear the search to continue."), needsReinspection && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Inspect the updated search before creating this dashboard."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": id + "-incognito", className: "d4-caution" }, "Incognito pauses creation because Constellation sends real names to its model."), requestError && /* @__PURE__ */ React.createElement("p", { role: "alert" }, requestError), isReview && /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Create sends this plan to Constellation. Review the saved result there for final adjustments.", web && /* @__PURE__ */ React.createElement(React.Fragment, null, " Links open at ", web, ".")), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-plan-actions" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", disabled: !!busy, "data-testid": id + "-cancel", onClick: cancel }, "Cancel plan"), next ? /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !!busy || pendingSource, onClick: () => go(next[0]) }, "Continue to ", next[1], " ", /* @__PURE__ */ React.createElement(I, { n: "right" })) : /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "grid", "data-testid": id + "-create", disabled: createBlocked, onClick: create }, busy === "create" ? "Sending…" : "Create Dashboard")));
+    }
+    function Directory({ records, fields, kind, placeholder, options, category, children }) {
+      const [query, search] = useState2("");
+      const [filter, pick] = useState2("");
+      const [page, turn] = useState2(0);
+      const term = query.trim().toLowerCase();
+      const matches = records.filter((r) => (!filter || category(r) === filter) && fields(r).join(" ").toLowerCase().includes(term));
+      const current = Math.min(page, Math.max(0, Math.ceil(matches.length / 8) - 1));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-directory" }, /* @__PURE__ */ React.createElement("div", { className: "d4-tools" }, /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "search",
+          value: query,
+          onChange: (e) => {
+            search(e.target.value);
+            turn(0);
+          },
+          "aria-label": "Search " + kind,
+          placeholder
+        }
+      ), /* @__PURE__ */ React.createElement("select", { "aria-label": "Filter " + kind, value: filter, onChange: (e) => {
+        pick(e.target.value);
+        turn(0);
+      } }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All ", kind), options.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, value: v }, v)))), /* @__PURE__ */ React.createElement("p", { className: "d4-hint", role: "status" }, matches.length, " of ", records.length, " ", kind), matches.slice(current * 8, current * 8 + 8).map(children), !matches.length && /* @__PURE__ */ React.createElement("p", null, records.length ? "No matches. Try a different search or filter." : "No " + kind + " yet."), /* @__PURE__ */ React.createElement(Pages, { total: matches.length, page: current, turn, size: 8 }));
+    }
+    function UserDirectory({ editingRef, users, state, currentUser, roles, assignments, initial, create, save, remove, minimum, date: date2 }) {
+      var _a;
+      const [target, select] = useState2(null);
+      const [draft, edit] = useState2(null);
+      const [review, ask] = useState2("");
+      const [busy, wait] = useState2(false);
+      const [error, fail] = useState2("");
+      const heading = useRef2(null);
+      const opener = useRef2(null);
+      const current = (user) => !!user && currentUser && Number(currentUser.id) === Number(user.id);
+      const begin = (user) => {
+        opener.current = document.activeElement;
+        select(user);
+        edit(user ? initial(user) : { username: "", role: "analyst", is_enabled: true, mcp_config_name: "", new_password: "", require_password_reset: true });
+      };
+      const change = (fields) => {
+        fail("");
+        edit({ ...draft, ...fields });
+      };
+      const leave = () => {
+        edit(null);
+        select(null);
+        ask("");
+        fail("");
+      };
+      const editing = !!draft;
+      React.useLayoutEffect(() => {
+        editingRef.current = editing;
+        return () => {
+          editingRef.current = false;
+        };
+      }, [editing]);
+      React.useLayoutEffect(() => {
+        var _a2, _b;
+        if (editing) (_a2 = heading.current) == null ? void 0 : _a2.focus();
+        else (_b = opener.current) == null ? void 0 : _b.focus();
+      }, [editing]);
+      const username = (target == null ? void 0 : target.username) || ((_a = draft == null ? void 0 : draft.username) == null ? void 0 : _a.trim());
+      const confirm2 = async () => {
+        if (busy) return;
+        wait(true);
+        ask("");
+        try {
+          if (review === "delete") await remove(target);
+          else if (target) await save(target, draft);
+          else await create({ ...draft, password: draft.new_password });
+          leave();
+        } catch (e) {
+          fail(e.message || "Could not apply the account change. Check the account and try again.");
+        } finally {
+          wait(false);
+        }
+      };
+      const enabled = (user) => user.is_enabled ? "Enabled" : "Disabled";
+      const changes = draft && [
+        ["Role", target == null ? void 0 : target.role, draft.role],
+        ["MCP connection", (target == null ? void 0 : target.mcp_config_name) || "No default", draft.mcp_config_name || "No default"],
+        ["Account", target && enabled(target), enabled(draft)],
+        ["Password change at sign-in", (target == null ? void 0 : target.require_password_reset) ? "Required" : "Optional", draft.require_password_reset ? "Required" : "Optional"],
+        ...draft.new_password ? [["Password", null, target ? "Replace password" : "Set initial password"]] : []
+      ].filter(([, before, after]) => !target || before !== after);
+      const canReview = !!username && !!(changes == null ? void 0 : changes.length) && (target || (draft == null ? void 0 : draft.new_password)) && (!(draft == null ? void 0 : draft.new_password) || draft.new_password.trim().length >= minimum);
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-admin", "aria-label": "User administration" }, /* @__PURE__ */ React.createElement("div", { hidden: !!draft }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, "Users and roles"), /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "plus", disabled: state.loading, onClick: () => begin(null) }, "Create user")), /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Manage local accounts and their default Splunk connections."), state.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, state.error) : state.loading ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Reading accounts…") : /* @__PURE__ */ React.createElement(
+        Directory,
+        {
+          records: users,
+          kind: "users",
+          placeholder: "Find a name, role or connection",
+          category: enabled,
+          options: ["Enabled", "Disabled"],
+          fields: (u) => [u.username, u.role, u.mcp_config_name]
+        },
+        (user) => /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            className: "d4-user-row",
+            key: user.id,
+            "aria-label": "Edit " + user.username,
+            onClick: () => begin(user)
+          },
+          /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("strong", null, user.username), current(user) && " · You", /* @__PURE__ */ React.createElement("small", null, user.role, " · ", user.mcp_config_name || "No default connection")),
+          /* @__PURE__ */ React.createElement("span", null, enabled(user), /* @__PURE__ */ React.createElement("small", null, user.require_password_reset ? "Password change required" : user.last_login_at ? "Last login " + date2(user.last_login_at) : "Never signed in")),
+          /* @__PURE__ */ React.createElement(I, { n: "right" })
+        )
+      )), draft && /* @__PURE__ */ React.createElement("fieldset", { disabled: busy, className: "d4-user-edit" }, /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: leave }, /* @__PURE__ */ React.createElement(I, { n: "left" }), " All users"), /* @__PURE__ */ React.createElement("h3", { ref: heading, tabIndex: -1 }, target ? username : "Create user", current(target) && " · Your account"), !target && /* @__PURE__ */ React.createElement("label", null, "Username", /* @__PURE__ */ React.createElement("input", { autoComplete: "off", value: draft.username, onChange: (e) => change({ username: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { className: "d4-two" }, /* @__PURE__ */ React.createElement("label", null, "Role", /* @__PURE__ */ React.createElement("select", { "aria-label": "Role", value: draft.role, onChange: (e) => change({ role: e.target.value }) }, roles.map((r) => /* @__PURE__ */ React.createElement("option", { key: r, value: r }, r)))), /* @__PURE__ */ React.createElement("label", null, "Default MCP connection", /* @__PURE__ */ React.createElement("select", { "aria-label": "Default MCP connection", value: draft.mcp_config_name, onChange: (e) => change({ mcp_config_name: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "No default assignment"), draft.mcp_config_name && !assignments.includes(draft.mcp_config_name) && /* @__PURE__ */ React.createElement("option", { value: draft.mcp_config_name }, draft.mcp_config_name, " · unavailable"), assignments.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, value: v }, v))))), /* @__PURE__ */ React.createElement("label", null, target ? "New password (optional)" : "Initial password", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "password",
+          autoComplete: "new-password",
+          value: draft.new_password,
+          onChange: (e) => change({ new_password: e.target.value })
+        }
+      )), /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Minimum ", minimum, " characters. ", target && "Leave blank to keep the current password."), /* @__PURE__ */ React.createElement("label", null, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: draft.is_enabled, onChange: (e) => change({ is_enabled: e.target.checked }) }), " Account enabled"), /* @__PURE__ */ React.createElement("label", null, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: draft.require_password_reset, onChange: (e) => change({ require_password_reset: e.target.checked }) }), " Require a password change at sign-in"), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, target && /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", "data-danger": true, onClick: () => ask("delete") }, "Delete user"), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: leave }, "Cancel"), /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !canReview, onClick: () => ask("save") }, busy ? "Saving…" : "Review account")))), review && /* @__PURE__ */ React.createElement(
+        ConfirmAction,
+        {
+          title: (review === "delete" ? "Delete " : target ? "Update " : "Create ") + username + "?",
+          description: review === "delete" ? "This permanently removes the local account." : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("dl", null, changes.map(([label2, before, after]) => /* @__PURE__ */ React.createElement("div", { key: label2 }, /* @__PURE__ */ React.createElement("dt", null, label2), /* @__PURE__ */ React.createElement("dd", null, target && before && /* @__PURE__ */ React.createElement(React.Fragment, null, before, " → "), after)))), /* @__PURE__ */ React.createElement("p", null, "Confirming applies these account changes immediately.")),
+          confirm: review === "delete" ? "Delete account" : target ? "Save account" : "Create account",
+          destructive: review === "delete",
+          onConfirm: confirm2,
+          onCancel: () => ask("")
+        }
+      ));
+    }
+    function TokenDirectory({ tokens, revoke, remove, date: date2 }) {
+      const [review, ask] = useState2(null);
+      const [busy, wait] = useState2(false);
+      const status = (t) => t.revoked_at ? "Revoked" : t.expires_at && Date.parse(t.expires_at) < Date.now() ? "Expired" : "Not revoked";
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
+        Directory,
+        {
+          records: tokens,
+          kind: "tokens",
+          placeholder: "Find a name, owner or scope",
+          category: status,
+          options: ["Not revoked", "Revoked", "Expired"],
+          fields: (t) => [t.name, t.owner_username, t.token_type, ...t.scopes || []]
+        },
+        (t) => /* @__PURE__ */ React.createElement("details", { key: t.id }, /* @__PURE__ */ React.createElement("summary", null, t.name, " · ", status(t), /* @__PURE__ */ React.createElement("small", null, t.token_type, " · ", t.owner_username || "Service-managed")), /* @__PURE__ */ React.createElement("p", null, (t.scopes || []).join(" · ")), /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Prefix ", t.token_prefix || "hidden", " · Created by ", t.created_by_username || "system", t.created_at && " · " + date2(t.created_at)), /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, t.expires_at ? "Expires " + date2(t.expires_at) : "No expiry", " · ", t.use_count || 0, " uses", t.last_used_at && " · Last used " + date2(t.last_used_at)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, !t.revoked_at && /* @__PURE__ */ React.createElement(Action, { disabled: busy, onClick: () => ask({ t, action: "Revoke" }) }, "Revoke"), /* @__PURE__ */ React.createElement(Action, { disabled: busy, "data-danger": true, onClick: () => ask({ t, action: "Remove" }) }, "Remove")))
+      ), review && /* @__PURE__ */ React.createElement(
+        ConfirmAction,
+        {
+          title: review.action + " " + review.t.name + "?",
+          destructive: true,
+          description: (review.action === "Remove" ? "This deletes the token. " : "") + "Clients using this token will lose access immediately.",
+          confirm: review.action + " token",
+          onCancel: () => ask(null),
+          onConfirm: async () => {
+            wait(true);
+            ask(null);
+            try {
+              await (review.action === "Revoke" ? revoke : remove)(review.t);
+            } finally {
+              wait(false);
+            }
+          }
+        }
+      ));
+    }
+    function ModuleVersions({ records, activate, copy, date: date2 }) {
+      const entries = Object.entries(records);
+      if (!entries.length) return /* @__PURE__ */ React.createElement("p", null, "No local versions yet. Build and test a draft to publish it here.");
+      return /* @__PURE__ */ React.createElement(
+        Directory,
+        {
+          records: entries,
+          kind: "modules",
+          placeholder: "Find a module ID or version",
+          fields: ([id, entry]) => [id, ...Object.keys(entry.versions)],
+          category: ([, entry]) => entry.active ? "Active" : "Disabled",
+          options: ["Active", "Disabled"]
+        },
+        ([id, entry]) => {
+          var _a;
+          return /* @__PURE__ */ React.createElement("details", { key: id }, /* @__PURE__ */ React.createElement("summary", null, id, /* @__PURE__ */ React.createElement("small", null, entry.active ? "Active version " + entry.active : "Disabled", " · ", Object.keys(entry.versions).length, " saved")), Object.entries(entry.versions).reverse().map(([version, record]) => /* @__PURE__ */ React.createElement("div", { key: version, className: "d4-spread d4-version" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, version), version === entry.active && " · Active", /* @__PURE__ */ React.createElement("small", null, "Published ", date2(record.at))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => copy(id, version, record.source) }, "Open as draft"), version === entry.active ? /* @__PURE__ */ React.createElement(Action, { "data-danger": true, onClick: () => activate(id, null, entry.revision) }, "Disable module") : /* @__PURE__ */ React.createElement(Action, { onClick: () => activate(id, version, entry.revision) }, "Activate ", version)))), !!((_a = entry.changes) == null ? void 0 : _a.length) && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Activation history"), entry.changes.slice().reverse().map((c, i) => /* @__PURE__ */ React.createElement("p", { key: i }, date2(c.at), " · ", c.version ? "Activated " + c.version : "Disabled"))));
+        }
+      );
+    }
+    const startingBriefs = {
+      decision: {
+        audience: "Splunk service owner",
+        purpose: "Which issue deserves attention first, and what would justify action?",
+        topics: ["risks", "inventory", "gaps"]
+      },
+      handoff: {
+        audience: "Incoming shift analyst",
+        purpose: "Which signals need a second check before we escalate?",
+        topics: ["activity", "alerts", "gaps"]
+      },
+      technical: {
+        audience: "Splunk engineer",
+        purpose: "Which collection limits could change our interpretation of the results?",
+        topics: ["gaps", "inventory", "activity", "recommendations"]
+      }
+    };
+    function briefPreset(style) {
+      return { version: summaryContract.version, style, ...startingBriefs[style], context: "" };
+    }
+    function validBrief(d) {
+      return (d == null ? void 0 : d.version) === summaryContract.version && typeof d.style === "string" && Object.hasOwn(summaryContract.styles, d.style) && Array.isArray(d.topics) && d.topics.length > 0 && d.topics.length === new Set(d.topics).size && d.topics.every((key) => typeof key === "string" && Object.hasOwn(summaryContract.topics, key)) && Object.entries(summaryContract.fields).every(([key, n]) => typeof d[key] === "string" && d[key].length <= n && (key === "context" || d[key].trim()) && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(d[key]));
+    }
+    function briefFile(name, text, type = "text/plain") {
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1e3);
+    }
+    function SummaryPurpose({ design }) {
+      if (!validBrief(design)) return null;
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-purpose" }, /* @__PURE__ */ React.createElement("strong", null, summaryContract.styles[design.style], " · ", design.audience), /* @__PURE__ */ React.createElement("p", null, design.purpose), design.context.trim() && /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Owner context · unverified"), " ", design.context));
+    }
+    function SummaryDesigner({ stamp, workspace, initial, model, canSave, busy, privateMode, onClose, onBuild, onInspect, onChat, onSave }) {
+      const [design, setDesign] = useState2(() => validBrief(initial == null ? void 0 : initial.design) ? initial.design : briefPreset("decision"));
+      const [result, show] = useState2((initial == null ? void 0 : initial.result) || null);
+      const [pending, wait] = useState2("");
+      const [error, warn] = useState2("");
+      const [tip, notify] = useState2("");
+      const dialog = useRef2(null), importFile = useRef2(null), controller = useRef2(null), preview = useRef2(null);
+      const valid = validBrief(design);
+      const product = result == null ? void 0 : result.summary_product;
+      React.useLayoutEffect(() => {
+        const node = dialog.current;
+        node.showModal();
+        return () => {
+          var _a;
+          (_a = controller.current) == null ? void 0 : _a.abort();
+          node.close();
+        };
+      }, []);
+      const change = (patch) => {
+        setDesign({ ...design, ...patch });
+        show(null);
+        warn("");
+        notify("");
+      };
+      const draft = { design, result };
+      const close = () => onClose(draft);
+      function choose(style) {
+        const preset = briefPreset(style);
+        for (const key of ["audience", "purpose"]) if (design[key] !== startingBriefs[design.style][key]) preset[key] = design[key];
+        if (design.topics.join() !== startingBriefs[design.style].topics.join()) preset.topics = design.topics;
+        change({ ...preset, context: design.context });
+      }
+      async function loadTemplate(e) {
+        var _a;
+        const file = (_a = e.target.files) == null ? void 0 : _a[0];
+        e.target.value = "";
+        if (!file) return;
+        try {
+          if (file.size > 8192) throw Error();
+          const fields = JSON.parse(await file.text());
+          const imported = { ...fields, context: "" };
+          if (Object.keys(fields).sort().join() !== "audience,purpose,style,topics,version" || !validBrief(imported)) throw Error();
+          change(imported);
+          notify("Template loaded. Review it and add context for this run.");
+        } catch {
+          warn("Choose a valid Discovery summary template. It must contain only the audience, purpose, style, topics and version.");
+        }
+      }
+      async function build(mode) {
+        if (!valid || pending) return;
+        wait(mode);
+        warn("");
+        notify("");
+        const call = new AbortController();
+        controller.current = call;
+        try {
+          const value = await onBuild(design, mode, call.signal);
+          if (!call.signal.aborted) {
+            show(value);
+            requestAnimationFrame(() => {
+              var _a, _b;
+              (_a = preview.current) == null ? void 0 : _a.focus({ preventScroll: true });
+              if (dialog.current) dialog.current.scrollTop = Math.max(0, (((_b = preview.current) == null ? void 0 : _b.offsetTop) || 0) - dialog.current.querySelector("header").offsetHeight);
+            });
+          }
+        } catch (e) {
+          if (!call.signal.aborted) warn(e.message || "Could not read this report. Check the connection and try again.");
+        } finally {
+          if (!call.signal.aborted) wait("");
+        }
+      }
+      function download() {
+        const text = [
+          summaryContract.styles[design.style] + " · " + design.audience,
+          workspace + " · " + label(stamp) + " server time",
+          result.report_source,
+          "\nPurpose",
+          design.purpose,
+          ...design.context.trim() ? ["\nOwner context · unverified", design.context] : [],
+          ...product.interpretation ? ["\nModel interpretation · verify independently", product.interpretation + " " + product.cited.map((i) => "[" + i + "]").join(" ")] : [],
+          "\nSaved records",
+          ...product.records.map((r, i) => "[" + (i + 1) + "] " + r.title + " · " + r.text + "\n    " + r.source),
+          "\nNext check",
+          product.check
+        ].join("\n");
+        briefFile("discovery-" + stamp + "-" + design.style + ".txt", text);
+      }
+      return /* @__PURE__ */ React.createElement(
+        "dialog",
+        {
+          className: "d4-confirmation d4-designer",
+          ref: dialog,
+          "aria-labelledby": "d4-brief-title",
+          onCancel: (e) => {
+            e.preventDefault();
+            close();
+          },
+          onKeyDown: (e) => e.stopPropagation()
+        },
+        /* @__PURE__ */ React.createElement("header", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, workspace, " · ", label(stamp), " · server time"), /* @__PURE__ */ React.createElement("h3", { id: "d4-brief-title" }, "Tailor summary")), /* @__PURE__ */ React.createElement(Action, { onClick: close }, "Close")),
+        /* @__PURE__ */ React.createElement("div", { className: "d4-design-columns" }, /* @__PURE__ */ React.createElement("fieldset", { disabled: !!pending, "aria-label": "Summary definition" }, /* @__PURE__ */ React.createElement("div", { className: "d4-formats" }, Object.entries(summaryContract.styles).map(([id, name]) => /* @__PURE__ */ React.createElement("button", { type: "button", key: id, "aria-pressed": design.style === id, onClick: () => choose(id) }, name))), Object.entries(summaryContract.fields).map(([key, max]) => {
+          const props = { value: design[key], maxLength: max, onChange: (e) => change({ [key]: e.target.value }) };
+          return /* @__PURE__ */ React.createElement("label", { key }, { audience: "Who is this for?", purpose: "What decision or question should it address?", context: "Owner context (optional)" }[key], key === "audience" ? /* @__PURE__ */ React.createElement("input", { required: true, ...props }) : /* @__PURE__ */ React.createElement(
+            "textarea",
+            {
+              rows: key === "context" ? 2 : 3,
+              required: key === "purpose",
+              ...props,
+              placeholder: key === "context" ? "Business constraints or assumptions to check. Keep secrets out." : ""
+            }
+          ));
+        }), /* @__PURE__ */ React.createElement("fieldset", null, /* @__PURE__ */ React.createElement("legend", null, "Include in the summary"), /* @__PURE__ */ React.createElement("div", { className: "d4-design-topics" }, Object.entries(summaryContract.topics).map(([key, name]) => /* @__PURE__ */ React.createElement("label", { key }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: design.topics.includes(key), onChange: (e) => change({
+          topics: e.target.checked ? [...design.topics, key] : design.topics.filter((x) => x !== key)
+        }) }), name)))), /* @__PURE__ */ React.createElement("small", null, "Coverage limits always travel with the summary. The first selected topic guides the next check."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => importFile.current.click() }, "Load template"), /* @__PURE__ */ React.createElement("input", { type: "file", hidden: true, ref: importFile, accept: ".json,application/json", "aria-label": "Summary template file", onChange: loadTemplate }), /* @__PURE__ */ React.createElement(Action, { disabled: !valid, onClick: () => {
+          const { context, ...portable } = design;
+          briefFile("discovery-" + design.style + ".json", JSON.stringify(portable, null, 2), "application/json");
+          notify("Template contains your wording and topic choices. Context and report data were left out.");
+        } }, "Download template")), /* @__PURE__ */ React.createElement("small", null, "Templates include audience, purpose, format and topics. Loading one replaces these choices and clears owner context."), tip && /* @__PURE__ */ React.createElement("p", { role: "status" }, tip)), /* @__PURE__ */ React.createElement("section", { className: "d4-design-preview", "aria-label": "Tailored summary", ref: preview, tabIndex: "-1" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, product ? result.report_route === "model" ? "Model interpretation + evidence" : "Evidence only" : "Summary outline"), valid ? /* @__PURE__ */ React.createElement(SummaryPurpose, { design }) : /* @__PURE__ */ React.createElement("p", { role: "alert" }, "Enter an audience and purpose and choose at least one section."), !product && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("ol", null, design.topics.map((k) => /* @__PURE__ */ React.createElement("li", { key: k }, summaryContract.topics[k])), /* @__PURE__ */ React.createElement("li", null, "Coverage limits"), /* @__PURE__ */ React.createElement("li", null, "Next check")), /* @__PURE__ */ React.createElement("p", null, "Build a separate brief from this run. Original files and the Knowledge Base stay unchanged.")), product && /* @__PURE__ */ React.createElement(React.Fragment, null, product.interpretation && /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, "Model interpretation · verify independently"), /* @__PURE__ */ React.createElement("br", null), product.interpretation, " ", product.cited.map((i) => "[" + i + "]").join(" ")), result.report_route === "fallback" && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "A cited interpretation was unavailable. The saved evidence is still available."), product.records.map((r, i) => /* @__PURE__ */ React.createElement("article", { key: i }, /* @__PURE__ */ React.createElement("strong", null, "[", i + 1, "] ", r.title), /* @__PURE__ */ React.createElement("p", null, r.text), r.paths.length > 0 && /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => onInspect(r.paths[0], draft) }, "Inspect ", r.title.toLowerCase(), " ", /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true" }, "↗")))), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, "Next check"), /* @__PURE__ */ React.createElement("br", null), product.check), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: download }, "Download brief"), model && /* @__PURE__ */ React.createElement(Action, { disabled: busy || !!pending, primary: true, onClick: () => onChat(draft) }, "Use in Chat")), /* @__PURE__ */ React.createElement("small", null, "The text download includes context and references. ", model ? "Chat uses this design until you clear it or change reports." : "")), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, !product && /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, primary: true, onClick: () => build("evidence") }, pending === "evidence" ? "Reading…" : "Build from evidence"), model && /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, onClick: () => build("interpret") }, pending === "interpret" ? "Writing…" : (product == null ? void 0 : product.interpretation) ? "Interpret again" : "Interpret with AI")), /* @__PURE__ */ React.createElement("small", null, model ? "AI sends selected excerpts, audience and purpose" + (privateMode ? "" : " and owner context") + " to " + model + ". Provider charges may apply." : "Evidence only · No model available here.", privateMode ? " Incognito keeps optional owner context out of model requests and shared summaries. Keep secrets out of all fields." : ""), canSave && /* @__PURE__ */ React.createElement("div", { className: "d4-design-save" }, /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!pending, onClick: () => onSave(draft) }, "Review shared generation"), /* @__PURE__ */ React.createElement("small", null, "Create the first saved summary for this run with this design and separate operational panels."))))
+      );
+    }
     const { useState: useState2, useRef: useRef2, useEffect: useEffect2, useMemo } = React;
     const number = (n) => n.toLocaleString("en-US");
     const date = (stamp) => stamp.slice(0, 4) + "-" + stamp.slice(4, 6) + "-" + stamp.slice(6, 8);
@@ -3643,7 +4522,10 @@
       if (!Array.isArray(bounds) || bounds.length !== 2 || !bounds.every((t) => Number.isSafeInteger(t) && t >= 0 && t <= 9999999999)) return "Time window unavailable";
       return bounds.map((t) => new Date(t * 1e3).toISOString().replace("T", " ").slice(0, 19)).join(" → ") + " UTC · end exclusive";
     };
-    const count = (row, i) => !row.known[i] ? "Not checked" : row.v[i] === null ? "Count unknown" : number(row.v[i]);
+    const count = (row, i) => {
+      var _a;
+      return !row.known[i] ? ((_a = row.points) == null ? void 0 : _a[i]) != null ? number(row.points[i]) + " metric points" : "Not checked" : row.v[i] === null ? "Count unknown" : number(row.v[i]);
+    };
     const when = ["Earlier", "Later"];
     function Action({ icon, children, primary, ...props }) {
       return /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button" + (primary ? " d4-primary" : ""), ...props }, icon && /* @__PURE__ */ React.createElement(I, { n: icon }), children);
@@ -3674,7 +4556,7 @@
           style: { "--cols": cols }
         },
         rows.map((r) => {
-          if (!r.known[i]) return /* @__PURE__ */ React.createElement("span", { key: r.name, className: "d4-absent", title: r.name + " · Not checked" });
+          if (!r.known[i]) return /* @__PURE__ */ React.createElement("span", { key: r.name, className: "d4-absent", title: r.name + " · " + count(r, i) });
           const title = r.name + " · " + when[i] + " · " + count(r, i) + (r.v[i] !== null ? " events" : "");
           return /* @__PURE__ */ React.createElement(
             "button",
@@ -3723,7 +4605,10 @@
           rows: cells,
           inspect: select
         }
-      ))), grid.length > 169 && /* @__PURE__ */ React.createElement(Pages, { ...{ page: chunk, turn: setChunk }, total: grid.length, size: 169 }), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-spread" }, /* @__PURE__ */ React.createElement("b", null, "Same ", number(total), " indexes"), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].percent, " → ", sharedScope[1].percent), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].count, " → ", sharedScope[1].count, " active")), /* @__PURE__ */ React.createElement("div", { className: "d4-legend" }, [["positive", "Events reported"], ["zero", "Zero"], ["missing", "Unknown"], ["absent", "Not checked"]].map(([k, t]) => /* @__PURE__ */ React.createElement("span", { key: k }, /* @__PURE__ */ React.createElement("i", { className: "d4-" + k }), t)))), /* @__PURE__ */ React.createElement("section", { className: "d4-focus", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, !current.shared ? "Coverage differs" : current.delta === null ? "Missing event count" : "Measured counts"), /* @__PURE__ */ React.createElement("h2", null, current.name), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-columns" }, when.map((t, i) => /* @__PURE__ */ React.createElement("div", { key: t }, /* @__PURE__ */ React.createElement("small", null, t, " · events"), /* @__PURE__ */ React.createElement("strong", null, count(current, i))))), /* @__PURE__ */ React.createElement("h3", null, heading), /* @__PURE__ */ React.createElement("p", null, explanation), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: inspect }, "Inspect saved records ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: review }, /* @__PURE__ */ React.createElement(I, { n: "share" }), " Prepare handoff"))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-meta" }, /* @__PURE__ */ React.createElement("span", null, sources.every((s) => s.window) ? "Two saved 24-hour windows" : "Reported 24 hours · exact times incomplete", sources.some((s) => s.untyped) ? " · index types unverified" : "", data.overlap ? " · overlapping windows" : ""), /* @__PURE__ */ React.createElement("a", { href: "#d4-indexes" }, "Compare all counts ↓")), /* @__PURE__ */ React.createElement(Prompt, { name: current.name, ask }), /* @__PURE__ */ React.createElement("section", { id: "d4-indexes", className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Index records · ", number(visible.length)), /* @__PURE__ */ React.createElement("input", { type: "search", "aria-label": "Find an index", placeholder: "Find an index", value: query, onChange: (e) => {
+      ))), grid.length > 169 && /* @__PURE__ */ React.createElement(Pages, { ...{ page: chunk, turn: setChunk }, total: grid.length, size: 169 }), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-spread" }, /* @__PURE__ */ React.createElement("b", null, "Same ", number(total), " indexes"), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].percent, " → ", sharedScope[1].percent), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].count, " → ", sharedScope[1].count, " active")), /* @__PURE__ */ React.createElement("div", { className: "d4-legend" }, [["positive", "Events reported"], ["zero", "Zero"], ["missing", "Unknown"], ["absent", "Not checked"]].map(([k, t]) => /* @__PURE__ */ React.createElement("span", { key: k }, /* @__PURE__ */ React.createElement("i", { className: "d4-" + k }), t)))), /* @__PURE__ */ React.createElement("section", { className: "d4-focus", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, !current.shared ? "Coverage differs" : current.delta === null ? "Missing event count" : "Measured counts"), /* @__PURE__ */ React.createElement("h2", null, current.name), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-columns" }, when.map((t, i) => {
+        var _a;
+        return /* @__PURE__ */ React.createElement("div", { key: t }, /* @__PURE__ */ React.createElement("small", null, t, " · ", ((_a = current.points) == null ? void 0 : _a[i]) != null ? "separate check" : "events"), /* @__PURE__ */ React.createElement("strong", null, count(current, i)));
+      })), /* @__PURE__ */ React.createElement("h3", null, heading), /* @__PURE__ */ React.createElement("p", null, explanation), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: inspect }, "Inspect saved records ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: review }, /* @__PURE__ */ React.createElement(I, { n: "share" }), " Prepare handoff"))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-meta" }, /* @__PURE__ */ React.createElement("span", null, sources.every((s) => s.window) ? "Two saved 24-hour windows" : "Reported 24 hours · exact times incomplete", sources.some((s) => s.untyped) ? " · index types unverified" : "", " · " + windowRelation(sources)), /* @__PURE__ */ React.createElement("a", { href: "#d4-indexes" }, "Compare all counts ↓")), /* @__PURE__ */ React.createElement(Prompt, { name: current.name, ask }), /* @__PURE__ */ React.createElement("section", { id: "d4-indexes", className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Index records · ", number(visible.length)), /* @__PURE__ */ React.createElement("input", { type: "search", "aria-label": "Find an index", placeholder: "Find an index", value: query, onChange: (e) => {
         search(e.target.value);
         turn(0);
       } }), /* @__PURE__ */ React.createElement("select", { "aria-label": "Filter indexes", value: filter, onChange: (e) => {
@@ -3818,9 +4703,8 @@
         }
       )), /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: !query.trim() || (result == null ? void 0 : result.busy) }, "Search")), /* @__PURE__ */ React.createElement("small", { role: "status" }, (result == null ? void 0 : result.busy) ? "Searching…" : (result == null ? void 0 : result.error) || (!result ? "Search this host’s Knowledge Base without sending a Chat message." : result.files.length ? "Related files from up to six passages. Open a report to verify it." : "No registered report in the top matches.")), (_a = result == null ? void 0 : result.files) == null ? void 0 : _a.map((name) => /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", key: name, onClick: () => open(name) }, name, /* @__PURE__ */ React.createElement(I, { n: "out" }))));
     }
-    function LiveCheck({ context, claims, workspace, workspaceName, request }) {
-      var _a, _b;
-      const [result, show] = useState2(null);
+    function LiveCheck({ context, claims, workspace, workspaceName, request, result, show }) {
+      var _a, _b, _c;
       const planned = claims.filter((c) => Number.isSafeInteger(c.count) && !c.untyped && c.window);
       async function replay() {
         show({ busy: true });
@@ -3836,23 +4720,42 @@
           }
           const checks = assessReplay(claims, await r.json());
           if (!checks || workspace !== claims[0].workspace) throw Error();
-          show({ checks });
+          show({ checks, at: (/* @__PURE__ */ new Date()).toISOString() });
         } catch {
           show({ error: "No matching reply. Check Splunk before trying again." });
         }
       }
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Live verification · ", workspaceName), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Can Splunk reproduce these counts?"), !!planned.length && /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: result == null ? void 0 : result.busy, onClick: replay }, (result == null ? void 0 : result.busy) ? "Checking Splunk…" : "Recheck in Splunk")), /* @__PURE__ */ React.createElement("p", null, planned.length ? "Run up to " + planned.length + " read-only count " + (planned.length === 1 ? "search" : "searches") + " for " + claims[0].index + " using the original UTC windows, latest first. A difference or incomplete reply stops the check." : "No measured event count with an exact search window is available to replay."), planned.length === 1 && /* @__PURE__ */ React.createElement("p", null, "Only the ", when[claims.indexOf(planned[0])].toLowerCase(), " count can be checked."), /* @__PURE__ */ React.createElement("div", { role: "status" }, (result == null ? void 0 : result.error) && /* @__PURE__ */ React.createElement("p", null, result.error), (_a = result == null ? void 0 : result.checks) == null ? void 0 : _a.map((v) => /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-profile", key: v.i }, /* @__PURE__ */ React.createElement("b", null, when[v.i], " · ", v.state === "matched" ? "Count matches" : v.state === "different" ? "Count differs" : "Count unconfirmed"), /* @__PURE__ */ React.createElement("p", null, "Saved ", number(claims[v.i].count), " · Splunk ", v.observed === null ? "unconfirmed" : number(v.observed), " · ", windowLabel2(v.window)))), ((_b = result == null ? void 0 : result.checks) == null ? void 0 : _b.length) < planned.length && /* @__PURE__ */ React.createElement("p", null, "The earlier window was not run.")), /* @__PURE__ */ React.createElement("small", null, "Retention, late arrivals and permissions can change the result. Live checks stay separate from your saved assessments."));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Live verification · ", workspaceName), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Can Splunk reproduce these counts?"), !!planned.length && /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: result == null ? void 0 : result.busy, onClick: replay }, (result == null ? void 0 : result.busy) ? "Checking Splunk…" : "Recheck in Splunk")), /* @__PURE__ */ React.createElement("p", null, planned.length ? "Run up to " + planned.length + " read-only count " + (planned.length === 1 ? "search" : "searches") + " for " + claims[0].index + " using the original UTC windows, latest first. A difference or incomplete reply stops the check." : "No measured event count with an exact search window is available to replay."), planned.length === 1 && /* @__PURE__ */ React.createElement("p", null, "Only the ", when[claims.indexOf(planned[0])].toLowerCase(), " count can be checked."), ((_a = result == null ? void 0 : result.checks) == null ? void 0 : _a.some((v) => v.state === "different")) && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "d4-disagreement" }, "Live count differs. The handoff includes both observations. Investigate the difference before relying on this count."), /* @__PURE__ */ React.createElement("div", { role: "status" }, (result == null ? void 0 : result.error) && /* @__PURE__ */ React.createElement("p", null, result.error), (_b = result == null ? void 0 : result.checks) == null ? void 0 : _b.map((v) => /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-profile", key: v.i }, /* @__PURE__ */ React.createElement("b", null, when[v.i], " · ", v.state === "matched" ? "Count matches" : v.state === "different" ? "Count differs" : "Count unconfirmed"), /* @__PURE__ */ React.createElement("p", null, "Saved ", number(claims[v.i].count), " · Splunk ", v.observed === null ? "unconfirmed" : number(v.observed), " · ", windowLabel2(v.window)))), ((_c = result == null ? void 0 : result.checks) == null ? void 0 : _c.length) < planned.length && /* @__PURE__ */ React.createElement("p", null, "The earlier window was not run.")), /* @__PURE__ */ React.createElement("small", null, "Retention, late arrivals and permissions can change the result. Live checks stay separate from your saved assessments."));
     }
     function DashboardStart({ actions: actions2, request }) {
-      var _a, _b;
+      var _a, _b, _c, _d;
       const { dashboardView: view } = actions2;
       const ready = actions2.canAuthor && ((_a = view.data) == null ? void 0 : _a.can_inspect) && view.data.binding_key;
-      const checking = ["idle", "loading"].includes(view.status);
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, actions2.dashboardSummary), /* @__PURE__ */ React.createElement(Action, { disabled: view.status === "loading", onClick: () => actions2.refreshDashboard({ refresh: true }) }, "Check authoring")), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Start from a report or ask Chat to plan a dashboard. Review the source and panel searches before creating anything." : checking ? "Checking the current connection…" : ((_b = view.data) == null ? void 0 : _b.blocked_reason) || "Check tools and privacy settings before starting a plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), !actions2.canAuthor && !checking && /* @__PURE__ */ React.createElement(Action, { disabled: actions2.busy, onClick: () => actions2.draftDashboard(
+      const checking = ["idle", "loading"].includes(view.status) || ((_c = (_b = view.data) == null ? void 0 : _b.support) == null ? void 0 : _c.state) === "checking";
+      const [pending, setPending] = useState2(null);
+      const draftDashboard = (prompt) => actions2.hasChatDraft ? setPending(prompt) : actions2.draftDashboard(prompt);
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, pending && /* @__PURE__ */ React.createElement(
+        ConfirmAction,
+        {
+          title: "Change the Chat draft?",
+          description: "This replaces any unsent text and switches the source to Latest + live. You can edit the question before sending.",
+          confirm: "Replace draft",
+          onCancel: () => setPending(null),
+          onConfirm: () => {
+            setPending(null);
+            actions2.draftDashboard(pending);
+          }
+        }
+      ), /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, actions2.dashboardSummary), /* @__PURE__ */ React.createElement(Action, { disabled: view.status === "loading", onClick: () => actions2.refreshDashboard({ refresh: true }) }, "Check authoring")), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Start from a report or ask Chat to plan a dashboard. Check the source and panel outline before creating anything." : checking ? "Checking the current connection…" : ((_d = view.data) == null ? void 0 : _d.blocked_reason) || "Check tools and privacy settings before starting a plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, actions2.canAuthor && /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "chat", disabled: actions2.busy, onClick: () => draftDashboard(
+        "Plan a one-page Constellation dashboard with four complementary panels. Ask about my source, time range and question before choosing the panels."
+      ) }, "Plan in Chat"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), !actions2.canAuthor && !checking && /* @__PURE__ */ React.createElement(Action, { disabled: actions2.busy, onClick: () => draftDashboard(
         "Help me design a Splunk dashboard using panel SPL only. Ask me for the source and time range first."
-      ) }, "Draft panel SPL in Chat"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗"))), ready && /* @__PURE__ */ React.createElement(InspectIndex, { key: ready, binding: ready, ...{ actions: actions2, request } }));
+      ) }, "Draft panel SPL in Chat"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗"))), ready && /* @__PURE__ */ React.createElement(InspectIndex, { key: ready, binding: ready, ...{ actions: actions2, request, draftDashboard } }), actions2.dashboardHistory.status === "success" && actions2.dashboardHistory.items.length > 0 && /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section d4-recent-plans" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Your recent requests"), /* @__PURE__ */ React.createElement("h2", null, "Continue in Splunk"), actions2.dashboardHistory.items.map((op) => {
+        var _a2, _b2, _c2;
+        return /* @__PURE__ */ React.createElement("section", { key: op.request_id }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("b", null, op.title || "Untitled dashboard"), /* @__PURE__ */ React.createElement("span", null, actions2.dashboardLabel(op))), /* @__PURE__ */ React.createElement("p", null, [op.connection_label, op.splunk_user, actions2.dashboardTime(op.created_at)].filter(Boolean).join(" · ")), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, ((_a2 = op.receipt) == null ? void 0 : _a2.view_url) && /* @__PURE__ */ React.createElement("a", { href: op.receipt.view_url, target: "_blank", rel: "noopener noreferrer" }, "Open Dashboard ↗"), ((_b2 = op.receipt) == null ? void 0 : _b2.edit_url) && /* @__PURE__ */ React.createElement("a", { href: op.receipt.edit_url, target: "_blank", rel: "noopener noreferrer" }, "Edit in Constellation ↗")), ((_c2 = op.recovery) == null ? void 0 : _c2.message) && /* @__PURE__ */ React.createElement("p", null, op.recovery.message), actions2.dashboardLinks(op));
+      })));
     }
-    function InspectIndex({ binding, actions: actions2, request }) {
+    function InspectIndex({ binding, actions: actions2, request, draftDashboard }) {
       const [index, pick] = useState2("");
       const [earliest, range] = useState2("-1h");
       const [options, list] = useState2([]);
@@ -3891,7 +4794,7 @@
       } })), /* @__PURE__ */ React.createElement("datalist", { id: "d4-index-options" }, options.map((name) => /* @__PURE__ */ React.createElement("option", { key: name, value: name }))), /* @__PURE__ */ React.createElement(Action, { onClick: () => inspect(true) }, "List indexes"), /* @__PURE__ */ React.createElement("label", null, "Window", /* @__PURE__ */ React.createElement("select", { value: earliest, onChange: (e) => {
         range(e.target.value);
         show(null);
-      } }, ["-15m", "-1h", "-24h", "-7d"].map((t) => /* @__PURE__ */ React.createElement("option", { key: t, value: t }, "Last ", t.slice(1))))), /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!(result == null ? void 0 : result.busy), primary: true, onClick: () => inspect(false) }, "Inspect source")), /* @__PURE__ */ React.createElement("div", { role: "status" }, (result == null ? void 0 : result.busy) ? "Checking Splunk…" : result == null ? void 0 : result.note, (result == null ? void 0 : result.sample) && /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-profile" }, /* @__PURE__ */ React.createElement("b", null, index, " · last ", earliest.slice(1), " · ", result.sample.rows, " sampled rows · ", result.sample.completion, " sample"), /* @__PURE__ */ React.createElement("p", null, result.fields.join(", ") || "No field names confirmed."), /* @__PURE__ */ React.createElement(Action, { icon: "chat", disabled: actions2.busy, onClick: () => actions2.draftDashboard(
+      } }, ["-15m", "-1h", "-24h", "-7d"].map((t) => /* @__PURE__ */ React.createElement("option", { key: t, value: t }, "Last ", t.slice(1))))), /* @__PURE__ */ React.createElement(Action, { disabled: !valid || !!(result == null ? void 0 : result.busy), primary: true, onClick: () => inspect(false) }, "Inspect source")), /* @__PURE__ */ React.createElement("div", { role: "status" }, (result == null ? void 0 : result.busy) ? "Checking Splunk…" : result == null ? void 0 : result.note, (result == null ? void 0 : result.sample) && /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-profile" }, /* @__PURE__ */ React.createElement("b", null, index, " · last ", earliest.slice(1), " · ", result.sample.rows, " sampled rows · ", result.sample.completion, " sample"), /* @__PURE__ */ React.createElement("p", null, result.fields.join(", ") || "No field names confirmed."), /* @__PURE__ */ React.createElement(Action, { icon: "chat", disabled: actions2.busy, onClick: () => draftDashboard(
         "Plan a Constellation dashboard for index=" + index + " over the last " + earliest.slice(1) + ". Inspect this source and propose panels supported by its fields."
       ) }, "Draft request in Chat"))));
     }
@@ -3905,16 +4808,38 @@
       incomplete: "Incomplete ledger",
       different_window: "Window mismatch",
       changed: "Saved record changed",
+      metric: "Metric points match · outside event check",
       not_checked: "Outside this check",
       unknown: "Entry matches · count unknown"
     };
     const judgment = ["Supported", "Incomplete", "Contradicted"];
     const actions = ["Keep monitoring", "Pause pending verification", "Escalate for review"];
     const openCheck = "Confirm the index type, search access and exact windows. Recheck the original windows if retained data permits. A current count cannot fill a historical gap.";
-    function handoffText({ claims, audit, workspaceName, synthetic, row, decision, note, link }) {
+    function observationsForShift(claims, live, references) {
+      const checks = (live == null ? void 0 : live.checks) || [];
+      const lines = claims.map((claim, i) => {
+        const check = checks.find((v) => v.i === i);
+        const result = check ? (check.state === "different" ? "COUNT DIFFERS" : check.state === "matched" ? "Count matches" : "Count unconfirmed") + " · saved " + number(claim.count) + " · Splunk " + (check.observed === null ? "unknown" : number(check.observed)) + " · " + windowLabel2(check.window) : !Number.isSafeInteger(claim.count) || claim.untyped || !claim.window ? "Unavailable for this record" : (live == null ? void 0 : live.busy) ? "In progress" : (live == null ? void 0 : live.error) ? "Unconfirmed · " + live.error : "Not run";
+        return when[i] + " live · " + result;
+      });
+      if (live == null ? void 0 : live.at) lines.push("Replay received · " + live.at);
+      if (live == null ? void 0 : live.previousConflict) lines.push("Previous conflict · " + live.previousConflict);
+      references.forEach((ref, i) => {
+        const views = ref == null ? void 0 : ref.views;
+        const label2 = !ref ? "Not reviewed" : ref.busy ? "Opening…" : ref.error || (ref.state === "unavailable" ? "Unavailable" : number(ref.matches.length + (ref.omitted || 0)) + " static matches · " + ref.state + (views ? " · " + number(views.inspected) + " of " + number(views.listed) + " views inspected" : "") + (ref.searches_truncated ? " · search inventory truncated" : "") + (ref.matches.length ? " · examples " + ref.matches.slice(0, 3).map((m) => (m.app + "/" + m.name).slice(0, 140)).join(", ") : ""));
+        lines.push(when[i] + " dependencies · " + label2);
+      });
+      return lines.join("\n");
+    }
+    function handoffText({ claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next }) {
       return [
         "Discovery 4.0 · " + (synthetic ? "Synthetic example" : "Saved reports") + " · " + workspaceName,
-        "Question · Did the recorded event count change for " + row.name + "?",
+        "Question · " + (question.trim() || "Did the recorded event count change for " + row.name + "?"),
+        "Index · " + row.name,
+        windowRelation(claims),
+        observations,
+        ...prior && prior !== observations ? ["Prior analyst observations · recheck independently", prior] : [],
+        "Static matches identify possible consumers. Execution and the original caller’s permissions remain unverified.",
         "Decision · " + (decision || "Unassessed"),
         "Analyst note · " + (note || "None"),
         "Comparison · " + describeIndex(row).join(". "),
@@ -3924,16 +4849,19 @@
           return [
             when[i] + " · " + count(row, i) + (row.v[i] === null ? "" : " events"),
             "Requested · " + claim.file + " · " + claim.index + " · " + windowLabel2(claim.window),
-            "Saved fields · " + JSON.stringify(claim.fields),
+            "Saved fields · " + JSON.stringify(savedFields(claim)),
             "Returned · " + ((check == null ? void 0 : check.returned) || "No response recorded"),
             "Recheck · " + outcomes[(check == null ? void 0 : check.state) || "waiting"] + " · attempts " + (check.attempts || 0),
             "Analyst assessment · " + ((check == null ? void 0 : check.rating) || "Unassessed"),
             ""
           ];
         }),
-        "Next check · " + openCheck,
+        "Next check · " + next,
         ...link ? ["", "Reopen independently on this preview while it is running", link] : []
       ].join("\n");
+    }
+    function savedFields(claim) {
+      return claim.metric_points != null ? { recent_metric_points: { [claim.index]: claim.metric_points } } : claim.fields;
     }
     function Claim({ claim, row, i, audit, patch, request, open, workspaceName }) {
       const check = audit[i] || {};
@@ -3969,13 +4897,14 @@
           payload.file,
           payload.index,
           windowLabel2(payload.window),
-          payload.state === "present" ? Number.isSafeInteger(payload.count) ? number(payload.count) + " events" : "Count unknown" : payload.state
+          result === "metric" ? number(payload.metric_points) + " metric points" : payload.state === "present" ? Number.isSafeInteger(payload.count) ? number(payload.count) + " events" : "Count unknown" : payload.state
         ].join(" · ");
         patch(i, { state: result, returned });
       }
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, count(row, i), row.v[i] !== null ? " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, claim.fields ? JSON.stringify(claim.fields, null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(claim.file) }, claim.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", disabled: busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement("select", { value: check.rating || "", disabled: busy, onChange: (e) => patch(i, { rating: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Your assessment…"), judgment.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, disabled: v === "Supported" && state !== "matched" }, v)))), /* @__PURE__ */ React.createElement("small", null, "Support requires a matching numeric count. A recheck clears this assessment."));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, count(row, i), row.v[i] !== null ? " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, savedFields(claim) ? JSON.stringify(savedFields(claim), null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(claim.file) }, claim.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", disabled: busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement("select", { value: check.rating || "", disabled: busy, onChange: (e) => patch(i, { rating: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Your assessment…"), judgment.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, disabled: v === "Supported" && state !== "matched" }, v)))), /* @__PURE__ */ React.createElement("small", null, "Support requires a matching numeric count. A recheck clears this assessment."));
     }
-    function Review({ sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context }) {
+    function Review({ onEditing, sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context, question, setQuestion, references }) {
+      var _a, _b;
       const [audit, setAudit] = useState2([{}, {}]);
       const [decision, decide] = useState2("");
       const [note, write] = useState2("");
@@ -3987,12 +4916,25 @@
       const params = new URLSearchParams(sources.map((s) => ["run", s.timestamp]));
       params.set("index", row.name);
       const link = synthetic ? location.origin + "/?ui=4#review?" + params : "";
-      const text = handoffText({ claims, audit, workspaceName, synthetic, row, decision, note, link });
+      const [live, setLive] = useState2(null);
+      const [prior, setPrior] = useState2("");
+      const observations = observationsForShift(claims, live, references);
+      const difference = (_a = live == null ? void 0 : live.checks) == null ? void 0 : _a.some((v) => v.state === "different");
+      const unsettled = difference || (live == null ? void 0 : live.previousConflict) || prior.includes("COUNT DIFFERS");
+      const next = unsettled ? "Resolve the replay discrepancy. Compare ingestion times, retention and access over the original bounds." : ((_b = live == null ? void 0 : live.checks) == null ? void 0 : _b.length) === 2 && live.checks.every((v) => v.state === "matched") ? "Both counts reproduced. Check expected arrival cadence and dependency execution before assigning a cause." : openCheck;
+      const show = (result) => {
+        edit(true);
+        setLive({ ...result, previousConflict: difference ? observations.split("\n").filter((line) => line.includes("live · COUNT DIFFERS")).join(" / ") : live == null ? void 0 : live.previousConflict });
+      };
+      const text = handoffText({ claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next });
       const ready = decision && note.trim() && audit.every((v) => v.rating && v.state !== "busy");
       const [entries, setEntries] = useState2([]);
       const [pending, setPending] = useState2(independent ? "" : "initial");
       const [error, fail] = useState2("");
       const [dirty, edit] = useState2(false);
+      useEffect2(() => {
+        onEditing(dirty);
+      }, [dirty, onEditing]);
       const [changed, markChanged] = useState2(false);
       const [blocked, block] = useState2(false);
       const [conflict, resolve] = useState2(null);
@@ -4000,7 +4942,7 @@
       const target = { earlier: sources[0].timestamp, later: sources[1].timestamp, index: row.name };
       const latest = entries[0];
       const sameEvidence = (entry) => sameFields(entry.evidence, revisions);
-      const authoring = ready && !pending && !blocked && !conflict && dirty && !audit.some((v) => ["changed", "stale", "different_window", "out_of_scope"].includes(v.state));
+      const authoring = ready && !(live == null ? void 0 : live.busy) && !references.some((r) => r == null ? void 0 : r.busy) && !pending && !blocked && !conflict && dirty && !audit.some((v) => ["changed", "stale", "different_window", "out_of_scope"].includes(v.state));
       async function journal(method, signal) {
         const saving = method === "save";
         const older = method === "older";
@@ -4014,7 +4956,9 @@
             evidence: revisions,
             ratings: audit.map((v) => v.rating),
             action: decision,
-            note
+            note,
+            question,
+            observations: prior.includes("COUNT DIFFERS") && !observations.includes("COUNT DIFFERS") ? observations + "\nPrior COUNT DIFFERS · see previous revision for the observed counts." : observations
           } : target;
           const path = saving ? "save" : older ? "history?before=" + entries.at(-1).revision : "history";
           const response = await request("/api/discovery/decisions/" + path, {
@@ -4076,6 +5020,8 @@
       function restore(entry) {
         decide(entry.action);
         write(entry.note);
+        setQuestion((q) => q && !conflict ? q : entry.question || "");
+        setPrior(entry.observations || "");
         const current = sameEvidence(entry);
         markChanged(!current);
         setAudit(current ? entry.records.map((record, i) => {
@@ -4093,8 +5039,8 @@
       const started = useRef2(false);
       const flight = useRef2(null);
       useEffect2(() => () => {
-        var _a;
-        return (_a = flight.current) == null ? void 0 : _a.abort();
+        var _a2;
+        return (_a2 = flight.current) == null ? void 0 : _a2.abort();
       }, []);
       useEffect2(() => {
         if (!visible || independent || started.current) return;
@@ -4102,11 +5048,11 @@
         flight.current = new AbortController();
         journal("initial", flight.current.signal);
       }, [visible]);
-      const history = independent ? /* @__PURE__ */ React.createElement("p", null, "Independent review · saved decisions stay hidden. This review is temporary.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-save" }, /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "save", disabled: !authoring, onClick: () => journal("save") }, pending === "save" ? "Saving…" : version ? "Save amendment" : "Save decision"), /* @__PURE__ */ React.createElement("span", { role: "status" }, pending ? "Checking journal…" : dirty ? "Unsaved changes" : version ? "Saved · revision " + version : "No saved decision")), /* @__PURE__ */ React.createElement("small", null, "Save explicitly to keep your assessment and reason in this workspace. Each amendment retains the previous version. Notes stay out of Chat and the Knowledge Base."), changed && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts."), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("compare") }, "Compare versions")), conflict && /* @__PURE__ */ React.createElement("article", { className: "d4-well", role: "alert" }, /* @__PURE__ */ React.createElement("b", null, "Newer decision · revision ", conflict.revision), /* @__PURE__ */ React.createElement("p", null, conflict.action, " · ", conflict.note), /* @__PURE__ */ React.createElement("p", null, "Earlier · ", conflict.ratings[0], " · Later · ", conflict.ratings[1]), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => restore(conflict) }, "Use saved version"), /* @__PURE__ */ React.createElement(Action, { onClick: () => {
+      const history2 = independent ? /* @__PURE__ */ React.createElement("p", null, "Independent review · saved decisions stay hidden. This review is temporary.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-save" }, /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "save", disabled: !authoring, onClick: () => journal("save") }, pending === "save" ? "Saving…" : version ? "Save amendment" : "Save decision"), /* @__PURE__ */ React.createElement("span", { role: "status" }, pending ? "Checking journal…" : dirty ? "Unsaved changes" : version ? "Saved · revision " + version : "No saved decision")), /* @__PURE__ */ React.createElement("small", null, "Save explicitly to keep your assessment and reason in this workspace. Each amendment retains the previous version. Notes stay out of Chat and the Knowledge Base."), changed && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts."), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("compare") }, "Compare versions")), conflict && /* @__PURE__ */ React.createElement("article", { className: "d4-well", role: "alert" }, /* @__PURE__ */ React.createElement("b", null, "Newer decision · revision ", conflict.revision), /* @__PURE__ */ React.createElement("p", null, conflict.action, " · ", conflict.note), /* @__PURE__ */ React.createElement("p", null, "Earlier · ", conflict.ratings[0], " · Later · ", conflict.ratings[1]), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => restore(conflict) }, "Use saved version"), /* @__PURE__ */ React.createElement(Action, { onClick: () => {
         setVersion(conflict.revision);
         resolve(null);
         edit(true);
-      } }, "Keep my draft for review"))), !!entries.length && /* @__PURE__ */ React.createElement("details", { className: "d4-history" }, /* @__PURE__ */ React.createElement("summary", null, "Decision history · ", latest.revision, " ", latest.revision === 1 ? "version" : "versions"), entries.map((entry) => /* @__PURE__ */ React.createElement("article", { key: entry.revision }, /* @__PURE__ */ React.createElement("small", null, "Revision ", entry.revision, " · ", entry.saved, " · ", sameEvidence(entry) ? "Same evidence" : "Earlier evidence"), /* @__PURE__ */ React.createElement("h3", null, entry.action), /* @__PURE__ */ React.createElement("p", null, entry.note), entry.records.map((record, i) => /* @__PURE__ */ React.createElement("div", { key: i }, when[i], " · ", record.state === "not_checked" ? "Not checked" : record.count === null ? "Count unknown" : number(record.count) + " events", " · ", entry.ratings[i], /* @__PURE__ */ React.createElement("small", null, " · ", record.timestamp, " · ", windowLabel2(record.window)))))), entries.at(-1).revision > 1 && /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("older") }, "Earlier revisions")));
+      } }, "Keep my draft for review"))), !!entries.length && /* @__PURE__ */ React.createElement("details", { className: "d4-history" }, /* @__PURE__ */ React.createElement("summary", null, "Decision history · ", latest.revision, " ", latest.revision === 1 ? "version" : "versions"), entries.map((entry) => /* @__PURE__ */ React.createElement("article", { key: entry.revision }, /* @__PURE__ */ React.createElement("small", null, "Revision ", entry.revision, " · ", entry.saved, " · ", sameEvidence(entry) ? "Same evidence" : "Earlier evidence"), entry.question && /* @__PURE__ */ React.createElement("b", null, entry.question), entry.observations && /* @__PURE__ */ React.createElement("p", null, "Analyst observations · recheck independently", /* @__PURE__ */ React.createElement("br", null), entry.observations), /* @__PURE__ */ React.createElement("h3", null, entry.action), /* @__PURE__ */ React.createElement("p", null, entry.note), entry.records.map((record, i) => /* @__PURE__ */ React.createElement("div", { key: i }, when[i], " · ", record.metric_points != null ? number(record.metric_points) + " metric points" : record.state === "not_checked" ? "Not checked" : record.count === null ? "Count unknown" : number(record.count) + " events", " · ", entry.ratings[i], /* @__PURE__ */ React.createElement("small", null, " · ", record.timestamp, " · ", windowLabel2(record.window)))))), entries.at(-1).revision > 1 && /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("older") }, "Earlier revisions")));
       function download() {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -4114,7 +5060,19 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
       }
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, handoff ? "Shift handoff" : "Supporting records", " · saved evidence"), /* @__PURE__ */ React.createElement("h1", null, row.name), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, describeIndex(row).join(". ")), /* @__PURE__ */ React.createElement("p", null, "These checks verify the saved fields. The original Splunk caller and search permissions are unverified."), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!pending, className: "d4-fields" }, /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Claim, { key: i, ...{ claim, i, row, audit, patch, request, open, workspaceName } }))), !synthetic && context && /* @__PURE__ */ React.createElement(LiveCheck, { ...{ context, claims, workspace, workspaceName, request } }), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "What should the next shift do?"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", onClick: () => ask("What evidence could challenge this finding?") }, "Challenge in Chat")), /* @__PURE__ */ React.createElement("p", null, openCheck), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { value: decision, onChange: (e) => {
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, handoff ? "Shift handoff" : "Supporting records", " · saved evidence"), /* @__PURE__ */ React.createElement("h1", null, row.name), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, describeIndex(row).join(". ")), /* @__PURE__ */ React.createElement("p", null, "These checks verify the saved fields. The original Splunk caller and search permissions are unverified."), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!pending, className: "d4-fields" }, /* @__PURE__ */ React.createElement("label", null, "Investigation question", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          rows: 2,
+          maxLength: 1600,
+          value: question,
+          placeholder: "Did the recorded event count change for " + row.name + "?",
+          onChange: (e) => {
+            edit(true);
+            setQuestion(e.target.value);
+          }
+        }
+      )), prior && /* @__PURE__ */ React.createElement("details", { open: prior.includes("COUNT DIFFERS") }, /* @__PURE__ */ React.createElement("summary", null, "Prior analyst observations · recheck independently"), /* @__PURE__ */ React.createElement("pre", null, prior)), /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Claim, { key: i, ...{ claim, i, row, audit, patch, request, open, workspaceName } }))), !synthetic && context && /* @__PURE__ */ React.createElement(LiveCheck, { result: live, show, ...{ context, claims, workspace, workspaceName, request } }), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "What should the next shift do?"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", onClick: () => ask("What evidence could challenge this finding?", true) }, "Challenge in Chat")), /* @__PURE__ */ React.createElement("p", null, windowRelation(claims), ". ", next), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { value: decision, onChange: (e) => {
         edit(true);
         decide(e.target.value);
       } }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action…"), actions.map((v) => /* @__PURE__ */ React.createElement("option", { key: v }, v)))), /* @__PURE__ */ React.createElement("label", null, "Reason and next check", /* @__PURE__ */ React.createElement(
@@ -4129,7 +5087,7 @@
             write(e.target.value);
           }
         }
-      )), history, !handoff && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Preview handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })))), handoff && /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", id: "d4-handoff" }, /* @__PURE__ */ React.createElement("h2", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", null, text), !ready && /* @__PURE__ */ React.createElement("p", null, "Assess both counts independently, choose an action and add your reasoning."), synthetic ? /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "Reopen independently ↗"), /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !ready, icon: "download", onClick: download }, "Save synthetic handoff")) : /* @__PURE__ */ React.createElement("small", null, "On-screen review only. Use the existing protected report export for sharing.")));
+      )), history2, !handoff && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Preview handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })))), handoff && /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", id: "d4-handoff" }, /* @__PURE__ */ React.createElement("h2", null, "Handoff preview"), unsettled && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "d4-disagreement" }, "Live and saved counts have disagreed. Include the discrepancy in the decision."), /* @__PURE__ */ React.createElement("pre", null, text), !ready && /* @__PURE__ */ React.createElement("p", null, "Assess both counts independently, choose an action and add your reasoning."), synthetic ? /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "Reopen independently ↗"), /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !ready, icon: "download", onClick: download }, "Save synthetic handoff")) : /* @__PURE__ */ React.createElement("small", null, "On-screen review only. Use the existing protected report export for sharing.")));
     }
     function Decisions({ request, workspace, stamps, open }) {
       const [page, turn] = useState2(0);
@@ -4155,14 +5113,19 @@
         return /* @__PURE__ */ React.createElement("article", { key: JSON.stringify(entry.target), className: "d4-card d4-section d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, "Revision ", entry.revision, " · ", entry.saved), /* @__PURE__ */ React.createElement("h2", null, index), /* @__PURE__ */ React.createElement("b", null, entry.action), /* @__PURE__ */ React.createElement("div", null, label(earlier), " → ", label(later))), /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !available, onClick: () => open(entry.target) }, available ? "Open decision" : "Report unavailable"));
       }), (page > 0 || result.more) && /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { disabled: !page, onClick: () => turn(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("span", null, "Page ", page + 1), /* @__PURE__ */ React.createElement(Action, { disabled: !result.more, onClick: () => turn(page + 1) }, "Next"))));
     }
-    function References({ row, sources, revisions, workspace, request, open, go }) {
+    function References({ row, sources, revisions, workspace, request, open, go, setReferences }) {
       var _a;
       const [which, pick] = useState2(1);
       const [reload, retry] = useState2(0);
       const [page, turn] = useState2(0);
-      const [answer, setAnswer] = useState2(null);
+      const [answer, receive] = useState2(null);
       const source = sources[which];
       useEffect2(() => {
+        const setAnswer = (value) => {
+          receive(value);
+          setReferences((previous) => previous.map((ref, i) => i === which ? value : ref));
+        };
+        setAnswer({ busy: true });
         const controller = new AbortController();
         const body = { timestamp: source.timestamp, index: row.name, projection: "references" };
         request("/api/discovery/compare/record", {
@@ -4184,7 +5147,7 @@
         return () => controller.abort();
       }, [which, reload]);
       const select = (i) => {
-        setAnswer(null);
+        receive(null);
         turn(0);
         pick(i);
         retry((n) => n + 1);
@@ -4199,8 +5162,8 @@
         },
         when[i],
         " · ",
-        date(s.timestamp)
-      )))), /* @__PURE__ */ React.createElement("p", null, "Requested · ", source.file), !answer ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening the dependency inventory…") : answer.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, answer.error, " ", /* @__PURE__ */ React.createElement(Action, { onClick: () => select(which) }, "Retry")) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(answer.file) }, "Returned · ", answer.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), answer.state === "unavailable" ? /* @__PURE__ */ React.createElement("p", null, "No readable dependency inventory in this report.") : /* @__PURE__ */ React.createElement(React.Fragment, null, answer.views && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Static searches inspected in ", /* @__PURE__ */ React.createElement("b", null, number(answer.views.inspected), " of ", number(answer.views.listed), " views"), ".", answer.views.unresolved != null && /* @__PURE__ */ React.createElement(React.Fragment, null, " ", number(answer.views.view_shell), " view shells, ", number(answer.views.no_search), " other definitions without a static search and ", /* @__PURE__ */ React.createElement("b", null, number(answer.views.unresolved), " unresolved"), ".")), (answer.views.unresolved > 0 || Object.keys(answer.view_reasons || {}).length > 0) && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Review dashboard coverage"), /* @__PURE__ */ React.createElement("ul", null, Object.entries(answer.view_reasons || {}).map(([reason, count2]) => /* @__PURE__ */ React.createElement("li", { key: reason }, reason, " · ", number(count2)))), ((_a = answer.unresolved_views) == null ? void 0 : _a.length) > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("b", null, "Unresolved views in this report · ", answer.unresolved_views.length, " of ", number(answer.views.unresolved)), /* @__PURE__ */ React.createElement("p", null, "These views need review across the report. They may have no connection to this index."), answer.unresolved_views.map((view) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: view.position }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, view.name), /* @__PURE__ */ React.createElement("small", null, view.app, " · ", view.reason), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", view.position, "]"))))), /* @__PURE__ */ React.createElement("p", null, "A view can load searches at runtime. Check its panels and data sources in Splunk before ruling out a dependency."))), answer.searches_truncated && /* @__PURE__ */ React.createElement("p", null, "The saved search inventory reached a limit. Unlisted searches may also use this index."), /* @__PURE__ */ React.createElement("p", null, answer.matches.length, " visible matches. ", answer.state === "partial" ? "Coverage is incomplete. " : "", answer.omitted > 0 && answer.omitted + " further matches omitted. ", "Additional references may exist."), answer.matches.slice(page * 10, page * 10 + 10).map((m) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: m.position }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag d4-good" }, row.name), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("span", null, m.via ? "Via " + m.via : "Direct reference"), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, m.name), /* @__PURE__ */ React.createElement("small", null, kind[m.kind] || m.kind, " · ", m.app, m.disabled ? " · disabled" : "", m.gaps > 0 ? " · unresolved references" : ""), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", m.position, "]")))), /* @__PURE__ */ React.createElement(Pages, { total: answer.matches.length, size: 10, ...{ page, turn } })))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => go("records") }, "Review the counts"), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Prepare handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))));
+        label(s.timestamp)
+      )))), /* @__PURE__ */ React.createElement("p", null, "Requested · ", source.file), !answer || answer.busy ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening the dependency inventory…") : answer.error ? /* @__PURE__ */ React.createElement("p", { role: "alert" }, answer.error, " ", /* @__PURE__ */ React.createElement(Action, { onClick: () => select(which) }, "Retry")) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(answer.file) }, "Returned · ", answer.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), answer.state === "unavailable" ? /* @__PURE__ */ React.createElement("p", null, "No readable dependency inventory in this report.") : /* @__PURE__ */ React.createElement(React.Fragment, null, answer.views && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Static searches inspected in ", /* @__PURE__ */ React.createElement("b", null, number(answer.views.inspected), " of ", number(answer.views.listed), " views"), ".", answer.views.unresolved != null && /* @__PURE__ */ React.createElement(React.Fragment, null, " ", number(answer.views.view_shell), " view shells, ", number(answer.views.no_search), " other definitions without a static search and ", /* @__PURE__ */ React.createElement("b", null, number(answer.views.unresolved), " unresolved"), ".")), (answer.views.unresolved > 0 || Object.keys(answer.view_reasons || {}).length > 0) && /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Review dashboard coverage"), /* @__PURE__ */ React.createElement("ul", null, Object.entries(answer.view_reasons || {}).map(([reason, count2]) => /* @__PURE__ */ React.createElement("li", { key: reason }, reason, " · ", number(count2)))), ((_a = answer.unresolved_views) == null ? void 0 : _a.length) > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("b", null, "Unresolved views in this report · ", answer.unresolved_views.length, " of ", number(answer.views.unresolved)), /* @__PURE__ */ React.createElement("p", null, "These views need review across the report. They may have no connection to this index."), answer.unresolved_views.map((view) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: view.position }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, view.name), /* @__PURE__ */ React.createElement("small", null, view.app, " · ", view.reason), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", view.position, "]"))))), /* @__PURE__ */ React.createElement("p", null, "A view can load searches at runtime. Check its panels and data sources in Splunk before ruling out a dependency."))), answer.searches_truncated && /* @__PURE__ */ React.createElement("p", null, "The saved search inventory reached a limit. Unlisted searches may also use this index."), /* @__PURE__ */ React.createElement("p", null, answer.matches.length, " visible matches. ", answer.state === "partial" ? "Coverage is incomplete. " : "", answer.omitted > 0 && answer.omitted + " further matches omitted. ", "Additional references may exist."), answer.matches.slice(page * 10, page * 10 + 10).map((m) => /* @__PURE__ */ React.createElement("div", { className: "d4-path", key: m.position }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag d4-good" }, row.name), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("span", null, m.via ? "Via " + m.via : "Direct reference"), /* @__PURE__ */ React.createElement(I, { n: "arrow" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, m.name), /* @__PURE__ */ React.createElement("small", null, kind[m.kind] || m.kind, " · ", m.app, m.disabled ? " · disabled" : "", m.gaps > 0 ? " · unresolved references" : ""), /* @__PURE__ */ React.createElement("small", null, "object_dependencies.objects[", m.position, "]")))), /* @__PURE__ */ React.createElement(Pages, { total: answer.matches.length, size: 10, ...{ page, turn } })))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => go("records") }, "Review the counts"), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Prepare handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" }))));
     }
     function Prompt({ name, ask, busy = false }) {
       const [value, write] = useState2("");
@@ -4218,9 +5181,12 @@
         }
       ), /* @__PURE__ */ React.createElement("small", null, "2 saved reports"), /* @__PURE__ */ React.createElement("button", { disabled: busy, "aria-label": "Ask Chat" }, /* @__PURE__ */ React.createElement(I, { n: "arrow" })));
     }
-    function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName }) {
+    function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus }) {
       const [result, receive] = useState2(null);
       const [name, select] = useState2(initialName);
+      const [editing, onEditing] = useState2(false);
+      const [question, setQuestion] = useState2("");
+      const [references, setReferences] = useState2([null, null]);
       useEffect2(() => {
         const controller = new AbortController();
         const params = new URLSearchParams({ first: pair[0], second: pair[1] });
@@ -4229,20 +5195,53 @@
           return r.json();
         }).then((p) => {
           const data = compareEvidence(p, workspace, pair);
-          if (!controller.signal.aborted) receive({ ...data, sources: p.sources, revisions: p.revisions, context: p.context });
+          if (controller.signal.aborted) return;
+          const keep = preferred && !initialName && data.ok;
+          const available = keep && data.rows.some((r) => r.name === preferred);
+          if (available) select(preferred);
+          receive({ ...data, sources: p.sources, revisions: p.revisions, context: p.context, missing: keep && !available });
         }).catch(() => {
           if (!controller.signal.aborted) receive({ reason: "The selected records are unavailable. Check the connection and report access." });
         });
         return () => controller.abort();
       }, []);
+      const row = (result == null ? void 0 : result.ok) ? name ? result.rows.find((r) => r.name === name) : result.focus : null;
+      const [trace, setTrace] = useState2(false);
+      useEffect2(() => {
+        if (screen === "map") setTrace(true);
+      }, [screen]);
+      useEffect2(() => {
+        if (row) onFocus({ editing, available: result.rows.map((r) => r.name), index: row.name, selected: !!name, question, timing: windowRelation(result.sources) });
+        return () => onFocus(null);
+      }, [row, question, editing]);
+      React.useImperativeHandle(actions2.investigation, () => row ? {
+        pair,
+        index: row.name,
+        workspace,
+        revisions: result.revisions,
+        inspect: () => go("records"),
+        reviewIndex: (index) => {
+          if (editing || !result.rows.some((r) => r.name === index)) return;
+          actions2.closeDock();
+          setTrace(false);
+          setQuestion("");
+          setReferences([null, null]);
+          select(index);
+          go("records");
+        },
+        ask: (text) => setQuestion((q) => q || text.slice(0, 1600))
+      } : null);
       if (!result) return /* @__PURE__ */ React.createElement("div", { className: "d4-content", role: "status" }, "Opening saved reports…");
       if (!result.ok) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", null, "Comparison unavailable"), /* @__PURE__ */ React.createElement("p", { role: "alert" }, result.reason), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Retry"));
-      const row = name ? result.rows.find((r) => r.name === name) : result.focus;
       if (!row) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", null, "Index unavailable"), /* @__PURE__ */ React.createElement("p", null, "This handoff refers to an index outside both checks. Choose a different report pair."));
       const inspect = () => go("records");
-      const ask = (question) => actions2.ask(pair, row, question);
-      const shared = { row, sources: result.sources, revisions: result.revisions, request, workspace, open: actions2.report, ask, inspect };
-      return /* @__PURE__ */ React.createElement("main", { id: "d4-main" }, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, /* @__PURE__ */ React.createElement(
+      const ask = (text, challenge = false) => {
+        const sent = actions2.ask(pair, row, text);
+        if (sent !== false && text && !challenge && !question) setQuestion(text);
+        return sent;
+      };
+      const shared = { row, sources: result.sources, revisions: result.revisions, request, workspace, open: actions2.report, ask, inspect, question, setQuestion, references, setReferences };
+      return /* @__PURE__ */ React.createElement("main", { id: "d4-main" }, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
         Comparison,
         {
           ...shared,
@@ -4251,13 +5250,19 @@
           review: () => go("handoff"),
           trace: () => go("map"),
           select: (r) => {
-            if (r.name !== row.name) actions2.closeDock();
-            select(r.name);
+            if (r.name !== row.name) {
+              actions2.closeDock();
+              setTrace(false);
+              setQuestion("");
+              setReferences([null, null]);
+              select(r.name);
+            }
           }
         }
-      )), screen === "map" && /* @__PURE__ */ React.createElement(References, { key: row.name, ...shared, go }), /* @__PURE__ */ React.createElement("div", { hidden: screen === "brief" || screen === "map" }, /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement("div", { hidden: screen !== "map" }, (trace || screen === "map") && /* @__PURE__ */ React.createElement(References, { key: row.name, ...shared, go })), /* @__PURE__ */ React.createElement("div", { hidden: screen === "brief" || screen === "map" }, /* @__PURE__ */ React.createElement(
         Review,
         {
+          onEditing,
           visible: screen === "handoff" || screen === "records",
           key: row.name,
           ...shared,
@@ -4273,9 +5278,11 @@
       const names = params.getAll("index");
       return names.length === 1 && names[0].trim() ? params : new URLSearchParams();
     }
-    function Workspace({ actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy, slots, pageName, chatMode, tools, modules, summaryRuns, account }) {
+    function Workspace({ selection, modulePage, reading, actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy, slots, pageName, chatMode, tools, modules, summaryRuns, account }) {
+      var _a, _b;
       const [review, link] = useState2(() => synthetic ? reviewTarget() : null);
       const [resume, setResume] = useState2(null);
+      const [preferred, prefer] = useState2("");
       const [selected, pick] = useState2(() => review ? review.getAll("run") : null);
       const [screen, change] = useState2(review ? "records" : "brief");
       const [menu, rail] = useState2(false);
@@ -4283,17 +5290,22 @@
       const [revision, reload] = useState2(0);
       const [picker, toggle] = useState2(false);
       const page = useRef2(null);
+      const [focus, onFocus] = useState2(null);
+      const positions = useRef2({});
       const pair = selected || stamps.slice(0, 2).reverse();
       const ready = pair.length === 2 && pair[0] < pair[1] && pair.every((t) => stamps.includes(t));
       const go = (to) => {
+        var _a2;
+        const previous = (_a2 = page.current) == null ? void 0 : _a2.querySelector("#d4-main");
+        if (previous && home) positions.current[screen] = previous.scrollTop;
         rail(false);
         actions2.brief();
         change(to);
         requestAnimationFrame(() => {
-          var _a, _b, _c;
-          const target = (_a = page.current) == null ? void 0 : _a.querySelector("#d4-main");
-          if (target) target.scrollTop = 0;
-          if (to === "handoff") (_c = (_b = page.current) == null ? void 0 : _b.querySelector("#d4-handoff")) == null ? void 0 : _c.scrollIntoView({ block: "start" });
+          var _a3, _b2, _c;
+          const target2 = (_a3 = page.current) == null ? void 0 : _a3.querySelector("#d4-main");
+          if (target2) target2.scrollTop = positions.current[to] || 0;
+          if (to === "handoff") (_c = (_b2 = page.current) == null ? void 0 : _b2.querySelector("#d4-handoff")) == null ? void 0 : _c.scrollIntoView({ block: "start" });
         });
       };
       const retry = () => {
@@ -4307,6 +5319,7 @@
           const next = reviewTarget();
           if (!next) return;
           setResume(null);
+          prefer("");
           link(next);
           pick(next.getAll("run"));
           toggle(false);
@@ -4316,6 +5329,9 @@
         window.addEventListener("hashchange", reopen);
         return () => window.removeEventListener("hashchange", reopen);
       }, [synthetic, active]);
+      useEffect2(() => {
+        positions.current = {};
+      }, [workspace, pair.join(), revision, focus == null ? void 0 : focus.index]);
       const openChat = () => {
         rail(false);
         actions2.chat(ready ? pair : []);
@@ -4339,6 +5355,13 @@
         if (!home) toggle(false);
         if (page.current) page.current.querySelector(".d4-panels").scrollTop = 0;
       }, [pageName]);
+      const [target, chooseTarget] = useState2(null);
+      const selectedRuns = ((_a = selection == null ? void 0 : selection.reports) == null ? void 0 : _a.filter(Boolean)) || (((_b = selection == null ? void 0 : selection.report) == null ? void 0 : _b.match(/\d{8}_\d{6}/g)) || []);
+      const scopeTitle = selection && [selection.origin, selection.app, selection.index, ...selectedRuns.map(label)].filter(Boolean).join(" · ");
+      const handoffIdentity = JSON.stringify([workspace, pair, focus == null ? void 0 : focus.index, scopeTitle]);
+      const cannotBegin = (focus == null ? void 0 : focus.editing) ? "Save the unsaved briefing decision before switching investigations." : (selection == null ? void 0 : selection.pending) ? "Apply the pending index selection first." : (selection == null ? void 0 : selection.app) ? "The briefing covers all applications. Clear the application filter to compare one index." : !(selection == null ? void 0 : selection.index) ? "Choose two reports and a specific index in Briefing to review a new case." : !selectedRuns.length || selectedRuns.join() !== pair.slice(-selectedRuns.length).join() ? "This report selection differs from the briefing. Choose the matching report pair in Briefing." : !(focus == null ? void 0 : focus.available.includes(selection.index)) ? "This index is outside both saved checks. Choose a pair that includes it." : selection.index === focus.index ? "The briefing uses this index and an additional earlier report." : "";
+      const canBegin = !cannotBegin;
+      const needsChoice = !!selection && !(selectedRuns.join() === pair.join() && selection.index === (focus == null ? void 0 : focus.index));
       const sections = [
         ["Explore", [
           ["home", "Briefing", () => go("brief")],
@@ -4363,7 +5386,88 @@
           ["gear", "Settings", actions2.settings]
         ]]
       ];
-      return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, menu && /* @__PURE__ */ React.createElement("button", { className: "d4-veil", "aria-label": "Dismiss navigation", onClick: () => rail(false) }), /* @__PURE__ */ React.createElement("aside", { className: "d4-rail" }, /* @__PURE__ */ React.createElement("div", { className: "d4-brand" }, /* @__PURE__ */ React.createElement(Mark, null), "Discovery ", /* @__PURE__ */ React.createElement("small", null, "4.0")), /* @__PURE__ */ React.createElement("button", { className: "d4-workspace", onClick: () => {
+      const visits = useRef2({ id: null, routes: /* @__PURE__ */ new Map(), next: 0, back: false });
+      const route = home ? "brief/" + screen : reading ? "reader" : name;
+      const routeTo = useRef2(null);
+      routeTo.current = ({ route: dest, file, stamp }) => {
+        var _a2;
+        if (dest === "Summary") {
+          actions2.resumeSummary(stamp);
+          return;
+        }
+        if (dest === "Report Library") {
+          actions2.listRuns();
+          return;
+        }
+        if (dest === "reader") {
+          if (file && actions2.available(file) && actions2.currentFile !== file) actions2.report(file);
+          else if (file && actions2.currentFile === file) actions2.library();
+          else actions2.listRuns();
+          return;
+        }
+        if (dest.startsWith("brief/")) {
+          go(dest.slice(6));
+          return;
+        }
+        const action = (_a2 = sections.flatMap(([, items]) => items).find(([, text]) => text === dest)) == null ? void 0 : _a2[2];
+        if (action && dest !== "Settings") {
+          actions2.closeDock();
+          action();
+        } else go("brief");
+      };
+      useEffect2(() => {
+        var _a2;
+        if (!active) return;
+        const log = visits.current;
+        log.id = ((_a2 = crypto.randomUUID) == null ? void 0 : _a2.call(crypto)) || String(performance.timeOrigin + performance.now());
+        log.routes.clear();
+        log.next = 0;
+        log.back = false;
+        const back = (e) => {
+          var _a3;
+          const spot = (_a3 = e.state) == null ? void 0 : _a3.discovery;
+          if (!spot || spot.id !== log.id || !log.routes.has(spot.n) || location.hash) return;
+          log.back = true;
+          routeTo.current(log.routes.get(spot.n));
+          requestAnimationFrame(() => {
+            log.back = false;
+          });
+        };
+        window.addEventListener("popstate", back);
+        return () => window.removeEventListener("popstate", back);
+      }, [active, workspace, identity]);
+      useEffect2(() => {
+        if (!active || location.hash) return;
+        const log = visits.current;
+        if (log.back) {
+          log.back = false;
+          return;
+        }
+        const n = log.next++;
+        log.routes.set(n, {
+          route: modulePage ? "Modules" : route,
+          file: reading ? selection == null ? void 0 : selection.report : null,
+          stamp: name === "Summary" ? selectedRuns[0] : null
+        });
+        history[n ? "pushState" : "replaceState"]({ ...history.state, discovery: { id: log.id, n } }, "");
+      }, [active, workspace, identity, route]);
+      return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, target === handoffIdentity && focus && /* @__PURE__ */ React.createElement(
+        ConfirmAction,
+        {
+          title: "Which investigation are you handing off?",
+          description: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Current selection · ", scopeTitle, !selectedRuns.length && " · no saved pair selected"), /* @__PURE__ */ React.createElement("p", null, "Briefing · ", /* @__PURE__ */ React.createElement("strong", null, focus.index), " · ", pair.map(label).join(" → "), " · ", workspaceName), canBegin ? /* @__PURE__ */ React.createElement(Action, { onClick: () => {
+            var _a2;
+            chooseTarget(null);
+            (_a2 = actions2.investigation.current) == null ? void 0 : _a2.reviewIndex(selection.index);
+          } }, "Review ", selection.index, " against this pair") : /* @__PURE__ */ React.createElement("p", null, cannotBegin)),
+          confirm: "Preview briefing · " + focus.index,
+          onConfirm: () => {
+            chooseTarget(null);
+            go("handoff");
+          },
+          onCancel: () => chooseTarget(null)
+        }
+      ), menu && /* @__PURE__ */ React.createElement("button", { className: "d4-veil", "aria-label": "Dismiss navigation", onClick: () => rail(false) }), /* @__PURE__ */ React.createElement("aside", { className: "d4-rail" }, /* @__PURE__ */ React.createElement("div", { className: "d4-brand" }, /* @__PURE__ */ React.createElement(Mark, null), "Discovery ", /* @__PURE__ */ React.createElement("small", null, "4.0")), /* @__PURE__ */ React.createElement("button", { className: "d4-workspace", onClick: () => {
         if (synthetic) {
           go("brief");
           toggle(true);
@@ -4376,7 +5480,7 @@
         "button",
         {
           key: text,
-          "aria-current": text === (home ? "Briefing" : name) ? "page" : void 0,
+          "aria-current": text === (home ? "Briefing" : modulePage ? "Modules" : name === "Summary" ? "Summaries" : name) ? "page" : void 0,
           onClick: () => {
             rail(false);
             if (text !== "Chat") actions2.closeDock();
@@ -4385,24 +5489,31 @@
         },
         /* @__PURE__ */ React.createElement(I, { n: icon }),
         text
-      ))))), /* @__PURE__ */ React.createElement("button", { className: "d4-account", "aria-label": "Open classic · 3.9", onClick: actions2.classic }, /* @__PURE__ */ React.createElement("span", null, identity.slice(0, 1).toUpperCase()), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", null, "Open classic · 3.9")), /* @__PURE__ */ React.createElement(I, { n: "right" }))), /* @__PURE__ */ React.createElement("div", { className: "d4-stage" }, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("button", { className: "d4-hamburger", "aria-label": "Navigation", "aria-expanded": menu, onClick: () => rail(true) }, /* @__PURE__ */ React.createElement(I, { n: "menu" })), (!home || screen !== "brief") && /* @__PURE__ */ React.createElement("button", { "aria-label": "Back to briefing", onClick: () => go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" })), /* @__PURE__ */ React.createElement("span", { className: "d4-truncate" }, workspaceName), /* @__PURE__ */ React.createElement(I, { n: "right" }), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, synthetic && /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), " Synthetic · saved only"), account, chatMode !== "full" && /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": "Open Chat", onClick: openChat }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), " Chat"), /* @__PURE__ */ React.createElement(Action, { icon: "share", disabled: !ready, onClick: () => go("handoff") }, "Hand off"))), /* @__PURE__ */ React.createElement("div", { className: "d4-scope", hidden: !home }, /* @__PURE__ */ React.createElement("small", { className: "d4-mobile-scope" }, workspaceName, " · ", synthetic ? "Synthetic · saved only" : privacy), /* @__PURE__ */ React.createElement("button", { "aria-expanded": picker, onClick: () => toggle(!picker) }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }), ready ? pair.map(label).join("  →  ") : "Choose reports", " ", /* @__PURE__ */ React.createElement(I, { n: "down", size: 15 })), picker && /* @__PURE__ */ React.createElement("div", { className: "d4-pick" }, when.map((t, i) => /* @__PURE__ */ React.createElement("label", { key: t }, t, " report", /* @__PURE__ */ React.createElement("select", { value: pair[i] || "", onChange: (e) => {
+      ))))), /* @__PURE__ */ React.createElement("button", { className: "d4-account", "aria-label": "Appearance settings", onClick: () => {
+        rail(false);
+        actions2.appearance();
+      } }, /* @__PURE__ */ React.createElement("span", null, identity.slice(0, 1).toUpperCase()), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", null, "Appearance")), /* @__PURE__ */ React.createElement(I, { n: "right" }))), /* @__PURE__ */ React.createElement("div", { className: "d4-stage" }, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("button", { className: "d4-hamburger", "aria-label": "Navigation", "aria-expanded": menu, onClick: () => rail(true) }, /* @__PURE__ */ React.createElement(I, { n: "menu" })), (!home || screen !== "brief") && /* @__PURE__ */ React.createElement("button", { className: "d4-parent-button", "aria-label": modulePage ? "Back to modules" : "Back to briefing", onClick: () => modulePage ? actions2.modules() : go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" }), /* @__PURE__ */ React.createElement("span", { className: "d4-parent" }, modulePage ? "Modules" : "Briefing", " /")), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, synthetic && /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), " Synthetic · saved only"), account, chatMode !== "full" && /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": "Open Chat", onClick: openChat }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), " Chat"), /* @__PURE__ */ React.createElement(Action, { icon: "share", disabled: !ready || !focus, onClick: () => needsChoice ? chooseTarget(handoffIdentity) : go("handoff") }, !home || needsChoice ? "Hand off briefing" : "Hand off"))), ready && focus && /* @__PURE__ */ React.createElement("div", { className: "d4-case" }, /* @__PURE__ */ React.createElement("button", { type: "button", title: "Return to the current investigation", onClick: () => go(home ? "records" : screen) }, /* @__PURE__ */ React.createElement(I, { n: "book" }), /* @__PURE__ */ React.createElement("b", null, focus.index), /* @__PURE__ */ React.createElement("span", null, home ? focus.question || "View supporting records" : "Return to investigation · " + (focus.question || pair.map(label).join(" → ")))), /* @__PURE__ */ React.createElement("small", null, focus.timing)), /* @__PURE__ */ React.createElement("div", { className: "d4-scope", hidden: !home }, /* @__PURE__ */ React.createElement("small", { className: "d4-mobile-scope" }, workspaceName, " · ", synthetic ? "Synthetic · saved only" : privacy), /* @__PURE__ */ React.createElement("button", { "aria-expanded": picker, onClick: () => toggle(!picker) }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }), ready ? pair.map(label).join("  →  ") : "Choose reports", " ", /* @__PURE__ */ React.createElement(I, { n: "down", size: 15 })), picker && /* @__PURE__ */ React.createElement("div", { className: "d4-pick" }, when.map((t, i) => /* @__PURE__ */ React.createElement("label", { key: t }, t, " report", /* @__PURE__ */ React.createElement("select", { value: pair[i] || "", onChange: (e) => {
         const next = pair.slice();
         next[i] = e.target.value;
+        prefer((focus == null ? void 0 : focus.selected) ? focus.index : "");
         setResume(null);
+        link(null);
         pick(next.sort());
         go("brief");
       } }, /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Choose…"), pair[i] && !stamps.includes(pair[i]) && /* @__PURE__ */ React.createElement("option", { disabled: true, value: pair[i] }, "Unavailable"), stamps.map((s) => /* @__PURE__ */ React.createElement("option", { key: s, disabled: s === pair[1 - i], value: s }, label(s)))))), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh evidence"), /* @__PURE__ */ React.createElement("small", null, "Run times use the server clock. Runs sort chronologically. Save your decision before changing reports or refreshing."))), /* @__PURE__ */ React.createElement("div", { className: "d4-body" }, /* @__PURE__ */ React.createElement("div", { className: "d4-investigation", hidden: !home }, ready ? /* @__PURE__ */ React.createElement(
         Pair,
         {
           key: JSON.stringify([workspace, pair, revision]),
+          preferred,
           initialName: resume || (review && pair.join() === review.getAll("run").join() ? review.get("index") : ""),
-          ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go },
+          ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, onFocus },
           independent: !!review && pair.join() === review.getAll("run").join()
         }
-      ) : /* @__PURE__ */ React.createElement("main", null, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved discovery reports"), /* @__PURE__ */ React.createElement("h1", null, selected ? "A selected report is unavailable" : stamps.length ? "Start with your first report" : "Explore your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, selected ? "Choose another report pair. Your selection has not been replaced." : "Compare two saved runs on this connection to see which indexes reported events and what changed."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, stamps.length === 1 && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.report("v2_intelligence_blueprint_" + stamps[0] + ".json") }, "Read the report"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.discovery }, "Open Discovery"), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh"))))), /* @__PURE__ */ React.createElement("div", { className: "d4-panels", hidden: home || chatMode === "full" }, pageName !== "Summary" && /* @__PURE__ */ React.createElement("div", { className: "d4-panel-title" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, workspaceName), /* @__PURE__ */ React.createElement("h1", null, pageName), synthetic && /* @__PURE__ */ React.createElement("small", null, "Synthetic workspace · live services are unavailable")), tools === "decisions4" && /* @__PURE__ */ React.createElement(Decisions, { ...{ request, workspace, stamps }, open: (target) => {
+      ) : /* @__PURE__ */ React.createElement("main", null, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved discovery reports"), /* @__PURE__ */ React.createElement("h1", null, selected ? "A selected report is unavailable" : stamps.length ? "Start with your first report" : "Explore your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, selected ? "Choose another report pair. Your selection has not been replaced." : "Compare two saved runs on this connection to see which indexes reported events and what changed."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, stamps.length === 1 && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.report("v2_intelligence_blueprint_" + stamps[0] + ".json") }, "Read the report"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.discovery }, "Open Discovery"), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh"))))), /* @__PURE__ */ React.createElement("div", { className: "d4-panels", "data-page": pageName, hidden: home || chatMode === "full" }, pageName !== "Summary" && /* @__PURE__ */ React.createElement(PageHeading, { name: pageName, ...{ workspaceName, synthetic } }, actions2.toolbar), tools === "decisions4" && /* @__PURE__ */ React.createElement(Decisions, { ...{ request, workspace, stamps }, open: (target2) => {
         link(null);
-        setResume(target.index);
-        pick([target.earlier, target.later]);
+        prefer("");
+        setResume(target2.index);
+        pick([target2.earlier, target2.later]);
         reload((n) => n + 1);
         go("records");
       } }), tools === "connections4" && !synthetic && /* @__PURE__ */ React.createElement(Connections, { ...{ request, workspace, actions: actions2, privacy, stamps } }), tools && !["decisions4", "connections4"].includes(tools) && /* @__PURE__ */ React.createElement(Destinations, { key: tools, ...{ tools, actions: actions2, modules, summaryRuns, stamps, synthetic, request } }), /* @__PURE__ */ React.createElement("div", { ref: slots.panels, className: "d4-embedded" })), /* @__PURE__ */ React.createElement("div", { hidden: !chatMode, ref: slots.chat, className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : "") }))));
@@ -4416,7 +5527,7 @@
         ["Investigate", "Follow a suspected change back to the search window and test the explanation."],
         ["Create", "Turn verified evidence into a dashboard outline and inspect the panel searches."]
       ];
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-launch" }, tools === "modules4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("p", null, "Installed workspaces available to your account."), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.capabilities }, "Manage capabilities")), modules.map((item) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: item.id }, /* @__PURE__ */ React.createElement("h2", null, item.label), /* @__PURE__ */ React.createElement("p", null, item.description), /* @__PURE__ */ React.createElement(Action, { onClick: item.open }, "Open ", item.label, " ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })))), !modules.length && /* @__PURE__ */ React.createElement("p", null, "No optional modules are active. Review capabilities for availability and access."), actions2.investigate && /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("h2", null, "Investigation workbench"), /* @__PURE__ */ React.createElement("p", null, "Review saved discovery evidence and work with reusable module definitions."), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.investigate }, "Open Investigate"))), tools === "summaries4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("p", null, "Choose the discovery run you want to review."), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-launch" }, tools === "modules4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("p", null, "Installed workspaces available to your account."), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.capabilities }, "Manage capabilities")), modules.map((item) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: item.id }, /* @__PURE__ */ React.createElement("h2", null, item.label), /* @__PURE__ */ React.createElement("p", null, item.description), /* @__PURE__ */ React.createElement(Action, { onClick: item.open }, "Open ", item.label, " ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })))), !modules.length && /* @__PURE__ */ React.createElement("p", null, "No optional modules are active. Review capabilities for availability and access."), actions2.investigate && /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("h2", null, "Investigation modules"), /* @__PURE__ */ React.createElement("p", null, "Run approved workflows on saved evidence. Administrators can build, test and publish local versions."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "cube", onClick: actions2.moduleLibrary }, "Open module library"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.investigate }, "Open Investigate")))), tools === "summaries4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("p", null, "Choose the discovery run you want to review."), /* @__PURE__ */ React.createElement(
         "input",
         {
           type: "search",
@@ -4431,28 +5542,45 @@
       )), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No matching reports in this workspace."), runs.slice(page * 10, page * 10 + 10).map((stamp) => {
         const run = summaryRuns.find((s) => s.timestamp === stamp);
         const saved = !!((run == null ? void 0 : run.hasSummary) || (run == null ? void 0 : run.has_summary));
-        return /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section d4-spread", key: stamp }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, label(stamp)), /* @__PURE__ */ React.createElement("small", null, saved ? "Saved summary" : "No saved summary")), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.report("v2_intelligence_blueprint_" + stamp + ".json") }, "Read report"), (saved || !synthetic) && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.summary(stamp, { hasSummary: saved }) }, saved ? "Open summary" : "Review generation options")));
-      }), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 10, ...{ page, turn } })), tools === "dashboards4" && !synthetic && /* @__PURE__ */ React.createElement(DashboardStart, { ...{ actions: actions2, request } }), tools === "dashboards4" && synthetic && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("h2", null, "Plan a dashboard with Constellation"), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard." : "Authoring is unavailable on this connection. Check the capability and privacy settings, or explore a synthetic four-panel plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗")))), tools === "examples4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Explore an independent synthetic example. Each lesson opens in its own tab with the original data and reusable files."), examples.map(([title, description], i) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Example 0", i + 1), /* @__PURE__ */ React.createElement("h2", null, title), /* @__PURE__ */ React.createElement("p", null, description), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#" + title.toLowerCase(), target: "_blank", rel: "noreferrer" }, "Open ", title, " ↗")))));
+        return /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section d4-spread", key: stamp }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, label(stamp)), /* @__PURE__ */ React.createElement("small", null, saved ? "Saved summary" : "No saved summary")), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.report("v2_intelligence_blueprint_" + stamp + ".json") }, "Read report"), /* @__PURE__ */ React.createElement(Action, { onClick: () => actions2.tailor(stamp) }, "Tailor summary"), (saved || !synthetic) && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.summary(stamp, { hasSummary: saved }) }, saved ? "Open summary" : "Review generation options")));
+      }), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 10, ...{ page, turn } })), tools === "dashboards4" && !synthetic && /* @__PURE__ */ React.createElement(DashboardStart, { ...{ actions: actions2, request } }), tools === "dashboards4" && synthetic && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Splunk Dashboard Studio"), /* @__PURE__ */ React.createElement("h2", null, "Plan a dashboard with Constellation"), /* @__PURE__ */ React.createElement("p", null, actions2.canAuthor ? "Open a report or a live Chat result, inspect the source and review the outline before creating a dashboard." : "Authoring is unavailable on this connection. Check the capability and privacy settings, or explore a synthetic four-panel plan."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: actions2.dashboardDetails }, "Dashboard capability"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.library }, "Browse reports"), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#create", target: "_blank", rel: "noreferrer" }, "View example ↗")))), tools === "examples4" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Each example opens in its own tab with the original data and reusable files."), examples.map(([title, description], i) => /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section", key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Example 0", i + 1), /* @__PURE__ */ React.createElement("h2", null, title), /* @__PURE__ */ React.createElement("p", null, description), /* @__PURE__ */ React.createElement("a", { href: "/static/show-how-it-works.html#" + title.toLowerCase(), target: "_blank", rel: "noreferrer" }, "Open ", title, " ↗")))));
     }
-    function ReportFinder({ stamps, open, ask, busy }) {
-      const [term, filter] = useState2("");
-      const [page, turn] = useState2(0);
-      const runs = stamps.filter((s) => label(s).includes(term.trim()) || s.includes(term.trim()));
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-finder" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Saved discoveries"), /* @__PURE__ */ React.createElement(
+    function ReportFinder({ stamps, groups, open, ask, busy, summary, tailor, compare, view, update, display, synthetic, side = false }) {
+      const { term = "", expanded = "" } = view;
+      const query = term.trim().toLowerCase();
+      const runs = groups.filter(({ timestamp: t, reports }) => t.includes(query) || t !== "other" && label(t).includes(query) || reports.some((r) => r.name.toLowerCase().includes(query)));
+      const page = Math.min(view.page || 0, Math.max(0, Math.ceil(runs.length / 8) - 1));
+      const turn = (n) => update({ ...view, page: n });
+      const kinds = [
+        ["v2_intelligence_blueprint_", "Structured evidence"],
+        ["v2_operator_runbook_", "Operator actions"],
+        ["v2_developer_handoff_", "Engineering handoff"],
+        ["v2_insights_brief_", "Leadership brief"],
+        ["v2_ai_summary_", "Model interpretation"]
+      ];
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-finder", "aria-labelledby": "report-library-heading" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", { id: "report-library-heading" }, "Saved discoveries"), compare), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(
         "input",
         {
           type: "search",
           value: term,
-          placeholder: "Filter by date",
+          placeholder: "Filter by date or filename",
           "aria-label": "Find saved discoveries",
-          onChange: (e) => {
-            filter(e.target.value);
-            turn(0);
-          }
+          onChange: (e) => update({ term: e.target.value, page: 0, expanded: "" })
         }
-      )), /* @__PURE__ */ React.createElement("p", null, "Read a run’s full findings or ask Chat about that saved report alone."), runs.slice(page * 8, page * 8 + 8).map((stamp, i) => /* @__PURE__ */ React.createElement("article", { key: stamp, className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, !page && !i && stamp === stamps[0] ? "Most recent" : "Discovery run"), /* @__PURE__ */ React.createElement("h3", null, label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => open("v2_intelligence_blueprint_" + stamp + ".json") }, "Read findings"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat")))), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this date."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
+      ), /* @__PURE__ */ React.createElement("small", { role: "status" }, runs.length, " of ", groups.length, " groups · server time")), !side && /* @__PURE__ */ React.createElement("p", null, "Read the collected evidence, check what the summary inferred or ask a question limited to one run."), runs.slice(page * 8, page * 8 + 8).map(({ timestamp: stamp, reports, hasSummary }) => {
+        var _a;
+        const ready = stamps.includes(stamp);
+        const visible = expanded === stamp || !expanded && (side || groups.length === 1) && stamp === ((_a = runs[0]) == null ? void 0 : _a.timestamp);
+        const file = "v2_intelligence_blueprint_" + stamp + ".json";
+        const available = reports.some((r) => r.name === file);
+        const saved = reports.some((r) => r.name === "v2_ai_summary_" + stamp + ".json");
+        return /* @__PURE__ */ React.createElement("article", { key: stamp, "data-run": stamp }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, stamp === stamps[0] ? "Most recent findings · " : "", saved ? "Saved summary" : hasSummary ? "Legacy summary in files" : "No saved summary"), /* @__PURE__ */ React.createElement("h3", null, stamp === "other" ? "Other reports" : label(stamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement(Action, { onClick: () => open(file) }, "Read findings"), ready && !side && /* @__PURE__ */ React.createElement(Action, { onClick: () => tailor(stamp) }, "Tailor summary"), (saved || ready && !synthetic) && /* @__PURE__ */ React.createElement(Action, { onClick: () => summary(stamp, { hasSummary: saved }) }, saved ? "View summary" : "Review generation options"), ready && /* @__PURE__ */ React.createElement(Action, { icon: "chat", primary: true, disabled: busy, onClick: () => ask(stamp) }, "Ask Chat"), /* @__PURE__ */ React.createElement(Action, { "aria-expanded": visible, onClick: () => update({ ...view, expanded: visible ? "-" : stamp }) }, reports.length, " ", reports.length === 1 ? "file" : "files", " ", /* @__PURE__ */ React.createElement(I, { n: visible ? "up" : "down" })))), visible && /* @__PURE__ */ React.createElement("div", { className: "d4-products" }, reports.map((r) => {
+          var _a2;
+          return /* @__PURE__ */ React.createElement("button", { type: "button", key: r.name, "data-testid": "discovery-report-row", onClick: () => open(r.name) }, /* @__PURE__ */ React.createElement("strong", null, ((_a2 = kinds.find(([prefix]) => r.name.startsWith(prefix))) == null ? void 0 : _a2[1]) || display(r.name)), /* @__PURE__ */ React.createElement("span", null, r.name));
+        })));
+      }), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this filter."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
     }
-    return Object.assign(Workspace, { ReportFinder });
+    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
   })();
   const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
@@ -4509,9 +5637,10 @@
       return () => onPending(false);
     }, [pending, onPending]);
     const matches = term ? indexes.filter((name) => name.toLowerCase().includes(term)) : indexes;
-    const exact = term && matches.filter((name) => name.toLowerCase() === term);
+    const exact = term ? matches.filter((name) => name.toLowerCase() === term) : [];
+    const caseConflict = exact.length > 1;
     const target = term && (matches.length === 1 ? matches[0] : exact.length === 1 && exact[0]);
-    const suggestions = target ? [target] : matches.slice(0, 3);
+    const suggestions = target ? [target] : (caseConflict ? exact : matches).slice(0, 3);
     const pinned = value && !matches.includes(value);
     const choose = (name) => {
       setQuery("");
@@ -4567,7 +5696,7 @@
       empty && /* @__PURE__ */ React.createElement("option", { value: "" }, empty),
       pinned && /* @__PURE__ */ React.createElement("optgroup", { label: "Current selection" }, option(value)),
       matches.map(option)
-    )), /* @__PURE__ */ React.createElement("div", { id: statusId, role: "status", className: "mt-1 text-xs font-normal break-words" }, pending ? /* @__PURE__ */ React.createElement(React.Fragment, null, matches.length ? matches.length + " of " + indexes.length + " indexes" : "No matching indexes", value && " · Still selected: " + value, target ? " · Press Enter to choose " + target : matches.length > 0 && " · Choose a match below or from the list") : value && /* @__PURE__ */ React.createElement(React.Fragment, null, "Selected · ", /* @__PURE__ */ React.createElement("strong", { className: "break-all" }, value))), pending && /* @__PURE__ */ React.createElement("div", { className: "mt-1 flex flex-wrap items-center gap-2" }, suggestions.map((name) => /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("div", { id: statusId, role: "status", className: "mt-1 text-xs font-normal break-words" }, pending ? /* @__PURE__ */ React.createElement(React.Fragment, null, matches.length ? matches.length + " of " + indexes.length + " indexes" : "No matching indexes", value && " · Still selected: " + value, caseConflict ? " · Names differ only by capitalization. Choose the exact index." : target ? " · Press Enter to choose " + target : matches.length > 0 && " · Choose a match below or from the list") : value && /* @__PURE__ */ React.createElement(React.Fragment, null, "Selected · ", /* @__PURE__ */ React.createElement("strong", { className: "break-all" }, value))), pending && /* @__PURE__ */ React.createElement("div", { className: "mt-1 flex flex-wrap items-center gap-2" }, suggestions.map((name) => /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -4604,11 +5733,17 @@
     }
     return null;
   }
-  function Workbench({ scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button: themeButton, dark, openDiscovery, draftChat, openFreshness, compareReports }) {
+  function Workbench({ draftSpace, onScope, integrated = false, startInModules = false, scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button: themeButton, dark, openDiscovery, draftChat, openFreshness, compareReports }) {
     var _a;
     const [data, setData] = useState(null);
     const [error, setError] = useState("");
-    const [modules, showModules] = useState(false);
+    const [modules, showModules] = useState(startInModules);
+    const [view, setView] = useState(startInModules ? "modules" : "dependencies");
+    const [pickerGeneration, resetPicker] = useState(0);
+    const changeView = (name) => {
+      setView(name);
+      showModules(name === "modules");
+    };
     const impactHeading = useRef(null);
     const [attempt, reload] = useState(0);
     const [app, commitApp] = useState("");
@@ -4645,8 +5780,21 @@
       setLimit(30);
     }, [index, app, filter]);
     const latest = data == null ? void 0 : data.history[0];
+    React.useLayoutEffect(() => {
+      if (!onScope) return;
+      onScope({ app, index, report: (latest == null ? void 0 : latest.report) || "", pending: pendingIndex });
+      return () => onScope(null);
+    }, [onScope, app, index, latest == null ? void 0 : latest.report, pendingIndex]);
+    const memory = React.useMemo(() => {
+      var _a2;
+      if (!draftSpace || !latest) return null;
+      const id = JSON.stringify([latest.report, latest.snapshot]);
+      if (((_a2 = draftSpace.snapshot) == null ? void 0 : _a2.id) !== id) draftSpace.snapshot = { id };
+      return draftSpace.snapshot;
+    }, [draftSpace, latest]);
     const [loadedScope, setLoadedScope] = useState(null);
     const [restored, setRestored] = useState(false);
+    const [initialScope, rememberScope] = useState(null);
     const [staleFilters, setStaleFilters] = useState(false);
     useEffect(() => {
       setStaleFilters(false);
@@ -4662,6 +5810,7 @@
         setIndex(saved.index);
         if (saved.index) setImpact(savedImpact(saved.impact));
         setRestored(true);
+        rememberScope(saved);
       } else if (raw) {
         setStaleFilters(!!saved);
         freshnessNavigation(scopeKey, null);
@@ -4682,30 +5831,41 @@
     const field = "w-full mt-1 rounded border px-3 py-2 text-sm " + (dark ? "bg-slate-900 text-slate-100 border-slate-600" : "bg-white text-slate-900 border-slate-300");
     const line = dark ? "border-slate-700" : "border-slate-200";
     const pill = (state) => "rounded px-2 py-1 text-xs font-medium " + (state === "active" || state === "metric_active" ? dark ? "bg-emerald-900 text-emerald-100" : "bg-emerald-100 text-emerald-900" : state === "quiet" ? dark ? "bg-amber-900 text-amber-100" : "bg-amber-100 text-amber-900" : dark ? "bg-slate-800 text-slate-200" : "bg-slate-100 text-slate-700");
-    const ui = { surface, primary, field, line, button, muted, pill, dark, headerHeight, date: formatMissionDateTime };
+    const ui = { memory, integrated, surface, primary, field, line, button, muted, pill, dark, headerHeight, date: formatMissionDateTime };
     const select = (a, i) => {
       setApp(a);
       setIndex(i);
       setFilter("");
     };
     const inspectIndex = (name) => {
+      resetPicker((n) => n + 1);
       select("", name);
-      showModules(false);
+      changeView("dependencies");
       requestAnimationFrame(() => {
         var _a2, _b;
         (_a2 = impactHeading.current) == null ? void 0 : _a2.focus({ preventScroll: true });
         (_b = impactHeading.current) == null ? void 0 : _b.scrollIntoView({ block: "center" });
       });
     };
-    return /* @__PURE__ */ React.createElement("section", { "data-testid": "workbench", className: "space-y-4 text-sm " + heading }, /* @__PURE__ */ React.createElement("header", { className: surface + " flex flex-wrap justify-between items-center gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-semibold " + muted }, workspaceLabel), /* @__PURE__ */ React.createElement("h2", { className: "text-xl font-semibold" }, "Investigate"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Saved discovery evidence", latest ? " · " + formatMissionDateTime(latest.at) : "")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, compareReports, /* @__PURE__ */ React.createElement(ExampleLink, { step: "investigate" }), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
+    const suggestions = !!(data == null ? void 0 : data.suggestions.length) && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Suggested checks"), /* @__PURE__ */ React.createElement("p", { className: "mb-2 " + muted }, "Ranked by all visible references, including disabled objects. Enabled saved searches are counted separately."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-2 sm:grid-cols-2" }, data.suggestions.map((s) => /* @__PURE__ */ React.createElement("button", { key: s.index, className: button + " min-w-0 flex-col items-start text-left", onClick: () => integrated ? inspectIndex(s.index) : select("", s.index) }, /* @__PURE__ */ React.createElement("span", { className: "break-all" }, s.index, " · ", s.reason), /* @__PURE__ */ React.createElement("span", { className: "text-xs" }, s.impact, " ", s.impact === 1 ? "reference" : "references", " · ", s.enabled_searches, " enabled saved ", s.enabled_searches === 1 ? "search" : "searches")))));
+    return /* @__PURE__ */ React.createElement("section", { "data-testid": "workbench", "data-layout": integrated ? "investigation" : void 0, className: "space-y-4 text-sm " + heading }, /* @__PURE__ */ React.createElement("header", { className: surface + " flex flex-wrap justify-between items-center gap-4" }, /* @__PURE__ */ React.createElement("div", null, !integrated && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-semibold " + muted }, workspaceLabel), /* @__PURE__ */ React.createElement("h2", { className: "text-xl font-semibold" }, "Investigate")), /* @__PURE__ */ React.createElement("p", { className: muted }, "Saved discovery evidence", latest ? " · " + formatMissionDateTime(latest.at) : "")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, compareReports, /* @__PURE__ */ React.createElement(ExampleLink, { step: "investigate" }), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
       setFilter("");
       reload((n) => n + 1);
-    } }, "Reload evidence"))), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { role: "status" }, "Reading local reports…"), data == null ? void 0 : data.warnings.map((w) => /* @__PURE__ */ React.createElement("p", { key: w, className: pill("quiet") }, w)), data && !latest && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "No readable intelligence reports yet"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "Run discovery on this connection to map dependencies."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: openDiscovery }, "Open Discovery")), latest && /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement("button", { "aria-pressed": !modules, className: modules ? button : primary, onClick: () => showModules(false) }, "Environment"), /* @__PURE__ */ React.createElement("button", { "aria-pressed": modules, className: modules ? primary : button, onClick: () => showModules(true) }, "Modules")), staleFilters && !modules && !app && !index && /* @__PURE__ */ React.createElement("p", { className: surface, role: "status" }, "The report or available filters changed. Choose a new scope to continue."), restored && !modules && (app || index) && /* @__PURE__ */ React.createElement("div", { className: surface + " flex flex-wrap items-center justify-between gap-2", role: "status" }, /* @__PURE__ */ React.createElement("span", null, "Restored filters in this tab · ", app || "All applications", " · ", index || "All indexes"), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
+    } }, "Reload evidence"))), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { role: "status" }, "Reading local reports…"), data == null ? void 0 : data.warnings.map((w) => /* @__PURE__ */ React.createElement("p", { key: w, className: pill("quiet") }, w)), data && !latest && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "No readable intelligence reports yet"), /* @__PURE__ */ React.createElement("p", { className: "mb-3 " + muted }, "Run discovery on this connection to map dependencies."), /* @__PURE__ */ React.createElement("button", { className: button, onClick: openDiscovery }, "Open Discovery")), latest && integrated && /* @__PURE__ */ React.createElement(
+      DiscoveryFour.SwitchBar,
+      {
+        label: "Investigation view",
+        current: view,
+        choose: changeView,
+        items: [["dependencies", "Dependencies", "map"], ["history", "Activity history", "clock"], ["notes", "Case notes", "file"], ["modules", "Modules", "cube"]]
+      }
+    ), latest && !integrated && /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement("button", { "aria-pressed": !modules, className: modules ? button : primary, onClick: () => showModules(false) }, "Environment"), /* @__PURE__ */ React.createElement("button", { "aria-pressed": modules, className: modules ? primary : button, onClick: () => showModules(true) }, "Modules")), staleFilters && !modules && !app && !index && /* @__PURE__ */ React.createElement("p", { className: surface, role: "status" }, "The report or available filters changed. Choose a new scope to continue."), !integrated && restored && !modules && (app || index) && /* @__PURE__ */ React.createElement("div", { className: surface + " flex flex-wrap items-center justify-between gap-2", role: "status" }, /* @__PURE__ */ React.createElement("span", null, "Restored filters in this tab · ", app || "All applications", " · ", index || "All indexes"), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => {
       select("", "");
       setRestored(false);
-    } }, "Clear filters")), latest && /* @__PURE__ */ React.createElement("div", { hidden: !modules }, /* @__PURE__ */ React.createElement(ModulePanel, { key: latest.report, active: modules, ...{ request, data, ui, draftChat, app, index, inspectIndex, pendingIndex } })), /* @__PURE__ */ React.createElement("div", { className: latest && modules ? "hidden" : "space-y-4" }, !!(data == null ? void 0 : data.suggestions.length) && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Suggested checks"), /* @__PURE__ */ React.createElement("p", { className: "mb-2 " + muted }, "Ranked by all visible references, including disabled objects. Enabled saved searches are counted separately."), /* @__PURE__ */ React.createElement("div", { className: "grid gap-2 sm:grid-cols-2" }, data.suggestions.map((s) => /* @__PURE__ */ React.createElement("button", { key: s.index, className: button + " min-w-0 flex-col items-start text-left", onClick: () => select("", s.index) }, /* @__PURE__ */ React.createElement("span", { className: "break-all" }, s.index, " · ", s.reason), /* @__PURE__ */ React.createElement("span", { className: "text-xs" }, s.impact, " ", s.impact === 1 ? "reference" : "references", " · ", s.enabled_searches, " enabled saved ", s.enabled_searches === 1 ? "search" : "searches"))))), data && !latest && /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness, pendingIndex } }), latest && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { className: field, value: app, onChange: (e) => setApp(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All applications"), data.apps.map((a) => /* @__PURE__ */ React.createElement("option", { key: a }, a)))), /* @__PURE__ */ React.createElement(
+    } }, "Clear filters")), latest && /* @__PURE__ */ React.createElement("div", { hidden: !modules }, /* @__PURE__ */ React.createElement(ModulePanel, { key: latest.report, active: modules, ...{ request, data, ui, draftChat, app, index, inspectIndex, pendingIndex } })), /* @__PURE__ */ React.createElement("div", { className: latest && modules ? "hidden" : "space-y-4" }, !integrated && suggestions, data && !latest && /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness, pendingIndex } }), latest && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: surface + (integrated ? " d4-invest-scope" : ""), "data-view": integrated ? view : void 0 }, integrated && /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Investigation scope"), restored && app === (initialScope == null ? void 0 : initialScope.app) && index === (initialScope == null ? void 0 : initialScope.index) && (app || index) && /* @__PURE__ */ React.createElement("small", null, "Filters restored in this tab")), /* @__PURE__ */ React.createElement("div", { className: "grid sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { className: field, value: app, onChange: (e) => setApp(e.target.value) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All applications"), data.apps.map((a) => /* @__PURE__ */ React.createElement("option", { key: a }, a)))), /* @__PURE__ */ React.createElement(
       IndexPicker,
       {
+        key: pickerGeneration,
         indexes: data.indexes,
         onPending: setPendingIndex,
         value: index,
@@ -4714,20 +5874,46 @@
         empty: "All indexes",
         searchLabel: "Search environment indexes"
       }
-    ), /* @__PURE__ */ React.createElement("label", null, "Object or source", /* @__PURE__ */ React.createElement("input", { className: field, type: "search", placeholder: "Filter by name, type or source", value: filter, onChange: (e) => setFilter(e.target.value) }))), /* @__PURE__ */ React.createElement("h3", { className: "mt-5 font-semibold" }, "Application coverage"), /* @__PURE__ */ React.createElement(CoverageSummary, { coverage: data.coverage, muted }), /* @__PURE__ */ React.createElement("p", { className: muted }, rows.length, " ", rows.length === 1 ? "object" : "objects", " · ", names.length, " referenced ", names.length === 1 ? "index" : "indexes", " · ", rows.filter((r) => r.gaps.length).length, " with unresolved references or missing definitions"), /* @__PURE__ */ React.createElement("details", { className: "mt-3" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Evidence by object type · entire report"), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left my-2" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", null, "Type"), /* @__PURE__ */ React.createElement("th", null, "Listed"), /* @__PURE__ */ React.createElement("th", null, "App known"), /* @__PURE__ */ React.createElement("th", null, "Search inspected"))), /* @__PURE__ */ React.createElement("tbody", null, Object.entries(data.coverage || {}).map(([kind, c]) => /* @__PURE__ */ React.createElement("tr", { key: kind, className: "border-t " + line }, /* @__PURE__ */ React.createElement("td", null, c.candidates ? "alert candidates" : kind === "lookups" ? "lookup files" : kind.replaceAll("_", " ")), /* @__PURE__ */ React.createElement("td", null, c.listed, c.standard != null && /* @__PURE__ */ React.createElement("span", { className: "block text-xs " + muted }, "Companion · ", c.standard, " in standard list")), /* @__PURE__ */ React.createElement("td", null, c.scoped), /* @__PURE__ */ React.createElement("td", null, kind === "lookups" ? "File metadata only" : c.inspected, c.reasons && /* @__PURE__ */ React.createElement("ul", { className: "text-xs " + muted }, Object.entries(c.reasons).map(([reason, n]) => /* @__PURE__ */ React.createElement("li", { key: reason }, n, " · ", reason))), !c.reasons && c.incomplete && /* @__PURE__ */ React.createElement("span", { className: "block text-xs " + muted }, Object.entries(c.incomplete).map(([state, n]) => n + " " + ({
+    ), (!integrated || view === "dependencies") && /* @__PURE__ */ React.createElement("label", null, "Object or source", /* @__PURE__ */ React.createElement("input", { className: field, type: "search", placeholder: "Filter by name, type or source", value: filter, onChange: (e) => setFilter(e.target.value) }))), integrated && view === "dependencies" && /* @__PURE__ */ React.createElement(
+      DiscoveryFour.ScopeSummary,
+      {
+        ...{ app, index, rows, names, filter },
+        activity: activityText(latest.indexes[index]),
+        pending: pendingIndex,
+        clear: () => {
+          select("", "");
+          resetPicker((n) => n + 1);
+          setRestored(false);
+        }
+      }
+    ), integrated && view !== "dependencies" && /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, view === "history" ? "Activity counts cover the selected index across applications. An application narrows the object comparison only." : "Select an application or index to record a private observation. You can also resume an existing investigation.", filter && " The object text filter applies only to Dependencies."), !integrated && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("h3", { className: "mt-5 font-semibold" }, "Application coverage"), /* @__PURE__ */ React.createElement(CoverageSummary, { coverage: data.coverage, muted }), /* @__PURE__ */ React.createElement("p", { className: muted }, rows.length, " ", rows.length === 1 ? "object" : "objects", " · ", names.length, " referenced ", names.length === 1 ? "index" : "indexes", " · ", rows.filter((r) => r.gaps.length).length, " with unresolved references or missing definitions")), /* @__PURE__ */ React.createElement("details", { hidden: integrated && view !== "dependencies", className: "mt-3" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Evidence by object type · entire report"), integrated && /* @__PURE__ */ React.createElement(CoverageSummary, { coverage: data.coverage, muted }), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left my-2" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", null, "Type"), /* @__PURE__ */ React.createElement("th", null, "Listed"), /* @__PURE__ */ React.createElement("th", null, "App known"), /* @__PURE__ */ React.createElement("th", null, "Search inspected"))), /* @__PURE__ */ React.createElement("tbody", null, Object.entries(data.coverage || {}).map(([kind, c]) => /* @__PURE__ */ React.createElement("tr", { key: kind, className: "border-t " + line }, /* @__PURE__ */ React.createElement("td", null, c.candidates ? "alert candidates" : kind === "lookups" ? "lookup files" : kind.replaceAll("_", " ")), /* @__PURE__ */ React.createElement("td", null, c.listed, c.standard != null && /* @__PURE__ */ React.createElement("span", { className: "block text-xs " + muted }, "Companion · ", c.standard, " in standard list")), /* @__PURE__ */ React.createElement("td", null, c.scoped), /* @__PURE__ */ React.createElement("td", null, kind === "lookups" ? "File metadata only" : c.inspected, c.reasons && /* @__PURE__ */ React.createElement("ul", { className: "text-xs " + muted }, Object.entries(c.reasons).map(([reason, n]) => /* @__PURE__ */ React.createElement("li", { key: reason }, n, " · ", reason))), !c.reasons && c.incomplete && /* @__PURE__ */ React.createElement("span", { className: "block text-xs " + muted }, Object.entries(c.incomplete).map(([state, n]) => n + " " + ({
       partial: "unsupported or partial",
       limited: "over limit",
       unavailable: "no readable query"
-    }[state] || "unknown")).join(" · ")))))))), ((_a = data.coverage) == null ? void 0 : _a.alerts) && /* @__PURE__ */ React.createElement(AlertCoverage, { counts: data.coverage.alerts.candidates, muted }), /* @__PURE__ */ React.createElement("p", { className: muted }, "Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.")), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex gap-2 flex-wrap" }, (index ? [index] : names).map((i) => {
+    }[state] || "unknown")).join(" · ")))))))), ((_a = data.coverage) == null ? void 0 : _a.alerts) && /* @__PURE__ */ React.createElement(AlertCoverage, { counts: data.coverage.alerts.candidates, muted }), /* @__PURE__ */ React.createElement("p", { className: muted }, "Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.")), !integrated && /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex gap-2 flex-wrap" }, (index ? [index] : names).map((i) => {
       var _a2, _b;
       return /* @__PURE__ */ React.createElement("button", { className: pill((_a2 = latest.indexes[i]) == null ? void 0 : _a2.state) + " max-w-full break-all", key: i, onClick: () => setIndex(i === index ? "" : i) }, i, " · ", activityLabel((_b = latest.indexes[i]) == null ? void 0 : _b.state));
-    })), /* @__PURE__ */ React.createElement("p", { className: "mt-3 text-xs " + muted }, "Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.")), index && /* @__PURE__ */ React.createElement(
+    })), /* @__PURE__ */ React.createElement("p", { hidden: integrated && view !== "dependencies", className: "mt-3 text-xs " + muted }, "Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.")), integrated && view === "dependencies" && !app && !index && !filter && suggestions, index && (!integrated || view === "dependencies") && /* @__PURE__ */ React.createElement(
       ImpactReview,
       {
         key: JSON.stringify([latest.snapshot, app, index, filter]),
         ...{ data, latest, app, index, filter, rows, scopeRows, impactHeading, ui, pendingIndex, openDiscovery, impact, setImpact }
       }
-    ), /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness, pendingIndex } }), !index && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Dependencies"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose an index above to review potential consumers, ownership, execution evidence and coverage gaps."), !rows.length && /* @__PURE__ */ React.createElement("p", { className: muted }, "No matching references in the available evidence."), rows.slice(0, limit).map((o, n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "mt-3 pt-3 border-t grid sm:grid-cols-2 gap-2 break-words " + line }, /* @__PURE__ */ React.createElement(DependencyEvidence, { row: o, muted }))), limit < rows.length && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => setLimit(limit + 30) }, "Show more objects")), /* @__PURE__ */ React.createElement("div", { className: surface }, data.history.length > 1 && /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: integrated ? "d4-case-log" : "contents", hidden: integrated && view !== "notes" }, /* @__PURE__ */ React.createElement(InvestigationLog, { ...{ request, app, index, data, select, draftChat, ui, openFreshness, pendingIndex } })), integrated && !index && view === "dependencies" && /* @__PURE__ */ React.createElement(
+      DependencyList,
+      {
+        key: JSON.stringify([app, filter]),
+        ...{ rows, ui },
+        choose: (name) => {
+          resetPicker((n) => n + 1);
+          setIndex(name);
+          requestAnimationFrame(() => {
+            var _a2;
+            return (_a2 = impactHeading.current) == null ? void 0 : _a2.focus();
+          });
+        }
+      }
+    ), !integrated && !index && /* @__PURE__ */ React.createElement("div", { className: surface }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Dependencies"), /* @__PURE__ */ React.createElement("p", { className: muted }, "Choose an index above to review potential consumers, ownership, execution evidence and coverage gaps."), !rows.length && /* @__PURE__ */ React.createElement("p", { className: muted }, "No matching references in the available evidence."), rows.slice(0, limit).map((o, n) => /* @__PURE__ */ React.createElement("div", { key: n, className: "mt-3 pt-3 border-t grid sm:grid-cols-2 gap-2 break-words " + line }, /* @__PURE__ */ React.createElement(DependencyEvidence, { row: o, muted }))), limit < rows.length && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => setLimit(limit + 30) }, "Show more objects")), /* @__PURE__ */ React.createElement("div", { hidden: integrated && view !== "history", className: surface }, data.history.length > 1 && /* @__PURE__ */ React.createElement(
       ReportComparison,
       {
         key: JSON.stringify([latest.snapshot, app, index]),
@@ -4908,10 +6094,20 @@
     return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, row.name), /* @__PURE__ */ React.createElement("div", { className: "text-xs " + muted }, "App · ", row.app, " · ", isSearch ? "Saved search" : row.kind === "lookups" ? "Lookup file" : row.alert_flags ? "Alert candidate" : row.kind === "alerts" ? "MCP alert listing" : row.kind.replaceAll("_", " "), row.disabled ? " · disabled" : (isSearch || row.alert_flags) && (row.disabled === false ? " · enabled" : " · enablement unknown"), row.alert_flags && (row.alert_flags.scheduled ? " · scheduled" : " · unscheduled")), row.alert_flags && /* @__PURE__ */ React.createElement(AlertSignals, { flags: row.alert_flags, muted }), isSearch && /* @__PURE__ */ React.createElement("div", { className: "text-xs " + muted }, row.impact ? "Owner · " + (row.impact.owner || "Unknown") : "Review ownership in Environment")), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, !!row.direct.length && /* @__PURE__ */ React.createElement("div", null, "Direct · ", row.direct.join(", ")), via.map(([i, path]) => /* @__PURE__ */ React.createElement("div", { key: i }, "Inferred · ", i, " via ", path)), !!row.sources.length && /* @__PURE__ */ React.createElement("div", null, row.sources.join(", ")), !!row.gaps.length && /* @__PURE__ */ React.createElement("div", { className: muted }, "Unresolved · ", row.gaps.join(", ")), !row.direct.length && !via.length && !row.gaps.length && !row.sources.length && /* @__PURE__ */ React.createElement("span", { className: muted }, "No literal reference found")));
   }
   function InvestigationLog({ request, app, index, data, select, draftChat, ui, openFreshness, pendingIndex }) {
+    var _a;
     const { surface, field, button, muted, line, pill, date } = ui;
     const [list, setList] = useState([]);
     const [key, setKey] = useState("");
-    const [note, setNote] = useState("");
+    const [drafts, setDrafts] = useState(() => {
+      var _a2;
+      return ((_a2 = ui.memory) == null ? void 0 : _a2.notes) || {};
+    });
+    useEffect(() => {
+      if (ui.memory) ui.memory.notes = drafts;
+    }, [ui.memory, drafts]);
+    const draftKey = ui.integrated ? JSON.stringify([key, app, index, (_a = data.history[0]) == null ? void 0 : _a.snapshot]) : "classic";
+    const note = drafts[draftKey] || "";
+    const setNote = (text) => setDrafts((prev) => ({ ...prev, [draftKey]: text }));
     const [info, setInfo] = useState("");
     const [busy, setBusy] = useState(false);
     const [knowledge, setKnowledge] = useState(null);
@@ -4975,15 +6171,15 @@
           const item = list.find((c) => c.id === e.target.value);
           setKey(e.target.value);
           setInfo("");
-          setNote("");
+          if (!ui.integrated) setNote("");
           if (item) select(item.app, item.index);
         }
       },
       /* @__PURE__ */ React.createElement("option", { value: "" }, "New investigation"),
       list.map((c) => /* @__PURE__ */ React.createElement("option", { key: c.id, value: c.id }, c.closed ? "Closed · " : "", [c.app, c.index].filter(Boolean).join(" / "), " · ", date(c.updated), " · ", c.timeline.length))
     )), current && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("ol", { className: "max-h-64 overflow-y-auto" }, current.timeline.map((entry, n) => {
-      var _a;
-      return /* @__PURE__ */ React.createElement("li", { key: n, className: "my-2 py-2 border-t " + line }, /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, date(entry.at), " · ", entry.objects, " ", entry.objects === 1 ? "object" : "objects", " · ", entry.unresolved, " unresolved ", entry.partial && "· partial"), current.index && /* @__PURE__ */ React.createElement("span", { className: "ml-2 " + pill((_a = entry.activity) == null ? void 0 : _a.state) }, activityText(entry.activity)), /* @__PURE__ */ React.createElement("div", { className: "break-all text-xs " + muted }, entry.report, " · Saved ", date(entry.saved)), /* @__PURE__ */ React.createElement("div", { className: "whitespace-pre-wrap break-words" }, entry.note));
+      var _a2;
+      return /* @__PURE__ */ React.createElement("li", { key: n, className: "my-2 py-2 border-t " + line }, /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, date(entry.at), " · ", entry.objects, " ", entry.objects === 1 ? "object" : "objects", " · ", entry.unresolved, " unresolved ", entry.partial && "· partial"), current.index && /* @__PURE__ */ React.createElement("span", { className: "ml-2 " + pill((_a2 = entry.activity) == null ? void 0 : _a2.state) }, activityText(entry.activity)), /* @__PURE__ */ React.createElement("div", { className: "break-all text-xs " + muted }, entry.report, " · Saved ", date(entry.saved)), /* @__PURE__ */ React.createElement("div", { className: "whitespace-pre-wrap break-words" }, entry.note));
     })), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: button, disabled: busy, onClick: () => mutate(current.closed ? "reopen" : "close") }, current.closed ? "Reopen" : "Close investigation"), /* @__PURE__ */ React.createElement("button", { className: button, disabled: busy, onClick: () => mutate("remove") }, "Delete investigation")), !same && /* @__PURE__ */ React.createElement("p", { className: muted }, "Select New investigation for this scope or restore the saved filters.")), topic && snapshot && /* @__PURE__ */ React.createElement(React.Fragment, null, (!current || same && !current.closed) && /* @__PURE__ */ React.createElement("div", { className: "mt-3" }, /* @__PURE__ */ React.createElement("label", null, "Private note · ", [app, index].filter(Boolean).join(" / "), /* @__PURE__ */ React.createElement(
       "textarea",
       {
@@ -5452,7 +6648,8 @@
     } }, "Undo last change")), /* @__PURE__ */ React.createElement("details", { hidden: !draft }, /* @__PURE__ */ React.createElement("summary", { className: "font-medium cursor-pointer" }, "Review and change bindings"), draft && /* @__PURE__ */ React.createElement(ModuleBindings, { ...{ draft, bindings, apply, ui } })));
   }
   function ModulePanel({ request, data, ui, draftChat, app, index, active, inspectIndex, pendingIndex }) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
+    const saved = (_a = ui.memory) == null ? void 0 : _a.module;
     const [pendingRun, setPendingRun] = useState(false);
     const [pendingTest, setPendingTest] = useState(false);
     const { surface, button, field, muted, line } = ui;
@@ -5462,22 +6659,41 @@
     const [result, setResult] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
-    const [source, setSource] = useState("");
+    const [source, setSource] = useState((_b = saved == null ? void 0 : saved.source) != null ? _b : "");
     const [preview, setPreview] = useState(null);
     const [checked, setChecked] = useState(null);
     const [formEdit, setFormEdit] = useState(null);
     const importFile = useRef(null);
     const [fileError, setFileError] = useState("");
-    const [choices, setChoices] = useState({});
+    const [choices, setChoices] = useState((_c = saved == null ? void 0 : saved.choices) != null ? _c : {});
     const [draftError, setDraftError] = useState("");
     const [notice, setNotice] = useState("");
     const modulePicker = useRef(null);
+    const { integrated } = ui;
+    const [mode, setMode] = useState((_d = saved == null ? void 0 : saved.mode) != null ? _d : "run");
+    const [stage, setStage] = useState((_e = saved == null ? void 0 : saved.stage) != null ? _e : "identity");
+    const [confirm2, setConfirm] = useState(null);
+    const [template, setTemplate] = useState((_f = saved == null ? void 0 : saved.template) != null ? _f : "");
+    const [runFilter, filterRuns] = useState("");
+    useEffect(() => {
+      if (ui.memory) ui.memory.module = { source, stage, mode, template, choices };
+    }, [ui.memory, source, stage, mode, template, choices]);
+    const sections = [["identity", "Identity"], ["workflow", "Workflow"], ["results", "Results"], ["test", "Test & publish"]];
+    const Container = integrated ? "section" : "details";
+    const heading = useRef(null);
+    const changeStage = (next) => {
+      setStage(next);
+      requestAnimationFrame(() => {
+        var _a2;
+        return (_a2 = heading.current) == null ? void 0 : _a2.scrollIntoView({ block: "nearest" });
+      });
+    };
     const usingExample = !!(catalog == null ? void 0 : catalog.example) && source === catalog.example;
     const validation = (checked == null ? void 0 : checked.source) === source ? checked : null;
     const draft = validation == null ? void 0 : validation.definition;
     const editor = formEdit || validation;
     const editable = editor == null ? void 0 : editor.definition;
-    const existing = !!((_b = (_a = catalog == null ? void 0 : catalog.versions[editable == null ? void 0 : editable.metadata.id]) == null ? void 0 : _a.versions) == null ? void 0 : _b[editable == null ? void 0 : editable.metadata.version]);
+    const existing = !!((_h = (_g = catalog == null ? void 0 : catalog.versions[editable == null ? void 0 : editable.metadata.id]) == null ? void 0 : _g.versions) == null ? void 0 : _h[editable == null ? void 0 : editable.metadata.version]);
     const inputFields = Object.entries((editable == null ? void 0 : editable.inputs) || {});
     const testInputs = Object.fromEntries(inputFields.map(([key, spec]) => [key, choices[spec.type] || ""]));
     const testReady = draft && Object.values(testInputs).every(Boolean);
@@ -5512,6 +6728,8 @@
     const updateForm = (definition) => editSource(moduleSource(definition), { definition, bindings: editor.bindings });
     const item = (catalog == null ? void 0 : catalog.modules.find((m) => m.definition.metadata.id === selected)) || (catalog == null ? void 0 : catalog.modules[0]);
     const def = item == null ? void 0 : item.definition;
+    const base = integrated && (catalog == null ? void 0 : catalog.modules.find((m) => m.definition.metadata.id === template)) || item;
+    const runs = ((catalog == null ? void 0 : catalog.runs) || []).filter((r) => [r.module.name, r.report, ...Object.values(r.inputs)].join(" ").toLowerCase().includes(runFilter.trim().toLowerCase()));
     const ready = def && Object.keys(def.inputs).every((k) => inputs[k]);
     const call = async (action, body) => {
       setBusy(action || "loading");
@@ -5532,6 +6750,7 @@
           setInputs({});
           if (action === "/publish") {
             setSelected(preview.definition.metadata.id);
+            setMode("versions");
             setNotice("Published in this workspace.");
           }
           if (action === "/activate") setNotice("Active version updated.");
@@ -5547,7 +6766,6 @@
       if (active && !catalog && !busy) call("");
     }, [active]);
     const reuse = (run) => {
-      var _a2, _b2;
       const current = catalog.modules.find((m) => m.definition.metadata.id === run.module.id);
       const next = {};
       for (const [key, spec] of Object.entries(current.definition.inputs)) {
@@ -5564,15 +6782,37 @@
         Object.keys(next).length !== Object.keys(current.definition.inputs).length && "Select any missing inputs.",
         "Review the inputs, then run against the current report."
       ].filter(Boolean).join(" "));
-      (_a2 = modulePicker.current) == null ? void 0 : _a2.focus({ preventScroll: true });
-      (_b2 = modulePicker.current) == null ? void 0 : _b2.scrollIntoView({ block: "center" });
+      setMode("run");
+      requestAnimationFrame(() => {
+        var _a2, _b2;
+        (_a2 = modulePicker.current) == null ? void 0 : _a2.focus({ preventScroll: true });
+        (_b2 = modulePicker.current) == null ? void 0 : _b2.scrollIntoView({ block: "center" });
+      });
     };
-    const copy = () => {
-      if (source.trim() && !window.confirm("Replace the current editor contents with this module?")) return;
-      const draft2 = JSON.parse(JSON.stringify(def));
-      if (!item.local) draft2.metadata.id = "local-" + def.metadata.id;
+    const replaceDraft = (what, load) => {
+      const replace = () => {
+        load();
+        if (integrated) {
+          setStage("identity");
+          setChoices({});
+          setPreview(null);
+        }
+      };
+      if (!source.trim()) return replace();
+      if (integrated) {
+        setConfirm({
+          title: "Replace this draft?",
+          description: "Loading " + what + " discards the current draft and test inputs.",
+          confirm: "Replace draft",
+          onConfirm: replace
+        });
+      } else if (window.confirm("Replace the current editor contents with " + what + "?")) replace();
+    };
+    const copy = () => replaceDraft("this module", () => {
+      const draft2 = JSON.parse(JSON.stringify(base.definition));
+      if (!base.local) draft2.metadata.id = "local-" + draft2.metadata.id;
       editSource(moduleSource(draft2));
-    };
+    });
     const download = () => {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([moduleSource(draft)], { type: "application/json" }));
@@ -5590,30 +6830,62 @@
         if (file.size > 16384) throw Error("Choose a module no larger than 16 KiB.");
         const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         const checked2 = await workbenchCall(request, "/catalog/validate", { source: text });
-        if (source.trim() && !window.confirm("Replace the current editor contents with the imported module?")) return;
-        editSource(text);
-        setChecked({ ...checked2, source: text });
-        setChoices({});
-        setPreview(null);
-        setResult(null);
+        replaceDraft("the imported module", () => {
+          editSource(text);
+          setChecked({ ...checked2, source: text });
+          setChoices({});
+          setPreview(null);
+          setResult(null);
+        });
       } catch (e2) {
         setFileError("Import failed. " + e2.message + " The current draft is unchanged.");
       } finally {
         setBusy("");
       }
     };
-    const loadExample = () => {
-      if (source.trim() && !window.confirm("Replace the current editor contents with the quiet index example?")) return;
+    const loadExample = () => replaceDraft("the quiet index example", () => {
       editSource(catalog.example);
       setResult(null);
       setError("");
-    };
+    });
     const activate = (id, version, revision) => {
+      if (integrated) return setConfirm({
+        title: version ? "Activate version " + version + "?" : "Disable module?",
+        description: id + " will " + (version ? "use this version for new runs" : "be unavailable for new runs") + " in this workspace.",
+        confirm: version ? "Activate version" : "Disable module",
+        destructive: !version,
+        onConfirm: () => call("/activate", { id, version, revision })
+      });
       if (window.confirm((version ? "Activate " + version + " for " : "Disable ") + id + " for this workspace?")) {
         call("/activate", { id, version, revision });
       }
     };
-    return /* @__PURE__ */ React.createElement("div", { className: "space-y-4", "data-testid": "module-panel" }, def && /* @__PURE__ */ React.createElement("fieldset", { disabled: !!busy, className: surface + " space-y-3 min-w-0" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Run a saved module"), /* @__PURE__ */ React.createElement("label", { className: "block font-semibold" }, "Module", /* @__PURE__ */ React.createElement(
+    const publish = () => {
+      const apply = () => call("/publish", { source, inputs: testInputs, review: preview.review });
+      if (!integrated) return apply();
+      setConfirm({
+        title: "Publish " + draft.metadata.name + "?",
+        description: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Version ", draft.metadata.version, " will be available to analysts in this workspace."), /* @__PURE__ */ React.createElement("p", null, "Tested on ", preview.test.report, " · ", Object.values(testInputs).join(" / ")), /* @__PURE__ */ React.createElement("p", null, preview.test.status === "partial" ? "The test reported partial evidence." : "The test finished. Review coverage in the result.")),
+        confirm: "Publish version",
+        onConfirm: apply
+      });
+    };
+    const only = (section) => integrated && stage !== section;
+    return /* @__PURE__ */ React.createElement("div", { className: "space-y-4", "data-testid": "module-panel", "data-four-modules": integrated || void 0 }, integrated && catalog && /* @__PURE__ */ React.createElement(DiscoveryFour.SwitchBar, { label: "Module library", current: mode, choose: setMode, items: [
+      ["run", "Run", "play"],
+      ["runs", "My runs", "clock"],
+      ...catalog.admin ? [["build", "Build", "cube"], ["versions", "Versions", "layers"]] : []
+    ] }), confirm2 && active && /* @__PURE__ */ React.createElement(
+      DiscoveryFour.ConfirmAction,
+      {
+        ...confirm2,
+        onCancel: () => setConfirm(null),
+        onConfirm: () => {
+          setConfirm(null);
+          confirm2.onConfirm();
+        }
+      }
+    ), def && /* @__PURE__ */ React.createElement("fieldset", { hidden: integrated && mode !== "run", disabled: !!busy, className: surface + " space-y-3 min-w-0" }, /* @__PURE__ */ React.createElement("h3", { className: "font-semibold" }, "Run a saved module"), /* @__PURE__ */ React.createElement("label", { className: "block font-semibold" }, "Module", /* @__PURE__ */ React.createElement(
       "select",
       {
         ref: modulePicker,
@@ -5644,7 +6916,26 @@
     ), Object.values(def.inputs).every((v) => v.type === "app" ? app : index) && /* @__PURE__ */ React.createElement("button", { className: button, disabled: pendingRun || pendingIndex, onClick: () => {
       setInputs(Object.fromEntries(Object.entries(def.inputs).map(([k, v]) => [k, v.type === "app" ? app : index])));
       setResult(null);
-    } }, "Use investigation filters"), /* @__PURE__ */ React.createElement("span", { className: muted }, "Saved evidence only · ", pageLimits(def.policies.max_rows))), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Review workflow"), def.workflow.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.id }, bindingTitle(def, "$steps." + s.id, catalog.blocks), " · Uses " + Object.values(s.inputs).map((ref) => bindingTitle(def, ref, catalog.blocks)).join(", "))))), busy && /* @__PURE__ */ React.createElement("p", { role: "status" }, busy === "/run" ? "Running local steps…" : "Checking modules…"), notice && /* @__PURE__ */ React.createElement("p", { role: "status" }, notice), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), result && /* @__PURE__ */ React.createElement(ModuleResult, { definition: def, blocks: catalog.blocks, ...{ result, ui, draftChat, inspectIndex, request }, coverage: data.coverage }), !!((_c = catalog == null ? void 0 : catalog.runs) == null ? void 0 : _c.length) && /* @__PURE__ */ React.createElement("details", { className: surface }, /* @__PURE__ */ React.createElement("summary", { className: "font-semibold cursor-pointer" }, "My recent module runs · ", catalog.runs.length), catalog.runs.map((r) => /* @__PURE__ */ React.createElement("details", { key: r.run_id, className: "py-2 border-t mt-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, ui.date(r.at), " · ", r.module.name, " ", r.module.version, " · ", Object.values(r.inputs).join(" / "), " · Run finished · ", r.status === "partial" ? "Partial evidence" : "No gaps reported", " · #", r.run_id.slice(0, 8)), /* @__PURE__ */ React.createElement("p", { className: "break-all text-xs " + muted }, r.report, " · SHA-256 ", r.digest), /* @__PURE__ */ React.createElement("p", null, r.max_page_size ? pageLimits(r.max_page_size) : r.limits.max_rows + " rows per step", " · ", r.limits.timeout_ms, " ms workflow budget"), r.steps.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.step }, s.step, " · ", s.block, " v", s.version, " · ", s.status === "partial" ? "Partial evidence" : "Finished", " · ", s.rows, " ", s.rows === 1 ? "row" : "rows")), catalog.modules.some((m) => m.definition.metadata.id === r.module.id) ? /* @__PURE__ */ React.createElement("button", { className: button + " mt-2", disabled: !!busy, onClick: () => reuse(r) }, "Reuse inputs") : /* @__PURE__ */ React.createElement("p", { className: muted }, "This module is no longer active.")))), (catalog == null ? void 0 : catalog.admin) && def && /* @__PURE__ */ React.createElement("details", { className: surface }, /* @__PURE__ */ React.createElement("summary", { className: "font-semibold cursor-pointer" }, "Author and manage local modules"), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!busy, className: "space-y-3 mt-3 min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: muted }, "Copy a module or import a file to start. Your draft and test inputs are separate from the saved module above."), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: button, onClick: copy }, "Copy selection into editor"), catalog.example && /* @__PURE__ */ React.createElement("button", { className: button, onClick: loadExample }, "Load quiet index example"), /* @__PURE__ */ React.createElement("input", { type: "file", hidden: true, ref: importFile, accept: ".json,application/json", "aria-label": "Module file", onChange: loadFile }), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => importFile.current.click() }, "Import module"), /* @__PURE__ */ React.createElement("button", { className: button, disabled: !draft, onClick: download }, "Download module")), /* @__PURE__ */ React.createElement("p", { className: muted }, "Downloads contain the definition only. Each workspace requires its own test and publication."), fileError && /* @__PURE__ */ React.createElement("p", { role: "alert", className: ui.pill("quiet") }, fileError), editable && /* @__PURE__ */ React.createElement(ModuleIdentity, { draft: editable, update: updateForm, error: validation == null ? void 0 : validation.error, ...{ ui, existing } }), /* @__PURE__ */ React.createElement("fieldset", { className: "min-w-0", disabled: !!formEdit && !draft }, /* @__PURE__ */ React.createElement(ModuleBlockPicker, { blocks: catalog.blocks, validation: editor, ...{ source, editSource, ui } })), editable && /* @__PURE__ */ React.createElement(
+    } }, "Use investigation filters"), /* @__PURE__ */ React.createElement("span", { className: muted }, "Saved evidence only · ", pageLimits(def.policies.max_rows))), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Review workflow"), def.workflow.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.id }, bindingTitle(def, "$steps." + s.id, catalog.blocks), " · Uses " + Object.values(s.inputs).map((ref) => bindingTitle(def, ref, catalog.blocks)).join(", "))))), busy && /* @__PURE__ */ React.createElement("p", { role: "status" }, busy === "/run" ? "Running local steps…" : "Checking modules…"), notice && /* @__PURE__ */ React.createElement("p", { role: "status" }, notice), error && /* @__PURE__ */ React.createElement("p", { role: "alert", className: surface }, error), result && (!integrated || mode === "run") && /* @__PURE__ */ React.createElement(ModuleResult, { definition: def, blocks: catalog.blocks, ...{ result, ui, draftChat, inspectIndex, request }, coverage: data.coverage }), catalog && (integrated || !!catalog.runs.length) && /* @__PURE__ */ React.createElement(Container, { hidden: integrated && mode !== "runs", className: surface }, integrated ? /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, "My runs · ", runs.length), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        className: field,
+        type: "search",
+        "aria-label": "Filter module runs",
+        placeholder: "Find a module, input or report",
+        value: runFilter,
+        onChange: (e) => filterRuns(e.target.value)
+      }
+    )) : /* @__PURE__ */ React.createElement("summary", { className: "font-semibold cursor-pointer" }, "My recent module runs · ", catalog.runs.length), !runs.length && /* @__PURE__ */ React.createElement("p", { className: muted }, runFilter ? "No runs match this filter." : "Run a module to see its history here."), runs.map((r) => /* @__PURE__ */ React.createElement("details", { key: r.run_id, className: "py-2 border-t mt-3 " + line }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, ui.date(r.at), " · ", r.module.name, " ", r.module.version, " · ", Object.values(r.inputs).join(" / "), " · Run finished · ", r.status === "partial" ? "Partial evidence" : "No gaps reported", " · #", r.run_id.slice(0, 8)), /* @__PURE__ */ React.createElement("p", { className: "break-all text-xs " + muted }, r.report, " · SHA-256 ", r.digest), /* @__PURE__ */ React.createElement("p", null, r.max_page_size ? pageLimits(r.max_page_size) : r.limits.max_rows + " rows per step", " · ", r.limits.timeout_ms, " ms workflow budget"), r.steps.map((s) => /* @__PURE__ */ React.createElement("div", { key: s.step }, s.step, " · ", s.block, " v", s.version, " · ", s.status === "partial" ? "Partial evidence" : "Finished", " · ", s.rows, " ", s.rows === 1 ? "row" : "rows")), catalog.modules.some((m) => m.definition.metadata.id === r.module.id) ? /* @__PURE__ */ React.createElement("button", { className: button + " mt-2", disabled: !!busy, onClick: () => reuse(r) }, "Reuse inputs") : /* @__PURE__ */ React.createElement("p", { className: muted }, "This module is no longer active.")))), (catalog == null ? void 0 : catalog.admin) && def && /* @__PURE__ */ React.createElement(Container, { hidden: integrated && mode !== "build" && mode !== "versions", className: surface }, integrated ? /* @__PURE__ */ React.createElement("div", { className: "d4-spread", ref: heading }, /* @__PURE__ */ React.createElement("h3", null, mode === "versions" ? "Published versions" : "Build a module"), mode === "build" && /* @__PURE__ */ React.createElement("span", { className: muted }, "Local draft · Download before leaving Investigate")) : /* @__PURE__ */ React.createElement("summary", { className: "font-semibold cursor-pointer" }, "Author and manage local modules"), /* @__PURE__ */ React.createElement("fieldset", { disabled: !!busy, className: "space-y-3 mt-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { hidden: integrated && mode !== "build", className: "space-y-3" }, integrated && /* @__PURE__ */ React.createElement(DiscoveryFour.WorkflowNav, { label: "Module builder", items: sections, current: stage, onSelect: changeStage }), /* @__PURE__ */ React.createElement("div", { hidden: only("identity"), className: "space-y-3" }, integrated && /* @__PURE__ */ React.createElement("label", { className: "block" }, "Starting module", /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        "aria-label": "Starting module",
+        className: field,
+        value: base.definition.metadata.id,
+        onChange: (e) => setTemplate(e.target.value)
+      },
+      catalog.modules.map((m) => /* @__PURE__ */ React.createElement("option", { key: m.digest, value: m.definition.metadata.id }, m.definition.metadata.name, " · ", m.definition.metadata.version))
+    )), /* @__PURE__ */ React.createElement("p", { className: muted }, "Copy a module or import a file to start. Your draft and test inputs are separate from the saved module above."), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { className: button, onClick: copy }, "Copy selection into editor"), catalog.example && /* @__PURE__ */ React.createElement("button", { className: button, onClick: loadExample }, "Load quiet index example"), /* @__PURE__ */ React.createElement("input", { type: "file", hidden: true, ref: importFile, accept: ".json,application/json", "aria-label": "Module file", onChange: loadFile }), /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => importFile.current.click() }, "Import module"), !integrated && /* @__PURE__ */ React.createElement("button", { className: button, disabled: !draft, onClick: download }, "Download module")), /* @__PURE__ */ React.createElement("p", { className: muted }, "Downloads contain the definition only. Each workspace requires its own test and publication."), fileError && /* @__PURE__ */ React.createElement("p", { role: "alert", className: ui.pill("quiet") }, fileError), editable && /* @__PURE__ */ React.createElement(ModuleIdentity, { draft: editable, update: updateForm, error: validation == null ? void 0 : validation.error, ...{ ui, existing } })), integrated && !source && stage !== "identity" && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Start in Identity to copy or import a module."), /* @__PURE__ */ React.createElement("fieldset", { hidden: only("workflow"), className: "min-w-0", disabled: !!formEdit && !draft }, integrated && editable && /* @__PURE__ */ React.createElement("ol", { className: "d4-steps" }, editable.workflow.map((s, i) => /* @__PURE__ */ React.createElement("li", { key: s.id }, /* @__PURE__ */ React.createElement("span", null, i + 1), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, bindingTitle(editable, "$steps." + s.id, catalog.blocks)), /* @__PURE__ */ React.createElement("p", null, Object.values(s.inputs).map((ref) => bindingTitle(editable, ref, catalog.blocks)).join(" · ")))))), /* @__PURE__ */ React.createElement(ModuleBlockPicker, { blocks: catalog.blocks, validation: editor, ...{ source, editSource, ui } })), editable && !only("results") && /* @__PURE__ */ React.createElement(
       ModulePresentation,
       {
         draft: editable,
@@ -5664,7 +6955,18 @@
         "aria-describedby": "module-validation",
         className: field + " font-mono text-xs"
       }
-    ))), /* @__PURE__ */ React.createElement("div", { id: "module-validation" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs " + muted }, bytes.toLocaleString(), " / 16,384 bytes"), bytes > 16384 || (validation == null ? void 0 : validation.error) ? /* @__PURE__ */ React.createElement("p", { role: "alert", className: ui.pill("quiet") }, bytes > 16384 ? "Keep the module under 16 KiB." : validation.error) : source.trim() && /* @__PURE__ */ React.createElement("p", { role: "status" }, draft ? "Definition valid. Review the test inputs below." : "Checking definition…")), usingExample && /* @__PURE__ */ React.createElement("p", { className: muted }, "Test a quiet index, then an active one. Only a quiet window can list enabled saved searches. Review the final test before publishing."), draft && /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "Test draft · ", draft.metadata.name, " · ", draft.metadata.version), /* @__PURE__ */ React.createElement(
+    ))), /* @__PURE__ */ React.createElement("div", { id: "module-validation" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs " + muted }, bytes.toLocaleString(), " / 16,384 bytes"), bytes > 16384 || (validation == null ? void 0 : validation.error) ? /* @__PURE__ */ React.createElement("p", { role: "alert", className: ui.pill("quiet") }, bytes > 16384 ? "Keep the module under 16 KiB." : validation.error) : source.trim() && /* @__PURE__ */ React.createElement("p", { role: "status" }, draft ? integrated && stage !== "test" ? "Definition valid." : "Definition valid. Review the test inputs below." : "Checking definition…")), integrated && stage !== "test" && /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: button, disabled: !draft, onClick: download }, "Download definition"), sections.map(([id], i) => id === stage && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        key: id,
+        type: "button",
+        className: ui.primary,
+        disabled: !draft,
+        onClick: () => changeStage(sections[i + 1][0])
+      },
+      "Continue to ",
+      sections[i + 1][1]
+    ))), /* @__PURE__ */ React.createElement("div", { hidden: only("test"), className: "space-y-3" }, integrated && draft && /* @__PURE__ */ React.createElement("div", { className: "d4-plan-source" }, /* @__PURE__ */ React.createElement("b", null, editable.workflow.length, " steps · ", editable.interface.length, " results"), /* @__PURE__ */ React.createElement("p", null, data.history[0].report, " · Saved evidence only"), /* @__PURE__ */ React.createElement("p", null, pageLimits(draft.policies.max_rows), " · ", draft.policies.timeout_ms, " ms")), usingExample && /* @__PURE__ */ React.createElement("p", { className: muted }, "Test a quiet index, then an active one. Only a quiet window can list enabled saved searches. Review the final test before publishing."), draft && /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, /* @__PURE__ */ React.createElement("h4", { className: "font-semibold" }, "Test draft · ", draft.metadata.name, " · ", draft.metadata.version), /* @__PURE__ */ React.createElement(
       ModuleInputs,
       {
         onPending: setPendingTest,
@@ -5688,15 +6990,47 @@
         disabled: !testReady || pendingTest,
         onClick: () => call("/test", { source, inputs: testInputs })
       }
-    ), preview && /* @__PURE__ */ React.createElement(React.Fragment, null, changed ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Inputs changed. Validate and test again to review this scope.") : /* @__PURE__ */ React.createElement(ModuleResult, { result: preview.test, definition: preview.definition, blocks: catalog.blocks, ...{ request, source, ui }, coverage: data.coverage }), /* @__PURE__ */ React.createElement("p", null, "Publish this exact version to all analysts in this workspace?"), /* @__PURE__ */ React.createElement(
+    ), preview && /* @__PURE__ */ React.createElement(React.Fragment, null, changed ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Inputs changed. Validate and test again to review this scope.") : /* @__PURE__ */ React.createElement(ModuleResult, { result: preview.test, definition: preview.definition, blocks: catalog.blocks, ...{ request, source, ui }, coverage: data.coverage }), integrated && existing ? /* @__PURE__ */ React.createElement("p", null, "Set a new version in Identity, then test it again before publishing.") : /* @__PURE__ */ React.createElement("p", null, "Publish this exact version to all analysts in this workspace?"), /* @__PURE__ */ React.createElement(
       "button",
       {
         className: ui.primary,
         disabled: changed || existing || pendingTest,
-        onClick: () => call("/publish", { source, inputs: testInputs, review: preview.review })
+        onClick: publish
       },
       "Publish reviewed version"
-    )), Object.entries(catalog.versions).map(([id, entry]) => /* @__PURE__ */ React.createElement("div", { key: id, className: "border-t pt-3 " + line }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, id, " · ", entry.active || "Disabled"), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 flex-wrap" }, Object.keys(entry.versions).filter((v) => v !== entry.active).map((v) => /* @__PURE__ */ React.createElement("button", { className: button, key: v, onClick: () => activate(id, v, entry.revision) }, "Activate ", v)), entry.active && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => activate(id, null, entry.revision) }, "Disable module")))))));
+    )))), /* @__PURE__ */ React.createElement("div", { hidden: integrated && mode !== "versions", className: "space-y-3" }, integrated ? /* @__PURE__ */ React.createElement(
+      DiscoveryFour.ModuleVersions,
+      {
+        records: catalog.versions,
+        activate,
+        date: ui.date,
+        copy: (id, version, text) => replaceDraft(id + " · " + version, () => {
+          editSource(text);
+          setMode("build");
+          setNotice("Opened " + version + " as a draft. Choose a new version before publishing.");
+        })
+      }
+    ) : Object.entries(catalog.versions).map(([id, entry]) => /* @__PURE__ */ React.createElement("div", { key: id, className: "border-t pt-3 " + line }, /* @__PURE__ */ React.createElement("p", { className: "font-medium" }, id, " · ", entry.active || "Disabled"), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 flex-wrap" }, Object.keys(entry.versions).filter((v) => v !== entry.active).map((v) => /* @__PURE__ */ React.createElement("button", { className: button, key: v, onClick: () => activate(id, v, entry.revision) }, "Activate ", v)), entry.active && /* @__PURE__ */ React.createElement("button", { className: button, onClick: () => activate(id, null, entry.revision) }, "Disable module"))))))));
+  }
+  function DependencyList({ rows, choose, ui }) {
+    const [page, turn] = useState(0);
+    const [gaps, onlyGaps] = useState(false);
+    const list = useRef(null);
+    const matches = gaps ? rows.filter((row) => row.gaps.length) : rows;
+    const start = page * 10, end = Math.min(matches.length, start + 10);
+    const go = (n) => {
+      var _a, _b;
+      turn(n);
+      (_a = list.current) == null ? void 0 : _a.focus({ preventScroll: true });
+      (_b = list.current) == null ? void 0 : _b.scrollIntoView({ block: "nearest" });
+    };
+    return /* @__PURE__ */ React.createElement("section", { className: ui.surface + " d4-objects", "aria-label": "Object dependencies" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", { ref: list, tabIndex: -1 }, "Dependency evidence"), /* @__PURE__ */ React.createElement("label", null, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: gaps, onChange: (e) => {
+      onlyGaps(e.target.checked);
+      turn(0);
+    } }), " Only objects with gaps")), /* @__PURE__ */ React.createElement("p", { className: "d4-hint" }, "Open an object to see its recorded references. Select a referenced index to review other potential consumers."), matches.slice(start, end).map((row, n) => {
+      const indexes = [.../* @__PURE__ */ new Set([...row.direct, ...Object.keys(row.via)])];
+      return /* @__PURE__ */ React.createElement("details", { key: JSON.stringify([gaps, start, n, row.name]) }, /* @__PURE__ */ React.createElement("summary", null, /* @__PURE__ */ React.createElement("span", null, row.name, /* @__PURE__ */ React.createElement("small", null, row.app || "Unknown app", " · ", row.kind.replaceAll("_", " "))), /* @__PURE__ */ React.createElement("span", null, indexes.length, " ", indexes.length === 1 ? "index" : "indexes", row.gaps.length > 0 && /* @__PURE__ */ React.createElement("em", null, "Check gaps"))), /* @__PURE__ */ React.createElement("div", { className: "d4-object-info" }, /* @__PURE__ */ React.createElement(DependencyEvidence, { row, muted: ui.muted }), indexes.map((name) => /* @__PURE__ */ React.createElement("button", { key: name, className: "d4-button", type: "button", onClick: () => choose(name) }, "Inspect ", name))));
+    }), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-pager" }, /* @__PURE__ */ React.createElement("span", { role: "status" }, matches.length ? start + 1 + "–" + end + " of " + matches.length + " objects" : "No matching objects in this report."), matches.length > 10 && /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: !page, onClick: () => go(page - 1) }, "Previous"), /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: end >= matches.length, onClick: () => go(page + 1) }, "Next"))));
   }
   function IndexFreshness({ initialIndex, request, workspaceLabel, storageScope, dark, panelClass, headingClass, mutedTextClass, secondaryButtonClass }) {
     var _a, _b;
@@ -5859,7 +7193,7 @@
       "section",
       {
         role: "tabpanel",
-        "aria-labelledby": "workspace-tab-index-freshness",
+        "aria-label": "Index Freshness",
         "data-testid": "freshness-workspace",
         "data-state": (view == null ? void 0 : view.state) || "checking",
         className: `dt4sms-neo-workspace rounded-lg border p-5 shadow-sm ${panelClass}`
@@ -6010,7 +7344,7 @@
     welcomeSplashDoNotShowAgain,
     setWelcomeSplashDoNotShowAgain
   }) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W, _X, _Y, _Z, __, _$, _aa, _ba, _ca, _da, _ea, _fa, _ga, _ha, _ia, _ja, _ka, _la, _ma, _na, _oa, _pa, _qa, _ra, _sa, _ta, _ua, _va, _wa, _xa, _ya, _za, _Aa, _Ba, _Ca, _Da, _Ea, _Fa, _Ga, _Ha, _Ia, _Ja, _Ka, _La, _Ma;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W, _X, _Y, _Z, __, _$, _aa, _ba, _ca, _da, _ea, _fa, _ga, _ha, _ia, _ja, _ka, _la, _ma, _na, _oa, _pa, _qa, _ra, _sa, _ta, _ua, _va, _wa, _xa, _ya, _za, _Aa, _Ba, _Ca, _Da, _Ea, _Fa, _Ga, _Ha, _Ia, _Ja, _Ka, _La, _Ma, _Na, _Oa, _Pa, _Qa, _Ra, _Sa, _Ta, _Ua;
     const hasDismissedWelcomeSplash = welcomePreference === "1";
     const fetch2 = async (path, options = {}) => {
       const headers = new Headers(options.headers || {});
@@ -6383,10 +7717,45 @@
     const dashboardPrivacyBlock = incognitoActive || !!((_c = incognitoStatus == null ? void 0 : incognitoStatus.policy) == null ? void 0 : _c.force_for_cloud) || incognitoUnavailable;
     const canManageIncognito = !!(incognitoStatus == null ? void 0 : incognitoStatus.can_manage);
     const [classicView, setClassicView] = useState(false);
+    const fourActive = previewFour && !classicView;
+    const [moduleEntry, setModuleEntry] = useState(false);
+    useEffect(() => {
+      if (workspaceTab !== "investigate") setModuleEntry(false);
+    }, [workspaceTab]);
+    const settingsPane = useRef(null);
+    const [connectionPanel, chooseConnectionPanel] = useState("mcp");
+    const [chatPanel, chooseChatPanel] = useState("limits");
+    const editingAccount = useRef(false);
+    const [leaveAccount, setLeaveAccount] = useState("");
+    const [forgetScope, confirmForget] = useState(null);
+    const [reviewSettings, setReviewSettings] = useState(false);
+    const [securityPanel, setSecurityPanel] = useState("signin");
+    const [issuingToken, setIssuingToken] = useState(false);
+    const [reviewToken, setReviewToken] = useState(false);
+    useEffect(() => {
+      if (!fourActive) return;
+      if (!isSettingsOpen || activeSettingsTab !== "access") setSecurityPanel("signin");
+      if (!isSettingsOpen || activeSettingsTab !== "access" || securityPanel !== "tokens") {
+        setSecurityTokenReveal(null);
+        setReviewToken(false);
+        setIsSecurityTokenComposerOpen(false);
+        resetSecurityTokenComposer();
+      }
+    }, [isSettingsOpen, activeSettingsTab, securityPanel, securityTokenReveal, fourActive]);
+    const chatOptionsPane = useRef(null);
+    useEffect(() => {
+      setReviewSettings(false);
+      if (fourActive && settingsPane.current) settingsPane.current.scrollTop = 0;
+    }, [activeSettingsTab, securityPanel, connectionPanel, showConfigForm, showMCPConfigForm]);
+    useEffect(() => {
+      if (chatOptionsPane.current) chatOptionsPane.current.scrollTop = 0;
+    }, [chatPanel]);
     const [panelSlot, setPanelSlot] = useState(null);
     const [chatSlot, setChatSlot] = useState(null);
     const [chatFocus, setChatFocus] = useState(null);
-    const fourActive = previewFour && !classicView;
+    const investigation = useRef(null);
+    const [failedReportTurn, setFailedReportTurn] = useState(null);
+    const personalSettings = fourActive && !isCapabilityAdmin;
     const isBriefing = fourActive && workspaceTab === "briefing4";
     const libraryOnly = fourActive && workspaceTab === "reports4";
     const isMissionTab = workspaceTab === "mission";
@@ -6400,6 +7769,12 @@
     const operatorVoiceDefinition = OPERATOR_VOICE_OPTIONS.find((option) => option.value === operatorVoice) || OPERATOR_VOICE_OPTIONS[0];
     const isCapabilitiesOverview = isCapabilitiesTab && capabilitiesView === "overview";
     const isCapabilitiesRagView = isCapabilitiesTab && capabilitiesView === "rag";
+    useEffect(() => {
+      if (!fourActive || !isCapabilitiesRagView || !ragAssetWorkspace.detailAssetId) return;
+      const panel = document.querySelector('[data-testid="library-detail"]');
+      panel == null ? void 0 : panel.focus({ preventScroll: true });
+      panel == null ? void 0 : panel.scrollIntoView({ block: "start" });
+    }, [fourActive, isCapabilitiesRagView, ragAssetWorkspace.detailAssetId]);
     const isNeoTheme = resolvedTheme === "neo";
     const isDarkTheme = resolvedTheme === "dark" || isNeoTheme;
     const normalizedSelectedModel = (selectedModel || ((_d = config == null ? void 0 : config.llm) == null ? void 0 : _d.model) || "").trim().toLowerCase();
@@ -6684,7 +8059,7 @@
       const normalizedValue = String(value || "").trim().toLowerCase();
       return ["idle", "starting", "running", "completed", "error", "aborted"].includes(normalizedValue) ? normalizedValue : "idle";
     };
-    const formatMissionMetricValue = (value, fallback = "0") => {
+    const formatMissionMetricValue = (value, fallback = "Unavailable") => {
       if (value === null || value === void 0 || value === "") {
         return fallback;
       }
@@ -6695,6 +8070,7 @@
       return String(value);
     };
     const formatMissionTrendValue = (value) => {
+      if (value == null || value === "") return "Change unavailable";
       const numericValue = Number(value);
       if (!Number.isFinite(numericValue) || numericValue === 0) {
         return "No change";
@@ -6866,10 +8242,10 @@
         };
       }
       return {
-        title: "No discovery run yet",
-        summary: "Run discovery from the Discovery tab. Its progress and results appear here.",
-        detailLabel: "Finished",
-        detail: "Not run yet",
+        title: "No discovery running",
+        summary: "This shows the current collection process. Open the Report Library for completed runs.",
+        detailLabel: "Collector",
+        detail: "Idle",
         ctaLabel: "Open Discovery"
       };
     })();
@@ -7021,7 +8397,10 @@
     const missionStats = (latestMissionSession == null ? void 0 : latestMissionSession.stats) || {};
     const missionFreshness = getMissionFreshnessMeta((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp));
     const missionHasPreviousSession = !!(discoveryDashboard == null ? void 0 : discoveryDashboard.previous);
-    const missionExecutiveHeadline = ((_P = (_O = latestMissionSession == null ? void 0 : latestMissionSession.personas) == null ? void 0 : _O.executive) == null ? void 0 : _P.headline) || `Readiness score is ${formatMissionMetricValue((_Q = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _Q.readiness_score)} out of 100, with ${countLabel((_R = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _R.recommendation_count, "recommendation")} to follow up.`;
+    const readinessValue = (_O = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _O.readiness_score;
+    const indexDifference = (_P = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _P.indexes_delta;
+    const membershipHeadline = indexDifference == null ? "" : indexDifference === 0 ? "The recorded index count is unchanged. The set of indexes may still differ." : "The inventory lists " + Math.abs(indexDifference).toLocaleString() + (indexDifference > 0 ? " more" : " fewer") + (Math.abs(indexDifference) === 1 ? " index" : " indexes") + " than the previous run. Check coverage before attributing the difference to a change in Splunk.";
+    const missionExecutiveHeadline = readinessValue == null ? "Readiness was not recorded for this run." : ((_R = (_Q = latestMissionSession == null ? void 0 : latestMissionSession.personas) == null ? void 0 : _Q.executive) == null ? void 0 : _R.headline) || "Readiness estimate · " + readinessValue + "/100";
     const workspaceMetricTone = {
       shellClass: isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200",
       labelClass: mutedTextClass,
@@ -7031,9 +8410,10 @@
     const missionStatCards = [
       {
         label: "Readiness",
-        value: `${formatMissionMetricValue((_S = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _S.readiness_score)}/100`,
+        value: readinessValue == null ? "Unavailable" : readinessValue + "/100",
         detail: [
-          describeMissionChange((_T = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _T.readiness_delta),
+          (latestMissionSession == null ? void 0 : latestMissionSession.readiness_source) === "reconstructed" ? "Reconstructed from export" : "",
+          describeMissionChange((_S = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _S.readiness_delta),
           definitionCoverage,
           viewCounts && `${viewCounts.inspected}/${viewCounts.listed} views inspected`
         ].filter(Boolean).join(" · "),
@@ -7042,19 +8422,19 @@
       {
         label: "Hosts",
         value: formatMissionMetricValue(missionOverview.total_hosts),
-        detail: `${countLabel(missionOverview.total_sources, "source")}.`,
+        detail: missionOverview.total_sources == null ? "Source total unavailable" : countLabel(missionOverview.total_sources, "source"),
         ...workspaceMetricTone
       },
       {
         label: "Indexes",
-        value: formatMissionMetricValue((_U = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _U.total_indexes),
-        detail: describeMissionChange((_V = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _V.indexes_delta),
+        value: formatMissionMetricValue((_T = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _T.total_indexes),
+        detail: describeMissionChange((_U = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _U.indexes_delta),
         ...workspaceMetricTone
       },
       {
         label: "Sourcetypes",
-        value: formatMissionMetricValue((_W = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _W.total_sourcetypes),
-        detail: describeMissionChange((_X = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _X.sourcetypes_delta),
+        value: formatMissionMetricValue((_V = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _V.total_sourcetypes),
+        detail: describeMissionChange((_W = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _W.sourcetypes_delta),
         ...workspaceMetricTone
       },
       {
@@ -7065,14 +8445,16 @@
       },
       {
         label: "Recommendations",
-        value: formatMissionMetricValue(missionStats.recommendation_count || ((_Y = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _Y.recommendation_count)),
-        detail: describeMissionChange((_Z = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _Z.recommendations_delta),
+        value: formatMissionMetricValue((_X = discoveryDashboard == null ? void 0 : discoveryDashboard.kpis) == null ? void 0 : _X.recommendation_count),
+        detail: describeMissionChange((_Y = discoveryDashboard == null ? void 0 : discoveryDashboard.trends) == null ? void 0 : _Y.recommendations_delta),
         ...workspaceMetricTone
       }
     ];
-    const intelligenceGapCount = v2CoverageGaps.length;
-    const intelligenceFindingCount = v2FindingLedger.length;
-    const intelligenceUseCaseCount = v2UseCases.length;
+    const intelligenceStamp = reportStamp((_$ = (__ = (_Z = v2Intelligence == null ? void 0 : v2Intelligence.artifact) == null ? void 0 : _Z.name) == null ? void 0 : __.match(/(\d{8}_\d{6})/)) == null ? void 0 : _$[1]);
+    const intelligenceHasGaps = Array.isArray(v2Blueprint == null ? void 0 : v2Blueprint.coverage_gaps);
+    const intelligenceGapCount = intelligenceHasGaps ? v2CoverageGaps.length : null;
+    const intelligenceFindingCount = Array.isArray(v2Blueprint == null ? void 0 : v2Blueprint.finding_ledger) ? v2FindingLedger.length : null;
+    const intelligenceUseCaseCount = Array.isArray(v2Blueprint == null ? void 0 : v2Blueprint.suggested_use_cases) ? v2UseCases.length : null;
     const intelligenceTopGap = v2CoverageGaps[0] || null;
     const intelligenceTopUseCase = v2UseCases[0] || null;
     const intelligenceTopFinding = v2FindingLedger[0] || null;
@@ -7081,6 +8463,7 @@
     const hasExpandableIntelligencePatterns = intelligenceNotablePatterns.length > intelligencePatternDisplayLimit;
     const visibleIntelligenceNotablePatterns = showAllIntelligencePatterns ? intelligenceNotablePatterns : intelligenceNotablePatterns.slice(0, intelligencePatternDisplayLimit);
     const intelligenceHeadline = (() => {
+      if ([intelligenceGapCount, intelligenceFindingCount, intelligenceUseCaseCount].includes(null)) return "Some sections are missing from this report.";
       if (operatorVoice === "evidence") {
         return `${countLabel(intelligenceGapCount, "coverage gap")}, ${countLabel(intelligenceUseCaseCount, "investigation")}, and ${countLabel(intelligenceFindingCount, "evidence entry", "evidence entries")} to verify.`;
       }
@@ -7090,6 +8473,8 @@
       return `${countLabel(intelligenceGapCount, "coverage gap")} and ${countLabel(intelligenceUseCaseCount, "investigation")} ready to act on.`;
     })();
     const intelligenceWhyNow = (() => {
+      if (!intelligenceHasGaps) return "The findings file has no coverage assessment. Its saved summary may discuss additional gaps.";
+      if (intelligenceStamp !== (latestMissionSession == null ? void 0 : latestMissionSession.timestamp)) return "This is the most recent available findings file. Check the collection time before drawing conclusions.";
       if (operatorVoice === "evidence") {
         return `Check the gaps, confirm the strongest evidence, and decide which investigations deserve analyst time. ${missionFreshness.summary}`;
       }
@@ -7102,19 +8487,19 @@
       {
         label: "Coverage gaps",
         value: formatMissionMetricValue(intelligenceGapCount),
-        detail: (intelligenceTopGap == null ? void 0 : intelligenceTopGap.gap) ? `Top gap: ${intelligenceTopGap.gap}` : "No high-priority gaps found.",
+        detail: (intelligenceTopGap == null ? void 0 : intelligenceTopGap.gap) ? `Top gap: ${intelligenceTopGap.gap}` : intelligenceHasGaps ? "No entries in this file." : "Section missing from findings file.",
         ...workspaceMetricTone
       },
       {
         label: "Investigations",
         value: formatMissionMetricValue(intelligenceUseCaseCount),
-        detail: (intelligenceTopUseCase == null ? void 0 : intelligenceTopUseCase.title) ? `Top: ${intelligenceTopUseCase.title}` : "No investigations suggested.",
+        detail: (intelligenceTopUseCase == null ? void 0 : intelligenceTopUseCase.title) ? `Top: ${intelligenceTopUseCase.title}` : intelligenceUseCaseCount == null ? "Section unavailable." : "No investigations suggested.",
         ...workspaceMetricTone
       },
       {
         label: "Evidence entries",
         value: formatMissionMetricValue(intelligenceFindingCount),
-        detail: (intelligenceTopFinding == null ? void 0 : intelligenceTopFinding.title) ? `First: ${intelligenceTopFinding.title}` : "No evidence recorded.",
+        detail: (intelligenceTopFinding == null ? void 0 : intelligenceTopFinding.title) ? `First: ${intelligenceTopFinding.title}` : intelligenceFindingCount == null ? "Section unavailable." : "No evidence recorded.",
         ...workspaceMetricTone
       },
       {
@@ -7271,7 +8656,8 @@
       { id: "users", label: "Users", icon: "fa-users" },
       { id: "access", label: "Security", icon: "fa-key" },
       { id: "appearance", label: "Appearance", icon: "fa-adjust" },
-      { id: "troubleshoot", label: "Troubleshoot", icon: "fa-stethoscope" }
+      { id: "troubleshoot", label: "Troubleshoot", icon: "fa-stethoscope" },
+      ...fourActive ? [{ id: "packages", label: "Packages" }] : []
     ];
     const escapeSettingsToastHtml = (value) => String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const getDefaultSecurityScopes = (tokenType) => {
@@ -7287,6 +8673,15 @@
       mcp_config_name: (user == null ? void 0 : user.mcp_config_name) || "",
       new_password: ""
     });
+    const attachSettingsNotice = (notice) => {
+      const host = document.querySelector(".d4-notices");
+      if (host) {
+        notice.setAttribute("role", notice.classList.contains("bg-red-600") ? "alert" : "status");
+        host.appendChild(notice);
+      } else {
+        document.body.appendChild(notice);
+      }
+    };
     const showSettingsToast = (title, message, tone = "success") => {
       const toneClasses = {
         success: "bg-green-600 text-white",
@@ -7311,7 +8706,7 @@
                         </div>
                     </div>
                 `;
-      document.body.appendChild(toast);
+      attachSettingsNotice(toast);
       setTimeout(() => {
         toast.style.opacity = "0";
         toast.style.transition = "opacity 0.3s";
@@ -7431,7 +8826,7 @@
       };
     }, [
       activeTab,
-      (__ = config == null ? void 0 : config.llm) == null ? void 0 : __.provider,
+      (_aa = config == null ? void 0 : config.llm) == null ? void 0 : _aa.provider,
       currentSessionId,
       isSummaryModalOpen,
       summaryData
@@ -7612,6 +9007,31 @@
       return verificationResults[`${sessionId}_task${taskIndex}`];
     };
     const [discoveryLogHeight, setDiscoveryLogHeight] = useState(480);
+    const [workScope, setWorkScope] = useState(null);
+    const draftSpace = React.useMemo(
+      () => fourActive ? { plans: /* @__PURE__ */ new Map(), briefs: /* @__PURE__ */ new Map() } : null,
+      [fourActive, workspaceKey, currentAuthUser == null ? void 0 : currentAuthUser.id, incognitoState == null ? void 0 : incognitoState.active, incognitoUnavailable]
+    );
+    const [designer, editBrief] = useState(null);
+    const [pinnedBrief, pinBrief] = useState(null);
+    const activeBrief = fourActive && pinnedBrief && pinnedBrief.space === draftSpace && chatReport === pinnedBrief.stamp && !compareReport ? pinnedBrief : null;
+    useEffect(() => {
+      editBrief(null);
+      pinBrief(null);
+      setSummaryActionDialog(null);
+    }, [draftSpace]);
+    useEffect(() => {
+      if (!chatReport || compareReport) pinBrief(null);
+    }, [chatReport, compareReport]);
+    const [libraryView, updateLibraryView] = useState({});
+    const [reportPath, focusReportPath] = useState([]);
+    const [manageKnowledge, setManageKnowledge] = useState(false);
+    useEffect(() => {
+      updateLibraryView({});
+      focusReportPath([]);
+      setManageKnowledge(false);
+    }, [workspaceKey, currentAuthUser == null ? void 0 : currentAuthUser.id]);
+    const [archiveOpen, setArchiveOpen] = useState(false);
     const [reportViewerHeight, setReportViewerHeight] = useState(560);
     const [isResizingLog, setIsResizingLog] = useState(false);
     const [isResizingReport, setIsResizingReport] = useState(false);
@@ -7688,10 +9108,12 @@
     }, [workspaceTab]);
     useEffect(() => {
       if (isChatOpen || isChatTab) {
-        setTimeout(() => {
-          var _a2;
-          (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
+        const timer = setTimeout(() => {
+          var _a2, _b2;
+          if (fourActive && ((_a2 = document.activeElement) == null ? void 0 : _a2.closest('.d4-stream, [role="dialog"], dialog'))) return;
+          (_b2 = chatInputRef.current) == null ? void 0 : _b2.focus();
         }, 100);
+        return () => clearTimeout(timer);
       }
     }, [isChatOpen, isChatTab]);
     useEffect(() => {
@@ -7826,6 +9248,7 @@
       }
       if (fourActive && workspaceTab === "dashboards4" && !connectionInfo.synthetic_preview) {
         loadCapabilities();
+        loadDashboardOperations();
         loadDashboardStatus({ refresh: true });
       }
       if (isCapabilitiesTab) {
@@ -7836,12 +9259,12 @@
     }, [workspaceTab]);
     useEffect(() => {
       var _a2, _b2;
-      if (!isCapabilitiesTab || ((_b2 = (_a2 = dashboardStatus.data) == null ? void 0 : _a2.support) == null ? void 0 : _b2.state) !== "checking") {
+      if (!(isCapabilitiesTab || fourActive && workspaceTab === "dashboards4") || ((_b2 = (_a2 = dashboardStatus.data) == null ? void 0 : _a2.support) == null ? void 0 : _b2.state) !== "checking") {
         return void 0;
       }
       const timer = setTimeout(() => loadDashboardStatus(), 4e3);
       return () => clearTimeout(timer);
-    }, [isCapabilitiesTab, dashboardStatus.data]);
+    }, [isCapabilitiesTab, fourActive, workspaceTab, dashboardStatus.data]);
     useEffect(() => {
       if (isCapabilitiesRagView) {
         loadKnowledgeLibrary();
@@ -8420,7 +9843,7 @@
       /* @__PURE__ */ React.createElement("i", { className: "fas fa-sync", "aria-hidden": "true" }),
       /* @__PURE__ */ React.createElement("span", null, "Refresh")
     );
-    const renderWorkspaceMetricCard = (card) => /* @__PURE__ */ React.createElement("div", { key: card.label, className: `dt4sms-neo-metric rounded-xl border px-4 py-4 ${card.shellClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${card.labelClass}` }, card.label), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${card.valueClass}` }, card.value), card.detail && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs leading-5 ${subtextClass}` }, card.detail));
+    const renderWorkspaceMetricCard = (card) => /* @__PURE__ */ React.createElement("div", { key: card.label, className: `dt4sms-neo-metric rounded-xl border px-4 py-4 ${card.shellClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${card.labelClass}` }, card.label), /* @__PURE__ */ React.createElement("div", { "data-unavailable": card.value === "Unavailable" || card.value === "Unknown" || void 0, className: `mt-2 text-2xl font-semibold ${card.valueClass}` }, card.value), card.detail && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs leading-5 ${subtextClass}` }, card.detail));
     const renderFindingsList = ({ key, icon, iconClass, title, audience, items, emptyText }) => /* @__PURE__ */ React.createElement(
       "section",
       {
@@ -8430,7 +9853,16 @@
         className: `dt4sms-neo-section rounded-xl border p-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}`
       },
       /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: `fas ${icon} ${iconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h3", { id: `findings-list-${key}-heading`, className: `text-sm font-semibold ${headingClass}` }, title)), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs ${mutedTextClass}` }, audience)), items.length > 0 && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${panelMutedClass} ${mutedTextClass}` }, items.length)),
-      items.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, emptyText) : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, items.map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: `findings-${key}-${idx}`, "data-testid": `findings-list-${key}-item`, className: `dt4sms-neo-item ${isDarkTheme ? "bg-gray-900 border-gray-800" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-item-title", className: `font-medium ${headingClass}` }, item.title), item.badge && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${item.badgeClass}` }, item.badge)), item.summary && /* @__PURE__ */ React.createElement("div", { className: `mt-1 leading-5 ${subtextClass}` }, item.summary), item.meta && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, item.meta))))
+      items.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, emptyText) : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, items.map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: `findings-${key}-${idx}`, "data-testid": `findings-list-${key}-item`, className: `dt4sms-neo-item ${isDarkTheme ? "bg-gray-900 border-gray-800" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" }, fourActive && intelligenceStamp && key !== "executive" && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: "d4-link",
+          onClick: () => openArtifactInWorkspace(reportBlueprint(intelligenceStamp), [key === "admin" ? "coverage_gaps" : "suggested_use_cases", String(idx)])
+        },
+        "Inspect record ",
+        idx + 1
+      ), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-item-title", className: `font-medium ${headingClass}` }, item.title), item.badge && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${item.badgeClass}` }, item.badge)), item.summary && /* @__PURE__ */ React.createElement("div", { className: `mt-1 leading-5 ${subtextClass}` }, item.summary), item.meta && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, item.meta))))
     );
     const loadCapabilities = async () => {
       var _a2, _b2;
@@ -9648,10 +11080,11 @@
         setEnvironmentSettingsState((current) => ({ ...current, saving: false, error: error.message }));
       }
     };
-    const clearEnvironmentMemory = async () => {
+    const clearEnvironmentMemory = async (scope) => {
       var _a2;
+      if (fourActive && scope !== workspaceKey) return;
       const label = ((_a2 = environmentMemory == null ? void 0 : environmentMemory.scope) == null ? void 0 : _a2.scope_label) || "this connection";
-      const confirmed = window.confirm(`Forget what the app learned about ${label}?
+      const confirmed = fourActive || window.confirm(`Forget what the app learned about ${label}?
 
 The names and the change log are removed. Discovery runs you already have are not read again, so the record starts over with the next discovery run, check, or chat search.`);
       if (!confirmed) {
@@ -10308,6 +11741,7 @@ The names and the change log are removed. Discovery runs you already have are no
             onKeyDown: (event) => handleDialogKeyDown(event, closeCapabilityDetail),
             tabIndex: -1
           },
+          fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
           /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 flex items-start justify-between gap-4 border-b px-4 py-4 sm:px-6 sm:py-5 ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderCapabilityHealth(capability), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${isDarkTheme ? "bg-gray-800 text-gray-200 border border-gray-600" : "bg-gray-100 text-gray-700 border border-gray-300"}` }, formatCapabilityCategoryLabel(capability.category || "capability")), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${isDarkTheme ? "bg-sky-950 text-sky-100 border border-sky-800" : "bg-sky-50 text-sky-800 border border-sky-200"}` }, availabilityLabel)), /* @__PURE__ */ React.createElement("h3", { id: "capability-detail-title", className: `mt-3 text-lg font-semibold sm:text-xl ${headingClass}` }, capability.title || capability.name), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, capability.description || "Optional feature.")), /* @__PURE__ */ React.createElement(
             "button",
             {
@@ -10392,6 +11826,7 @@ The names and the change log are removed. Discovery runs you already have are no
           onKeyDown: (event) => handleDialogKeyDown(event, closeIncognitoLedgerModal),
           className: `w-full max-w-3xl rounded-xl border shadow-2xl ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`
         },
+        fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
         /* @__PURE__ */ React.createElement("div", { className: `flex items-start justify-between gap-3 border-b px-5 py-4 ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { id: "incognito-ledger-title", className: `text-lg font-semibold ${headingClass}` }, "What the AI Saw"), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs ${mutedTextClass}` }, "The stand-ins below replace your real names. This app shows the real names everywhere else.")), /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -10549,7 +11984,7 @@ The names and the change log are removed. Discovery runs you already have are no
         ["Sourcetype change", (_i2 = (_h2 = discoveryCompare.metrics) == null ? void 0 : _h2.sourcetypes) == null ? void 0 : _i2.delta],
         ["Recommendation change", (_k2 = (_j2 = discoveryCompare.metrics) == null ? void 0 : _j2.recommendations) == null ? void 0 : _k2.delta],
         ["MCP tool change", (_m2 = (_l2 = discoveryCompare.metrics) == null ? void 0 : _l2.tools) == null ? void 0 : _m2.delta]
-      ].map(([label, delta]) => /* @__PURE__ */ React.createElement("div", { key: `compare-metric-${label}`, className: `${isDarkTheme ? "bg-gray-700" : "bg-gray-50"} rounded p-2` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, label), /* @__PURE__ */ React.createElement("div", { className: `font-semibold ${headingClass}` }, delta != null ? delta : 0))))));
+      ].map(([label, delta]) => /* @__PURE__ */ React.createElement("div", { key: `compare-metric-${label}`, className: `${isDarkTheme ? "bg-gray-700" : "bg-gray-50"} rounded p-2` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, label), /* @__PURE__ */ React.createElement("div", { className: `font-semibold ${headingClass}` }, delta != null ? delta : "Unavailable"))))));
     };
     const renderEnvironmentMemorySettingsCard = () => {
       var _a2, _b2, _c2, _d2;
@@ -10615,7 +12050,7 @@ The names and the change log are removed. Discovery runs you already have are no
         {
           type: "button",
           "data-testid": "environment-settings-clear",
-          onClick: clearEnvironmentMemory,
+          onClick: fourActive ? () => confirmForget({ workspaceKey }) : clearEnvironmentMemory,
           disabled: environmentSettingsState.clearing,
           className: `inline-flex items-center rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ${secondaryButtonClass}`
         },
@@ -10804,6 +12239,7 @@ The names and the change log are removed. Discovery runs you already have are no
             tabIndex: -1,
             "data-testid": "auth-enable-info-modal"
           },
+          fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
           /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 flex items-start justify-between gap-4 border-b px-4 py-4 sm:px-6 sm:py-5 ${isDarkTheme ? "border-gray-700 bg-sky-950/30" : "border-gray-200 bg-sky-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Authentication guide"), /* @__PURE__ */ React.createElement("h3", { id: "auth-enable-info-title", className: `mt-3 text-lg font-semibold sm:text-xl ${headingClass}` }, "Before you turn on sign-in"), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, "How sign-in works, what each setting does, and what changes when you turn it on.")), /* @__PURE__ */ React.createElement(
             "button",
             {
@@ -10864,8 +12300,8 @@ The names and the change log are removed. Discovery runs you already have are no
       }
       const splashSteps = [
         {
-          title: "Connect",
-          description: "In Settings, add the URL and token for your Splunk MCP server and an AI model, such as OpenAI or a local Ollama model."
+          title: personalSettings ? "Check your connection" : "Connect",
+          description: personalSettings ? "Open Connections to see the Splunk server assigned to you. Ask your administrator if you need access to another server." : "In Settings, add the URL and token for your Splunk MCP server and an AI model, such as OpenAI or a local Ollama model."
         },
         {
           title: "Run discovery",
@@ -10879,8 +12315,8 @@ The names and the change log are removed. Discovery runs you already have are no
       return /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: "fixed inset-x-0 bottom-0 z-[80] overflow-hidden bg-black/86 p-3 sm:p-6",
-          style: {
+          className: fourActive ? "fixed inset-0 z-[80] overflow-hidden d4-welcome" : "fixed inset-x-0 bottom-0 z-[80] overflow-hidden bg-black/86 p-3 sm:p-6",
+          style: fourActive ? { zIndex: 80 } : {
             ...capabilityDetailOverlayStyle,
             zIndex: 80
           },
@@ -10899,7 +12335,7 @@ The names and the change log are removed. Discovery runs you already have are no
           "div",
           {
             className: `w-full min-h-0 rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}`,
-            style: {
+            style: fourActive ? void 0 : {
               ...windowedCapabilityDetailDialogStyle,
               boxShadow: isDarkTheme ? "0 38px 120px rgba(2, 6, 23, 0.86), 0 0 0 1px rgba(56, 189, 248, 0.12)" : "0 34px 100px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(99, 102, 241, 0.12)"
             },
@@ -10911,7 +12347,8 @@ The names and the change log are removed. Discovery runs you already have are no
             tabIndex: -1,
             "data-testid": "welcome-splash-modal"
           },
-          /* @__PURE__ */ React.createElement("div", { className: "min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8" }, /* @__PURE__ */ React.createElement("h2", { id: "welcome-splash-title", className: `text-2xl font-semibold sm:text-3xl ${headingClass}` }, "Welcome to Splunk Discovery Tool"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm leading-6 sm:text-base ${subtextClass}` }, "This tool surveys your Splunk environment, explains what it found, and suggests what to do next."), /* @__PURE__ */ React.createElement("ol", { "data-testid": "welcome-splash-steps", className: "mt-6 space-y-5" }, splashSteps.map((step, stepIdx) => /* @__PURE__ */ React.createElement("li", { key: step.title, className: "flex items-start gap-4" }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `flex-shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold ${isDarkTheme ? "bg-indigo-900 text-indigo-100" : "bg-indigo-50 text-indigo-700"}` }, stepIdx + 1), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("h3", { className: `text-base font-semibold ${headingClass}` }, step.title), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm leading-6 ${subtextClass}` }, step.description))))), /* @__PURE__ */ React.createElement("p", { className: `mt-6 text-sm ${mutedTextClass}` }, "Optional features, such as the Knowledge Base, are on the Capabilities tab.")),
+          fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
+          /* @__PURE__ */ React.createElement("div", { className: "min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8" }, fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, /* @__PURE__ */ React.createElement(DiscoveryFour.Mark, null), " Discovery 4.0"), /* @__PURE__ */ React.createElement("h2", { id: "welcome-splash-title", className: `text-2xl font-semibold sm:text-3xl ${headingClass}` }, fourActive ? "Get to know your Splunk environment" : "Welcome to Splunk Discovery Tool"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm leading-6 sm:text-base ${subtextClass}` }, "This tool surveys your Splunk environment, explains what it found, and suggests what to do next."), /* @__PURE__ */ React.createElement("ol", { "data-testid": "welcome-splash-steps", className: "mt-6 space-y-5" }, splashSteps.map((step, stepIdx) => /* @__PURE__ */ React.createElement("li", { key: step.title, className: "flex items-start gap-4" }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `flex-shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold ${isDarkTheme ? "bg-indigo-900 text-indigo-100" : "bg-indigo-50 text-indigo-700"}` }, stepIdx + 1), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("h3", { className: `text-base font-semibold ${headingClass}` }, step.title), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm leading-6 ${subtextClass}` }, step.description))))), /* @__PURE__ */ React.createElement("p", { className: `mt-6 text-sm ${mutedTextClass}` }, fourActive ? "Choose optional tools in Capabilities. Open How it works to explore an example with synthetic data." : "Optional features, such as the Knowledge Base, are on the Capabilities tab.")),
           /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 border-t px-5 py-4 sm:px-8 ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" }, /* @__PURE__ */ React.createElement("label", { className: `inline-flex items-start gap-3 text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement(
             "input",
             {
@@ -10921,7 +12358,7 @@ The names and the change log are removed. Discovery runs you already have are no
               onChange: (event) => setWelcomeSplashDoNotShowAgain(event.target.checked),
               className: "mt-0.5 h-4 w-4 flex-shrink-0 rounded border-gray-300"
             }
-          ), /* @__PURE__ */ React.createElement("span", null, "Don't show this again on this browser.", /* @__PURE__ */ React.createElement("span", { className: `block text-xs ${mutedTextClass}` }, "You can turn it back on in Appearance settings."))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end" }, connectionInfoStatus !== "connected" && /* @__PURE__ */ React.createElement(
+          ), /* @__PURE__ */ React.createElement("span", null, "Don't show this again on this browser.", /* @__PURE__ */ React.createElement("span", { className: `block text-xs ${mutedTextClass}` }, "You can turn it back on in Appearance settings."))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end" }, !personalSettings && connectionInfoStatus !== "connected" && /* @__PURE__ */ React.createElement(
             "button",
             {
               type: "button",
@@ -11627,7 +13064,7 @@ The names and the change log are removed. Discovery runs you already have are no
       )));
     };
     const renderRagWorkspaceView = () => {
-      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2;
+      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2;
       if (!ragCapability) {
         return /* @__PURE__ */ React.createElement("div", { "data-testid": "context-library-detail-panel", className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("h3", { className: `text-lg font-semibold ${headingClass}` }, "Knowledge Base"), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, "The Knowledge Base is not available on this server."));
       }
@@ -11651,11 +13088,46 @@ The names and the change log are removed. Discovery runs you already have are no
         return `${Number(libraryDocsCoverage.downloaded_pages || 0).toLocaleString()} of ${plannedPages.toLocaleString()} pages from ${countLabel(libraryDocsCoverage.planned_manuals, "manual")} downloaded.${missingManuals ? ` ${countLabel(missingManuals, "manual")} not downloaded yet.` : ""}`;
       })();
       const statusLinkClass = isDarkTheme ? "text-indigo-300 hover:text-indigo-200 underline" : "text-indigo-700 hover:text-indigo-900 underline";
+      const showSplLibrary = fourActive && ragLibraryFilter === "spl_library";
+      const renderAssetDetail = () => {
+        var _a3;
+        return (ragAssetWorkspace.detailAssetId || ragAssetWorkspace.assetDetail) && /* @__PURE__ */ React.createElement("div", { "data-testid": "library-detail", tabIndex: -1, className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, "Item Details"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "The stored sections of this item and how the index splits them for search.")), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: clearRagAssetDetail,
+            className: `px-3 py-1.5 rounded text-sm font-medium ${isDarkTheme ? "bg-gray-700 hover:bg-gray-600 text-white" : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-300"}`
+          },
+          "Close Detail"
+        )), ragAssetWorkspace.detailStatus === "loading" ? /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${panelMutedClass} ${subtextClass}` }, "Loading item details.") : ragAssetWorkspace.detailStatus === "error" ? /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${isDarkTheme ? "bg-red-950 border-red-800 text-red-100" : "bg-red-50 border-red-200 text-red-800"}` }, ragAssetWorkspace.detailError || "Could not load item details.") : ((_a3 = ragAssetWorkspace.assetDetail) == null ? void 0 : _a3.asset) ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 mb-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `text-sm font-medium ${headingClass}` }, ragAssetWorkspace.assetDetail.asset.title || "Knowledge Asset"), /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${isDarkTheme ? "bg-sky-950 border-sky-800 text-sky-100" : "bg-sky-50 border-sky-200 text-sky-800"}` }, formatKnowledgeAssetTypeLabel(ragAssetWorkspace.assetDetail.asset.asset_type))), ragAssetWorkspace.assetDetail.asset.source_label && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${mutedTextClass}` }, "Source: ", ragAssetWorkspace.assetDetail.asset.source_label)), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Stored as: ", ragAssetWorkspace.assetDetail.stored_path || ragAssetWorkspace.assetDetail.asset.content_path || "managed asset")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Stored sections: ", Array.isArray(ragAssetWorkspace.assetDetail.stored_sections) ? ragAssetWorkspace.assetDetail.stored_sections.length : 0), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Chunk sections: ", ragAssetWorkspace.assetDetail.chunk_count || 0), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Context characters: ", ragAssetWorkspace.assetDetail.context_character_count || 0), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Imported: ", ragAssetWorkspace.assetDetail.asset.created_at ? formatMissionDateTime(ragAssetWorkspace.assetDetail.asset.created_at) : "Unknown"))), (() => {
+          const detailAttributes = getKnowledgeAssetAttributes(ragAssetWorkspace.assetDetail.asset);
+          const detailSplQuery = String(detailAttributes.spl_query || "").trim();
+          if (!detailSplQuery) {
+            return null;
+          }
+          return /* @__PURE__ */ React.createElement(SplCardFrame, { dark: isDarkTheme, actions: renderSplResultActions, "data-testid": "context-library-detail-spl-query", className: `rounded-lg border px-3 py-3 mb-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium ${headingClass}` }, "Saved SPL Query"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Run this search in Splunk Web, reuse it in chat, or keep it in the library.")), renderSplQueryActionButtons(detailSplQuery, {
+            allowSave: false,
+            originKind: "spl_library_asset",
+            originLabel: ragAssetWorkspace.assetDetail.asset.title || "Saved SPL Library Query",
+            sourceLabel: ragAssetWorkspace.assetDetail.asset.source_label || ragAssetWorkspace.assetDetail.asset.title || "SPL Library Query",
+            contextExcerpt: ragAssetWorkspace.assetDetail.asset.summary || ragAssetWorkspace.assetDetail.asset.preview || "",
+            deeplinkOptions: {
+              app: detailAttributes.app,
+              earliest: detailAttributes.earliest,
+              latest: detailAttributes.latest
+            },
+            className: "sm:justify-end"
+          })), /* @__PURE__ */ React.createElement("pre", { className: `mt-3 max-h-40 overflow-auto rounded-lg border px-3 py-3 text-xs whitespace-pre-wrap font-mono ${isDarkTheme ? "bg-gray-950 border-gray-700 text-gray-100" : "bg-gray-50 border-gray-200 text-gray-900"}` }, detailSplQuery), renderSplQueryIntelligence(detailAttributes, { testIdPrefix: "context-library-detail-spl" }));
+        })(), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 2xl:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium mb-2 ${headingClass}` }, "Stored Sections"), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-96 overflow-y-auto pr-1" }, Array.isArray(ragAssetWorkspace.assetDetail.stored_sections) && ragAssetWorkspace.assetDetail.stored_sections.length > 0 ? ragAssetWorkspace.assetDetail.stored_sections.map((section, sectionIndex) => /* @__PURE__ */ React.createElement("details", { key: `${section.title || "section"}-${sectionIndex}`, open: section.title !== "Context", className: `rounded border px-3 py-2 ${isDarkTheme ? "border-gray-700 bg-gray-950" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("summary", { className: `cursor-pointer text-xs font-medium ${headingClass}` }, section.title || `Section ${sectionIndex + 1}`, " (", section.character_count || 0, " chars)"), Array.isArray(section.items) && section.items.length > 0 ? /* @__PURE__ */ React.createElement("ul", { className: `mt-2 list-disc pl-4 space-y-1 text-xs ${subtextClass}` }, section.items.map((item, itemIndex) => /* @__PURE__ */ React.createElement("li", { key: `${section.title || "section"}-${itemIndex}` }, item))) : /* @__PURE__ */ React.createElement("pre", { className: `mt-2 text-xs whitespace-pre-wrap font-mono ${subtextClass}` }, section.content || "No section content available."))) : /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${panelMutedClass} ${mutedTextClass}` }, "This item has no stored sections."))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium mb-2 ${headingClass}` }, "Index Passages"), /* @__PURE__ */ React.createElement("div", { className: `text-xs mb-2 ${subtextClass}` }, "How the index splits this item into searchable passages."), activeDetailPreviewTrace.matchedChunkIds.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-2 mb-2 ${isDarkTheme ? "bg-sky-950 border-sky-800 text-sky-100" : "bg-sky-50 border-sky-200 text-sky-800"}` }, "The preview matched ", countLabel(activeDetailPreviewTrace.matchedChunkIds.length, "passage"), " in this item, highlighted below."), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-96 overflow-y-auto pr-1" }, Array.isArray(ragAssetWorkspace.assetDetail.chunk_sections) && ragAssetWorkspace.assetDetail.chunk_sections.length > 0 ? ragAssetWorkspace.assetDetail.chunk_sections.map((section, sectionIndex) => {
+          const isPreviewMatched = activeDetailPreviewTrace.matchedChunkIds.includes(section.document_id);
+          return /* @__PURE__ */ React.createElement("details", { key: section.document_id || `${section.section || "chunk"}-${sectionIndex}`, open: isPreviewMatched || sectionIndex === 0, className: `rounded border px-3 py-2 ${isPreviewMatched ? isDarkTheme ? "border-sky-700 bg-sky-950/40" : "border-sky-300 bg-sky-50" : isDarkTheme ? "border-gray-700 bg-gray-950" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("summary", { className: `cursor-pointer text-xs font-medium ${headingClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", null, section.section || `Chunk ${sectionIndex + 1}`, " (", section.character_count || 0, " chars)"), isPreviewMatched && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${isDarkTheme ? "bg-sky-900 border-sky-700 text-sky-100" : "bg-sky-100 border-sky-300 text-sky-800"}` }, "Matched in Preview"))), /* @__PURE__ */ React.createElement("pre", { className: `mt-2 text-xs whitespace-pre-wrap font-mono ${subtextClass}` }, section.content || "No passage text available."));
+        }) : /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${panelMutedClass} ${mutedTextClass}` }, "The index produced no passages for this item."))))) : null);
+      };
       const scrollToLibraryDocs = () => {
         const target = document.getElementById("knowledge-library-docs") || document.querySelector('[data-testid="knowledge-library-panel"]');
         target == null ? void 0 : target.scrollIntoView({ behavior: "smooth", block: "start" });
       };
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-workspace-status", className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: `text-base font-semibold ${headingClass}` }, "Status"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${getCapabilityStatusClasses(ragStatusLabel)}` }, formatCapabilityStatusLabel(ragStatusLabel))), ragCapability.installed && ragCapability.health_message && !ragNeedsReindex && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, ragCapability.health_message), !ragCapability.installed && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, "You can import documents now. Install the Knowledge Base and turn it on so chat can search them."), ragCapability.installed && (ragCapability.last_tested_at || ragCapability.version && ragCapability.version !== "bundled") && /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs ${mutedTextClass}` }, [
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, fourActive && !showSplLibrary && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-run-products" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, workspaceLabel, " · ", ragStatusLabel.replaceAll("_", " ")), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", "aria-expanded": manageKnowledge, onClick: () => setManageKnowledge(!manageKnowledge) }, manageKnowledge ? "Back to sources" : "Manage Knowledge Base")), /* @__PURE__ */ React.createElement("p", null, "Preview which passages Chat can retrieve. Questions pinned to saved reports use only the selected reports.")), !manageKnowledge && renderKnowledgeLibraryPanel()), showSplLibrary ? renderAssetDetail() : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { hidden: fourActive && !manageKnowledge }, /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-workspace-status", className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: `text-base font-semibold ${headingClass}` }, "Status"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${getCapabilityStatusClasses(ragStatusLabel)}` }, formatCapabilityStatusLabel(ragStatusLabel))), ragCapability.installed && ragCapability.health_message && !ragNeedsReindex && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, ragCapability.health_message), !ragCapability.installed && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm ${subtextClass}` }, "You can import documents now. Install the Knowledge Base and turn it on so chat can search them."), ragCapability.installed && (ragCapability.last_tested_at || ragCapability.version && ragCapability.version !== "bundled") && /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs ${mutedTextClass}` }, [
         ragCapability.last_tested_at ? `Last checked ${formatMissionDateTime(ragCapability.last_tested_at)}` : null,
         ragCapability.version && ragCapability.version !== "bundled" ? `Version ${ragCapability.version}` : null
       ].filter(Boolean).join(" · "))), /* @__PURE__ */ React.createElement("div", { className: "lg:flex-shrink-0" }, renderCapabilityLifecycleActions(ragCapability, canReindexRag ? renderRagReindexButton() : null))), renderRagReindexNotice("rag-reindex-notice"), ragCapability.installed && /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 xl:grid-cols-4 gap-3 mt-5" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-3 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${mutedTextClass}` }, "Documents Indexed"), /* @__PURE__ */ React.createElement("div", { className: `text-2xl font-semibold mt-1 ${headingClass}` }, ragIndexedDocumentCount)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-3 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${mutedTextClass}` }, "Source Files"), /* @__PURE__ */ React.createElement("div", { className: `text-2xl font-semibold mt-1 ${headingClass}` }, (ragIndexSummary == null ? void 0 : ragIndexSummary.source_file_count) || 0)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-3 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${mutedTextClass}` }, "Imported Items"), /* @__PURE__ */ React.createElement("div", { className: `text-2xl font-semibold mt-1 ${headingClass}` }, ragDisplayedAssetCount)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-3 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${mutedTextClass}` }, "Ready for Chat"), /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold mt-2 ${headingClass}` }, isRagContextPreviewReady ? "Yes" : !ragCapability.enabled ? "Not yet. Turn it on." : "Not yet. Select Reindex."), isRagContextPreviewReady && ragNeedsReindex && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${mutedTextClass}` }, "Missing recent changes until you reindex."))), renderReportCoverage(), canInstallRag && ragInstallPreflightWarning && /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-install-preflight-warning", className: `mt-4 rounded-xl border p-4 ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${isDarkTheme ? "bg-amber-900 text-amber-100 border border-amber-700" : "bg-white text-amber-800 border border-amber-200"}` }, "Before You Install"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${isDarkTheme ? "bg-rose-950 text-rose-100 border border-rose-800" : "bg-rose-50 text-rose-700 border border-rose-200"}` }, "Install will likely fail with the current package source")), /* @__PURE__ */ React.createElement("div", { className: `mt-3 text-sm font-semibold break-words ${headingClass}` }, ragInstallPreflightWarning), ragInstallPreflightReason && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-sm break-words ${subtextClass}` }, ragInstallPreflightReason), ragInstallPackageIndexes.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap gap-2 text-xs" }, ragInstallPackageIndexes.map((pkgIndex) => /* @__PURE__ */ React.createElement("span", { key: pkgIndex, className: `max-w-full break-all rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-900 text-gray-200 border-gray-700" : "bg-white text-gray-700 border-gray-300"}` }, pkgIndex)))), /* @__PURE__ */ React.createElement("div", { className: `min-w-[240px] rounded-xl border p-3 ${isDarkTheme ? "bg-slate-950 border-amber-900" : "bg-white border-amber-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${mutedTextClass}` }, "Try This First"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "This machine uses a filtered or private package source. Try the alternate install method first."), ragPreferredInstallAlternativeMethod && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
@@ -11668,7 +13140,7 @@ The names and the change log are removed. Discovery runs you already have are no
           className: `mt-3 w-full px-3 py-2 rounded text-sm font-semibold ${!isRagBusy ? "bg-amber-500 hover:bg-amber-600 text-gray-950" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
         },
         ragActionInProgress === "install" ? `Trying alternate method... ${formatCapabilityActionElapsed(ragInstallElapsedSeconds)}` : ragPreferredInstallAlternativeMethod.app_action_label || "Try Alternate Method"
-      ), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${mutedTextClass}` }, ragPreferredInstallAlternativeMethod.label || "Force public PyPI for the active environment")))), ragInstallAlternativeMethods.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4 grid grid-cols-1 xl:grid-cols-2 gap-3" }, ragInstallAlternativeMethods.map((method, index) => /* @__PURE__ */ React.createElement("div", { key: `rag-install-alt-method-${index}`, className: `rounded-xl border p-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, (method == null ? void 0 : method.label) || "Alternate install method"), (method == null ? void 0 : method.description) && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, method.description), Array.isArray(method == null ? void 0 : method.commands) && method.commands.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-2" }, method.commands.map((command, commandIndex) => /* @__PURE__ */ React.createElement("pre", { key: `rag-install-alt-command-${index}-${commandIndex}`, className: `max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-800"}` }, command))))))), /* @__PURE__ */ React.createElement("div", { className: `grid grid-cols-1 ${ragCapability.installed ? "xl:grid-cols-3" : ""} gap-3 mt-4` }, ragCapability.installed && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Index Status"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "Last indexed: ", formatMissionDateTime(ragIndexSummary == null ? void 0 : ragIndexSummary.last_indexed_at, "Not indexed yet")), Array.isArray(ragIndexSummary == null ? void 0 : ragIndexSummary.sample_sources) && ragIndexSummary.sample_sources.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${mutedTextClass}`, style: { overflowWrap: "anywhere" } }, "Sample sources: ", ragIndexSummary.sample_sources.join(", "))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Imported Items"), /* @__PURE__ */ React.createElement("details", { className: `text-xs ${subtextClass}` }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Storage folder"), /* @__PURE__ */ React.createElement("code", { className: "block mt-1", style: { overflowWrap: "anywhere" } }, ragDisplayedAssetDir)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Checked in: ", ragCheckedInAssetCount, ". Checked out: ", ragCheckedOutAssetCount, "."), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, isRagContextPreviewReady ? "Checked-in items are ready for chat." : "Chat can use imports after the Knowledge Base is turned on and reindexed."))), /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-docs-source", className: `rounded-lg border px-3 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Splunk Documentation"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, libraryDocsText), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Chat also searches the downloaded pages. They have their own index, so they never need a reindex."), chatSettings && chatSettings.enable_rag_context === false && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Turn on Search the Knowledge Base in chat settings so chat uses them."), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: scrollToLibraryDocs, className: `mt-2 text-xs font-medium ${statusLinkClass}` }, "Go to Splunk documentation"))), (Array.isArray(ragCapability.dependency_packages) && ragCapability.dependency_packages.length > 0 || ragIndexSourceTypes.length > 0 || ragKnowledgeAssetTypeCounts.length > 0) && /* @__PURE__ */ React.createElement("div", { className: "space-y-3 mt-4" }, Array.isArray(ragCapability.dependency_packages) && ragCapability.dependency_packages.length > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Dependencies"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs" }, ragCapability.dependency_packages.map((pkg) => /* @__PURE__ */ React.createElement("span", { key: pkg, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-600" : "bg-gray-50 text-gray-700 border-gray-300"}` }, pkg)))), ragIndexSourceTypes.length > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Indexed by Source"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs" }, ragIndexSourceTypes.map(([sourceType, count]) => /* @__PURE__ */ React.createElement("span", { key: sourceType, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-600" : "bg-gray-50 text-gray-700 border-gray-300"}` }, formatCapabilitySourceTypeLabel(sourceType), ": ", count)))), ragKnowledgeAssetTypeCounts.length > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Imported by Type"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs" }, ragKnowledgeAssetTypeCounts.map(([assetType, count]) => /* @__PURE__ */ React.createElement("span", { key: assetType, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-600" : "bg-gray-50 text-gray-700 border-gray-300"}` }, formatKnowledgeAssetTypeLabel(assetType), ": ", count)))))), renderKnowledgeLibraryPanel(), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-2 gap-6" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold mb-2 ${headingClass}` }, "Import a Document"), /* @__PURE__ */ React.createElement("p", { className: `text-xs mb-3 ${subtextClass}` }, "Add documentation, environment notes, or runbook steps the assistant should know about. New imports are checked in, so chat can use them."), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2" }, /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${mutedTextClass}` }, ragPreferredInstallAlternativeMethod.label || "Force public PyPI for the active environment")))), ragInstallAlternativeMethods.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4 grid grid-cols-1 xl:grid-cols-2 gap-3" }, ragInstallAlternativeMethods.map((method, index) => /* @__PURE__ */ React.createElement("div", { key: `rag-install-alt-method-${index}`, className: `rounded-xl border p-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, (method == null ? void 0 : method.label) || "Alternate install method"), (method == null ? void 0 : method.description) && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, method.description), Array.isArray(method == null ? void 0 : method.commands) && method.commands.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-3 space-y-2" }, method.commands.map((command, commandIndex) => /* @__PURE__ */ React.createElement("pre", { key: `rag-install-alt-command-${index}-${commandIndex}`, className: `max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-800"}` }, command))))))), /* @__PURE__ */ React.createElement("div", { className: `grid grid-cols-1 ${ragCapability.installed ? "xl:grid-cols-3" : ""} gap-3 mt-4` }, ragCapability.installed && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Index Status"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "Last indexed: ", formatMissionDateTime(ragIndexSummary == null ? void 0 : ragIndexSummary.last_indexed_at, "Not indexed yet")), Array.isArray(ragIndexSummary == null ? void 0 : ragIndexSummary.sample_sources) && ragIndexSummary.sample_sources.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${mutedTextClass}`, style: { overflowWrap: "anywhere" } }, "Sample sources: ", ragIndexSummary.sample_sources.join(", "))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Imported Items"), /* @__PURE__ */ React.createElement("details", { className: `text-xs ${subtextClass}` }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer" }, "Storage folder"), /* @__PURE__ */ React.createElement("code", { className: "block mt-1", style: { overflowWrap: "anywhere" } }, ragDisplayedAssetDir)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Checked in: ", ragCheckedInAssetCount, ". Checked out: ", ragCheckedOutAssetCount, "."), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, isRagContextPreviewReady ? "Checked-in items are ready for chat." : "Chat can use imports after the Knowledge Base is turned on and reindexed."))), /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-docs-source", className: `rounded-lg border px-3 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Splunk Documentation"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, libraryDocsText), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Chat also searches the downloaded pages. They have their own index, so they never need a reindex."), chatSettings && chatSettings.enable_rag_context === false && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Turn on Search the Knowledge Base in chat settings so chat uses them."), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: scrollToLibraryDocs, className: `mt-2 text-xs font-medium ${statusLinkClass}` }, "Go to Splunk documentation"))), (Array.isArray(ragCapability.dependency_packages) && ragCapability.dependency_packages.length > 0 || ragIndexSourceTypes.length > 0 || ragKnowledgeAssetTypeCounts.length > 0) && /* @__PURE__ */ React.createElement("div", { className: "space-y-3 mt-4" }, Array.isArray(ragCapability.dependency_packages) && ragCapability.dependency_packages.length > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Dependencies"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs" }, ragCapability.dependency_packages.map((pkg) => /* @__PURE__ */ React.createElement("span", { key: pkg, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-600" : "bg-gray-50 text-gray-700 border-gray-300"}` }, pkg)))), ragIndexSourceTypes.length > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Indexed by Source"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs" }, ragIndexSourceTypes.map(([sourceType, count]) => /* @__PURE__ */ React.createElement("span", { key: sourceType, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-600" : "bg-gray-50 text-gray-700 border-gray-300"}` }, formatCapabilitySourceTypeLabel(sourceType), ": ", count)))), ragKnowledgeAssetTypeCounts.length > 0 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-medium mb-1 ${headingClass}` }, "Imported by Type"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs" }, ragKnowledgeAssetTypeCounts.map(([assetType, count]) => /* @__PURE__ */ React.createElement("span", { key: assetType, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-600" : "bg-gray-50 text-gray-700 border-gray-300"}` }, formatKnowledgeAssetTypeLabel(assetType), ": ", count))))))), !fourActive && renderKnowledgeLibraryPanel(), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-2 gap-6" }, /* @__PURE__ */ React.createElement("div", { hidden: fourActive && !manageKnowledge, className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold mb-2 ${headingClass}` }, "Import a Document"), /* @__PURE__ */ React.createElement("p", { className: `text-xs mb-3 ${subtextClass}` }, "Add documentation, environment notes, or runbook steps the assistant should know about. New imports are checked in, so chat can use them."), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2" }, /* @__PURE__ */ React.createElement(
         "input",
         {
           value: ragAssetDraft.title || "",
@@ -11754,7 +13226,7 @@ The names and the change log are removed. Discovery runs you already have are no
           className: getCapabilityActionButtonClass(false, isRagBusy)
         },
         "Clear"
-      )), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${mutedTextClass}` }, "Supported files: .md, .txt, .json, .log, .csv, .pdf, and .docx. If you choose a file, it is imported instead of the pasted text."))), /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, "Preview Chat Context"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "See which passages the assistant would use to answer a question."), !isRagContextPreviewReady && /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-context-preview-unavailable", className: `mt-2 text-xs ${mutedTextClass}` }, libraryDocsAvailable ? "Shows downloaded Splunk documentation now. Knowledge Base passages appear after you install the Knowledge Base, turn it on, and reindex." : !ragCapability.installed ? "Available after you install the Knowledge Base, turn it on, and reindex." : !ragCapability.enabled ? "Available after you turn on the Knowledge Base and reindex." : "Available after you reindex.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-[minmax(0,1fr),140px] gap-2" }, /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${mutedTextClass}` }, "Supported files: .md, .txt, .json, .log, .csv, .pdf, and .docx. If you choose a file, it is imported instead of the pasted text."))), /* @__PURE__ */ React.createElement("div", { className: fourActive && !manageKnowledge ? "space-y-6 xl:col-span-2" : "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, "Preview Chat Context"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "See which passages the assistant would use to answer a question."), !isRagContextPreviewReady && /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-context-preview-unavailable", className: `mt-2 text-xs ${mutedTextClass}` }, libraryDocsAvailable ? "Shows downloaded Splunk documentation now. Knowledge Base passages appear after you install the Knowledge Base, turn it on, and reindex." : !ragCapability.installed ? "Available after you install the Knowledge Base, turn it on, and reindex." : !ragCapability.enabled ? "Available after you turn on the Knowledge Base and reindex." : "Available after you reindex.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-[minmax(0,1fr),140px] gap-2" }, /* @__PURE__ */ React.createElement(
         "input",
         {
           value: ragContextQuery || "",
@@ -11809,37 +13281,7 @@ The names and the change log are removed. Discovery runs you already have are no
         },
         matchedChunk.section || `Matched chunk ${matchedChunkIndex + 1}`,
         matchedChunk.score != null ? ` · ${matchedChunk.score}` : ""
-      ))), Array.isArray(asset.focus_terms) && asset.focus_terms.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 mt-2 text-xs" }, asset.focus_terms.slice(0, 8).map((term) => /* @__PURE__ */ React.createElement("span", { key: `${asset.asset_id || asset.title}-${term}`, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 border-gray-600 text-gray-200" : "bg-gray-100 border-gray-300 text-gray-700"}` }, term))), Array.isArray(asset.key_points) && asset.key_points.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: `mt-2 list-disc pl-4 space-y-1 ${subtextClass}` }, asset.key_points.slice(0, 2).map((point, pointIndex) => /* @__PURE__ */ React.createElement("li", { key: `${asset.asset_id || asset.title}-${pointIndex}` }, point)))))), ((_e2 = ragAssetWorkspace.contextPreview) == null ? void 0 : _e2.context_text) && /* @__PURE__ */ React.createElement("pre", { className: `mt-3 rounded-lg border px-3 py-3 text-xs whitespace-pre-wrap font-mono ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-100" : "bg-white border-gray-300 text-gray-900"}` }, ragAssetWorkspace.contextPreview.context_text), Array.isArray((_f2 = ragAssetWorkspace.contextPreview) == null ? void 0 : _f2.library_matches) && ragAssetWorkspace.contextPreview.library_matches.length > 0 && /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-context-preview-docs", className: "mt-3" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium ${headingClass}` }, "Splunk documentation"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "Downloaded pages chat would add, ranked by matching terms, headings, and names from your environment."), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 mt-2" }, ragAssetWorkspace.contextPreview.library_matches.filter((match) => isSafeLibraryLink(match == null ? void 0 : match.url)).map((match) => /* @__PURE__ */ React.createElement("div", { key: match.id || match.url, className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-100" : "bg-white border-gray-300 text-gray-800"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 mb-1" }, /* @__PURE__ */ React.createElement("a", { href: match.url, target: "_blank", rel: "noopener noreferrer", className: `font-medium break-words ${isDarkTheme ? "text-indigo-300 hover:text-indigo-200 underline" : "text-indigo-700 hover:text-indigo-900 underline"}` }, match.label || match.title), match.score != null && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-violet-950 border-violet-800 text-violet-100" : "bg-violet-50 border-violet-200 text-violet-800"}` }, "score ", match.score)), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, [match.group, match.manual].filter(Boolean).join(" · ")), Array.isArray(match.why) && match.why.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, match.why.slice(0, 3).join(" · ")), match.snippet && /* @__PURE__ */ React.createElement("div", { className: `mt-1 whitespace-pre-wrap break-words ${subtextClass}`, style: { overflowWrap: "anywhere" } }, match.snippet))))), Array.isArray((_g2 = ragAssetWorkspace.contextPreview) == null ? void 0 : _g2.chunks) && ragAssetWorkspace.contextPreview.chunks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-2 mt-3" }, ragAssetWorkspace.contextPreview.chunks.map((chunk, chunkIndex) => /* @__PURE__ */ React.createElement("div", { key: `${chunk.source || "chunk"}-${chunkIndex}`, className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-100" : "bg-white border-gray-300 text-gray-800"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `font-medium ${headingClass}` }, chunk.source || `Chunk ${chunkIndex + 1}`), chunk.score != null && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-violet-950 border-violet-800 text-violet-100" : "bg-violet-50 border-violet-200 text-violet-800"}` }, "score ", chunk.score)), /* @__PURE__ */ React.createElement("div", { className: subtextClass }, chunk.snippet || "No snippet returned."))))), (ragAssetWorkspace.detailAssetId || ragAssetWorkspace.assetDetail) && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, "Item Details"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "The stored sections of this item and how the index splits them for search.")), /* @__PURE__ */ React.createElement(
-        "button",
-        {
-          type: "button",
-          onClick: clearRagAssetDetail,
-          className: `px-3 py-1.5 rounded text-sm font-medium ${isDarkTheme ? "bg-gray-700 hover:bg-gray-600 text-white" : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-300"}`
-        },
-        "Close Detail"
-      )), ragAssetWorkspace.detailStatus === "loading" ? /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${panelMutedClass} ${subtextClass}` }, "Loading item details.") : ragAssetWorkspace.detailStatus === "error" ? /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${isDarkTheme ? "bg-red-950 border-red-800 text-red-100" : "bg-red-50 border-red-200 text-red-800"}` }, ragAssetWorkspace.detailError || "Could not load item details.") : ((_h2 = ragAssetWorkspace.assetDetail) == null ? void 0 : _h2.asset) ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 mb-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `text-sm font-medium ${headingClass}` }, ragAssetWorkspace.assetDetail.asset.title || "Knowledge Asset"), /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${isDarkTheme ? "bg-sky-950 border-sky-800 text-sky-100" : "bg-sky-50 border-sky-200 text-sky-800"}` }, formatKnowledgeAssetTypeLabel(ragAssetWorkspace.assetDetail.asset.asset_type))), ragAssetWorkspace.assetDetail.asset.source_label && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${mutedTextClass}` }, "Source: ", ragAssetWorkspace.assetDetail.asset.source_label)), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Stored as: ", ragAssetWorkspace.assetDetail.stored_path || ragAssetWorkspace.assetDetail.asset.content_path || "managed asset")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Stored sections: ", Array.isArray(ragAssetWorkspace.assetDetail.stored_sections) ? ragAssetWorkspace.assetDetail.stored_sections.length : 0), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Chunk sections: ", ragAssetWorkspace.assetDetail.chunk_count || 0), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Context characters: ", ragAssetWorkspace.assetDetail.context_character_count || 0), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Imported: ", ragAssetWorkspace.assetDetail.asset.created_at ? formatMissionDateTime(ragAssetWorkspace.assetDetail.asset.created_at) : "Unknown"))), (() => {
-        const detailAttributes = getKnowledgeAssetAttributes(ragAssetWorkspace.assetDetail.asset);
-        const detailSplQuery = String(detailAttributes.spl_query || "").trim();
-        if (!detailSplQuery) {
-          return null;
-        }
-        return /* @__PURE__ */ React.createElement(SplCardFrame, { dark: isDarkTheme, actions: renderSplResultActions, "data-testid": "context-library-detail-spl-query", className: `rounded-lg border px-3 py-3 mb-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium ${headingClass}` }, "Saved SPL Query"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Run this search in Splunk Web, reuse it in chat, or keep it in the library.")), renderSplQueryActionButtons(detailSplQuery, {
-          allowSave: false,
-          originKind: "spl_library_asset",
-          originLabel: ragAssetWorkspace.assetDetail.asset.title || "Saved SPL Library Query",
-          sourceLabel: ragAssetWorkspace.assetDetail.asset.source_label || ragAssetWorkspace.assetDetail.asset.title || "SPL Library Query",
-          contextExcerpt: ragAssetWorkspace.assetDetail.asset.summary || ragAssetWorkspace.assetDetail.asset.preview || "",
-          deeplinkOptions: {
-            app: detailAttributes.app,
-            earliest: detailAttributes.earliest,
-            latest: detailAttributes.latest
-          },
-          className: "sm:justify-end"
-        })), /* @__PURE__ */ React.createElement("pre", { className: `mt-3 max-h-40 overflow-auto rounded-lg border px-3 py-3 text-xs whitespace-pre-wrap font-mono ${isDarkTheme ? "bg-gray-950 border-gray-700 text-gray-100" : "bg-gray-50 border-gray-200 text-gray-900"}` }, detailSplQuery), renderSplQueryIntelligence(detailAttributes, { testIdPrefix: "context-library-detail-spl" }));
-      })(), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 2xl:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium mb-2 ${headingClass}` }, "Stored Sections"), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-96 overflow-y-auto pr-1" }, Array.isArray(ragAssetWorkspace.assetDetail.stored_sections) && ragAssetWorkspace.assetDetail.stored_sections.length > 0 ? ragAssetWorkspace.assetDetail.stored_sections.map((section, sectionIndex) => /* @__PURE__ */ React.createElement("details", { key: `${section.title || "section"}-${sectionIndex}`, open: section.title !== "Context", className: `rounded border px-3 py-2 ${isDarkTheme ? "border-gray-700 bg-gray-950" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("summary", { className: `cursor-pointer text-xs font-medium ${headingClass}` }, section.title || `Section ${sectionIndex + 1}`, " (", section.character_count || 0, " chars)"), Array.isArray(section.items) && section.items.length > 0 ? /* @__PURE__ */ React.createElement("ul", { className: `mt-2 list-disc pl-4 space-y-1 text-xs ${subtextClass}` }, section.items.map((item, itemIndex) => /* @__PURE__ */ React.createElement("li", { key: `${section.title || "section"}-${itemIndex}` }, item))) : /* @__PURE__ */ React.createElement("pre", { className: `mt-2 text-xs whitespace-pre-wrap font-mono ${subtextClass}` }, section.content || "No section content available."))) : /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${panelMutedClass} ${mutedTextClass}` }, "This item has no stored sections."))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium mb-2 ${headingClass}` }, "Index Passages"), /* @__PURE__ */ React.createElement("div", { className: `text-xs mb-2 ${subtextClass}` }, "How the index splits this item into searchable passages."), activeDetailPreviewTrace.matchedChunkIds.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-2 mb-2 ${isDarkTheme ? "bg-sky-950 border-sky-800 text-sky-100" : "bg-sky-50 border-sky-200 text-sky-800"}` }, "The preview matched ", countLabel(activeDetailPreviewTrace.matchedChunkIds.length, "passage"), " in this item, highlighted below."), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-96 overflow-y-auto pr-1" }, Array.isArray(ragAssetWorkspace.assetDetail.chunk_sections) && ragAssetWorkspace.assetDetail.chunk_sections.length > 0 ? ragAssetWorkspace.assetDetail.chunk_sections.map((section, sectionIndex) => {
-        const isPreviewMatched = activeDetailPreviewTrace.matchedChunkIds.includes(section.document_id);
-        return /* @__PURE__ */ React.createElement("details", { key: section.document_id || `${section.section || "chunk"}-${sectionIndex}`, open: isPreviewMatched || sectionIndex === 0, className: `rounded border px-3 py-2 ${isPreviewMatched ? isDarkTheme ? "border-sky-700 bg-sky-950/40" : "border-sky-300 bg-sky-50" : isDarkTheme ? "border-gray-700 bg-gray-950" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("summary", { className: `cursor-pointer text-xs font-medium ${headingClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", null, section.section || `Chunk ${sectionIndex + 1}`, " (", section.character_count || 0, " chars)"), isPreviewMatched && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border text-xs ${isDarkTheme ? "bg-sky-900 border-sky-700 text-sky-100" : "bg-sky-100 border-sky-300 text-sky-800"}` }, "Matched in Preview"))), /* @__PURE__ */ React.createElement("pre", { className: `mt-2 text-xs whitespace-pre-wrap font-mono ${subtextClass}` }, section.content || "No passage text available."));
-      }) : /* @__PURE__ */ React.createElement("div", { className: `text-xs rounded-lg border px-3 py-3 ${panelMutedClass} ${mutedTextClass}` }, "The index produced no passages for this item."))))) : null), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("details", { className: `rounded-lg border ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("summary", { className: `cursor-pointer px-3 py-2 text-sm font-medium ${headingClass}` }, "Advanced settings"), /* @__PURE__ */ React.createElement("div", { className: "px-3 py-3" }, /* @__PURE__ */ React.createElement(
+      ))), Array.isArray(asset.focus_terms) && asset.focus_terms.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 mt-2 text-xs" }, asset.focus_terms.slice(0, 8).map((term) => /* @__PURE__ */ React.createElement("span", { key: `${asset.asset_id || asset.title}-${term}`, className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-gray-800 border-gray-600 text-gray-200" : "bg-gray-100 border-gray-300 text-gray-700"}` }, term))), Array.isArray(asset.key_points) && asset.key_points.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: `mt-2 list-disc pl-4 space-y-1 ${subtextClass}` }, asset.key_points.slice(0, 2).map((point, pointIndex) => /* @__PURE__ */ React.createElement("li", { key: `${asset.asset_id || asset.title}-${pointIndex}` }, point)))))), ((_e2 = ragAssetWorkspace.contextPreview) == null ? void 0 : _e2.context_text) && /* @__PURE__ */ React.createElement("pre", { className: `mt-3 rounded-lg border px-3 py-3 text-xs whitespace-pre-wrap font-mono ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-100" : "bg-white border-gray-300 text-gray-900"}` }, ragAssetWorkspace.contextPreview.context_text), Array.isArray((_f2 = ragAssetWorkspace.contextPreview) == null ? void 0 : _f2.library_matches) && ragAssetWorkspace.contextPreview.library_matches.length > 0 && /* @__PURE__ */ React.createElement("div", { "data-testid": "rag-context-preview-docs", className: "mt-3" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium ${headingClass}` }, "Splunk documentation"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "Downloaded pages chat would add, ranked by matching terms, headings, and names from your environment."), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 mt-2" }, ragAssetWorkspace.contextPreview.library_matches.filter((match) => isSafeLibraryLink(match == null ? void 0 : match.url)).map((match) => /* @__PURE__ */ React.createElement("div", { key: match.id || match.url, className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-100" : "bg-white border-gray-300 text-gray-800"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 mb-1" }, /* @__PURE__ */ React.createElement("a", { href: match.url, target: "_blank", rel: "noopener noreferrer", className: `font-medium break-words ${isDarkTheme ? "text-indigo-300 hover:text-indigo-200 underline" : "text-indigo-700 hover:text-indigo-900 underline"}` }, match.label || match.title), match.score != null && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-violet-950 border-violet-800 text-violet-100" : "bg-violet-50 border-violet-200 text-violet-800"}` }, "score ", match.score)), /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, [match.group, match.manual].filter(Boolean).join(" · ")), Array.isArray(match.why) && match.why.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, match.why.slice(0, 3).join(" · ")), match.snippet && /* @__PURE__ */ React.createElement("div", { className: `mt-1 whitespace-pre-wrap break-words ${subtextClass}`, style: { overflowWrap: "anywhere" } }, match.snippet))))), Array.isArray((_g2 = ragAssetWorkspace.contextPreview) == null ? void 0 : _g2.chunks) && ragAssetWorkspace.contextPreview.chunks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-2 mt-3" }, ragAssetWorkspace.contextPreview.chunks.map((chunk, chunkIndex) => /* @__PURE__ */ React.createElement("div", { key: `${chunk.source || "chunk"}-${chunkIndex}`, className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-100" : "bg-white border-gray-300 text-gray-800"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `font-medium ${headingClass}` }, chunk.source || `Chunk ${chunkIndex + 1}`), chunk.score != null && /* @__PURE__ */ React.createElement("span", { className: `rounded-full px-2 py-0.5 border ${isDarkTheme ? "bg-violet-950 border-violet-800 text-violet-100" : "bg-violet-50 border-violet-200 text-violet-800"}` }, "score ", chunk.score)), /* @__PURE__ */ React.createElement("div", { className: subtextClass }, chunk.snippet || "No snippet returned."))))), renderAssetDetail(), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && !manageKnowledge, className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("details", { className: `rounded-lg border ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("summary", { className: `cursor-pointer px-3 py-2 text-sm font-medium ${headingClass}` }, "Advanced settings"), /* @__PURE__ */ React.createElement("div", { className: "px-3 py-3" }, /* @__PURE__ */ React.createElement(
         "textarea",
         {
           "aria-label": "Knowledge Base settings (JSON)",
@@ -11857,11 +13299,11 @@ The names and the change log are removed. Discovery runs you already have are no
           className: getCapabilityActionButtonClass(true, isRagBusy)
         },
         ragActionInProgress === "config" ? "Saving..." : "Save Settings"
-      ))))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass} mt-6` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, "Library"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "New imports are checked in. Check an item out to keep it stored but hide it from chat until you check it back in.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-2 min-w-[280px] text-xs" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Total"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold ${headingClass}` }, ragDisplayedAssetCount)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Checked In"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold ${headingClass}` }, ragCheckedInAssetCount)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Checked Out"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold ${headingClass}` }, ragCheckedOutAssetCount)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, [
+      )))))))), /* @__PURE__ */ React.createElement("div", { "data-d4-library": fourActive ? "assets" : void 0, className: `rounded-lg shadow-sm p-6 border ${panelClass} mt-6` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${headingClass}` }, "Library"), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${subtextClass}` }, "New imports are checked in. Check an item out to keep it stored but hide it from chat until you check it back in.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-2 min-w-[280px] text-xs" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Total"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold ${headingClass}` }, ragDisplayedAssetCount)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Checked In"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold ${headingClass}` }, ragCheckedInAssetCount)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Checked Out"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-semibold ${headingClass}` }, ragCheckedOutAssetCount)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, [
         { key: "all", label: `All (${ragDisplayedAssetCount})` },
         { key: "spl_library", label: `SPL Library (${ragSplLibraryAssetCount})` },
-        { key: "checked_in", label: `Checked In (${(_i2 = ragLibraryStatusCounts == null ? void 0 : ragLibraryStatusCounts.checked_in) != null ? _i2 : ragCheckedInAssetCount})` },
-        { key: "checked_out", label: `Checked Out (${(_j2 = ragLibraryStatusCounts == null ? void 0 : ragLibraryStatusCounts.checked_out) != null ? _j2 : ragCheckedOutAssetCount})` }
+        { key: "checked_in", label: `Checked In (${(_h2 = ragLibraryStatusCounts == null ? void 0 : ragLibraryStatusCounts.checked_in) != null ? _h2 : ragCheckedInAssetCount})` },
+        { key: "checked_out", label: `Checked Out (${(_i2 = ragLibraryStatusCounts == null ? void 0 : ragLibraryStatusCounts.checked_out) != null ? _i2 : ragCheckedOutAssetCount})` }
       ].map((filterOption) => {
         const isActive = ragLibraryFilter === filterOption.key;
         return /* @__PURE__ */ React.createElement(
@@ -11870,6 +13312,7 @@ The names and the change log are removed. Discovery runs you already have are no
             key: filterOption.key,
             "data-testid": `context-library-filter-${filterOption.key}`,
             type: "button",
+            "aria-pressed": isActive,
             onClick: () => setRagLibraryFilter(filterOption.key),
             className: `px-3 py-1.5 rounded text-xs font-medium border ${isActive ? isDarkTheme ? "bg-sky-950 border-sky-800 text-sky-100" : "bg-sky-50 border-sky-200 text-sky-800" : isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200 hover:bg-gray-800" : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"}`
           },
@@ -11962,9 +13405,15 @@ The names and the change log are removed. Discovery runs you already have are no
       await refreshConnection();
       loadIncognitoStatus();
     };
-    const openSettings = async () => {
+    const openSettings = async (section) => {
+      setReviewSettings(false);
+      if (personalSettings) {
+        setActiveSettingsTab("appearance");
+        setIsSettingsOpen(true);
+        return;
+      }
       await loadConfig();
-      setActiveSettingsTab("connections");
+      setActiveSettingsTab(section === "appearance" ? section : "connections");
       setIsSettingsOpen(true);
       setTimeout(() => {
         loadCredentials();
@@ -11974,7 +13423,17 @@ The names and the change log are removed. Discovery runs you already have are no
         checkServerCodeStatus();
       }, 100);
     };
-    const closeSettings = () => {
+    const closeSettings = (discard = false) => {
+      if (fourActive && editingAccount.current && discard !== true) {
+        setLeaveAccount("close");
+        return;
+      }
+      if (fourActive) {
+        setMCPSaveDraft(null);
+        setShowMCPConfigForm(false);
+        setShowConfigForm(false);
+        confirmForget(null);
+      }
       setActiveSettingsTab("connections");
       setIsSettingsOpen(false);
     };
@@ -12316,8 +13775,8 @@ The names and the change log are removed. Discovery runs you already have are no
         }
       }));
     };
-    const saveSecurityUser = async (user) => {
-      const draft = securityUserDrafts[user.id] || buildSecurityUserDraft(user);
+    const saveSecurityUser = async (user, edited) => {
+      const draft = edited || securityUserDrafts[user.id] || buildSecurityUserDraft(user);
       const payload = {
         role: draft.role,
         is_enabled: !!draft.is_enabled,
@@ -12341,13 +13800,16 @@ The names and the change log are removed. Discovery runs you already have are no
         await loadSecurityUsers();
         await loadAuthStatus();
       } catch (error) {
+        if (fourActive) throw error;
         alert(`Failed to update user: ${error.message}`);
       }
     };
-    const createSecurityUser = async () => {
-      const username = String(securityUserComposer.username || "").trim();
-      const password = String(securityUserComposer.password || "");
+    const createSecurityUser = async (input) => {
+      const account = fourActive ? input : securityUserComposer;
+      const username = String(account.username || "").trim();
+      const password = String(account.password || "");
       if (!username || !password) {
+        if (fourActive) throw Error("Enter a username and password.");
         alert("Please provide a username and password.");
         return;
       }
@@ -12358,10 +13820,10 @@ The names and the change log are removed. Discovery runs you already have are no
           body: JSON.stringify({
             username,
             password,
-            role: securityUserComposer.role,
-            is_enabled: !!securityUserComposer.is_enabled,
-            require_password_reset: !!securityUserComposer.require_password_reset,
-            mcp_config_name: securityUserComposer.mcp_config_name ? securityUserComposer.mcp_config_name : null
+            role: account.role,
+            is_enabled: !!account.is_enabled,
+            require_password_reset: !!account.require_password_reset,
+            mcp_config_name: account.mcp_config_name ? account.mcp_config_name : null
           })
         });
         const result = await response.json();
@@ -12373,11 +13835,12 @@ The names and the change log are removed. Discovery runs you already have are no
         setIsSecurityUserComposerOpen(false);
         await loadSecurityUsers();
       } catch (error) {
+        if (fourActive) throw error;
         alert(`Failed to create user: ${error.message}`);
       }
     };
-    const deleteSecurityUser = async (user) => {
-      const confirmed = window.confirm(`Delete user '${user.username}'?
+    const deleteSecurityUser = async (user, reviewed = false) => {
+      const confirmed = reviewed === true || window.confirm(`Delete user '${user.username}'?
 
 This action cannot be undone.`);
       if (!confirmed) {
@@ -12393,6 +13856,7 @@ This action cannot be undone.`);
         await loadSecurityUsers();
         await loadAuthStatus();
       } catch (error) {
+        if (fourActive) throw error;
         alert(`Failed to delete user: ${error.message}`);
       }
     };
@@ -12444,11 +13908,12 @@ This action cannot be undone.`);
         setIsSecurityTokenComposerOpen(false);
         await loadSecurityTokens();
       } catch (error) {
-        alert(`Failed to create token: ${error.message}`);
+        if (fourActive) showSettingsToast("Failed to create token", error.message, "error");
+        else alert(`Failed to create token: ${error.message}`);
       }
     };
-    const revokeSecurityToken = async (token) => {
-      const confirmed = window.confirm(`Revoke token '${token.name}'?
+    const revokeSecurityToken = async (token, reviewed = false) => {
+      const confirmed = reviewed === true || window.confirm(`Revoke token '${token.name}'?
 
 Clients using this token will stop working immediately.`);
       if (!confirmed) {
@@ -12463,12 +13928,13 @@ Clients using this token will stop working immediately.`);
         showSettingsToast("Token revoked", `${token.name} can no longer be used.`, "warning");
         await loadSecurityTokens();
       } catch (error) {
-        alert(`Failed to revoke token: ${error.message}`);
+        if (fourActive) showSettingsToast("Failed to revoke token", error.message, "error");
+        else alert(`Failed to revoke token: ${error.message}`);
       }
     };
-    const removeSecurityToken = async (token) => {
+    const removeSecurityToken = async (token, reviewed = false) => {
       var _a2;
-      const confirmed = window.confirm(`Remove token '${token.name}'?
+      const confirmed = reviewed === true || window.confirm(`Remove token '${token.name}'?
 
 This deletes the token. Anything using it loses access.`);
       if (!confirmed) {
@@ -12486,7 +13952,8 @@ This deletes the token. Anything using it loses access.`);
         showSettingsToast("Token removed", `${token.name} was deleted from the token inventory.`, "warning");
         await loadSecurityTokens();
       } catch (error) {
-        alert(`Failed to remove token: ${error.message}`);
+        if (fourActive) showSettingsToast("Failed to remove token", error.message, "error");
+        else alert(`Failed to remove token: ${error.message}`);
       }
     };
     const copySecurityTokenReveal = async () => {
@@ -12700,7 +14167,7 @@ This action cannot be undone.`);
                                 </div>
                             </div>
                         `;
-          document.body.appendChild(successDiv);
+          attachSettingsNotice(successDiv);
           setTimeout(() => {
             successDiv.style.opacity = "0";
             successDiv.style.transition = "opacity 0.3s";
@@ -12723,7 +14190,7 @@ This action cannot be undone.`);
       const name = String(profileName || "");
       setMCPSaveDraft({
         mode: name ? "update" : "new",
-        activate: Boolean(name || !headerMcpConnected),
+        activate: Boolean(name || !fourActive && !headerMcpConnected),
         url: String((urlEl == null ? void 0 : urlEl.value) || (effectiveMcp == null ? void 0 : effectiveMcp.url) || "").trim(),
         token: (tokenEl == null ? void 0 : tokenEl.value) || "",
         verify_ssl: verifySslEl ? verifySslEl.checked : Boolean(effectiveMcp == null ? void 0 : effectiveMcp.verify_ssl),
@@ -12771,7 +14238,7 @@ This action cannot be undone.`);
         const loaded = result.effective_mcp;
         setConfig({ ...result.config, effective_mcp: loaded });
         setLoadedMCPConfigName(loaded.name);
-        setShowMCPConfigForm(true);
+        setShowMCPConfigForm(!fourActive || isSettingsOpen);
         setMCPTokenPlaceholder(loaded.token ? "(Already Configured)" : "Enter token");
         const tokenInput = document.getElementById("mcp-token");
         if (tokenInput) tokenInput.value = "";
@@ -12785,7 +14252,7 @@ This action cannot be undone.`);
         successDiv.className = "fixed top-6 right-6 bg-green-600 text-white px-6 py-4 rounded-xl shadow-2xl z-50";
         successDiv.setAttribute("role", "status");
         successDiv.textContent = loaded.token ? `Using ${loaded.name}` : `${loaded.name} selected. Add its MCP token to connect.`;
-        document.body.appendChild(successDiv);
+        attachSettingsNotice(successDiv);
         setTimeout(() => successDiv.remove(), 2800);
       } catch (error) {
         alert(`Error loading configuration: ${error.message}`);
@@ -12816,7 +14283,7 @@ This action cannot be undone.`);
                                 </div>
                             </div>
                         `;
-          document.body.appendChild(successDiv);
+          attachSettingsNotice(successDiv);
           setTimeout(() => {
             successDiv.style.opacity = "0";
             successDiv.style.transition = "opacity 0.3s";
@@ -12843,7 +14310,7 @@ This action cannot be undone.`);
                             </div>
                         </div>
                     `;
-        document.body.appendChild(testingDiv);
+        attachSettingsNotice(testingDiv);
         const response = await fetch2(`/api/mcp-configs/${encodeURIComponent(name)}/test`, { method: "POST" });
         const result = await response.json();
         testingDiv.remove();
@@ -12867,7 +14334,7 @@ This action cannot be undone.`);
                             </div>
                         </div>
                     `;
-        document.body.appendChild(resultDiv);
+        attachSettingsNotice(resultDiv);
         setTimeout(() => {
           resultDiv.style.opacity = "0";
           resultDiv.style.transition = "opacity 0.3s";
@@ -12885,7 +14352,7 @@ This action cannot be undone.`);
                             </div>
                         </div>
                     `;
-        document.body.appendChild(errorDiv);
+        attachSettingsNotice(errorDiv);
         setTimeout(() => {
           errorDiv.style.opacity = "0";
           errorDiv.style.transition = "opacity 0.3s";
@@ -12981,6 +14448,7 @@ This action cannot be undone.`);
       if (Number.isFinite(temperature)) draft.temperature = temperature;
       return draft;
     };
+    const reviewSettingsScope = () => setReviewSettings(true);
     const updateTroubleshootDraft = (kind, key, value) => {
       setTroubleshootDrafts((current) => ({
         ...current,
@@ -13385,7 +14853,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )))), troubleshootResult && troubleshootResult.kind === kind && renderTroubleshootResult(troubleshootResult, panelClass2)));
     };
     const renderSecurityAccessSettings = () => {
-      var _a2, _b2;
+      var _a2, _b2, _c2;
       if (!config) {
         return null;
       }
@@ -13402,6 +14870,23 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       const oidcConfig = securityConfig2.oidc || {};
       const oidcImplemented = (oidcStatus == null ? void 0 : oidcStatus.implemented) !== false;
       const oidcScopesValue = Array.isArray(oidcConfig.scopes) && oidcConfig.scopes.length ? oidcConfig.scopes.join(", ") : "openid, profile, email";
+      if (fourActive && activeSettingsTab === "users") return /* @__PURE__ */ React.createElement(
+        DiscoveryFour.UserDirectory,
+        {
+          editingRef: editingAccount,
+          users: securityUsers,
+          state: securityUsersState,
+          currentUser,
+          roles: SECURITY_ROLE_OPTIONS,
+          assignments: availableMCPAssignments,
+          initial: buildSecurityUserDraft,
+          minimum: securityConfig2.password_min_length || 12,
+          date: formatMissionDateTime,
+          create: createSecurityUser,
+          save: saveSecurityUser,
+          remove: (user) => deleteSecurityUser(user, true)
+        }
+      );
       const showOidcPanel = securityConfig2.auth_provider === "oidc" || !!(oidcStatus == null ? void 0 : oidcStatus.configured);
       const openAuthEnableInfoModal = (options = {}) => {
         setPendingAuthEnableReview(!!options.requestEnable);
@@ -13445,7 +14930,19 @@ Open Troubleshoot to find out why it can't be saved?`)) {
         }));
         handleSettingsChange();
       };
-      return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-shield mr-2 text-indigo-600" }), activeSettingsTab === "users" ? "Users and Roles" : "Security"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, activeSettingsTab === "users" ? "Create local users, set their roles, and choose their default MCP connection." : "Turn on sign-in and manage tokens for the external REST API and inbound MCP endpoint.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-3 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-300" : "bg-white border-gray-200 text-gray-600"}` }, /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-gray-900" }, "Current state"), /* @__PURE__ */ React.createElement("div", { className: "mt-1" }, "Sign-in: ", securityConfig2.auth_enabled ? "required" : "off (anyone can use the app)"), /* @__PURE__ */ React.createElement("div", null, "External API: ", securityConfig2.external_api_enabled ? "on" : "off"), /* @__PURE__ */ React.createElement("div", null, "Inbound MCP: ", securityConfig2.external_mcp_enabled ? "on" : "off"))), activeSettingsTab === "access" && /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Mode"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, securityConfig2.auth_enabled ? "Secured" : "Open"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, securityConfig2.auth_enabled ? "Sign-in required" : "No sign-in required")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Current Session"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, (authStatus == null ? void 0 : authStatus.authenticated) ? (currentUser == null ? void 0 : currentUser.username) || "Signed in" : "Not signed in"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, (authStatus == null ? void 0 : authStatus.authenticated) ? `${(currentUser == null ? void 0 : currentUser.role) || "unknown"} access` : "No one is signed in")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Users"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, securityUsers.length), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "Local accounts")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Tokens"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, securityTokens.length), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "For external API and MCP clients"))), activeSettingsTab === "access" && /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-5 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2 md:flex-row md:items-start md:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { className: "text-base font-semibold text-gray-900" }, "Sign-in and API Settings"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, "Click Save Settings at the bottom to apply changes.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-950 border border-gray-700 text-gray-300" : "bg-gray-50 border border-gray-200 text-gray-600"}` }, "Session timeout: ", securityConfig2.session_timeout_minutes || 480, " min")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 xl:grid-cols-2" }, /* @__PURE__ */ React.createElement("div", { className: `flex items-start justify-between gap-4 rounded-lg border px-4 py-3 ${isDarkTheme ? "bg-gray-950 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-semibold text-gray-900" }, "Enable Authentication"), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { "data-access-panel": fourActive ? securityPanel : void 0, className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, fourActive && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.SwitchBar,
+        {
+          label: "Security sections",
+          current: securityPanel,
+          choose: setSecurityPanel,
+          items: [
+            ["signin", "Sign-in & API", "lock"],
+            ...canManageIncognito ? [["privacy", "Incognito", "scan"]] : [],
+            ["tokens", "Access tokens", "gear"]
+          ]
+        }
+      ), /* @__PURE__ */ React.createElement("div", { hidden: fourActive, className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-shield mr-2 text-indigo-600" }), activeSettingsTab === "users" ? "Users and Roles" : "Security"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, activeSettingsTab === "users" ? "Create local users, set their roles, and choose their default MCP connection." : "Turn on sign-in and manage tokens for the external REST API and inbound MCP endpoint.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-3 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-300" : "bg-white border-gray-200 text-gray-600"}` }, /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-gray-900" }, "Current state"), /* @__PURE__ */ React.createElement("div", { className: "mt-1" }, "Sign-in: ", securityConfig2.auth_enabled ? "required" : "off (anyone can use the app)"), /* @__PURE__ */ React.createElement("div", null, "External API: ", securityConfig2.external_api_enabled ? "on" : "off"), /* @__PURE__ */ React.createElement("div", null, "Inbound MCP: ", securityConfig2.external_mcp_enabled ? "on" : "off"))), activeSettingsTab === "access" && (!fourActive || securityPanel === "signin") && /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, fourActive ? "Proposed mode" : "Mode"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, securityConfig2.auth_enabled ? "Secured" : "Open"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, securityConfig2.auth_enabled ? "Sign-in required" : "No sign-in required")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Current Session"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, (authStatus == null ? void 0 : authStatus.authenticated) ? (currentUser == null ? void 0 : currentUser.username) || "Signed in" : "Not signed in"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, (authStatus == null ? void 0 : authStatus.authenticated) ? `${(currentUser == null ? void 0 : currentUser.role) || "unknown"} access` : "No one is signed in")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Users"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, securityUsers.length), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "Local accounts")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "text-xs uppercase tracking-wider text-gray-500" }, "Tokens"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xl font-bold text-gray-900" }, securityTokens.length), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "For external API and MCP clients"))), activeSettingsTab === "access" && (!fourActive || securityPanel === "signin") && /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-5 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2 md:flex-row md:items-start md:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { className: "text-base font-semibold text-gray-900" }, "Sign-in and API Settings"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, fourActive ? "Review settings to apply changes. The values here include unsaved edits." : "Click Save Settings at the bottom to apply changes.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-950 border border-gray-700 text-gray-300" : "bg-gray-50 border border-gray-200 text-gray-600"}` }, "Session timeout: ", securityConfig2.session_timeout_minutes || 480, " min")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 xl:grid-cols-2" }, /* @__PURE__ */ React.createElement("div", { className: `flex items-start justify-between gap-4 rounded-lg border px-4 py-3 ${isDarkTheme ? "bg-gray-950 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-semibold text-gray-900" }, "Enable Authentication"), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -13520,6 +15017,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       ))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 md:grid-cols-3 mt-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Sign-in Method"), /* @__PURE__ */ React.createElement(
         "select",
         {
+          "aria-label": "Sign-in Method",
           value: securityConfig2.auth_provider || "local_password",
           onChange: (event) => {
             const nextProvider = event.target.value;
@@ -13543,6 +15041,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       ), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, authProviderSelection === "oidc" ? oidcCanEnableAuth ? "OIDC is ready to turn on with these provider settings." : "Add the issuer URL, client ID, and client secret before you turn on OIDC sign-in." : "Users sign in with a local username and password. Switch to OIDC when your provider settings are ready.")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Session Timeout (minutes)"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Session Timeout (minutes)",
           type: "number",
           min: "15",
           value: (_a2 = securityConfig2.session_timeout_minutes) != null ? _a2 : 480,
@@ -13562,6 +15061,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Minimum Password Length"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Minimum Password Length",
           type: "number",
           min: "8",
           value: (_b2 = securityConfig2.password_min_length) != null ? _b2 : 12,
@@ -13581,6 +15081,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       ))), showOidcPanel && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-xl border p-4 ${isDarkTheme ? "bg-gray-950 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h5", { className: "text-sm font-semibold text-gray-900" }, "OIDC Provider"), /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "OIDC can be turned on once the issuer URL, client ID, and client secret are set.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2 text-xs font-medium" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-1 ${(oidcStatus == null ? void 0 : oidcStatus.configured) ? "bg-blue-50 text-gray-900" : "bg-gray-100 text-gray-700"}` }, (oidcStatus == null ? void 0 : oidcStatus.configured) ? "Configured" : "Not configured"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-1 ${oidcCanEnableAuth ? "bg-emerald-50 text-gray-900" : "bg-amber-50 text-gray-900"}` }, oidcCanEnableAuth ? "Ready to turn on" : "Setup needed"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2 py-1 ${oidcImplemented ? "bg-indigo-50 text-gray-900" : "bg-gray-100 text-gray-700"}` }, oidcImplemented ? "Provider reachable" : "Provider unavailable"))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-3 md:grid-cols-2 xl:grid-cols-3" }, /* @__PURE__ */ React.createElement("div", { className: "xl:col-span-2" }, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Issuer URL"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Issuer URL",
           type: "text",
           value: oidcConfig.issuer_url || "",
           onChange: (event) => updateOidcConfig("issuer_url", event.target.value),
@@ -13590,6 +15091,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Audience"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Audience",
           type: "text",
           value: oidcConfig.audience || "",
           onChange: (event) => updateOidcConfig("audience", event.target.value),
@@ -13599,6 +15101,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Client ID"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Client ID",
           type: "text",
           value: oidcConfig.client_id || "",
           onChange: (event) => updateOidcConfig("client_id", event.target.value),
@@ -13608,6 +15111,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Client Secret"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Client Secret",
           type: "password",
           value: oidcConfig.client_secret || "",
           onChange: (event) => updateOidcConfig("client_secret", event.target.value),
@@ -13617,6 +15121,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", { className: "md:col-span-2 xl:col-span-1" }, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Scopes"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Scopes",
           type: "text",
           value: oidcScopesValue,
           onChange: (event) => updateOidcConfig("scopes", event.target.value.split(",").map((value) => value.trim()).filter(Boolean)),
@@ -13626,6 +15131,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Username Claim"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Username Claim",
           type: "text",
           value: oidcConfig.username_claim || "preferred_username",
           onChange: (event) => updateOidcConfig("username_claim", event.target.value),
@@ -13634,6 +15140,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Email Claim"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Email Claim",
           type: "text",
           value: oidcConfig.email_claim || "email",
           onChange: (event) => updateOidcConfig("email_claim", event.target.value),
@@ -13642,6 +15149,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Role Claim"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "Role Claim",
           type: "text",
           value: oidcConfig.role_claim || "roles",
           onChange: (event) => updateOidcConfig("role_claim", event.target.value),
@@ -13650,6 +15158,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Default Role"), /* @__PURE__ */ React.createElement(
         "select",
         {
+          "aria-label": "Default Role",
           value: oidcConfig.default_role || "viewer",
           onChange: (event) => updateOidcConfig("default_role", event.target.value),
           className: "w-full px-3 py-2 border border-gray-300 rounded-md"
@@ -13658,6 +15167,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", { className: "md:col-span-2 xl:col-span-2" }, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "MCP Assignment Claim"), /* @__PURE__ */ React.createElement(
         "input",
         {
+          "aria-label": "MCP Assignment Claim",
           type: "text",
           value: oidcConfig.mcp_assignment_claim || "",
           onChange: (event) => updateOidcConfig("mcp_assignment_claim", event.target.value),
@@ -13813,7 +15323,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
           /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2" }),
           "Save Changes"
         )));
-      }))), activeSettingsTab === "access" && canManageIncognito && renderIncognitoSettingsCard(), activeSettingsTab === "access" && /* @__PURE__ */ React.createElement("div", { className: `mt-6 rounded-xl border p-5 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { className: "text-base font-semibold text-gray-900" }, "Access Tokens"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, "Create, review, and revoke tokens for the external REST API and inbound MCP endpoint.")), /* @__PURE__ */ React.createElement(
+      }))), activeSettingsTab === "access" && (!fourActive || securityPanel === "privacy") && canManageIncognito && renderIncognitoSettingsCard(), activeSettingsTab === "access" && (!fourActive || securityPanel === "tokens") && /* @__PURE__ */ React.createElement("div", { className: `mt-6 rounded-xl border p-5 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { className: "text-base font-semibold text-gray-900" }, "Access Tokens"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, "Create, review, and revoke tokens for the external REST API and inbound MCP endpoint.")), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -13825,7 +15335,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
           },
           className: "px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium"
         },
-        /* @__PURE__ */ React.createElement("i", { className: `fas ${isSecurityTokenComposerOpen ? "fa-minus-circle" : "fa-key"} mr-2` }),
+        /* @__PURE__ */ React.createElement("i", { "aria-hidden": "true", className: `fas ${isSecurityTokenComposerOpen ? "fa-minus-circle" : "fa-key"} mr-2` }),
         isSecurityTokenComposerOpen ? "Close Token Form" : "Create Token"
       )), securityTokenReveal && /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-4 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-700" : "bg-amber-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-semibold text-gray-900" }, "One-time token reveal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "Copy this token now. You cannot see it again after you leave this panel.")), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement(
         "button",
@@ -13849,6 +15359,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
         {
           readOnly: true,
           rows: 3,
+          "aria-label": "One-time token",
           value: securityTokenReveal.access_token,
           className: "w-full mt-3 px-3 py-2 border border-gray-300 rounded-md font-mono text-xs"
         }
@@ -13856,6 +15367,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
         "input",
         {
           type: "text",
+          "aria-label": "Token name",
           value: securityTokenComposer.name,
           onChange: (event) => setSecurityTokenComposer((current) => ({ ...current, name: event.target.value })),
           className: "w-full px-3 py-2 border border-gray-300 rounded-md",
@@ -13864,6 +15376,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Token Type"), /* @__PURE__ */ React.createElement(
         "select",
         {
+          "aria-label": "Token type",
           value: securityTokenComposer.token_type,
           onChange: (event) => resetSecurityTokenComposer(event.target.value),
           className: "w-full px-3 py-2 border border-gray-300 rounded-md"
@@ -13875,6 +15388,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
         {
           type: "number",
           min: "1",
+          "aria-label": "Expiry in days",
           value: securityTokenComposer.expires_in_days,
           onChange: (event) => setSecurityTokenComposer((current) => ({ ...current, expires_in_days: event.target.value })),
           className: "w-full px-3 py-2 border border-gray-300 rounded-md"
@@ -13882,6 +15396,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       )), /* @__PURE__ */ React.createElement("div", { className: "md:col-span-2" }, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Owner (optional)"), /* @__PURE__ */ React.createElement(
         "select",
         {
+          "aria-label": "Token owner",
           value: securityTokenComposer.owner_user_id,
           onChange: (event) => setSecurityTokenComposer((current) => ({ ...current, owner_user_id: event.target.value })),
           className: "w-full px-3 py-2 border border-gray-300 rounded-md"
@@ -13914,12 +15429,38 @@ Open Troubleshoot to find out why it can't be saved?`)) {
         "button",
         {
           type: "button",
-          onClick: createSecurityToken,
+          disabled: fourActive && (issuingToken || !securityTokenComposer.name.trim() || !securityTokenComposer.scopes.length || !/^\d+$/.test(String(securityTokenComposer.expires_in_days)) || !Number.isSafeInteger(Number(securityTokenComposer.expires_in_days)) || Number(securityTokenComposer.expires_in_days) < 1),
+          onClick: fourActive ? () => setReviewToken(true) : createSecurityToken,
           className: "px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium"
         },
-        /* @__PURE__ */ React.createElement("i", { className: "fas fa-key mr-2" }),
-        "Issue Token"
-      )))), securityTokensState.loading ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center py-10 text-sm text-gray-500" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2" }), "Loading token inventory...") : securityTokensState.error ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-4 text-sm ${isDarkTheme ? "bg-gray-950 border-gray-700 text-red-300" : "bg-red-50 border-red-200 text-red-700"}` }, securityTokensState.error) : securityTokens.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-8 text-center text-sm ${isDarkTheme ? "bg-gray-950 border-gray-700 text-gray-400" : "bg-gray-50 border-gray-200 text-gray-600"}` }, "No tokens yet.") : /* @__PURE__ */ React.createElement("div", { className: "space-y-3 max-h-[30rem] overflow-y-auto pr-1" }, securityTokens.map((token) => {
+        /* @__PURE__ */ React.createElement("i", { "aria-hidden": "true", className: "fas fa-key mr-2" }),
+        fourActive ? "Review token" : "Issue Token"
+      )))), fourActive && reviewToken && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.ConfirmAction,
+        {
+          title: "Issue " + securityTokenComposer.name + "?",
+          description: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, securityTokenComposer.token_type, " · ", securityTokenComposer.expires_in_days, " days"), /* @__PURE__ */ React.createElement("p", null, ((_c2 = securityUsers.find((u) => String(u.id) === String(securityTokenComposer.owner_user_id))) == null ? void 0 : _c2.username) || "Service-managed"), /* @__PURE__ */ React.createElement("p", null, securityTokenComposer.scopes.join(" · ")), /* @__PURE__ */ React.createElement("p", null, "Copy the token before leaving this section. It appears only once.")),
+          confirm: "Issue token",
+          onCancel: () => setReviewToken(false),
+          onConfirm: async () => {
+            setReviewToken(false);
+            setIssuingToken(true);
+            try {
+              await createSecurityToken();
+            } finally {
+              setIssuingToken(false);
+            }
+          }
+        }
+      ), securityTokensState.loading ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center py-10 text-sm text-gray-500" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2" }), "Loading token inventory...") : securityTokensState.error ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-4 text-sm ${isDarkTheme ? "bg-gray-950 border-gray-700 text-red-300" : "bg-red-50 border-red-200 text-red-700"}` }, securityTokensState.error) : fourActive ? /* @__PURE__ */ React.createElement(
+        DiscoveryFour.TokenDirectory,
+        {
+          tokens: securityTokens,
+          date: formatMissionDateTime,
+          revoke: (token) => revokeSecurityToken(token, true),
+          remove: (token) => removeSecurityToken(token, true)
+        }
+      ) : securityTokens.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-8 text-center text-sm ${isDarkTheme ? "bg-gray-950 border-gray-700 text-gray-400" : "bg-gray-50 border-gray-200 text-gray-600"}` }, "No tokens yet.") : /* @__PURE__ */ React.createElement("div", { className: "space-y-3 max-h-[30rem] overflow-y-auto pr-1" }, securityTokens.map((token) => {
         const isRevoked = !!token.revoked_at;
         return /* @__PURE__ */ React.createElement("div", { key: `security-token-${token.id}`, className: `rounded-xl border p-4 ${isDarkTheme ? "bg-gray-950 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h5", { className: "text-base font-semibold text-gray-900" }, token.name), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-gray-100 text-gray-900" }, token.token_type), isRevoked && /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-amber-50 text-gray-900" }, "revoked")), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-xs text-gray-500" }, "Prefix: ", token.token_prefix || "hidden", " · ", "Owner: ", token.owner_username || "service-managed", " · ", "Created by: ", token.created_by_username || "system")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, !isRevoked && /* @__PURE__ */ React.createElement(
           "button",
@@ -14728,8 +16269,12 @@ This cannot be undone.`)) {
       setIsChatGoalLibraryOpen(false);
       setChatGoalLibraryEdit(null);
     };
+    const scopeText = (stamp, other) => !stamp ? connectionInfo.synthetic_preview ? "Choose a saved report" : "Latest + live" : [stamp, other].filter(Boolean).map(chatReportLabel).join(" → ") + " · server time";
+    const lastQuestion = [...chatMessages].reverse().find((m) => m.type === "user");
+    const scopeChanged = lastQuestion && (lastQuestion.report_timestamp !== void 0 || lastQuestion.scope_recorded) && [lastQuestion.report_timestamp || "", lastQuestion.compare_report_timestamp || ""].join() !== [chatReport, compareReport].join();
     const selectChatReport = (stamp, comparison = "") => {
       if (isTyping || stamp === chatReport && comparison === compareReport) return;
+      pinBrief(null);
       setChatFocus(null);
       setCompareReport(comparison);
       setChatReport(stamp);
@@ -14738,6 +16283,8 @@ This cannot be undone.`)) {
       setChatStatus("");
     };
     const startNewChat = () => {
+      pinBrief(null);
+      setFailedReportTurn(null);
       setChatFocus(null);
       setChatReport("");
       setCompareReport("");
@@ -14783,13 +16330,19 @@ This cannot be undone.`)) {
       sendChatMessage(`Let's start on my goal: ${activeChatGoal.goal}
 What should we check first? Run the first search that helps.`);
     };
+    const canRetryReport = (turn) => {
+      const current = investigation.current;
+      return turn && turn.workspace === workspaceKey && turn.stamp === chatReport && turn.brief === activeBrief && turn.other === compareReport && turn.session === chatSessionId && !missingChatReport && (!turn.index || turn.index === (chatFocus == null ? void 0 : chatFocus.index) && turn.index === (current == null ? void 0 : current.index) && current.pair.join() === [turn.stamp, turn.other].sort().join() && JSON.stringify(turn.revisions) === JSON.stringify(current.revisions));
+    };
     const sendChatMessage = async (overrideMessage = null, options = {}) => {
-      var _a2;
+      var _a2, _b2, _c2;
+      if (options.retry && !canRetryReport(options.retry)) return;
       if (isTyping) return;
       const freshContext = Boolean(options == null ? void 0 : options.freshContext);
       const pair = options.reviewPair;
       const selectedStamp = pair ? pair[0] : freshContext ? "" : chatReport;
       const otherStamp = pair ? pair[1] : compareReport;
+      const brief = !pair && !freshContext && !otherStamp ? activeBrief : null;
       if (pair ? !pair.every((stamp) => chatReportOptions.includes(stamp)) : selectedStamp && missingChatReport) return;
       if (connectionInfo.synthetic_preview && !selectedStamp) {
         setChatStatus("Select a saved report. Live services are off in this preview.");
@@ -14800,18 +16353,41 @@ What should we check first? Run the first search that helps.`);
       const resolvedOverride = typeof overrideMessage === "string" ? overrideMessage : "";
       const userMessage = (resolvedOverride || chatInput || "").trim();
       if (!userMessage) return;
+      const activeReview = fourActive && investigation.current;
+      const scopedReview = activeReview && activeReview.workspace === workspaceKey && activeReview.pair.join() === [selectedStamp, otherStamp].sort().join() && (pair || (chatFocus == null ? void 0 : chatFocus.index) === activeReview.index) ? activeReview : null;
+      if (scopedReview && !pair && !options.retry) scopedReview.ask(userMessage);
+      const scopedMessage = ((_a2 = options.retry) == null ? void 0 : _a2.message) || (scopedReview && !pair && !/\bindex(?:\s*=|\s+(?!(?:activity|counts?|volume|evidence|changes?|membership|usage|events?|types?|is|was|does)\b)[\w.-]+)/i.test(userMessage) ? "For index " + scopedReview.index + ", " + userMessage : userMessage);
+      setFailedReportTurn(null);
+      let answered = false;
+      const preserveQuestion = () => {
+        if (fourActive && selectedStamp && !answered && !requestController.signal.aborted) {
+          setFailedReportTurn({
+            message: scopedMessage,
+            workspace: workspaceKey,
+            stamp: selectedStamp,
+            brief,
+            other: otherStamp,
+            session: chatSessionIdOverride,
+            index: scopedReview == null ? void 0 : scopedReview.index,
+            revisions: scopedReview == null ? void 0 : scopedReview.revisions
+          });
+        }
+      };
       const goalIdForRequest = selectedStamp ? "" : activeChatGoalIdRef.current || "";
-      if (!(options == null ? void 0 : options.connectionGuide) && !pair) setChatInput("");
+      if (!(options == null ? void 0 : options.connectionGuide) && !pair && !options.retry) setChatInput("");
       if (freshContext) {
         setServerConversationHistory(null);
       }
       setIsTyping(true);
       const requestController = new AbortController();
       chatAbortControllerRef.current = requestController;
-      setChatMessages((prev) => [...prev, {
+      if (!options.retry) setChatMessages((prev) => [...prev, {
         id: Date.now(),
         type: "user",
-        content: userMessage,
+        content: scopedMessage,
+        scope_recorded: true,
+        report_timestamp: selectedStamp || void 0,
+        compare_report_timestamp: otherStamp || void 0,
         connection_guide: !!(options == null ? void 0 : options.connectionGuide),
         timestamp: (/* @__PURE__ */ new Date()).toISOString()
       }]);
@@ -14824,11 +16400,12 @@ What should we check first? Run the first search that helps.`);
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: userMessage,
+            message: scopedMessage,
             history: historyToSend,
             chat_session_id: chatSessionIdOverride,
             workspace_key: workspaceKey,
             ...selectedStamp ? { report_timestamp: selectedStamp } : {},
+            ...brief ? { summary_design: briefForModel(brief.design), brief_mode: "question", brief_claim: brief.claim } : {},
             ...selectedStamp && otherStamp ? { compare_report_timestamp: otherStamp } : {},
             investigation_mode: investigationMode,
             mission: goalIdForRequest ? String((activeChatGoal == null ? void 0 : activeChatGoal.goal) || "") : "",
@@ -14856,9 +16433,11 @@ What should we check first? Run the first search that helps.`);
                 setChatStatus(data.action);
               } else if (data.type === "response") {
                 const result = data.data;
-                if (fourActive && selectedStamp && !result.error && (result.report_timestamp !== selectedStamp || result.report_source !== reportBlueprint(selectedStamp) || (result.compare_report_timestamp || "") !== otherStamp || otherStamp && result.compare_report_source !== reportBlueprint(otherStamp) || ((_a2 = result.tool_calls) == null ? void 0 : _a2.length))) throw Error("Chat could not match the answer to the selected reports.");
+                if (fourActive && selectedStamp && !result.error && (result.report_timestamp !== selectedStamp || result.report_source !== reportBlueprint(selectedStamp) || (result.compare_report_timestamp || "") !== otherStamp || otherStamp && result.compare_report_source !== reportBlueprint(otherStamp) || ((_b2 = result.tool_calls) == null ? void 0 : _b2.length))) throw Error("Chat could not match the answer to the selected reports.");
                 setChatStatus("");
                 if (result.error) {
+                  if (!result.incognito_blocked) preserveQuestion();
+                  answered = true;
                   setChatMessages((prev) => [...prev, {
                     id: Date.now() + 1,
                     type: "error",
@@ -14867,6 +16446,10 @@ What should we check first? Run the first search that helps.`);
                     timestamp: (/* @__PURE__ */ new Date()).toISOString()
                   }]);
                 } else {
+                  answered = true;
+                  if (brief && ((_c2 = result.summary_product) == null ? void 0 : _c2.interpretation)) {
+                    pinBrief((current) => current === brief ? { ...current, claim: result.summary_product.interpretation } : current);
+                  }
                   const messages2 = [];
                   if (result.discovery_age_warning) {
                     messages2.push({
@@ -14886,6 +16469,9 @@ What should we check first? Run the first search that helps.`);
                     content: result.response,
                     connection_guide: !!result.connection_guide,
                     guide_workspace: result.connection_guide ? workspaceLabel : void 0,
+                    report_route: result.report_route,
+                    review_index: scopedReview == null ? void 0 : scopedReview.index,
+                    review_revisions: scopedReview == null ? void 0 : scopedReview.revisions,
                     report_timestamp: reportStamp(result.report_timestamp) || void 0,
                     compare_report_timestamp: reportStamp(result.compare_report_timestamp) || void 0,
                     timestamp: (/* @__PURE__ */ new Date()).toISOString(),
@@ -14926,6 +16512,8 @@ What should we check first? Run the first search that helps.`);
                   setChatMessages((prev) => [...prev, ...messages2]);
                 }
               } else if (data.type === "error") {
+                preserveQuestion();
+                answered = true;
                 setChatStatus("");
                 setChatMessages((prev) => [...prev, {
                   id: Date.now() + 1,
@@ -14937,7 +16525,9 @@ What should we check first? Run the first search that helps.`);
             }
           }
         }
+        if (fourActive && selectedStamp && !answered) throw Error("The saved-report reply ended early.");
       } catch (error) {
+        preserveQuestion();
         setChatStatus("");
         if ((error == null ? void 0 : error.name) === "AbortError") {
           setChatMessages((prev) => [...prev, {
@@ -14962,8 +16552,9 @@ What should we check first? Run the first search that helps.`);
         setIsTyping(false);
         setChatStatus("");
         setTimeout(() => {
-          var _a3;
-          return (_a3 = chatInputRef.current) == null ? void 0 : _a3.focus();
+          var _a3, _b3;
+          if (fourActive && ((_a3 = document.activeElement) == null ? void 0 : _a3.closest('[role="dialog"], dialog'))) return;
+          (_b3 = chatInputRef.current) == null ? void 0 : _b3.focus();
         }, 100);
       }
     };
@@ -15153,10 +16744,32 @@ What should we check first? Run the first search that helps.`);
         }));
       }
     };
-    const loadReport = async (filename) => {
+    const reportRequest = useRef(0);
+    const showSavedRuns = () => {
+      ++reportRequest.current;
+      setArchiveOpen(false);
+      setSelectedReport(null);
+      setReportContent(null);
+      setIsReportFullViewOpen(false);
+      requestAnimationFrame(() => {
+        var _a2;
+        const viewer = discoveryReportViewerRef.current;
+        const saved = viewer == null ? void 0 : viewer.querySelector('[data-run="' + libraryView.last + '"] button');
+        (_a2 = saved || (viewer == null ? void 0 : viewer.querySelector("input"))) == null ? void 0 : _a2.focus({ preventScroll: true });
+        const panel = viewer == null ? void 0 : viewer.closest(".d4-panels");
+        if (panel) panel.scrollTop = libraryView.top || 0;
+      });
+    };
+    const loadReport = async (filename, sequence = ++reportRequest.current) => {
+      if (sequence !== reportRequest.current) return;
+      setArchiveOpen(false);
+      setSelectedReport(null);
+      setReportContent(null);
+      setIsReportFullViewOpen(false);
       try {
         const response = await fetch2(`/reports/${encodeURIComponent(filename)}`);
         const result = await response.json();
+        if (sequence !== reportRequest.current) return;
         if (!response.ok) {
           throw new Error((result == null ? void 0 : result.detail) || (result == null ? void 0 : result.error) || `Failed to load report (${response.status})`);
         }
@@ -15164,25 +16777,41 @@ What should we check first? Run the first search that helps.`);
           addMessage("error", { message: result.error });
           return;
         }
-        setSelectedReport(null);
-        setReportContent(null);
-        setIsReportFullViewOpen(false);
-        setTimeout(() => {
-          setSelectedReport(filename);
-          setReportContent(result);
-        }, 10);
+        setSelectedReport(filename);
+        setReportContent(result);
       } catch (error) {
+        if (sequence !== reportRequest.current) return;
         console.error("Error loading report:", error);
         addMessage("error", { message: `Failed to load report: ${error.message}` });
       }
     };
-    const openArtifactInWorkspace = async (filename) => {
+    const openArtifactInWorkspace = async (filename, path = []) => {
+      var _a2;
+      focusReportPath(Array.isArray(path) ? path : []);
       if (!filename) {
         throw new Error("No artifact filename was returned.");
       }
+      const sequence = ++reportRequest.current;
+      setArchiveOpen(false);
+      setSelectedReport(null);
+      setReportContent(null);
+      setIsReportFullViewOpen(false);
       setWorkspaceTab(fourActive ? "reports4" : "artifacts");
       await Promise.all([loadReports(), loadV2Artifacts()]);
-      await loadReport(filename);
+      if (sequence !== reportRequest.current) return;
+      if (fourActive) {
+        const stamp = (_a2 = filename.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)) == null ? void 0 : _a2[1];
+        if (stamp) {
+          const date = parseTimestamp(stamp);
+          const year = "year_" + date.getFullYear(), month = year + "_month_" + date.getMonth();
+          const day = month + "_day_" + date.getDate();
+          setExpandedYears({ [newestReportGroupKeys.year]: false, [year]: true });
+          setExpandedMonths({ [newestReportGroupKeys.month]: false, [month]: true });
+          setExpandedDays({ [newestReportGroupKeys.day]: false, [day]: true });
+          setExpandedSessions({ [newestReportGroupKeys.session]: false, [stamp]: true });
+        }
+      }
+      await loadReport(filename, sequence);
     };
     const closeSummaryActionDialog = () => {
       setSummaryActionDialog(null);
@@ -15250,7 +16879,11 @@ What should we check first? Run the first search that helps.`);
         const response = await fetch2("/summarize-session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ timestamp: sessionId }),
+          body: JSON.stringify({
+            timestamp: sessionId,
+            ...options.savedOnly ? { saved_only: true } : {},
+            ...options.design ? { summary_design: briefForModel(options.design), workspace_key: workspaceKey } : {}
+          }),
           signal: requestController.signal
         });
         let result = null;
@@ -15300,7 +16933,7 @@ What should we check first? Run the first search that helps.`);
       const initialProgress = (summaryActionDialog == null ? void 0 : summaryActionDialog.initialProgress) && typeof summaryActionDialog.initialProgress === "object" ? summaryActionDialog.initialProgress : null;
       closeSummaryActionDialog();
       if (pendingSessionId) {
-        await executeSummaryOpen(pendingSessionId, { initialProgress });
+        await executeSummaryOpen(pendingSessionId, { initialProgress, design: summaryActionDialog.design });
       }
     };
     const abortSummaryRun = async () => {
@@ -15343,7 +16976,7 @@ What should we check first? Run the first search that helps.`);
       }
     };
     const openSummaryModal = async (sessionId, options = {}) => {
-      var _a2, _b2, _c2;
+      var _a2, _b2, _c2, _d2;
       if (fourActive && connectionInfo.synthetic_preview && !options.hasSummary) {
         setWorkspaceTab("summaries4");
         return;
@@ -15382,6 +17015,27 @@ What should we check first? Run the first search that helps.`);
       const isLocalLLM = endpointUrl.includes("localhost") || endpointUrl.includes("127.0.0.1") || endpointUrl.includes(":8000") || // Common vLLM port
       endpointUrl.includes(":11434") || // Common Ollama port
       credentialName2.includes("local") || credentialName2.includes("vllm") || credentialName2.includes("ollama");
+      if (fourActive && !hasSummary) {
+        setSummaryActionDialog({
+          design: options.design,
+          canTailor: true,
+          sessionId,
+          tone: "amber",
+          icon: "fa-file-lines",
+          eyebrow: "New interpretation · " + workspaceLabel,
+          title: "Create and save a summary?",
+          summary: "Discovery run · " + chatReportLabel(sessionId) + " (server time)",
+          details: [
+            "Configured model · " + (((_d2 = config == null ? void 0 : config.llm) == null ? void 0 : _d2.model) ? formatProviderName(config.llm.provider) + " · " + config.llm.model : headerLlmDisplayLabel || "Check model settings before continuing"),
+            "The configured provider receives report content to suggest priorities, tasks and SPL. A remote provider may incur charges.",
+            "The summary is a separate interpretation. Verify its claims against the collected records. Suggested SPL is not run by this action.",
+            incognitoActive ? "Incognito is on. Check the privacy policy before continuing." : "The summary can also be indexed by the Knowledge Base when enabled."
+          ],
+          confirmLabel: "Create Summary",
+          cancelLabel: "Cancel"
+        });
+        return;
+      }
       if (!hasSummary && isLocalLLM) {
         setSummaryActionDialog({
           sessionId,
@@ -15400,7 +17054,7 @@ What should we check first? Run the first search that helps.`);
         });
         return;
       }
-      await executeSummaryOpen(sessionId, { initialProgress: activeSummaryProgress });
+      await executeSummaryOpen(sessionId, { initialProgress: activeSummaryProgress, savedOnly: fourActive && hasSummary });
     };
     const resetSummarySurfaceState = () => {
       cancelPendingSummaryRequest();
@@ -16166,9 +17820,9 @@ What should we check first? Run the first search that helps.`);
     const riskAreasSection = getSummarySection(summarySections, "Risk Areas");
     const trendStorySection = getSummarySection(summarySections, "Trend Story");
     const nextLoopSection = getSummarySection(summarySections, "Next Check") || getSummarySection(summarySections, "Recursive Next Loop");
-    const readinessScore = typeof ((_aa = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _aa : (_$ = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _$.readiness_score) === "number" ? (_ca = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _ca : (_ba = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _ba.readiness_score : null;
+    const readinessScore = typeof ((_ca = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _ca : (_ba = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _ba.readiness_score) === "number" ? (_ea = summaryData == null ? void 0 : summaryData.readiness_score) != null ? _ea : (_da = summaryData == null ? void 0 : summaryData.v2_context) == null ? void 0 : _da.readiness_score : null;
     const coverageGapItems = Array.isArray(summaryData == null ? void 0 : summaryData.coverage_gaps) ? summaryData.coverage_gaps.filter((gap) => gap && typeof gap === "object" && gap.gap).slice(0, 3) : [];
-    const trendDomainEntries = ((_da = summaryData == null ? void 0 : summaryData.trend_signals) == null ? void 0 : _da.recommendation_by_domain) ? Object.entries(summaryData.trend_signals.recommendation_by_domain).filter(([, count]) => Number(count) > 0) : [];
+    const trendDomainEntries = ((_fa = summaryData == null ? void 0 : summaryData.trend_signals) == null ? void 0 : _fa.recommendation_by_domain) ? Object.entries(summaryData.trend_signals.recommendation_by_domain).filter(([, count]) => Number(count) > 0) : [];
     const contextExplorer = (summaryData == null ? void 0 : summaryData.context_explorer) && typeof summaryData.context_explorer === "object" ? summaryData.context_explorer : {};
     const contextOverview = (contextExplorer == null ? void 0 : contextExplorer.overview) && typeof contextExplorer.overview === "object" ? contextExplorer.overview : {};
     const contextAnchors = (contextExplorer == null ? void 0 : contextExplorer.anchors) && typeof contextExplorer.anchors === "object" ? contextExplorer.anchors : {};
@@ -16281,7 +17935,7 @@ What should we check first? Run the first search that helps.`);
       }))
     ].filter((option) => option.key === "all" || option.count > 0);
     const activeTaskFilterKey = taskFilterOptions.some((option) => option.key === taskFilter) ? taskFilter : "all";
-    const activeTaskFilterLabel = ((_ea = taskFilterOptions.find((option) => option.key === activeTaskFilterKey)) == null ? void 0 : _ea.label) || "All";
+    const activeTaskFilterLabel = ((_ga = taskFilterOptions.find((option) => option.key === activeTaskFilterKey)) == null ? void 0 : _ga.label) || "All";
     const filteredTaskSnapshots = sortedTaskProgressSnapshots.filter(({ task, progress: progress2 }) => {
       if (activeTaskFilterKey === "all") {
         return true;
@@ -16427,16 +18081,20 @@ What should we check first? Run the first search that helps.`);
       return text ? `${text.charAt(0).toUpperCase()}${text.slice(1).toLowerCase()}` : "";
     };
     const renderExecutiveControlSummary = () => {
-      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2, _l2, _m2, _n2, _o2, _p2, _q2, _r2, _s2, _t2, _u2, _v2, _w2;
+      var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2, _l2, _m2, _n2, _o2, _p2, _q2, _r2, _s2, _t2, _u2, _v2, _w2, _x2, _y2;
+      const summaryPoints = (section, fallback) => {
+        const lines = [...(section == null ? void 0 : section.paragraphs) || [], ...(section == null ? void 0 : section.items) || []];
+        return lines.length ? lines : [fallback];
+      };
       const narrativeParagraphs = ((_a2 = executiveNarrativeSection == null ? void 0 : executiveNarrativeSection.paragraphs) == null ? void 0 : _a2.length) ? executiveNarrativeSection.paragraphs.slice(1, 4) : summaryData.ai_summary ? [summaryData.ai_summary] : [];
       const hasTrendStory = !!trendStorySection && (trendStorySection.paragraphs.length > 0 || trendStorySection.items.length > 0);
       const summaryIconClass = isDarkTheme ? "text-indigo-300" : "text-indigo-600";
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `border rounded-xl overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${isDarkTheme ? "text-indigo-300" : "text-indigo-700"}` }, "Executive Summary"), /* @__PURE__ */ React.createElement("h3", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "What this run found"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, ((_b2 = executiveNarrativeSection == null ? void 0 : executiveNarrativeSection.paragraphs) == null ? void 0 : _b2[0]) || "No executive summary was recorded for this run.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, readinessScore != null ? readinessScore : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, getReadinessLabel(readinessScore))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Open Risks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_f2 = (_e2 = (_c2 = summaryData.risk_register) == null ? void 0 : _c2.length) != null ? _e2 : (_d2 = summaryData.v2_context) == null ? void 0 : _d2.risk_register) != null ? _f2 : 0), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Risks to address")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Coverage Gaps"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_j2 = (_i2 = (_g2 = summaryData.coverage_gaps) == null ? void 0 : _g2.length) != null ? _i2 : (_h2 = summaryData.v2_context) == null ? void 0 : _h2.coverage_gaps) != null ? _j2 : 0), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Missing or incomplete coverage")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Admin Tasks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, ((_k2 = summaryData.admin_tasks) == null ? void 0 : _k2.length) || 0), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Ready to start"))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 p-6 xl:grid-cols-[minmax(0,1.55fr),minmax(320px,0.95fr)]" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, (narrativeParagraphs.length > 0 || hasTrendStory) && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Details")), narrativeParagraphs.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, narrativeParagraphs.map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))), hasTrendStory && /* @__PURE__ */ React.createElement("div", { className: `${narrativeParagraphs.length > 0 ? "mt-4 " : ""}rounded-lg border px-4 py-3 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Trend"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 space-y-2" }, (trendStorySection.paragraphs.length > 0 ? trendStorySection.paragraphs : trendStorySection.items).slice(0, 2).map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Priority Actions")), /* @__PURE__ */ React.createElement("ol", { className: "space-y-3" }, (((_l2 = priorityActionsSection == null ? void 0 : priorityActionsSection.items) == null ? void 0 : _l2.length) ? priorityActionsSection.items : ["This summary lists no priority actions."]).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-950 text-indigo-200" : "bg-indigo-50 text-indigo-700"}` }, idx + 1), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bolt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Quick Wins")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, (((_m2 = quickWinsSection == null ? void 0 : quickWinsSection.items) == null ? void 0 : _m2.length) ? quickWinsSection.items : ["This summary lists no quick wins."]).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-check-circle mt-1 ${isDarkTheme ? "text-green-300" : "text-green-700"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))))), /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-chart-bar ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "By the Numbers")), /* @__PURE__ */ React.createElement("dl", { className: `divide-y text-sm ${isDarkTheme ? "divide-gray-800" : "divide-gray-200"}` }, [
-        ["Evidence steps", (_o2 = (_n2 = summaryData.trend_signals) == null ? void 0 : _n2.evidence_steps) != null ? _o2 : 0],
-        ["High-priority recommendations", (_q2 = (_p2 = summaryData.trend_signals) == null ? void 0 : _p2.high_priority_recommendations) != null ? _q2 : 0],
-        ["Use case categories", ((_s2 = (_r2 = summaryData.stats) == null ? void 0 : _r2.categories) == null ? void 0 : _s2.length) || 0],
-        ["Data sources to classify", ((_t2 = summaryData.stats) == null ? void 0 : _t2.unknown_items) || 0]
-      ].map(([label, value]) => /* @__PURE__ */ React.createElement("div", { key: label, className: "flex items-center justify-between gap-3 py-2" }, /* @__PURE__ */ React.createElement("dt", { className: summaryLabelClass }, label), /* @__PURE__ */ React.createElement("dd", { className: `font-semibold tabular-nums ${headingClass}` }, value)))), trendDomainEntries.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Recommendations by Area"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, trendDomainEntries.map(([domain, count]) => /* @__PURE__ */ React.createElement("span", { key: domain, className: `inline-flex items-center rounded-full border px-2.5 py-1 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold mr-2 capitalize" }, domain.replace(/_/g, " ")), /* @__PURE__ */ React.createElement("span", null, count))))), (((_u2 = riskAreasSection == null ? void 0 : riskAreasSection.items) == null ? void 0 : _u2.length) > 0 || coverageGapItems.length > 0) && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Main Risks"), /* @__PURE__ */ React.createElement("ul", { className: "mt-2 space-y-2" }, (((_v2 = riskAreasSection == null ? void 0 : riskAreasSection.items) == null ? void 0 : _v2.length) ? riskAreasSection.items : coverageGapItems.map((gap) => gap.gap)).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-sync-alt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Next Check")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, (((_w2 = nextLoopSection == null ? void 0 : nextLoopSection.items) == null ? void 0 : _w2.length) ? nextLoopSection.items : ["This summary does not say when to check again."]).slice(0, 5).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-arrow-rotate-right mt-1 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item)))), summaryData.recursive_investigations && summaryData.recursive_investigations.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4 space-y-2" }, summaryData.recursive_investigations.slice(0, 2).map((loop, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: `rounded-lg border px-3 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, loop.loop || `Check ${idx + 1}`), loop.next_iteration_trigger && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("strong", null, "Trigger:"), " ", loop.next_iteration_trigger)))))))), summaryData.risk_register && summaryData.risk_register.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `${summaryCardClass} border rounded-lg p-5` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: `text-lg font-semibold flex items-center ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-shield-alt mr-2 ${isDarkTheme ? "text-red-300" : "text-red-600"}`, "aria-hidden": "true" }), "Top Risks", /* @__PURE__ */ React.createElement("span", { className: `ml-2 text-sm font-normal ${summaryLabelClass}` }, "(", Math.min(summaryData.risk_register.length, 6), ")")), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${mutedTextClass}` }, "The gaps most likely to cause outages, blind spots, or lost confidence.")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryData.risk_register.slice(0, 6).map((risk, idx) => {
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `border rounded-xl overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${isDarkTheme ? "text-indigo-300" : "text-indigo-700"}` }, "Executive Summary"), /* @__PURE__ */ React.createElement("h3", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, fourActive && typeof ((_b2 = summaryData.summary_design) == null ? void 0 : _b2.purpose) === "string" ? summaryData.summary_design.purpose : "What this run found"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, ((_c2 = executiveNarrativeSection == null ? void 0 : executiveNarrativeSection.paragraphs) == null ? void 0 : _c2[0]) || "No executive summary was recorded for this run.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, readinessScore != null ? readinessScore : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, getReadinessLabel(readinessScore))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Open Risks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_g2 = (_f2 = (_d2 = summaryData.risk_register) == null ? void 0 : _d2.length) != null ? _f2 : (_e2 = summaryData.v2_context) == null ? void 0 : _e2.risk_register) != null ? _g2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Risks to address")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Coverage Gaps"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, summaryData.coverage_assessed === false ? "N/A" : (_k2 = (_j2 = (_h2 = summaryData.coverage_gaps) == null ? void 0 : _h2.length) != null ? _j2 : (_i2 = summaryData.v2_context) == null ? void 0 : _i2.coverage_gaps) != null ? _k2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Missing or incomplete coverage")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Admin Tasks"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_m2 = (_l2 = summaryData.admin_tasks) == null ? void 0 : _l2.length) != null ? _m2 : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Ready to start"))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 p-6 xl:grid-cols-[minmax(0,1.55fr),minmax(320px,0.95fr)]" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, (narrativeParagraphs.length > 0 || hasTrendStory) && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Details")), narrativeParagraphs.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, narrativeParagraphs.map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))), hasTrendStory && /* @__PURE__ */ React.createElement("div", { className: `${narrativeParagraphs.length > 0 ? "mt-4 " : ""}rounded-lg border px-4 py-3 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Trend"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 space-y-2" }, (trendStorySection.paragraphs.length > 0 ? trendStorySection.paragraphs : trendStorySection.items).slice(0, 2).map((paragraph, idx) => /* @__PURE__ */ React.createElement("p", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, paragraph))))), /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Priority Actions")), /* @__PURE__ */ React.createElement("ol", { className: "space-y-3" }, summaryPoints(priorityActionsSection, "This summary lists no priority actions.").slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-950 text-indigo-200" : "bg-indigo-50 text-indigo-700"}` }, idx + 1), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bolt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Quick Wins")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, (((_n2 = quickWinsSection == null ? void 0 : quickWinsSection.items) == null ? void 0 : _n2.length) ? quickWinsSection.items : ["This summary lists no quick wins."]).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-check-circle mt-1 ${isDarkTheme ? "text-green-300" : "text-green-700"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item))))))), /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-chart-bar ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "By the Numbers")), /* @__PURE__ */ React.createElement("dl", { className: `divide-y text-sm ${isDarkTheme ? "divide-gray-800" : "divide-gray-200"}` }, [
+        ["Evidence steps", (_p2 = (_o2 = summaryData.trend_signals) == null ? void 0 : _o2.evidence_steps) != null ? _p2 : "N/A"],
+        ["High-priority recommendations", (_r2 = (_q2 = summaryData.trend_signals) == null ? void 0 : _q2.high_priority_recommendations) != null ? _r2 : "N/A"],
+        ["Use case categories", (_u2 = (_t2 = (_s2 = summaryData.stats) == null ? void 0 : _s2.categories) == null ? void 0 : _t2.length) != null ? _u2 : "N/A"],
+        ["Data sources to classify", (_w2 = (_v2 = summaryData.stats) == null ? void 0 : _v2.unknown_items) != null ? _w2 : "N/A"]
+      ].map(([label, value]) => /* @__PURE__ */ React.createElement("div", { key: label, className: "flex items-center justify-between gap-3 py-2" }, /* @__PURE__ */ React.createElement("dt", { className: summaryLabelClass }, label), /* @__PURE__ */ React.createElement("dd", { className: `font-semibold tabular-nums ${headingClass}` }, value)))), trendDomainEntries.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Recommendations by Area"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, trendDomainEntries.map(([domain, count]) => /* @__PURE__ */ React.createElement("span", { key: domain, className: `inline-flex items-center rounded-full border px-2.5 py-1 text-xs ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold mr-2 capitalize" }, domain.replace(/_/g, " ")), /* @__PURE__ */ React.createElement("span", null, count))))), (((_x2 = riskAreasSection == null ? void 0 : riskAreasSection.items) == null ? void 0 : _x2.length) > 0 || coverageGapItems.length > 0) && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}` }, "Main Risks"), /* @__PURE__ */ React.createElement("ul", { className: "mt-2 space-y-2" }, (((_y2 = riskAreasSection == null ? void 0 : riskAreasSection.items) == null ? void 0 : _y2.length) ? riskAreasSection.items : coverageGapItems.map((gap) => gap.gap)).slice(0, 3).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, item))))), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-sync-alt ${summaryIconClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Next Check")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryPoints(nextLoopSection, "This summary does not say when to check again.").slice(0, 5).map((item, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `flex items-start gap-3 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-arrow-rotate-right mt-1 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "leading-6" }, item)))), summaryData.recursive_investigations && summaryData.recursive_investigations.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mt-4 space-y-2" }, summaryData.recursive_investigations.slice(0, 2).map((loop, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: `rounded-lg border px-3 py-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, loop.loop || `Check ${idx + 1}`), loop.next_iteration_trigger && /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("strong", null, "Trigger:"), " ", loop.next_iteration_trigger)))))))), summaryData.risk_register && summaryData.risk_register.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `${summaryCardClass} border rounded-lg p-5` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: `text-lg font-semibold flex items-center ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-shield-alt mr-2 ${isDarkTheme ? "text-red-300" : "text-red-600"}`, "aria-hidden": "true" }), "Top Risks", /* @__PURE__ */ React.createElement("span", { className: `ml-2 text-sm font-normal ${summaryLabelClass}` }, "(", Math.min(summaryData.risk_register.length, 6), ")")), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${mutedTextClass}` }, "The gaps most likely to cause outages, blind spots, or lost confidence.")), /* @__PURE__ */ React.createElement("ul", { className: "space-y-3" }, summaryData.risk_register.slice(0, 6).map((risk, idx) => {
         const severityMeta = getQueryPriorityMeta(risk.severity || "medium");
         const riskDomain = String(risk.domain || "").replace(/_/g, " ").trim();
         return /* @__PURE__ */ React.createElement("li", { key: idx, className: `${summaryInsetClass} border rounded-lg p-4` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-1 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${severityMeta.className}` }, formatSummaryLevel(risk.severity, "medium"), " risk"), riskDomain && /* @__PURE__ */ React.createElement("span", { className: `text-xs capitalize ${summaryLabelClass}` }, riskDomain)), /* @__PURE__ */ React.createElement("p", { className: `font-semibold ${headingClass}` }, risk.risk || "Unnamed risk"), risk.impact && /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-1 leading-6 ${mutedTextClass}` }, risk.impact), /* @__PURE__ */ React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement(
@@ -16876,8 +18534,79 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       discoveryViewerScrollPendingRef.current = true;
       loadReport(reportName);
     };
+    const openRunChat = (stamp) => {
+      if (!chatReportOptions.includes(stamp) || isTyping) return;
+      selectChatReport(stamp);
+      showChatPage();
+    };
+    const tailorSummary = (stamp, design) => {
+      if (!fourActive || !chatReportOptions.includes(stamp)) return;
+      const initial = draftSpace.briefs.get(stamp) || { design };
+      editBrief({ stamp, initial, space: draftSpace });
+    };
+    const retainBrief = (draft) => {
+      const { briefs } = draftSpace;
+      briefs.delete(designer.stamp);
+      briefs.set(designer.stamp, draft);
+      if (briefs.size > 12) briefs.delete(briefs.keys().next().value);
+      editBrief(null);
+    };
+    const briefForModel = (design) => (incognitoState == null ? void 0 : incognitoState.active) === false && !incognitoUnavailable ? design : { ...design, context: "" };
+    const buildBrief = async (design, mode, signal) => {
+      var _a2;
+      const stamp = designer.stamp;
+      const response = await fetch2("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({
+          message: "Prepare a summary for the selected purpose.",
+          workspace_key: workspaceKey,
+          report_timestamp: stamp,
+          summary_design: mode === "evidence" ? design : briefForModel(design),
+          brief_mode: mode
+        })
+      });
+      const value = await response.json();
+      if (!response.ok || value.error) throw Error(value.error || value.detail || "Summary unavailable.");
+      if (value.report_timestamp !== stamp || value.report_source !== reportBlueprint(stamp) || !Array.isArray((_a2 = value.summary_product) == null ? void 0 : _a2.records) || mode === "evidence" && value.report_route !== "local")
+        throw Error("Could not verify the selected run. Reopen the report and retry.");
+      return value;
+    };
+    const runProducts = (stamp, kind) => {
+      if (!reportStamp(stamp)) return null;
+      const available = chatReportOptions.includes(stamp);
+      const hasSummary = reports.some((r) => r.name === "v2_ai_summary_" + stamp + ".json");
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-run-products", "aria-label": "Run evidence" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, kind, " · ", workspaceLabel), /* @__PURE__ */ React.createElement("strong", null, "Collected ", chatReportLabel(stamp), " · server time"), kind === "Summary" && /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: summaryData == null ? void 0 : summaryData.summary_design }), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, available && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => tailorSummary(
+        stamp,
+        kind === "Summary" ? summaryData == null ? void 0 : summaryData.summary_design : void 0
+      ) }, "Tailor summary"), available && kind !== "Findings file" && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openArtifactInWorkspace(reportBlueprint(stamp)) }, "Read source report"), kind !== "Summary" && (hasSummary || available && !connectionInfo.synthetic_preview) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", onClick: () => openSummaryModal(stamp, { hasSummary }) }, hasSummary ? "View saved summary" : "Review generation options"), available && kind !== "Findings file" && /* @__PURE__ */ React.createElement("button", { className: "d4-button", disabled: isTyping, type: "button", onClick: () => openRunChat(stamp) }, "Ask about source report")), kind === "Summary" && /* @__PURE__ */ React.createElement("p", null, "Model interpretation · ", (summaryData == null ? void 0 : summaryData.coverage_assessed) !== false && Array.isArray(summaryData == null ? void 0 : summaryData.coverage_gaps) ? countLabel(summaryData.coverage_gaps.length, "coverage entry", "coverage entries") + " in this summary" : "coverage assessment unavailable", ". Chat and the source report use the original findings file."));
+    };
+    const runFinder = (side) => /* @__PURE__ */ React.createElement(
+      DiscoveryFour.ReportFinder,
+      {
+        stamps: chatReportOptions,
+        view: libraryView,
+        update: updateLibraryView,
+        groups: groupReportsBySession(reports),
+        busy: isTyping,
+        side,
+        synthetic: connectionInfo.synthetic_preview,
+        compare: compareReportsButton(),
+        summary: openSummaryModal,
+        tailor: tailorSummary,
+        display: getReportDisplayName,
+        ask: openRunChat,
+        open: (file) => {
+          var _a2, _b2;
+          const top = ((_b2 = (_a2 = discoveryReportViewerRef.current) == null ? void 0 : _a2.closest(".d4-panels")) == null ? void 0 : _b2.scrollTop) || 0;
+          updateLibraryView((v) => ({ ...v, top, last: reportStamp(getReportSessionTimestamp({ name: file })) || "other" }));
+          openArtifactInWorkspace(file);
+        }
+      }
+    );
     const renderReportViewerPanel = () => {
-      var _a2, _b2;
+      var _a2, _b2, _c2;
       if (!hasSelectedReport) {
         return null;
       }
@@ -16887,7 +18616,11 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       const reportSplQueries = Array.isArray(reportContent == null ? void 0 : reportContent.spl_queries) ? reportContent.spl_queries : [];
       const reportContextExcerpt = (reportContent == null ? void 0 : reportContent.type) === "text" ? String((reportContent == null ? void 0 : reportContent.content) || "").slice(0, 900) : "";
       const reportDashboardEntry = reportDashboardPlans[selectedReport] || null;
-      return /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("h2", { "data-testid": "report-viewer-title", className: `text-lg font-semibold ${headingClass}` }, getReportDisplayName(selectedReport)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs break-all ${mutedTextClass}` }, selectedReport), /* @__PURE__ */ React.createElement("div", { className: `mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, selectedReportType), selectedReportSize != null && /* @__PURE__ */ React.createElement("span", null, (selectedReportSize / 1024).toFixed(1), " KB"), selectedReportModifiedAt && /* @__PURE__ */ React.createElement("span", null, formatMissionDateTime(selectedReportModifiedAt)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, reportContent.type === "image" && /* @__PURE__ */ React.createElement(
+      const sourceStamp = (_c2 = selectedReport.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)) == null ? void 0 : _c2[1];
+      return /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-inline mb-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: showSavedRuns, className: "d4-link" }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-expanded": archiveOpen, onClick: () => setArchiveOpen(!archiveOpen) }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "book", size: 16 }), archiveOpen ? "Hide archive" : "Browse archive")), /* @__PURE__ */ React.createElement("h2", { "data-testid": "report-viewer-title", className: `text-lg font-semibold ${headingClass}` }, getReportDisplayName(selectedReport)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs break-all ${mutedTextClass}` }, selectedReport), /* @__PURE__ */ React.createElement("div", { className: `mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, selectedReportType), selectedReportSize != null && /* @__PURE__ */ React.createElement("span", null, (selectedReportSize / 1024).toFixed(1), " KB"), selectedReportModifiedAt && /* @__PURE__ */ React.createElement("span", null, "File modified · ", formatMissionDateTime(selectedReportModifiedAt)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", disabled: isTyping, onClick: () => {
+        selectChatReport(sourceStamp);
+        showChatPage();
+      } }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "chat", size: 16 }), " Ask about this run"), reportContent.type === "image" && /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -16932,6 +18665,8 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       )))), offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 text-sm", "data-testid": "report-dashboard-opportunity" }, /* @__PURE__ */ React.createElement("p", null, "This report includes a grouped search. Inspect its output before choosing the final measures."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "mt-2 px-3 py-2 border rounded-md " + secondaryButtonClass, onClick: () => proposeDashboardFromReport(selectedReport, compareRequest) }, "Plan four panels in Constellation")), reportDashboardEntry && /* @__PURE__ */ React.createElement("div", { className: `px-6 pt-4 pb-2 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}`, "data-testid": "report-dashboard-area" }, reportDashboardEntry.status === "loading" && /* @__PURE__ */ React.createElement("p", { role: "status", className: `text-sm ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-spinner fa-spin mr-2", "aria-hidden": "true" }), "Drafting a dashboard plan from this report..."), reportDashboardEntry.status === "error" && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}`, "data-testid": "report-dashboard-error" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words" }, reportDashboardEntry.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => updateReportDashboardPlan(selectedReport, { dashboard_dismissed: true }), className: "ui-link text-xs flex-shrink-0" }, "Close")), ["potential", "incompatible"].includes(reportDashboardEntry.supportState) && renderSplunkRequirementLinks(reportDashboardEntry.requirements, "report-dashboard-requirements")), reportDashboardEntry.status === "ready" && reportDashboardEntry.dashboard_proposal && /* @__PURE__ */ React.createElement(
         DashboardPlanCard,
         {
+          draftSpace,
+          integrated: fourActive,
           key: reportDashboardEntry.dashboard_proposal.proposal_id,
           proposal: reportDashboardEntry.dashboard_proposal,
           operation: reportDashboardEntry.dashboard_operation || null,
@@ -16949,7 +18684,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         "div",
         {
           className: "p-6 overflow-y-auto scroll-container",
-          style: { height: `${reportViewerHeight}px` }
+          style: fourActive ? void 0 : { height: `${reportViewerHeight}px` }
         },
         reportSplQueries.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "mb-6 space-y-3", "data-testid": "report-viewer-spl-blocks" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-4 py-3 ${panelMutedClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-medium ${headingClass}` }, "Detected SPL Blocks"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${subtextClass}` }, "Save SPL from this report to the Knowledge Base, open it in Splunk Web, or bring it into Chat.")), reportSplQueries.map((splQuery, splIndex) => /* @__PURE__ */ React.createElement(SplCardFrame, { dark: isDarkTheme, actions: renderSplResultActions, key: `${selectedReport || "report"}-spl-${splIndex}`, "data-testid": "report-viewer-spl-card", className: `rounded-lg border px-4 py-3 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-300"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wide ${mutedTextClass}` }, "SPL Block ", splIndex + 1), renderSplQueryActionButtons(splQuery, {
           originKind: "report_viewer",
@@ -16965,18 +18700,19 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             alt: selectedReport,
             className: "h-full w-full object-contain rounded-xl shadow-lg"
           }
-        ))) : reportContent.type === "json" ? /* @__PURE__ */ React.createElement("pre", { className: `text-sm whitespace-pre-wrap font-mono ${isDarkTheme ? "text-gray-100" : "text-gray-800"}` }, JSON.stringify(reportContent.content, null, 2)) : isMarkdownReportName(selectedReport) ? /* @__PURE__ */ React.createElement("div", { "data-testid": "report-viewer-markdown", className: "max-w-4xl space-y-3 text-sm leading-6 break-words" }, renderMarkdownDocument(reportContent.content)) : /* @__PURE__ */ React.createElement("pre", { className: `text-sm whitespace-pre-wrap font-sans leading-relaxed break-words ${isDarkTheme ? "text-gray-100" : "text-gray-800"}` }, reportContent.content)
+        ))) : fourActive && reportContent.type === "json" ? /* @__PURE__ */ React.createElement(React.Fragment, null, sourceStamp && runProducts(sourceStamp, "Findings file"), /* @__PURE__ */ React.createElement(DiscoveryFour.ReportSections, { key: selectedReport, brief: reportContent.evidence_brief, initial: reportPath, value: reportContent.content })) : reportContent.type === "json" ? /* @__PURE__ */ React.createElement("pre", { className: `text-sm whitespace-pre-wrap font-mono ${isDarkTheme ? "text-gray-100" : "text-gray-800"}` }, JSON.stringify(reportContent.content, null, 2)) : isMarkdownReportName(selectedReport) ? /* @__PURE__ */ React.createElement("div", { "data-testid": "report-viewer-markdown", className: "max-w-4xl space-y-3 text-sm leading-6 break-words" }, renderMarkdownDocument(reportContent.content)) : /* @__PURE__ */ React.createElement("pre", { className: `text-sm whitespace-pre-wrap font-sans leading-relaxed break-words ${isDarkTheme ? "text-gray-100" : "text-gray-800"}` }, reportContent.content)
       ), /* @__PURE__ */ React.createElement(
         "div",
         {
           className: `h-2 border-t cursor-ns-resize flex items-center justify-center group ${isDarkTheme ? "bg-gray-700 border-gray-600 hover:bg-gray-600" : "bg-gray-100 border-gray-200 hover:bg-gray-200"}`,
+          hidden: fourActive,
           onMouseDown: handleReportMouseDown
         },
         /* @__PURE__ */ React.createElement("div", { className: "w-12 h-1 bg-gray-400 rounded group-hover:bg-gray-500" })
       ));
     };
     const renderArtifactEmptyState = () => /* @__PURE__ */ React.createElement("div", { "data-testid": "report-viewer-empty", className: `rounded-lg border border-dashed px-6 py-5 text-sm ${isDarkTheme ? "border-gray-600 text-gray-300" : "border-gray-300 text-gray-600"}` }, reports.length > 0 ? "Choose a report from the library to read it here." : "Reports from your discovery runs show up in the library.");
-    const renderDiscoveryReportLibraryPanel = () => /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border overflow-hidden min-w-0 lg:flex lg:max-h-[calc(100vh-8.5rem)] lg:flex-col ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { id: "report-library-heading", tabIndex: -1, className: `text-lg font-medium ${headingClass}` }, "Report library"), compareReportsButton(), workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "report-library-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-xs mt-1 ${mutedTextClass}` }, countLabel(sessionCatalog.length, "discovery run"))), /* @__PURE__ */ React.createElement(
+    const renderDiscoveryReportLibraryPanel = () => /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border overflow-hidden min-w-0 lg:flex lg:max-h-[calc(100vh-8.5rem)] lg:flex-col ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { id: "report-library-heading", tabIndex: -1, className: `text-lg font-medium ${headingClass}` }, fourActive ? "Run archive" : "Report library"), compareReportsButton(), !fourActive && workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "report-library-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-xs mt-1 ${mutedTextClass}` }, countLabel(sessionCatalog.length, "discovery run"))), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17095,7 +18831,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       dashboards4: "Dashboards",
       examples4: "How it works",
       "summary-workspace": "Summary"
-    }[workspaceTab] || ((_fa = moduleWorkspaceTabs.find((t) => t.isActive)) == null ? void 0 : _fa.label) || "Modules";
+    }[workspaceTab] || ((_ha = moduleWorkspaceTabs.find((t) => t.isActive)) == null ? void 0 : _ha.label) || "Modules";
     const accountControls = /* @__PURE__ */ React.createElement(React.Fragment, null, incognitoUnavailable && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: loadIncognitoStatus, "aria-label": "Incognito unknown · Retry", title: "Incognito unknown · Retry", className: `rounded-md border p-2 text-xs ${secondaryButtonClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-rotate-right sm:hidden", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Incognito unknown · Retry")), incognitoStatus && /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -17127,7 +18863,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       },
       /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `h-2.5 w-2.5 flex-shrink-0 rounded-full ${headerConnectionMeta.dotClass}` }),
       /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-workspace", className: "max-w-[10rem] truncate font-medium lg:max-w-[18rem]" }, connectionInfo.synthetic_preview ? "Offline preview" : headerMcpLabel || headerConnectionMeta.label),
-      ((_ga = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _ga.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
+      ((_ia = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _ia.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
     ), !authStatus && /* @__PURE__ */ React.createElement("div", { className: "dt4sms-header-account", "aria-hidden": "true" }), headerAuthVisible && /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -17152,13 +18888,20 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         /* @__PURE__ */ React.createElement("span", { className: "hidden md:inline" }, "Sign Out")
       )
     ));
-    return /* @__PURE__ */ React.createElement("div", { className: `dt4sms-theme-scope min-h-screen ${isDarkTheme ? "bg-gray-900 text-gray-100" : "bg-gray-50 text-gray-900"}` }, previewFour && /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: `dt4sms-theme-scope ${fourActive ? "d4-app" : ""} min-h-screen ${isDarkTheme ? "bg-gray-900 text-gray-100" : "bg-gray-50 text-gray-900"}` }, previewFour && /* @__PURE__ */ React.createElement(
       DiscoveryFour,
       {
         active: fourActive,
         slots: { panels: setPanelSlot, chat: setChatSlot },
         chatMode: isChatTab ? "full" : isChatOpen ? "side" : "",
         pageName: fourPage,
+        modulePage: moduleWorkspaceTabs.some((t) => t.isActive),
+        reading: workspaceTab === "reports4" && !!selectedReport,
+        selection: isChatTab || isChatOpen ? {
+          reports: [chatReport, compareReport].filter(Boolean),
+          index: chatFocus == null ? void 0 : chatFocus.index,
+          origin: "Chat"
+        } : workspaceTab === "investigate" ? { ...workScope, origin: "Investigate" } : isSummaryTab ? { reports: [currentSessionId], origin: "Summary" } : ["artifacts", "reports4"].includes(workspaceTab) && selectedReport ? { report: selectedReport, origin: "Report" } : ["mission", "intelligence"].includes(workspaceTab) ? { reports: [isIntelligenceTab ? intelligenceStamp : (_ja = discoveryDashboard == null ? void 0 : discoveryDashboard.latest) == null ? void 0 : _ja.timestamp], origin: fourPage } : null,
         modules: moduleWorkspaceTabs,
         summaryRuns: groupReportsBySession(reports),
         tools: ["connections4", "decisions4", "modules4", "summaries4", "examples4", "dashboards4"].includes(workspaceTab) ? workspaceTab : null,
@@ -17172,11 +18915,17 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         request: fetch2,
         stamps: chatReportOptions,
         actions: {
-          classic: () => {
-            setIsChatOpen(false);
-            setClassicView(true);
-            setWorkspaceTab("mission");
-          },
+          investigation,
+          appearance: () => openSettings("appearance"),
+          toolbar: isMissionTab || isIntelligenceTab ? /* @__PURE__ */ React.createElement(React.Fragment, null, compareReportsButton(), isMissionTab && /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" }), renderOperatorVoiceSelect(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, isMissionTab ? "Refresh the overview" : "Refresh findings")) : isCapabilitiesTab ? /* @__PURE__ */ React.createElement(React.Fragment, null, fourPage === "SPL Library" && /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              className: "d4-button",
+              onClick: () => openRagCapabilitiesWorkspace({ libraryFilter: "all" })
+            },
+            "All knowledge"
+          ), isCapabilitiesRagView ? renderWorkspaceRefreshButton(() => openRagCapabilitiesWorkspace({ libraryFilter: ragLibraryFilter }), "Refresh the Knowledge Base") : renderWorkspaceRefreshButton(refreshCapabilitiesWorkspace, "Refresh capabilities")) : null,
           brief: () => {
             setIsChatOpen(false);
             setWorkspaceTab("briefing4");
@@ -17197,7 +18946,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             const session = generateChatSessionId();
             selectChatReport(...pair);
             setChatSessionId(session);
-            setChatFocus({ pair, index: row.name, counts: row.v, known: row.known });
+            setChatFocus({ pair, index: row.name, counts: row.v, known: row.known, points: row.points });
             setIsChatFullscreen(false);
             setIsChatOpen(true);
             if (question) sendChatMessage(
@@ -17208,25 +18957,35 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           },
           refresh: loadReports,
           report: openArtifactInWorkspace,
+          available: (file) => reports.some((r) => r.name === file),
+          currentFile: selectedReport,
           findings: openFindingsWorkspace,
           discovery: openDiscoveryWorkspace,
           library: () => {
             setWorkspaceTab("reports4");
             refreshArtifactsWorkspace();
           },
+          listRuns: () => {
+            showSavedRuns();
+            setWorkspaceTab("reports4");
+          },
           decisions: () => setWorkspaceTab("decisions4"),
           summaries: () => setWorkspaceTab("summaries4"),
           summary: openSummaryModal,
+          tailor: tailorSummary,
+          resumeSummary: (stamp) => {
+            if (currentSessionId && stamp === currentSessionId && summaryData) {
+              setIsSummaryFullscreen(true);
+              setWorkspaceTab("summary-workspace");
+            } else setWorkspaceTab("summaries4");
+          },
+          moduleLibrary: () => {
+            setModuleEntry(true);
+            setWorkspaceTab("investigate");
+          },
           investigate: canRunLiveModules ? () => setWorkspaceTab("investigate") : null,
           knowledge: () => openRagCapabilitiesWorkspace({ libraryFilter: "all" }),
-          spl: () => {
-            openRagCapabilitiesWorkspace({ libraryFilter: "spl_library" });
-            requestAnimationFrame(() => {
-              const filter = document.querySelector('[data-testid="context-library-filter-spl_library"]');
-              filter == null ? void 0 : filter.focus({ preventScroll: true });
-              filter == null ? void 0 : filter.scrollIntoView({ block: "center" });
-            });
-          },
+          spl: () => openRagCapabilitiesWorkspace({ libraryFilter: "spl_library" }),
           connections: () => setWorkspaceTab("connections4"),
           profileStatus: mcpProfilesStatus,
           profile: effectiveMcpName,
@@ -17239,9 +18998,14 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           switchProfile: isCapabilityAdmin ? loadMCPConfigIntoSettings : null,
           reportCoverage: (ragCapability == null ? void 0 : ragCapability.enabled) && (ragIndexSummary == null ? void 0 : ragIndexSummary.report_library),
           dashboards: () => setWorkspaceTab("dashboards4"),
+          dashboardHistory: dashboardOperations,
+          dashboardLinks: (op) => /* @__PURE__ */ React.createElement(DashboardHandoff, { operation: op, onRefresh: refreshDashboardReceipt, compact: true, className: subtextClass }),
+          dashboardLabel: (op) => DASHBOARD_STATUS_LABELS[op.status] || op.status,
+          dashboardTime: formatDashboardTime,
           dashboardView: dashboardStatus,
           dashboardSummary,
           refreshDashboard: loadDashboardStatus,
+          hasChatDraft: !!(chatInput.trim() || chatReport || compareReport),
           draftDashboard: (prompt) => {
             if (isTyping) return;
             selectChatReport("");
@@ -17261,7 +19025,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             loadCapabilities();
             setWorkspaceTab("modules4");
           },
-          freshness: (_ha = moduleWorkspaceTabs.find((tab) => tab.id === "index-freshness")) == null ? void 0 : _ha.open,
+          freshness: (_ka = moduleWorkspaceTabs.find((tab) => tab.id === "index-freshness")) == null ? void 0 : _ka.open,
           capabilities: openCapabilitiesOverview,
           settings: openSettings,
           examples: () => setWorkspaceTab("examples4")
@@ -17430,6 +19194,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
     ))))))), comparisonDialog && /* @__PURE__ */ React.createElement(
       SavedActivityDialog,
       {
+        integrated: fourActive,
         initial: comparisonDialog,
         stamps: chatReportOptions,
         workspace: workspaceLabel,
@@ -17450,9 +19215,13 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           openChatSurface();
         })
       }
-    ), /* @__PURE__ */ React.createElement(DiscoverySurface, { embedded: fourActive, target: panelSlot }, /* @__PURE__ */ React.createElement("div", { hidden: fourActive && (isBriefing || isChatTab || isSummaryTab), className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6` }, /* @__PURE__ */ React.createElement("div", { className: workspaceShellClass }, /* @__PURE__ */ React.createElement("div", { className: workspaceMainClass }, workspaceTab === "investigate" && canRunLiveModules && /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement(DiscoverySurface, { embedded: fourActive, target: panelSlot }, /* @__PURE__ */ React.createElement("div", { hidden: fourActive && (isBriefing || isChatTab || isSummaryTab), className: `${workspaceShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-6` }, /* @__PURE__ */ React.createElement("div", { className: workspaceShellClass }, /* @__PURE__ */ React.createElement("div", { className: workspaceMainClass, "data-surface": fourActive ? fourPage : void 0 }, workspaceTab === "investigate" && canRunLiveModules && /* @__PURE__ */ React.createElement(
       Workbench,
       {
+        draftSpace,
+        onScope: fourActive ? setWorkScope : null,
+        integrated: fourActive,
+        startInModules: fourActive && moduleEntry,
         scopeKey: tabInvestigationKey,
         compareReports: compareReportsButton(),
         headerHeight,
@@ -17469,7 +19238,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           openChatSurface();
           setChatInput((prev) => (prev == null ? void 0 : prev.trim()) ? prev + "\n\n" + question : question);
         },
-        openFreshness: ((_ja = (_ia = capabilitiesData.capabilities) == null ? void 0 : _ia.index_freshness) == null ? void 0 : _ja.enabled) ? (index) => {
+        openFreshness: ((_ma = (_la = capabilitiesData.capabilities) == null ? void 0 : _la.index_freshness) == null ? void 0 : _ma.enabled) ? (index) => {
           setReviewIndex(index);
           setWorkspaceTab("index-freshness");
         } : null
@@ -17487,7 +19256,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         mutedTextClass,
         secondaryButtonClass
       }
-    ), isMissionTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Overview"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "What the latest discovery run found and what to do next.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, compareReportsButton(), /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" }), renderOperatorVoiceSelect(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh the overview"))), checkingWorkspace && /* @__PURE__ */ React.createElement(
+    ), isMissionTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, !fourActive && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Overview"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "What the latest discovery run found and what to do next.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, compareReportsButton(), /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" }), renderOperatorVoiceSelect(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh the overview"))), checkingWorkspace && /* @__PURE__ */ React.createElement(
       "div",
       {
         role: "status",
@@ -17521,7 +19290,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         "Resume chat"
       ))
-    ), !discoveryDashboard || !discoveryDashboard.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No results yet. Run discovery from the Discovery tab to see results here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, missionExecutiveHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, missionFreshness.summary)), /* @__PURE__ */ React.createElement("div", { "data-testid": "overview-stats", className: "mt-5 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3" }, missionStatCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-status-band rounded-xl border p-5 mb-4 ${discoveryStatusMeta.tonePanelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${discoveryStatusMeta.toneTextClass}` }, "Discovery status"), /* @__PURE__ */ React.createElement("h3", { className: `mt-1 text-lg font-semibold ${discoveryStatusMeta.toneTextClass}` }, missionDiscoveryMonitorCard.title), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${discoveryStatusMeta.toneTextClass}` }, missionDiscoveryMonitorCard.summary)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${discoveryStatusMeta.statusBadgeClass}` }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `mr-2 h-2 w-2 rounded-full ${discoveryStatusMeta.dotClass} ${isMissionDiscoveryActive ? "animate-pulse" : ""}` }), discoveryStatusMeta.label), /* @__PURE__ */ React.createElement(
+    ), !discoveryDashboard || !discoveryDashboard.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No results yet. Run discovery from the Discovery tab to see results here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), fourActive && runProducts(latestMissionSession == null ? void 0 : latestMissionSession.timestamp, "Overview"), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, fourActive && membershipHeadline || missionExecutiveHeadline), fourActive && membershipHeadline && /* @__PURE__ */ React.createElement("p", { className: "mt-2 text-sm" }, missionExecutiveHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, missionFreshness.summary)), /* @__PURE__ */ React.createElement("div", { "data-testid": "overview-stats", className: "mt-5 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3" }, missionStatCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-status-band rounded-xl border p-5 mb-4 ${discoveryStatusMeta.tonePanelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${discoveryStatusMeta.toneTextClass}` }, "Discovery status"), /* @__PURE__ */ React.createElement("h3", { className: `mt-1 text-lg font-semibold ${discoveryStatusMeta.toneTextClass}` }, missionDiscoveryMonitorCard.title), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${discoveryStatusMeta.toneTextClass}` }, missionDiscoveryMonitorCard.summary)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${discoveryStatusMeta.statusBadgeClass}` }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `mr-2 h-2 w-2 rounded-full ${discoveryStatusMeta.dotClass} ${isMissionDiscoveryActive ? "animate-pulse" : ""}` }), discoveryStatusMeta.label), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17623,18 +19392,18 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           var _a2, _b2;
           return downloadCapabilityExport(((_a2 = exportBuildState.bundle) == null ? void 0 : _a2.download_name) || ((_b2 = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _b2.name));
         },
-        disabled: !(((_ka = exportBuildState.bundle) == null ? void 0 : _ka.download_name) || ((_la = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _la.name)),
-        className: `px-3 py-1 whitespace-nowrap rounded ${((_ma = exportBuildState.bundle) == null ? void 0 : _ma.download_name) || ((_na = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _na.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
+        disabled: !(((_na = exportBuildState.bundle) == null ? void 0 : _na.download_name) || ((_oa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _oa.name)),
+        className: `px-3 py-1 whitespace-nowrap rounded ${((_pa = exportBuildState.bundle) == null ? void 0 : _pa.download_name) || ((_qa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _qa.name) ? "bg-slate-700 hover:bg-slate-800 text-white" : isDarkTheme ? "bg-gray-700 text-gray-400 cursor-not-allowed" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`
       },
       downloadPackageLabel
-    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_oa = exportBuildState.bundle) == null ? void 0 : _oa.bundle_name) || ((_pa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _pa.name))), ((_qa = exportBuildState.bundle) == null ? void 0 : _qa.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_ra = exportBuildState.bundle) == null ? void 0 : _ra.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_sa = exportBuildState.bundle) == null ? void 0 : _sa.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_ta = exportBuildState.bundle) == null ? void 0 : _ta.bundle_size_bytes) || ((_ua = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _ua.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_va = exportBuildState.bundle) == null ? void 0 : _va.bundle_size_bytes) || ((_wa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _wa.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
+    ))), /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "Contents: ", packageTargetLabel, "."), !canUseExportTools && /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "To build a package, install Report Packages on the Capabilities tab and turn it on."), exportBuildState.status === "error" && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${isDarkTheme ? "border-red-800 bg-red-950 text-red-200" : "border-red-200 bg-red-50 text-red-700"}` }, exportBuildState.error), activePackageBundle ? /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${subtextClass}` }, /* @__PURE__ */ React.createElement("div", { className: "font-medium mb-1" }, packageCardTitle), /* @__PURE__ */ React.createElement("div", null, "Contents: ", packageTargetLabel), /* @__PURE__ */ React.createElement("div", null, "Package: ", formatPackageFileLabel(((_ra = exportBuildState.bundle) == null ? void 0 : _ra.bundle_name) || ((_sa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _sa.name))), ((_ta = exportBuildState.bundle) == null ? void 0 : _ta.session_timestamp) && /* @__PURE__ */ React.createElement("div", null, "Run: ", formatMissionSessionSelectionLabel(exportBuildState.bundle.session_timestamp)), ((_ua = exportBuildState.bundle) == null ? void 0 : _ua.artifact_count) != null && /* @__PURE__ */ React.createElement("div", null, "Files included: ", exportBuildState.bundle.artifact_count), ((_va = exportBuildState.bundle) == null ? void 0 : _va.operator_voice_label) && /* @__PURE__ */ React.createElement("div", null, "Style: ", exportBuildState.bundle.operator_voice_label), (((_wa = exportBuildState.bundle) == null ? void 0 : _wa.bundle_size_bytes) || ((_xa = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _xa.size_bytes)) && /* @__PURE__ */ React.createElement("div", null, "Size: ", formatByteSize(((_ya = exportBuildState.bundle) == null ? void 0 : _ya.bundle_size_bytes) || ((_za = exportCapability == null ? void 0 : exportCapability.latest_bundle) == null ? void 0 : _za.size_bytes))), !hasFreshPackageBuild && /* @__PURE__ */ React.createElement("div", { className: `mt-2 ${mutedTextClass}` }, "Built earlier. Select Build Report Package to make a new one.")) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border px-3 py-2 text-xs ${panelMutedClass} ${mutedTextClass}` }, "No package built yet.")))))), isIntelligenceTab && /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-workspace rounded-lg shadow-sm p-6 mb-6 border ${panelClass}` }, !fourActive && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3 mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, "Findings"), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${subtextClass}` }, "Coverage gaps, investigations, and evidence from the latest discovery run.")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, renderOperatorVoiceSelect(), compareReportsButton(), renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, "Refresh findings"))), !v2Intelligence || !v2Intelligence.has_data ? /* @__PURE__ */ React.createElement("div", { className: `text-sm rounded p-4 border ${panelMutedClass} ${mutedTextClass}` }, "No findings yet. Run discovery from the Discovery tab to see findings here.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `dt4sms-neo-hero rounded-xl border p-5 mb-4 ${isDarkTheme ? "bg-gray-950 border-gray-800" : "bg-slate-50 border-slate-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Latest run"), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `dt4sms-neo-chip inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${missionFreshness.badgeClass}` }, missionFreshness.label), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, "Last run: ", formatMissionDateTime((latestMissionSession == null ? void 0 : latestMissionSession.created_at) || (latestMissionSession == null ? void 0 : latestMissionSession.timestamp), (latestMissionSession == null ? void 0 : latestMissionSession.timestamp) || "Unavailable"))), fourActive && runProducts(intelligenceStamp, "Collected findings"), /* @__PURE__ */ React.createElement("h3", { className: `mt-3 text-xl font-semibold ${headingClass}` }, intelligenceHeadline), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, intelligenceWhyNow)), /* @__PURE__ */ React.createElement("div", { "data-testid": "findings-stats", className: "mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3" }, intelligenceSummaryCards.map(renderWorkspaceMetricCard))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4" }, renderFindingsList({
       key: "admin",
       icon: "fa-shield-alt",
       iconClass: "text-rose-600",
       title: "Coverage gaps",
       audience: "For admins. Highest priority first.",
       items: findingsAdminItems,
-      emptyText: "No coverage gaps found."
+      emptyText: intelligenceHasGaps ? "No entries in this file." : "Assessment unavailable in this file."
     }), renderFindingsList({
       key: "analyst",
       icon: "fa-search",
@@ -17642,7 +19411,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       title: "Investigations",
       audience: "For analysts.",
       items: findingsAnalystItems,
-      emptyText: "No investigations suggested."
+      emptyText: intelligenceUseCaseCount == null ? "Section unavailable." : "No investigations suggested."
     }), renderFindingsList({
       key: "executive",
       icon: "fa-briefcase",
@@ -17650,8 +19419,8 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       title: "Executive summary",
       audience: "For leadership.",
       items: findingsExecutiveItems,
-      emptyText: "No executive summary was generated."
-    })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" }, /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Environment Profile")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-xs mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Splunk"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, v2Overview.splunk_version || "Unknown"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, "License: ", v2Overview.license_state || "Unknown")), /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Data"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_xa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _xa.indexes) || v2Overview.total_indexes), " indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_ya = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _ya.sourcetypes) || v2Overview.total_sourcetypes), " sourcetypes • ", formatMissionMetricValue(((_za = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _za.sources) || v2Overview.total_sources), " sources")), /* @__PURE__ */ React.createElement("div", { className: `col-span-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Users and objects"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Aa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Aa.users) || v2Overview.total_users), " users"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Ba = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ba.knowledge_objects) || v2Overview.total_knowledge_objects), " knowledge objects • ", formatMissionMetricValue(((_Ca = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ca.kv_collections) || v2Overview.total_kv_collections), " KV collections")))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stream text-emerald-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Key evidence")), v2FindingLedger.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "No evidence recorded.") : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, v2FindingLedger.slice(0, 6).map((entry, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg p-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `font-medium ${headingClass}` }, "Step ", entry.step || 0, ": ", entry.title || "Discovery step"), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatMissionDateTime(entry.timestamp, "Time not recorded"))), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, summarizeFindingEntry(entry))))))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-fingerprint text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Patterns")), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "Themes that came up repeatedly in the latest run.")), intelligenceNotablePatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" }, hasExpandableIntelligencePatterns && /* @__PURE__ */ React.createElement(
+      emptyText: "This file has no executive narrative. Check the run’s separate summary."
+    })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" }, /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Environment Profile")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-xs mb-3" }, /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Splunk"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, v2Overview.splunk_version || "Unknown"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, "License: ", v2Overview.license_state || "Unknown")), /* @__PURE__ */ React.createElement("div", { className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Data"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Aa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Aa.indexes) || v2Overview.total_indexes), " indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Ba = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Ba.sourcetypes) || v2Overview.total_sourcetypes), " sourcetypes • ", formatMissionMetricValue(((_Ca = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.data_surface) == null ? void 0 : _Ca.sources) || v2Overview.total_sources), " sources")), /* @__PURE__ */ React.createElement("div", { className: `col-span-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg px-3 py-3` }, /* @__PURE__ */ React.createElement("div", { className: mutedTextClass }, "Users and objects"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 font-medium ${headingClass}` }, formatMissionMetricValue(((_Da = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Da.users) || v2Overview.total_users), " users"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, formatMissionMetricValue(((_Ea = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Ea.knowledge_objects) || v2Overview.total_knowledge_objects), " knowledge objects • ", formatMissionMetricValue(((_Fa = v2CapabilityGraph == null ? void 0 : v2CapabilityGraph.operations_surface) == null ? void 0 : _Fa.kv_collections) || v2Overview.total_kv_collections), " KV collections")))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-3" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stream text-emerald-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Key evidence")), v2FindingLedger.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: `text-xs ${mutedTextClass}` }, "No evidence recorded.") : /* @__PURE__ */ React.createElement("ul", { className: "space-y-2 text-xs" }, v2FindingLedger.slice(0, 6).map((entry, idx) => /* @__PURE__ */ React.createElement("li", { key: idx, className: `${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"} border rounded-lg p-3` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `font-medium ${headingClass}` }, "Step ", entry.step || 0, ": ", entry.title || "Discovery step"), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${mutedTextClass}` }, formatMissionDateTime(entry.timestamp, "Time not recorded"))), /* @__PURE__ */ React.createElement("div", { className: `mt-1 ${subtextClass}` }, summarizeFindingEntry(entry))))))), /* @__PURE__ */ React.createElement("div", { className: `border rounded p-4 ${isDarkTheme ? "border-gray-600 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-fingerprint text-sky-600" }), /* @__PURE__ */ React.createElement("h3", { className: `text-sm font-semibold ${headingClass}` }, "Patterns")), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs ${subtextClass}` }, "Themes that came up repeatedly in the latest run.")), intelligenceNotablePatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" }, hasExpandableIntelligencePatterns && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17683,7 +19452,15 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           item
         )))
       );
-    }))))), isCapabilitiesTab && /* @__PURE__ */ React.createElement("div", { className: "space-y-6 mb-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, isCapabilitiesRagView ? "Knowledge Base" : "Capabilities"), isCapabilitiesRagView && workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "knowledge-base-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-2 ${subtextClass}` }, isCapabilitiesRagView ? "Import documents and saved searches, index them, and preview what the AI assistant will see when it answers." : "Install, turn on, and test optional features. Each one stays off until you turn it on."), !isCapabilitiesRagView && capabilityList.length > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-dashboard-summary", className: `mt-3 break-words text-sm font-semibold ${headingClass}` }, dashboardCapability && /* @__PURE__ */ React.createElement(
+    }))))), isCapabilitiesTab && /* @__PURE__ */ React.createElement("div", { className: "space-y-6 mb-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm p-6 border ${panelClass}` }, fourActive ? /* @__PURE__ */ React.createElement(React.Fragment, null, isCapabilitiesOverview && capabilityList.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-cap-status" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, capabilityCountSummary), /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-dashboard-summary" }, dashboardSummary)), dashboardCapability && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        className: "d4-button",
+        onClick: () => openCapabilityDetail("splunk_dashboards")
+      },
+      "Dashboard details"
+    ))) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("h2", { className: `text-lg font-semibold ${headingClass}` }, isCapabilitiesRagView ? "Knowledge Base" : "Capabilities"), isCapabilitiesRagView && workspaceLabel && /* @__PURE__ */ React.createElement("p", { "data-testid": "knowledge-base-workspace", className: `mt-1 text-sm ${subtextClass}` }, workspaceLabel), /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-2 ${subtextClass}` }, isCapabilitiesRagView ? "Import documents and saved searches, index them, and preview what the AI assistant will see when it answers." : "Install, turn on, and test optional features. Each one stays off until you turn it on."), !isCapabilitiesRagView && capabilityList.length > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-dashboard-summary", className: `mt-3 break-words text-sm font-semibold ${headingClass}` }, dashboardCapability && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17886,26 +19663,15 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           }
         )
       )
-    ), reports.length === 0 ? renderDiscoveryReportLibraryPanel() : /* @__PURE__ */ React.createElement("div", { className: discoveryWorkspaceSplitClass }, /* @__PURE__ */ React.createElement(
+    ), fourActive && !libraryOnly && !discoveryHasFocusedReport ? /* @__PURE__ */ React.createElement("button", { className: "d4-button", onClick: () => setWorkspaceTab("reports4") }, "Browse saved runs") : reports.length === 0 ? renderDiscoveryReportLibraryPanel() : /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-archive" + (discoveryHasFocusedReport ? " d4-reading" : " d4-listing") : discoveryWorkspaceSplitClass }, /* @__PURE__ */ React.createElement(
       "div",
       {
         ref: discoveryReportViewerRef,
-        className: `order-2 min-w-0 lg:order-1 lg:col-span-2 ${libraryOnly || discoveryHasFocusedReport ? "" : "hidden lg:block"}`,
+        className: `order-2 min-w-0 lg:order-1 lg:col-span-2 ${fourActive || libraryOnly || discoveryHasFocusedReport ? "" : "hidden lg:block"}`,
         style: { scrollMarginTop: "7rem" }
       },
-      discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly ? /* @__PURE__ */ React.createElement(
-        DiscoveryFour.ReportFinder,
-        {
-          stamps: chatReportOptions,
-          busy: isTyping,
-          open: openArtifactInWorkspace,
-          ask: (stamp) => {
-            selectChatReport(stamp);
-            showChatPage();
-          }
-        }
-      ) : renderArtifactEmptyState()
-    ), /* @__PURE__ */ React.createElement("div", { className: "order-1 min-w-0 lg:order-2 lg:col-span-1" }, renderDiscoveryReportLibraryPanel())), !libraryOnly && /* @__PURE__ */ React.createElement(
+      discoveryHasFocusedReport ? renderReportViewerPanel() : libraryOnly || fourActive ? runFinder(false) : renderArtifactEmptyState()
+    ), /* @__PURE__ */ React.createElement("div", { className: "order-1 min-w-0 lg:order-2 lg:col-span-1", hidden: fourActive && discoveryHasFocusedReport && !archiveOpen }, fourActive ? discoveryHasFocusedReport && archiveOpen && runFinder(true) : renderDiscoveryReportLibraryPanel())), !libraryOnly && /* @__PURE__ */ React.createElement(
       "details",
       {
         "data-testid": "discovery-run-details",
@@ -17955,6 +19721,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           onKeyDown: (event) => handleDialogKeyDown(event, closeDiscoveryActionDialog),
           tabIndex: -1
         },
+        fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
         /* @__PURE__ */ React.createElement("div", { className: `rounded-t-2xl border-b px-6 py-5 ${isDarkTheme ? "border-gray-700" : "border-gray-200"} ${discoveryActionDialog.tone === "rose" ? isDarkTheme ? "bg-rose-950/40" : "bg-rose-50" : isDarkTheme ? "bg-amber-950/40" : "bg-amber-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, discoveryActionDialog.eyebrow), /* @__PURE__ */ React.createElement("h2", { id: "discovery-action-dialog-title", className: `mt-2 text-lg font-semibold ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas ${discoveryActionDialog.icon} mr-2 ${discoveryActionDialog.tone === "rose" ? "text-rose-600" : "text-amber-600"}` }), discoveryActionDialog.title)), /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -17984,6 +19751,40 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           discoveryActionDialog.confirmLabel || "Continue"
         ))
       )
+    ), fourActive && (designer == null ? void 0 : designer.space) === draftSpace && designer && /* @__PURE__ */ React.createElement(
+      DiscoveryFour.SummaryDesigner,
+      {
+        key: designer.stamp,
+        stamp: designer.stamp,
+        initial: designer.initial,
+        workspace: workspaceLabel,
+        model: !connectionInfo.synthetic_preview && ((_Ga = connectionInfo.llm) == null ? void 0 : _Ga.configured) && !incognitoUnavailable ? headerLlmDisplayLabel : "",
+        privateMode: incognitoActive,
+        busy: isTyping,
+        canSave: !connectionInfo.synthetic_preview && !incognitoUnavailable && ((_Ha = connectionInfo.llm) == null ? void 0 : _Ha.configured) && !reports.some((r) => r.name === "v2_ai_summary_" + designer.stamp + ".json"),
+        onClose: retainBrief,
+        onBuild: buildBrief,
+        onInspect: (path, draft) => {
+          retainBrief(draft);
+          openArtifactInWorkspace(reportBlueprint(designer.stamp), path);
+        },
+        onChat: (draft) => {
+          if (isTyping || !chatReportOptions.includes(designer.stamp)) return;
+          retainBrief(draft);
+          openRunChat(designer.stamp);
+          setFailedReportTurn(null);
+          pinBrief({
+            stamp: designer.stamp,
+            space: draftSpace,
+            design: draft.design,
+            claim: draft.result.summary_product.interpretation
+          });
+        },
+        onSave: (draft) => {
+          retainBrief(draft);
+          openSummaryModal(designer.stamp, { design: draft.design });
+        }
+      }
     ), summaryActionDialog && /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -18001,6 +19802,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           onKeyDown: (event) => handleDialogKeyDown(event, closeSummaryActionDialog),
           tabIndex: -1
         },
+        fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
         /* @__PURE__ */ React.createElement("div", { className: `rounded-t-2xl border-b px-6 py-5 ${isDarkTheme ? "border-gray-700" : "border-gray-200"} ${summaryActionDialog.tone === "rose" ? isDarkTheme ? "bg-rose-950/40" : "bg-rose-50" : isDarkTheme ? "bg-amber-950/40" : "bg-amber-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, summaryActionDialog.eyebrow), /* @__PURE__ */ React.createElement("h2", { id: "summary-action-dialog-title", className: `mt-2 text-lg font-semibold ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas ${summaryActionDialog.icon} mr-2 ${summaryActionDialog.tone === "rose" ? "text-rose-600" : "text-amber-600"}` }), summaryActionDialog.title)), /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -18011,7 +19813,10 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           },
           /* @__PURE__ */ React.createElement("i", { className: "fas fa-times" })
         ))),
-        /* @__PURE__ */ React.createElement("div", { className: "px-6 py-5" }, /* @__PURE__ */ React.createElement("p", { className: `text-sm leading-6 ${subtextClass}` }, summaryActionDialog.summary), Array.isArray(summaryActionDialog.details) && summaryActionDialog.details.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: "mt-4 space-y-2 text-sm" }, summaryActionDialog.details.map((detail, index) => /* @__PURE__ */ React.createElement("li", { key: `summary-action-detail-${index}`, className: `flex items-start gap-2 ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-angle-right mt-1 ${summaryActionDialog.tone === "rose" ? "text-rose-500" : "text-amber-500"}` }), /* @__PURE__ */ React.createElement("span", null, detail))))),
+        /* @__PURE__ */ React.createElement("div", { className: "px-6 py-5" }, /* @__PURE__ */ React.createElement("p", { className: `text-sm leading-6 ${subtextClass}` }, summaryActionDialog.summary), fourActive && summaryActionDialog.canTailor && /* @__PURE__ */ React.createElement("div", { className: "d4-brief-pin" }, summaryActionDialog.design ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: incognitoActive ? { ...summaryActionDialog.design, context: "" } : summaryActionDialog.design }), /* @__PURE__ */ React.createElement("p", null, "Saving shares this wording with readers of the run. ", incognitoActive ? "Incognito omits optional owner context." : "Owner context is included.", " It may be indexed. Topic choices guide the narrative. Task and SPL panels still use the full run.")) : "Standard operator summary", /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => {
+          closeSummaryActionDialog();
+          tailorSummary(summaryActionDialog.sessionId, summaryActionDialog.design);
+        } }, summaryActionDialog.design ? "Edit design" : "Tailor summary")), Array.isArray(summaryActionDialog.details) && summaryActionDialog.details.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: "mt-4 space-y-2 text-sm" }, summaryActionDialog.details.map((detail, index) => /* @__PURE__ */ React.createElement("li", { key: `summary-action-detail-${index}`, className: `flex items-start gap-2 ${subtextClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-angle-right mt-1 ${summaryActionDialog.tone === "rose" ? "text-rose-500" : "text-amber-500"}` }), /* @__PURE__ */ React.createElement("span", null, detail))))),
         /* @__PURE__ */ React.createElement("div", { className: `flex flex-col-reverse gap-2 rounded-b-2xl border-t px-6 py-4 sm:flex-row sm:justify-end ${isDarkTheme ? "border-gray-700 bg-gray-950" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -18215,6 +20020,81 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       ));
     })(), /* @__PURE__ */ React.createElement(DiscoverySurface, { embedded: fourActive, target: chatSlot }, (isChatOpen || isChatTab) && (() => {
       const chatGoalQuestions = !chatReport && activeChatGoal && Array.isArray(activeChatGoal.suggested_questions) ? activeChatGoal.suggested_questions : [];
+      const renderStarters = () => /* @__PURE__ */ React.createElement(React.Fragment, null, !chatReport && !connectionInfo.synthetic_preview && canRunLiveModules && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          disabled: isTyping,
+          "data-testid": "connection-guide-starter",
+          title: "Check this connection without running a search",
+          onClick: () => sendChatMessage("What can you do on this Splunk connection?", { connectionGuide: true }),
+          className: "rounded-full bg-indigo-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+        },
+        "What can I do here?"
+      ), !chatReport && connectionInfo.synthetic_preview ? chatReportOptions.slice(0, 3).map((stamp) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key: stamp,
+          type: "button",
+          className: "ui-link rounded-lg border px-3 py-2",
+          onClick: () => selectChatReport(stamp)
+        },
+        "Read ",
+        chatReportLabel(stamp)
+      )) : (comparingReports ? ["What changed between these reports?", "Which indexes changed activity?", "Compare object coverage"] : chatReport ? ["Give me an evidence brief", "What was the readiness score?", "What were the top risks?"] : ["Summarize the environment", "What are the coverage gaps?"]).map((question) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          key: question,
+          disabled: missingChatReport || isTyping,
+          className: `rounded-full border px-3 py-1.5 text-xs ${secondaryButtonClass}`,
+          onClick: () => {
+            var _a2;
+            setChatInput(question);
+            (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
+          }
+        },
+        question
+      )));
+      const renderSourceControls = () => (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-source-controls" : "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport, fourActive ? "Side by side" : void 0), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          id: "chat-report-source",
+          "data-testid": "chat-report-source",
+          "aria-label": "Chat source",
+          className: `min-w-0 max-w-full rounded-md border px-2 py-1 font-medium ${isDarkTheme ? "bg-gray-900 text-gray-100 border-gray-600" : "bg-white text-gray-800 border-gray-300"}`,
+          value: chatReport,
+          disabled: isTyping,
+          onChange: (event) => selectChatReport(event.target.value)
+        },
+        /* @__PURE__ */ React.createElement("option", { value: "" }, connectionInfo.synthetic_preview ? "Choose a saved report" : "Latest + live"),
+        missingPrimaryReport && /* @__PURE__ */ React.createElement("option", { value: chatReport }, "Unavailable · ", chatReportLabel(chatReport)),
+        chatReportOptions.map((stamp) => /* @__PURE__ */ React.createElement("option", { key: stamp, value: stamp }, chatReportLabel(stamp)))
+      ), chatReport && (chatReportOptions.length > 1 || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "flex min-w-0 items-center gap-2" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-compare", className: `shrink-0 font-medium ${subtextClass}` }, "Compare with"), /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          id: "chat-report-compare",
+          "data-testid": "chat-report-compare",
+          "aria-label": "Compare with",
+          className: `min-w-0 rounded-md border px-2 py-1 font-medium ${isDarkTheme ? "bg-gray-900 text-gray-100 border-gray-600" : "bg-white text-gray-800 border-gray-300"}`,
+          value: compareReport,
+          disabled: isTyping,
+          onChange: (event) => selectChatReport(chatReport, event.target.value)
+        },
+        /* @__PURE__ */ React.createElement("option", { value: "" }, "No comparison"),
+        missingComparison && /* @__PURE__ */ React.createElement("option", { value: compareReport }, "Unavailable · ", chatReportLabel(compareReport)),
+        chatReportOptions.filter((stamp) => stamp !== chatReport).map((stamp) => /* @__PURE__ */ React.createElement("option", { key: stamp, value: stamp }, chatReportLabel(stamp)))
+      )), comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "chat-compare-now",
+          disabled: isTyping,
+          className: `rounded-md border px-2 py-1 font-medium disabled:opacity-50 ${secondaryButtonClass}`,
+          onClick: () => sendChatMessage("Compare these reports. What changed and what reflects coverage differences?")
+        },
+        fourActive ? "Ask Chat" : "Compare runs"
+      ), fourActive && chatReport && !comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => tailorSummary(chatReport) }, "Tailor summary"), chatReport && /* @__PURE__ */ React.createElement("span", { role: "status", className: `font-medium ${isDarkTheme ? "text-indigo-200" : "text-indigo-700"}` }, missingChatReport ? "Choose an available source" : comparingReports ? "Two reports only" : "Report only"));
       const chatColumnClass = "mx-auto w-full max-w-4xl";
       const chatDividerClass = isDarkTheme ? "border-gray-700" : "border-gray-200";
       const chatSectionLabelClass = `text-xs font-semibold uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-600"}`;
@@ -18255,7 +20135,15 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           className: fourActive ? "d4-stream" : isChatTab ? "fixed inset-x-0 bottom-0 z-40" : "fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto p-3 sm:p-6",
           style: !fourActive && isChatTab ? { top: `${headerHeight}px` } : void 0
         },
-        /* @__PURE__ */ React.createElement("div", { className: isChatTab ? `${workspaceShellWidthClass} mx-auto h-full px-4 sm:px-6 lg:px-8 py-4` : "min-h-full w-full flex items-center justify-center" }, /* @__PURE__ */ React.createElement("div", { className: `${isChatTab ? `h-full min-h-0 rounded-2xl shadow-2xl flex flex-col overflow-hidden ${isDarkTheme ? "bg-gray-800 border border-gray-700" : "bg-white border border-gray-200"}` : `rounded-xl shadow-2xl w-full max-w-5xl min-h-0 flex flex-col overflow-hidden ${isDarkTheme ? "bg-gray-800 border border-gray-700" : "bg-white"}`}`, style: fourActive || isChatTab ? void 0 : windowedChatDialogStyle, role: fourActive ? "region" : "dialog", "aria-modal": fourActive || isChatTab ? "false" : "true", "aria-labelledby": "chat-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeChatSurface) }, /* @__PURE__ */ React.createElement("div", { className: `px-5 py-2.5 border-b flex justify-between items-center gap-4 ${chatDividerClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-comments text-lg text-indigo-600 mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h2", { id: "chat-modal-title", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Chat")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("div", { className: isChatTab ? `${workspaceShellWidthClass} mx-auto h-full px-4 sm:px-6 lg:px-8 py-4` : "min-h-full w-full flex items-center justify-center" }, /* @__PURE__ */ React.createElement("div", { className: `${isChatTab ? `h-full min-h-0 rounded-2xl shadow-2xl flex flex-col overflow-hidden ${isDarkTheme ? "bg-gray-800 border border-gray-700" : "bg-white border border-gray-200"}` : `rounded-xl shadow-2xl w-full max-w-5xl min-h-0 flex flex-col overflow-hidden ${isDarkTheme ? "bg-gray-800 border border-gray-700" : "bg-white"}`}`, style: fourActive || isChatTab ? void 0 : windowedChatDialogStyle, role: fourActive ? "region" : "dialog", "aria-modal": fourActive || isChatTab ? "false" : "true", "aria-labelledby": "chat-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeChatSurface) }, /* @__PURE__ */ React.createElement("div", { className: `px-5 py-2.5 border-b flex justify-between items-center gap-4 ${chatDividerClass}` }, fourActive ? /* @__PURE__ */ React.createElement(
+          DiscoveryFour.ConversationTitle,
+          {
+            source: chatReport,
+            compare: comparingReports,
+            missing: missingChatReport,
+            synthetic: connectionInfo.synthetic_preview
+          }
+        ) : /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-comments text-lg text-indigo-600 mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h2", { id: "chat-modal-title", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Chat")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -18283,7 +20171,10 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           "button",
           {
             type: "button",
-            onClick: () => setIsChatSettingsOpen(true),
+            onClick: () => {
+              chooseChatPanel("limits");
+              setIsChatSettingsOpen(true);
+            },
             className: headerIconButtonClass,
             title: "Chat settings",
             "aria-label": "Open chat settings"
@@ -18338,7 +20229,10 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             "aria-label": "Dismiss this message"
           },
           "Dismiss"
-        )), fourActive && chatFocus && chatFocus.pair[0] === chatReport && chatFocus.pair[1] === compareReport && /* @__PURE__ */ React.createElement("div", { className: "d4-chat-focus" }, /* @__PURE__ */ React.createElement("b", null, chatFocus.index), " · ", chatFocus.counts.map((n, i) => "[" + (i + 1) + "] " + (!chatFocus.known[i] ? "Not checked" : n === null ? "Count unknown" : n.toLocaleString("en-US"))).join(" → "), /* @__PURE__ */ React.createElement("button", { onClick: () => setChatFocus(null), "aria-label": "Dismiss index context" }, "×")), !showChatSideColumn && renderChatGoalSection("bar"), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 flex flex-col" }, /* @__PURE__ */ React.createElement("div", { ref: chatScrollRef, className: `flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 ${isDarkTheme ? "bg-gray-900" : "bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: `${chatColumnClass} space-y-6` }, chatMessages.length === 0 && (activeChatGoal && !chatReport ? /* @__PURE__ */ React.createElement("div", { className: `text-center mt-12 ${isDarkTheme ? "text-gray-400" : "text-gray-500"}`, "data-testid": "chat-goal-empty-state" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye text-3xl mb-3 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-base font-medium ${headingClass}` }, activeChatGoal.title), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2 max-w-xl mx-auto whitespace-pre-wrap break-words" }, activeChatGoal.goal), /* @__PURE__ */ React.createElement(
+        )), fourActive && renderSourceControls(), activeBrief && /* @__PURE__ */ React.createElement("div", { className: "d4-brief-pin" }, /* @__PURE__ */ React.createElement("strong", null, "Tailored summary · ", activeBrief.design.audience), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: isTyping, onClick: () => pinBrief(null) }, "Clear purpose"), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Questions use selected sections and the purpose with ", headerLlmDisplayLabel, incognitoActive ? " · Owner context stays local" : ""), /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: activeBrief.design }), activeBrief.claim && /* @__PURE__ */ React.createElement("p", null, "Latest interpretation to challenge · ", activeBrief.claim), /* @__PURE__ */ React.createElement("p", null, "Ask “Show the evidence” for a local answer. Clear the purpose to search the rest of this report."))), fourActive && chatFocus && chatFocus.pair[0] === chatReport && chatFocus.pair[1] === compareReport && /* @__PURE__ */ React.createElement("div", { className: "d4-chat-focus" }, /* @__PURE__ */ React.createElement("b", null, chatFocus.index), " · ", chatFocus.counts.map((n, i) => {
+          var _a2;
+          return "[" + (i + 1) + "] " + (((_a2 = chatFocus.points) == null ? void 0 : _a2[i]) != null ? chatFocus.points[i].toLocaleString() + " metric points" : !chatFocus.known[i] ? "Not checked" : n === null ? "Count unknown" : n.toLocaleString("en-US"));
+        }).join(" → "), /* @__PURE__ */ React.createElement("button", { onClick: () => setChatFocus(null), "aria-label": "Dismiss index context" }, "×")), !showChatSideColumn && renderChatGoalSection("bar"), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 flex flex-col" }, /* @__PURE__ */ React.createElement("div", { ref: chatScrollRef, "data-d4-stream": fourActive ? "messages" : void 0, className: `flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 ${isDarkTheme ? "bg-gray-900" : "bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: `${chatColumnClass} space-y-6` }, chatMessages.length === 0 && (activeChatGoal && !chatReport ? /* @__PURE__ */ React.createElement("div", { className: `text-center mt-12 ${isDarkTheme ? "text-gray-400" : "text-gray-500"}`, "data-testid": "chat-goal-empty-state" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye text-3xl mb-3 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-base font-medium ${headingClass}` }, activeChatGoal.title), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2 max-w-xl mx-auto whitespace-pre-wrap break-words" }, activeChatGoal.goal), /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -18358,46 +20252,20 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             className: `rounded-lg border px-3 py-2 text-left text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${goalQuestionButtonClass}`
           },
           question
-        ))))) : /* @__PURE__ */ React.createElement("div", { className: `text-center mt-12 ${isDarkTheme ? "text-gray-400" : "text-gray-500"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-3xl mb-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-base font-medium ${headingClass}` }, comparingReports ? "Compare saved discoveries" : chatReport ? "Explore this discovery report" : "Ask about your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2" }, " ", comparingReports ? "Compare the two saved windows, check coverage and open either source. Live searches are off." : chatReport ? "Review recorded inventory, readiness and risks. Answers cite the selected report. Live searches are off." : "Understand what Splunk collects, find coverage gaps and check current conditions. Choose a saved report below to revisit an earlier run."), /* @__PURE__ */ React.createElement("div", { className: "mt-4 flex flex-wrap justify-center gap-2" }, !chatReport && !connectionInfo.synthetic_preview && canRunLiveModules && /* @__PURE__ */ React.createElement(
-          "button",
+        ))))) : fourActive ? /* @__PURE__ */ React.createElement(
+          DiscoveryFour.ConversationStart,
           {
-            type: "button",
-            disabled: isTyping,
-            "data-testid": "connection-guide-starter",
-            title: "Check this connection without running a search",
-            onClick: () => sendChatMessage("What can you do on this Splunk connection?", { connectionGuide: true }),
-            className: "rounded-full bg-indigo-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+            pair: comparingReports,
+            saved: chatReport,
+            missing: missingChatReport,
+            synthetic: connectionInfo.synthetic_preview
           },
-          "What can I do here?"
-        ), !chatReport && connectionInfo.synthetic_preview ? chatReportOptions.slice(0, 3).map((stamp) => /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            key: stamp,
-            type: "button",
-            className: "ui-link rounded-lg border px-3 py-2",
-            onClick: () => selectChatReport(stamp)
-          },
-          "Read ",
-          chatReportLabel(stamp)
-        )) : (comparingReports ? ["What changed between these reports?", "Which indexes changed activity?", "Compare object coverage"] : chatReport ? ["What was the readiness score?", "What were the top risks?"] : ["Summarize the environment", "What are the coverage gaps?"]).map((question) => /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            key: question,
-            disabled: missingChatReport || isTyping,
-            className: `rounded-full border px-3 py-1.5 text-xs ${secondaryButtonClass}`,
-            onClick: () => {
-              var _a2;
-              setChatInput(question);
-              (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
-            }
-          },
-          question
-        ))))), chatMessages.map((msg, messageIndex) => {
+          renderStarters()
+        ) : /* @__PURE__ */ React.createElement("div", { className: `text-center mt-12 ${isDarkTheme ? "text-gray-400" : "text-gray-500"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-3xl mb-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-base font-medium ${headingClass}` }, comparingReports ? "Compare saved discoveries" : chatReport ? "Explore this discovery report" : "Ask about your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2" }, " ", comparingReports ? "Compare the two saved windows, check coverage and open either source. Live searches are off." : chatReport ? "Review recorded inventory, readiness and risks. Answers cite the selected report. Live searches are off." : "Understand what Splunk collects, find coverage gaps and check current conditions. Choose a saved report below to revisit an earlier run."), /* @__PURE__ */ React.createElement("div", { className: "mt-4 flex flex-wrap justify-center gap-2" }, renderStarters()))), chatMessages.map((msg, messageIndex) => {
           var _a2;
           const messageTime = new Date(msg.timestamp).toLocaleTimeString(void 0, { timeStyle: "short" });
           if (msg.type === "user") {
-            return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 justify-end" }, /* @__PURE__ */ React.createElement("div", { className: `max-w-[85%] min-w-0 rounded-2xl bg-indigo-600 px-4 py-2.5 text-white transition-shadow ${highlightedChatMessageId === msg.id ? "ring-4 ring-amber-300" : ""}` }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words", style: { overflowWrap: "anywhere" } }, msg.content), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-right text-xs" }, messageTime)));
+            return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id }, fourActive && msg.scope_recorded && /* @__PURE__ */ React.createElement("div", { className: "d4-turn-scope" }, scopeText(msg.report_timestamp, msg.compare_report_timestamp)), /* @__PURE__ */ React.createElement("div", { className: "flex min-w-0 justify-end" }, /* @__PURE__ */ React.createElement("div", { className: `max-w-[85%] min-w-0 rounded-2xl bg-indigo-600 px-4 py-2.5 text-white transition-shadow ${highlightedChatMessageId === msg.id ? "ring-4 ring-amber-300" : ""}` }, /* @__PURE__ */ React.createElement("p", { className: "whitespace-pre-wrap break-words", style: { overflowWrap: "anywhere" } }, msg.content), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-right text-xs" }, messageTime))));
           }
           if (msg.type === "error" || msg.type === "warning") {
             const isError = msg.type === "error";
@@ -18421,7 +20289,14 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           const openReplyPanel = replyPanels.some((panel) => panel.key === chatReplyPanels[msg.id]) ? chatReplyPanels[msg.id] : null;
           const replyPanelId = (key) => `chat-reply-${msg.id}-${key}`;
           const nextActions = msg.has_follow_on ? visibleFollowOnActions(msg) : [];
-          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, msg.connection_guide && /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-guide-scope", className: `mb-2 break-words text-xs font-medium ${subtextClass}` }, msg.guide_workspace || "Splunk connection", " · Checked ", new Date(msg.timestamp).toUTCString()), /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true, cards: inline ? cards : void 0, reply: msg, question })), msg.report_timestamp && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-x-4 gap-y-1" }, fourActive && /* @__PURE__ */ React.createElement("details", { className: "d4-explain" }, /* @__PURE__ */ React.createElement("summary", null, "How Discovery answered"), /* @__PURE__ */ React.createElement("p", null, msg.compare_report_timestamp ? "The comparison engine read two saved reports. It compares shared names separately from changes in coverage." : "Discovery read the selected report.", " No other Chat history, live search, Knowledge Base or model call was used.")), msg.compare_report_timestamp && compareReportsButton(msg.report_timestamp, msg.compare_report_timestamp, "Verify index changes"), [msg.report_timestamp, msg.compare_report_timestamp].filter(Boolean).sort().map((stamp, i) => /* @__PURE__ */ React.createElement(
+          return /* @__PURE__ */ React.createElement("div", { key: msg.id, "data-chat-message-id": msg.id, className: "flex min-w-0 items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, msg.connection_guide && /* @__PURE__ */ React.createElement("p", { "data-testid": "connection-guide-scope", className: `mb-2 break-words text-xs font-medium ${subtextClass}` }, msg.guide_workspace || "Splunk connection", " · Checked ", new Date(msg.timestamp).toUTCString()), /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-reply-markdown", className: "space-y-3 text-[15px] leading-7 break-words" }, renderMarkdownDocument(msg.content, { compact: true, cards: inline ? cards : void 0, reply: msg, question })), msg.report_timestamp && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-x-4 gap-y-1" }, fourActive && /* @__PURE__ */ React.createElement("details", { className: "d4-explain" }, /* @__PURE__ */ React.createElement("summary", null, "How Discovery answered"), /* @__PURE__ */ React.createElement("p", null, msg.compare_report_timestamp ? "Discovery compared the two saved reports locally. Shared names and changes in coverage are separate. No other Chat history or model was used." : msg.report_route === "model" ? "The configured model interpreted excerpts from this report. Discovery supplied the citations." : msg.report_route === "fallback" ? "The model interpretation could not be verified. Discovery kept the saved evidence." : msg.report_route === "local" ? "Discovery read the selected report locally. No model was used." : "Discovery used the selected report. The answering method was not recorded.", " No live search or Knowledge Base retrieval was used.")), msg.compare_report_timestamp && (fourActive && msg.review_index ? /* @__PURE__ */ React.createElement("button", { type: "button", className: "ui-link underline", onClick: () => {
+            const current = investigation.current;
+            if ((current == null ? void 0 : current.workspace) === workspaceKey && current.index === msg.review_index && current.pair.join() === [msg.report_timestamp, msg.compare_report_timestamp].sort().join() && JSON.stringify(current.revisions) === JSON.stringify(msg.review_revisions)) {
+              current.inspect();
+            } else {
+              addMessage("warning", { message: "This answer belongs to another index or report version. Reopen the original investigation first." });
+            }
+          } }, "Verify index changes") : compareReportsButton(msg.report_timestamp, msg.compare_report_timestamp, "Verify index changes")), [msg.report_timestamp, msg.compare_report_timestamp].filter(Boolean).sort().map((stamp, i) => /* @__PURE__ */ React.createElement(
             "button",
             {
               key: stamp,
@@ -18458,6 +20333,8 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           }, disabled: !!chatInput.trim() }, "Draft dashboard request")), msg.dashboard_proposal && /* @__PURE__ */ React.createElement(
             DashboardPlanCard,
             {
+              draftSpace,
+              integrated: fourActive,
               proposal: msg.dashboard_proposal,
               operation: msg.dashboard_operation || null,
               dismissed: !!msg.dashboard_dismissed,
@@ -18555,7 +20432,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             /* @__PURE__ */ React.createElement("i", { className: `fas ${chatCopyState(`reply-${msg.id}`) === "copied" ? "fa-check" : "fa-copy"}`, "aria-hidden": "true" }),
             chatCopyState(`reply-${msg.id}`) === "copied" ? "Copied" : chatCopyState(`reply-${msg.id}`) === "failed" ? "Copy failed" : "Copy"
           ))));
-        }), isTyping && /* @__PURE__ */ React.createElement("div", { className: "flex min-w-0 items-start gap-3", role: "status", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: `flex items-center gap-3 rounded-lg border px-4 py-3 ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-700" : "bg-gray-50 text-gray-800 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex space-x-1", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-indigo-500 rounded-full motion-safe:animate-bounce" }), /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-indigo-500 rounded-full motion-safe:animate-bounce", style: { animationDelay: "0.1s" } }), /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-indigo-500 rounded-full motion-safe:animate-bounce", style: { animationDelay: "0.2s" } })), /* @__PURE__ */ React.createElement("span", { className: "sr-only" }, "The assistant is working."), chatStatus && /* @__PURE__ */ React.createElement("span", { className: `text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, chatStatus))), /* @__PURE__ */ React.createElement("div", { ref: chatEndRef }))), /* @__PURE__ */ React.createElement("div", { className: `px-4 sm:px-6 py-3 border-t ${isDarkTheme ? "border-gray-700 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: chatColumnClass }, !showChatSideColumn && showChatGoalQuestions && chatGoalQuestions.length > 0 && /* @__PURE__ */ React.createElement("div", { id: "chat-goal-questions-panel", "data-testid": "chat-goal-questions", className: "mb-3 max-h-48 overflow-y-auto scroll-container" }, /* @__PURE__ */ React.createElement("p", { className: chatSectionLabelClass }, "Next questions for your goal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1.5 flex flex-wrap gap-2" }, chatGoalQuestions.map((question, idx) => /* @__PURE__ */ React.createElement(
+        }), isTyping && /* @__PURE__ */ React.createElement("div", { className: "flex min-w-0 items-start gap-3", role: "status", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${assistantAvatarClass}`, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-robot text-xs" })), /* @__PURE__ */ React.createElement("div", { className: `flex items-center gap-3 rounded-lg border px-4 py-3 ${isDarkTheme ? "bg-gray-800 text-gray-200 border-gray-700" : "bg-gray-50 text-gray-800 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex space-x-1", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-indigo-500 rounded-full motion-safe:animate-bounce" }), /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-indigo-500 rounded-full motion-safe:animate-bounce", style: { animationDelay: "0.1s" } }), /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-indigo-500 rounded-full motion-safe:animate-bounce", style: { animationDelay: "0.2s" } })), /* @__PURE__ */ React.createElement("span", { className: "sr-only" }, "The assistant is working."), chatStatus && /* @__PURE__ */ React.createElement("span", { className: `text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, chatStatus))), fourActive && scopeChanged && /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-turn-scope" }, "Earlier questions used ", scopeText(lastQuestion.report_timestamp, lastQuestion.compare_report_timestamp), ". Starting a separate conversation here."), /* @__PURE__ */ React.createElement("div", { ref: chatEndRef }))), /* @__PURE__ */ React.createElement("div", { "data-d4-stream": fourActive ? "composer" : void 0, className: `px-4 sm:px-6 py-3 border-t ${isDarkTheme ? "border-gray-700 bg-gray-800" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: chatColumnClass }, !showChatSideColumn && showChatGoalQuestions && chatGoalQuestions.length > 0 && /* @__PURE__ */ React.createElement("div", { id: "chat-goal-questions-panel", "data-testid": "chat-goal-questions", className: "mb-3 max-h-48 overflow-y-auto scroll-container" }, /* @__PURE__ */ React.createElement("p", { className: chatSectionLabelClass }, "Next questions for your goal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1.5 flex flex-wrap gap-2" }, chatGoalQuestions.map((question, idx) => /* @__PURE__ */ React.createElement(
           "button",
           {
             key: idx,
@@ -18577,45 +20454,16 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             className: "mb-2 text-xs font-semibold underline underline-offset-2 disabled:opacity-50 " + subtextClass
           },
           "What can I do here?"
-        ), (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
-          "select",
-          {
-            id: "chat-report-source",
-            "data-testid": "chat-report-source",
-            "aria-label": "Chat source",
-            className: `min-w-0 max-w-full rounded-md border px-2 py-1 font-medium ${isDarkTheme ? "bg-gray-900 text-gray-100 border-gray-600" : "bg-white text-gray-800 border-gray-300"}`,
-            value: chatReport,
-            disabled: isTyping,
-            onChange: (event) => selectChatReport(event.target.value)
-          },
-          /* @__PURE__ */ React.createElement("option", { value: "" }, connectionInfo.synthetic_preview ? "Choose a saved report" : "Latest + live"),
-          missingPrimaryReport && /* @__PURE__ */ React.createElement("option", { value: chatReport }, "Unavailable · ", chatReportLabel(chatReport)),
-          chatReportOptions.map((stamp) => /* @__PURE__ */ React.createElement("option", { key: stamp, value: stamp }, chatReportLabel(stamp)))
-        ), chatReport && (chatReportOptions.length > 1 || compareReport) && /* @__PURE__ */ React.createElement("div", { className: "flex min-w-0 items-center gap-2" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-compare", className: `shrink-0 font-medium ${subtextClass}` }, "Compare with"), /* @__PURE__ */ React.createElement(
-          "select",
-          {
-            id: "chat-report-compare",
-            "data-testid": "chat-report-compare",
-            "aria-label": "Compare with",
-            className: `min-w-0 rounded-md border px-2 py-1 font-medium ${isDarkTheme ? "bg-gray-900 text-gray-100 border-gray-600" : "bg-white text-gray-800 border-gray-300"}`,
-            value: compareReport,
-            disabled: isTyping,
-            onChange: (event) => selectChatReport(chatReport, event.target.value)
-          },
-          /* @__PURE__ */ React.createElement("option", { value: "" }, "No comparison"),
-          missingComparison && /* @__PURE__ */ React.createElement("option", { value: compareReport }, "Unavailable · ", chatReportLabel(compareReport)),
-          chatReportOptions.filter((stamp) => stamp !== chatReport).map((stamp) => /* @__PURE__ */ React.createElement("option", { key: stamp, value: stamp }, chatReportLabel(stamp)))
-        )), comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement(
+        ), fourActive && failedReportTurn && /* @__PURE__ */ React.createElement("div", { role: "alert", className: "d4-disagreement" }, /* @__PURE__ */ React.createElement("b", null, "Saved question interrupted"), /* @__PURE__ */ React.createElement("p", { className: "break-words" }, failedReportTurn.message), /* @__PURE__ */ React.createElement("small", null, [failedReportTurn.stamp, failedReportTurn.other].filter(Boolean).map(chatReportLabel).join(" → ")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, canRetryReport(failedReportTurn) ? /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
-            "data-testid": "chat-compare-now",
             disabled: isTyping,
-            className: `rounded-md border px-2 py-1 font-medium disabled:opacity-50 ${secondaryButtonClass}`,
-            onClick: () => sendChatMessage("Compare these reports. What changed and what reflects coverage differences?")
+            className: "font-semibold underline",
+            onClick: () => sendChatMessage(failedReportTurn.message, { retry: failedReportTurn })
           },
-          "Compare runs"
-        ), chatReport && /* @__PURE__ */ React.createElement("span", { role: "status", className: `font-medium ${isDarkTheme ? "text-indigo-200" : "text-indigo-700"}` }, missingChatReport ? "Choose an available source" : comparingReports ? "Two reports only" : "Report only")), connectionInfo.synthetic_preview && !chatReport && /* @__PURE__ */ React.createElement("p", { role: "status", className: "text-sm mb-2" }, "Select a saved report. This synthetic workspace has no live provider."), /* @__PURE__ */ React.createElement("div", { className: "flex items-end gap-2" }, /* @__PURE__ */ React.createElement(
+          "Retry question"
+        ) : /* @__PURE__ */ React.createElement("span", null, "The scope changed. Review the sources before asking again."), /* @__PURE__ */ React.createElement("button", { type: "button", className: "underline", onClick: () => setFailedReportTurn(null) }, "Dismiss retry"))), !fourActive && renderSourceControls(), fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-next-source", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", null, scopeChanged && "Source changed · ", "Next question · ", missingChatReport ? "Source unavailable" : scopeText(chatReport, compareReport)), chatReport && !missingChatReport && [chatReport, compareReport].filter(Boolean).map((run, i) => /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", key: run, onClick: () => openArtifactInWorkspace(reportBlueprint(run)) }, compareReport ? i ? "Open second" : "Open first" : "Open source report"))), connectionInfo.synthetic_preview && !chatReport && /* @__PURE__ */ React.createElement("p", { role: "status", className: "text-sm mb-2" }, "Select a saved report. This synthetic workspace has no live provider."), /* @__PURE__ */ React.createElement("div", { className: "flex items-end gap-2" }, /* @__PURE__ */ React.createElement(
           "textarea",
           {
             ref: chatInputRef,
@@ -18933,7 +20781,15 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           "aria-label": "Close chat settings"
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-times text-xl", "aria-hidden": "true" })
-      ))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-6 space-y-5" }, chatSettingsError && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-md border px-4 py-3 text-sm ${isDarkTheme ? "bg-red-950 border-red-800 text-red-100" : "bg-red-50 border-red-200 text-red-800"}` }, chatSettingsError), settingsNotice && /* @__PURE__ */ React.createElement("div", { role: "status", "data-testid": "chat-settings-model-notice", className: `rounded-md border px-4 py-3 text-sm flex items-start justify-between gap-3 ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}` }, /* @__PURE__ */ React.createElement("p", null, "The AI model changed from ", settingsNotice.previous_model, " to ", settingsNotice.model, ", so your custom values (", countLabel(Array.isArray(settingsNotice.cleared) ? settingsNotice.cleared.length : 0, "setting"), ") were cleared. Every setting is back on Auto."), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: dismissChatSettingsNotice, className: "text-sm font-medium ui-link whitespace-nowrap" }, "Dismiss")), !chatSettings && !chatSettingsError && /* @__PURE__ */ React.createElement("p", { className: `text-sm ${mutedTextClass}` }, "Loading chat settings..."), chatSettings && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { className: sectionClass, "aria-labelledby": "chat-settings-limits-title" }, /* @__PURE__ */ React.createElement("h3", { id: "chat-settings-limits-title", className: sectionTitleClass }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-stopwatch ${sectionIconClass}`, "aria-hidden": "true" }), "Answer Limits"), /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, renderRange({
+      ))), fourActive && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.SwitchBar,
+        {
+          label: "Chat preferences",
+          current: chatPanel,
+          choose: chooseChatPanel,
+          items: [["limits", "Answer limits", "clock"], ["model", "Model behavior", "spark"], ["extras", "Sources", "book"]]
+        }
+      ), /* @__PURE__ */ React.createElement("div", { ref: chatOptionsPane, className: "flex-1 overflow-y-auto p-6 space-y-5" }, fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null), chatSettingsError && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `rounded-md border px-4 py-3 text-sm ${isDarkTheme ? "bg-red-950 border-red-800 text-red-100" : "bg-red-50 border-red-200 text-red-800"}` }, chatSettingsError), settingsNotice && /* @__PURE__ */ React.createElement("div", { role: "status", "data-testid": "chat-settings-model-notice", className: `rounded-md border px-4 py-3 text-sm flex items-start justify-between gap-3 ${isDarkTheme ? "bg-amber-950 border-amber-800 text-amber-100" : "bg-amber-50 border-amber-200 text-amber-900"}` }, /* @__PURE__ */ React.createElement("p", null, "The AI model changed from ", settingsNotice.previous_model, " to ", settingsNotice.model, ", so your custom values (", countLabel(Array.isArray(settingsNotice.cleared) ? settingsNotice.cleared.length : 0, "setting"), ") were cleared. Every setting is back on Auto."), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: dismissChatSettingsNotice, className: "text-sm font-medium ui-link whitespace-nowrap" }, "Dismiss")), !chatSettings && !chatSettingsError && /* @__PURE__ */ React.createElement("p", { className: `text-sm ${mutedTextClass}` }, "Loading chat settings..."), chatSettings && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("section", { className: sectionClass, hidden: fourActive && chatPanel !== "limits", "aria-labelledby": "chat-settings-limits-title" }, /* @__PURE__ */ React.createElement("h3", { id: "chat-settings-limits-title", className: sectionTitleClass }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-stopwatch ${sectionIconClass}`, "aria-hidden": "true" }), "Answer Limits"), /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, renderRange({
         id: "chat-setting-max-execution-time",
         name: "Time limit per answer",
         settingKey: "max_execution_time",
@@ -18954,7 +20810,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         settingKey: "discovery_freshness_days",
         minLabel: "1 day",
         maxLabel: "30 days"
-      }))), /* @__PURE__ */ React.createElement("section", { className: sectionClass, "aria-labelledby": "chat-settings-model-title" }, /* @__PURE__ */ React.createElement("h3", { id: "chat-settings-model-title", className: sectionTitleClass }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain ${sectionIconClass}`, "aria-hidden": "true" }), "AI Model"), /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-2" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-setting-max-tokens", className: fieldLabelClass }, "Max response length (tokens)"), renderModeControls("max_tokens", "Max response length")), /* @__PURE__ */ React.createElement(
+      }))), /* @__PURE__ */ React.createElement("section", { className: sectionClass, hidden: fourActive && chatPanel !== "model", "aria-labelledby": "chat-settings-model-title" }, /* @__PURE__ */ React.createElement("h3", { id: "chat-settings-model-title", className: sectionTitleClass }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain ${sectionIconClass}`, "aria-hidden": "true" }), fourActive ? "Model behavior" : "AI Model"), /* @__PURE__ */ React.createElement("div", { className: "space-y-5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-2" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-setting-max-tokens", className: fieldLabelClass }, "Max response length (tokens)"), renderModeControls("max_tokens", "Max response length")), /* @__PURE__ */ React.createElement(
         "input",
         {
           id: "chat-setting-max-tokens",
@@ -18981,7 +20837,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         parse: (value) => parseFloat(value),
         minLabel: "0.0 (focused)",
         maxLabel: "2.0 (creative)"
-      }) : /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-setting-temperature-fixed" }, /* @__PURE__ */ React.createElement("p", { className: fieldLabelClass }, "Temperature: set by the model"), /* @__PURE__ */ React.createElement("p", { className: fieldHintClass }, modelLabel, " uses a fixed temperature, so the app does not send one.")), renderRange({ id: "chat-setting-context-history", name: "Messages remembered", settingKey: "context_history" }))), /* @__PURE__ */ React.createElement("section", { className: sectionClass, "aria-labelledby": "chat-settings-extras-title" }, /* @__PURE__ */ React.createElement("h3", { id: "chat-settings-extras-title", className: sectionTitleClass }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-puzzle-piece ${sectionIconClass}`, "aria-hidden": "true" }), "Extras"), /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, renderToggle({ id: "chat-setting-splunk-augmentation", name: "Built-in Splunk Answers", description: "Answer common Splunk questions with built-in routines instead of the AI model", settingKey: "enable_splunk_augmentation" }), renderToggle({ id: "chat-setting-rag-context", name: "Search the Knowledge Base", description: "Add matching passages from your reports, imported documents, and downloaded Splunk documentation to chat answers", settingKey: "enable_rag_context" }), renderRange({
+      }) : /* @__PURE__ */ React.createElement("div", { "data-testid": "chat-setting-temperature-fixed" }, /* @__PURE__ */ React.createElement("p", { className: fieldLabelClass }, "Temperature: set by the model"), /* @__PURE__ */ React.createElement("p", { className: fieldHintClass }, modelLabel, " uses a fixed temperature, so the app does not send one.")), renderRange({ id: "chat-setting-context-history", name: "Messages remembered", settingKey: "context_history" }))), /* @__PURE__ */ React.createElement("section", { className: sectionClass, hidden: fourActive && chatPanel !== "extras", "aria-labelledby": "chat-settings-extras-title" }, /* @__PURE__ */ React.createElement("h3", { id: "chat-settings-extras-title", className: sectionTitleClass }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-puzzle-piece ${sectionIconClass}`, "aria-hidden": "true" }), fourActive ? "Evidence sources" : "Extras"), /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, renderToggle({ id: "chat-setting-splunk-augmentation", name: "Built-in Splunk Answers", description: "Answer common Splunk questions with built-in routines instead of the AI model", settingKey: "enable_splunk_augmentation" }), renderToggle({ id: "chat-setting-rag-context", name: "Search the Knowledge Base", description: "Add matching passages from your reports, imported documents, and downloaded Splunk documentation to chat answers", settingKey: "enable_rag_context" }), renderRange({
         id: "chat-setting-rag-max-chunks",
         name: "Passages per answer",
         settingKey: "rag_max_chunks",
@@ -19018,6 +20874,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           onClick: (event) => event.stopPropagation(),
           onKeyDown: (event) => handleDialogKeyDown(event, closeChatGoalLibrary)
         },
+        fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
         /* @__PURE__ */ React.createElement("div", { className: `px-6 py-4 border-b flex justify-between items-center gap-4 ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center min-w-0" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-book text-xl text-indigo-600 mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("h2", { id: "chat-goal-library-title", className: `text-xl font-semibold ${headingClass}` }, "Goal Library"), /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-0.5 ${mutedTextClass}` }, "Your goals, the questions that settle each one, and the chats saved under it."))), /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -19323,6 +21180,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           onKeyDown: (event) => handleDialogKeyDown(event, () => setIsReportFullViewOpen(false)),
           tabIndex: -1
         },
+        fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
         /* @__PURE__ */ React.createElement("div", { className: `flex items-center justify-between gap-4 px-6 py-4 border-b ${isDarkTheme ? "border-gray-800" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wider ${mutedTextClass}` }, "Full View"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-lg font-semibold ${headingClass}` }, selectedReport)), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -19357,7 +21215,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         className: fourActive && isSummaryTab ? "d4-summary" : isSummaryTab ? "fixed inset-x-0 bottom-0 z-40" : "fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto p-4",
         style: isSummaryTab ? { top: `${headerHeight}px` } : void 0
       },
-      /* @__PURE__ */ React.createElement("div", { className: isSummaryTab ? `${workspaceShellWidthClass} mx-auto h-full px-4 sm:px-6 lg:px-8 py-6` : "min-h-full w-full flex items-center justify-center" }, /* @__PURE__ */ React.createElement("div", { className: `${isSummaryTab ? `${isDarkTheme ? "bg-gray-900 text-gray-100 border border-gray-700" : "bg-white text-gray-900 border border-gray-200"} h-full rounded-2xl shadow-2xl flex flex-col overflow-hidden` : `${isDarkTheme ? "bg-gray-900 text-gray-100" : "bg-white text-gray-900"} rounded-xl shadow-2xl w-full max-w-7xl min-h-0 flex flex-col overflow-hidden`}`, style: isSummaryTab ? void 0 : windowedSummaryDialogStyle, role: "dialog", "aria-modal": isSummaryTab ? "false" : "true", "aria-labelledby": "summary-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeSummaryModal) }, /* @__PURE__ */ React.createElement("div", { className: `px-6 py-4 border-b flex justify-between items-center gap-4 ${isDarkTheme ? "border-gray-700" : "border-gray-200"} ${isSummaryTab ? "rounded-t-2xl" : "rounded-t-xl"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center min-w-0" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-file-alt text-xl text-indigo-600 mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("h2", { id: "summary-modal-title", className: `text-xl font-semibold flex flex-wrap items-center gap-2 ${headingClass}` }, "Discovery Summary", (summaryData == null ? void 0 : summaryData.from_cache) && /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${isDarkTheme ? "bg-emerald-950 border-emerald-700 text-emerald-200" : "bg-emerald-50 border-emerald-200 text-emerald-800"}` }, "Saved")), /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-0.5 ${mutedTextClass}` }, `Run of ${formatMissionDateTime(currentSessionId, "an unknown date")}`))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, isSummaryTab ? /* @__PURE__ */ React.createElement(
+      /* @__PURE__ */ React.createElement("div", { className: isSummaryTab ? `${workspaceShellWidthClass} mx-auto h-full px-4 sm:px-6 lg:px-8 py-6` : "min-h-full w-full flex items-center justify-center" }, /* @__PURE__ */ React.createElement("div", { className: `${isSummaryTab ? `${isDarkTheme ? "bg-gray-900 text-gray-100 border border-gray-700" : "bg-white text-gray-900 border border-gray-200"} h-full rounded-2xl shadow-2xl flex flex-col overflow-hidden` : `${isDarkTheme ? "bg-gray-900 text-gray-100" : "bg-white text-gray-900"} rounded-xl shadow-2xl w-full max-w-7xl min-h-0 flex flex-col overflow-hidden`}`, style: isSummaryTab ? void 0 : windowedSummaryDialogStyle, role: "dialog", "aria-modal": isSummaryTab ? "false" : "true", "aria-labelledby": "summary-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeSummaryModal) }, fourActive && !isSummaryTab && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null), /* @__PURE__ */ React.createElement("div", { className: `px-6 py-4 border-b flex justify-between items-center gap-4 ${isDarkTheme ? "border-gray-700" : "border-gray-200"} ${isSummaryTab ? "rounded-t-2xl" : "rounded-t-xl"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center min-w-0" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-file-alt text-xl text-indigo-600 mr-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("h2", { id: "summary-modal-title", className: `text-xl font-semibold flex flex-wrap items-center gap-2 ${headingClass}` }, "Discovery Summary", (summaryData == null ? void 0 : summaryData.from_cache) && /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${isDarkTheme ? "bg-emerald-950 border-emerald-700 text-emerald-200" : "bg-emerald-50 border-emerald-200 text-emerald-800"}` }, "Saved")), /* @__PURE__ */ React.createElement("p", { className: `text-sm mt-0.5 ${mutedTextClass}` }, `Run of ${formatMissionDateTime(currentSessionId, "an unknown date")}`))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, isSummaryTab ? /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -19428,7 +21286,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-code mr-2", "aria-hidden": "true" }),
         "SPL Queries ",
-        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Da = summaryData.spl_queries) == null ? void 0 : _Da.length) || 0, ")")
+        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Ia = summaryData.spl_queries) == null ? void 0 : _Ia.length) || 0, ")")
       ), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -19443,7 +21301,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-tasks mr-2", "aria-hidden": "true" }),
         "Admin Tasks ",
-        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Ea = summaryData.admin_tasks) == null ? void 0 : _Ea.length) || 0, ")")
+        /* @__PURE__ */ React.createElement("span", { className: "ml-1" }, "(", ((_Ja = summaryData.admin_tasks) == null ? void 0 : _Ja.length) || 0, ")")
       ))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 overflow-y-auto p-6" }, isLoadingSummary ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center h-full" }, /* @__PURE__ */ React.createElement("div", { className: "text-center max-w-md" }, /* @__PURE__ */ React.createElement("div", { className: "relative mb-8" }, /* @__PURE__ */ React.createElement("div", { className: `inline-block animate-spin rounded-full h-20 w-20 border-4 ${isDarkTheme ? "border-indigo-900 border-t-indigo-400" : "border-indigo-200 border-t-indigo-600"}` }), /* @__PURE__ */ React.createElement("i", { className: `fas fa-brain absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-3xl animate-pulse ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}` })), /* @__PURE__ */ React.createElement("h3", { className: `text-xl font-semibold mb-4 ${headingClass}` }, "Building Your Summary"), /* @__PURE__ */ React.createElement("div", { className: `space-y-3 text-left rounded-lg shadow-sm border p-4 mb-4 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(1) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(1) ? "bg-green-600" : isSummaryStepActive(1) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(1) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(1) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(1) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-300" : "text-gray-700" }, "Loading discovery reports...")), /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(2) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(2) ? "bg-green-600" : isSummaryStepActive(2) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(2) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(2) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(2) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-400" : "text-gray-500" }, "Generating SPL queries...")), /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(3) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(3) ? "bg-green-600" : isSummaryStepActive(3) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(3) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(3) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(3) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-400" : "text-gray-500" }, "Building executive summary...")), /* @__PURE__ */ React.createElement("div", { className: `flex items-center text-sm ${isSummaryStepActive(4) ? "animate-pulse" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-3 ${isSummaryStepDone(4) ? "bg-green-600" : isSummaryStepActive(4) ? "bg-indigo-500" : isDarkTheme ? "border-2 border-gray-600" : "border-2 border-gray-300"}` }, isSummaryStepDone(4) ? /* @__PURE__ */ React.createElement("i", { className: "fas fa-check text-white text-xs" }) : isSummaryStepActive(4) ? /* @__PURE__ */ React.createElement("div", { className: "w-2 h-2 bg-white rounded-full animate-ping" }) : null), /* @__PURE__ */ React.createElement("span", { className: isSummaryStepActive(4) ? isDarkTheme ? "text-gray-100 font-medium" : "text-gray-700 font-medium" : isDarkTheme ? "text-gray-400" : "text-gray-500" }, "Creating admin tasks..."))), /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-medium ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, summaryProgress.message), /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold ${isDarkTheme ? "text-indigo-300" : "text-indigo-700"}` }, summaryProgress.progress, "%")), /* @__PURE__ */ React.createElement("div", { className: `w-full rounded-full h-2 ${isDarkTheme ? "bg-gray-700" : "bg-gray-200"}` }, /* @__PURE__ */ React.createElement(
         "div",
         {
@@ -19459,7 +21317,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           className: `flex-shrink-0 rounded-md px-3 py-1.5 text-sm font-medium bg-red-600 text-white hover:bg-red-700 ${isAbortingSummary ? "cursor-wait" : ""}`
         },
         isAbortingSummary ? "Stopping..." : "Stop Summary"
-      ))))) : summaryData ? /* @__PURE__ */ React.createElement("div", null, renderIncognitoNote(summaryData.incognito, { testId: "summary-incognito-note", className: "mb-4" }), summaryData.knowledge_base_warning && /* @__PURE__ */ React.createElement("div", { role: "status", className: `mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-800 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, summaryData.knowledge_base_warning), activeTab === "summary" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-summary", role: "tabpanel", "aria-labelledby": "summary-tab-summary", className: "space-y-6" }, renderExecutiveControlSummary(), summaryInfographicCapability.available && /* @__PURE__ */ React.createElement("div", { className: "flex justify-center pb-2" }, /* @__PURE__ */ React.createElement(
+      ))))) : summaryData ? /* @__PURE__ */ React.createElement("div", null, renderIncognitoNote(summaryData.incognito, { testId: "summary-incognito-note", className: "mb-4" }), summaryData.knowledge_base_warning && /* @__PURE__ */ React.createElement("div", { role: "status", className: `mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-800 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, summaryData.knowledge_base_warning), fourActive && runProducts(currentSessionId, "Summary"), fourActive && activeTab === "summary" && Array.isArray((summaryData == null ? void 0 : summaryData.summary_records) || (summaryData == null ? void 0 : summaryData.evidence_brief)) && /* @__PURE__ */ React.createElement("details", { className: "d4-run-products" }, /* @__PURE__ */ React.createElement("summary", null, "Check the evidence used for this interpretation"), (summaryData.summary_records || summaryData.evidence_brief).map((row, i) => /* @__PURE__ */ React.createElement("p", { key: i }, /* @__PURE__ */ React.createElement("strong", null, row.title), " · ", row.text))), activeTab === "summary" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-summary", role: "tabpanel", "aria-labelledby": "summary-tab-summary", className: "space-y-6" }, renderExecutiveControlSummary(), summaryInfographicCapability.available && /* @__PURE__ */ React.createElement("div", { className: "flex justify-center pb-2" }, /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -19469,7 +21327,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           className: `text-xs tracking-[0.35em] lowercase focus:outline-none ${isDarkTheme ? "text-gray-900" : "text-white"} ${isGeneratingSummaryInfographic ? "cursor-wait" : "cursor-pointer"}`
         },
         "magic"
-      ))), activeTab === "context" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-context", role: "tabpanel", "aria-labelledby": "summary-tab-context", className: "space-y-6" }, !hasContextExplorer ? /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-6 ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-300" : "bg-white border-gray-200 text-gray-700"}` }, "This summary has no environment details for this run.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("h3", { className: `text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Context Explorer"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "The indexes, sourcetypes, and hosts this run found. Use them to start a chat, find related searches, or follow up on risks.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ga = (_Fa = contextOverview.readiness_score) != null ? _Fa : readinessScore) != null ? _Ga : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Out of 100")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ha = contextOverview.total_indexes) != null ? _Ha : contextIndexAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Sourcetypes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ia = contextOverview.total_sourcetypes) != null ? _Ia : contextSourcetypeAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Hosts"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ja = contextOverview.total_hosts) != null ? _Ja : contextHostAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, contextOverview.data_volume_24h ? `${contextOverview.data_volume_24h} in 24 hours` : "Found by discovery"))))), /* @__PURE__ */ React.createElement("div", { className: "p-6 space-y-6" }, contextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-indigo-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Patterns"))), /* @__PURE__ */ React.createElement("div", { className: `inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${summaryInsetClass} ${headingClass}` }, countLabel(contextPatterns.length, "pattern"))), leadContextPattern && /* @__PURE__ */ React.createElement("div", { className: `mt-4 grid gap-4 ${supportingContextPatterns.length > 0 ? "xl:grid-cols-[minmax(0,1.15fr),minmax(0,0.85fr)]" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-5 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Lead pattern"), /* @__PURE__ */ React.createElement("div", { className: `mt-3 text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, leadContextPattern.title || "Pattern 1"), leadContextPattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, leadContextPattern.description), leadContextPattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryCardClass} ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Signal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-sm leading-6 break-words" }, leadContextPattern.signal))), supportingContextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, supportingContextPatterns.map((pattern, idx) => /* @__PURE__ */ React.createElement("div", { key: `context-pattern-${idx + 1}`, className: `rounded-lg border px-4 py-4 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-900 text-indigo-100" : "bg-indigo-100 text-indigo-700"}` }, idx + 2), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, pattern.title || `Pattern ${idx + 2}`), pattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs leading-5 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, pattern.description), pattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs leading-5 ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, "Signal:"), " ", pattern.signal))))))), hiddenContextPatternCount > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-4 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Showing the top ", visibleContextPatterns.length, " of ", contextPatterns.length, " patterns.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 xl:grid-cols-3" }, [
+      ))), activeTab === "context" && /* @__PURE__ */ React.createElement("div", { id: "summary-tabpanel-context", role: "tabpanel", "aria-labelledby": "summary-tab-context", className: "space-y-6" }, !hasContextExplorer ? /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-6 ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-300" : "bg-white border-gray-200 text-gray-700"}` }, "This summary has no environment details for this run.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border overflow-hidden shadow-sm ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 md:p-7 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "xl:max-w-3xl" }, /* @__PURE__ */ React.createElement("h3", { className: `text-2xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Context Explorer"), /* @__PURE__ */ React.createElement("p", { className: `mt-3 max-w-3xl text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "The indexes, sourcetypes, and hosts this run found. Use them to start a chat, find related searches, or follow up on risks.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 xl:w-[440px]" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Readiness"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_La = (_Ka = contextOverview.readiness_score) != null ? _Ka : readinessScore) != null ? _La : "N/A"), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Out of 100")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Indexes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Ma = contextOverview.total_indexes) != null ? _Ma : contextIndexAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Sourcetypes"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Na = contextOverview.total_sourcetypes) != null ? _Na : contextSourcetypeAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Found by discovery")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-4 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs uppercase tracking-wide ${summaryLabelClass}` }, "Hosts"), /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-3xl font-bold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (_Oa = contextOverview.total_hosts) != null ? _Oa : contextHostAnchors.length), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, contextOverview.data_volume_24h ? `${contextOverview.data_volume_24h} in 24 hours` : "Found by discovery"))))), /* @__PURE__ */ React.createElement("div", { className: "p-6 space-y-6" }, contextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-5 ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-project-diagram text-indigo-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("h4", { className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Patterns"))), /* @__PURE__ */ React.createElement("div", { className: `inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${summaryInsetClass} ${headingClass}` }, countLabel(contextPatterns.length, "pattern"))), leadContextPattern && /* @__PURE__ */ React.createElement("div", { className: `mt-4 grid gap-4 ${supportingContextPatterns.length > 0 ? "xl:grid-cols-[minmax(0,1.15fr),minmax(0,0.85fr)]" : ""}` }, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-5 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Lead pattern"), /* @__PURE__ */ React.createElement("div", { className: `mt-3 text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, leadContextPattern.title || "Pattern 1"), leadContextPattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-3 text-sm leading-6 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, leadContextPattern.description), leadContextPattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border px-4 py-3 ${summaryCardClass} ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold uppercase tracking-wider ${summaryLabelClass}` }, "Signal"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-sm leading-6 break-words" }, leadContextPattern.signal))), supportingContextPatterns.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, supportingContextPatterns.map((pattern, idx) => /* @__PURE__ */ React.createElement("div", { key: `context-pattern-${idx + 1}`, className: `rounded-lg border px-4 py-4 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-3" }, /* @__PURE__ */ React.createElement("span", { className: `mt-0.5 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? "bg-indigo-900 text-indigo-100" : "bg-indigo-100 text-indigo-700"}` }, idx + 2), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: `text-sm font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, pattern.title || `Pattern ${idx + 2}`), pattern.description && /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-xs leading-5 ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, pattern.description), pattern.signal && /* @__PURE__ */ React.createElement("div", { className: `mt-2 text-xs leading-5 ${summaryLabelClass}` }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, "Signal:"), " ", pattern.signal))))))), hiddenContextPatternCount > 0 && /* @__PURE__ */ React.createElement("div", { className: `mt-4 text-xs ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "Showing the top ", visibleContextPatterns.length, " of ", contextPatterns.length, " patterns.")), /* @__PURE__ */ React.createElement("div", { className: "grid gap-6 xl:grid-cols-3" }, [
         {
           key: "index",
           title: "Indexes",
@@ -19736,8 +21594,8 @@ ${querySpl}`,
             return /* @__PURE__ */ React.createElement("div", { className: `mt-4 rounded-lg border p-4 fade-in ${summaryCardClass}` }, /* @__PURE__ */ React.createElement("h6", { className: `text-sm font-semibold mb-3 flex items-center ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-wrench mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "Suggested Fix"), renderIncognitoNote(remediation.incognito, { testId: "remediation-incognito-note", className: "mb-3" }), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-3 mb-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold mb-1 flex items-center ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "Likely Cause"), /* @__PURE__ */ React.createElement("p", { className: `text-xs leading-5 ${isDarkTheme ? "text-gray-200" : "text-gray-800"}` }, remediation.root_cause)), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-3 mb-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold mb-2 flex items-center ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "Steps"), /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, (_a2 = remediation.remediation_steps) == null ? void 0 : _a2.map((step, sIdx) => /* @__PURE__ */ React.createElement("div", { key: sIdx, className: `border-l-2 pl-3 ${isDarkTheme ? "border-indigo-500" : "border-indigo-300"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-medium leading-5 ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, step.number, ". ", step.action), step.risk && /* @__PURE__ */ React.createElement("span", { className: `${taskStatusPillClass} self-start ${step.risk === "low" ? isDarkTheme ? "bg-green-950 text-green-200 border-green-800" : "bg-green-50 text-green-800 border-green-200" : step.risk === "medium" ? isDarkTheme ? "bg-amber-950 text-amber-200 border-amber-800" : "bg-amber-50 text-amber-800 border-amber-200" : isDarkTheme ? "bg-red-950 text-red-200 border-red-800" : "bg-red-50 text-red-800 border-red-200"}` }, formatSummaryLevel(step.risk), " risk")), step.explanation && /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-xs leading-5 ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, step.explanation), step.spl && /* @__PURE__ */ React.createElement("pre", { className: `mt-2 max-h-40 overflow-auto rounded-md border p-2 text-xs font-mono ${summaryCodeClass}` }, step.spl))))), (remediation.estimated_time || remediation.success_probability) && /* @__PURE__ */ React.createElement("dl", { className: "grid gap-2 text-xs sm:grid-cols-2" }, remediation.estimated_time && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("dt", { className: summaryLabelClass }, "Estimated time"), /* @__PURE__ */ React.createElement("dd", { className: `mt-1 font-medium ${headingClass}` }, remediation.estimated_time)), remediation.success_probability && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("dt", { className: summaryLabelClass }, "Chance of success"), /* @__PURE__ */ React.createElement("dd", { className: `mt-1 font-medium ${remediation.success_probability === "high" ? isDarkTheme ? "text-green-300" : "text-green-700" : remediation.success_probability === "medium" ? isDarkTheme ? "text-amber-300" : "text-amber-800" : isDarkTheme ? "text-red-300" : "text-red-700"}` }, formatSummaryLevel(remediation.success_probability)))), remediation.preventive_measures && remediation.preventive_measures.length > 0 && /* @__PURE__ */ React.createElement("details", { className: `mt-3 rounded-lg border p-3 ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("summary", { className: `text-xs font-semibold cursor-pointer ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "How to Prevent It"), /* @__PURE__ */ React.createElement("ul", { className: "mt-2 space-y-1" }, remediation.preventive_measures.map((measure, mIdx) => /* @__PURE__ */ React.createElement("li", { key: mIdx, className: `text-xs flex items-start leading-5 ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-check-circle mr-2 mt-1 ${isDarkTheme ? "text-green-300" : "text-green-700"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, measure))))));
           })(), showHistory === taskIndex && (() => {
             var _a2, _b2, _c2;
-            const history = verificationHistory[`${currentSessionId}_task${taskIndex}`];
-            if (!history) {
+            const history2 = verificationHistory[`${currentSessionId}_task${taskIndex}`];
+            if (!history2) {
               return /* @__PURE__ */ React.createElement("div", { className: `mt-4 text-xs ${summaryLabelClass}` }, "Loading history...");
             }
             return /* @__PURE__ */ React.createElement("div", { className: `${taskNestedSurfaceClass} mt-4 p-4 fade-in` }, /* @__PURE__ */ React.createElement("div", { className: "mb-3 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("h6", { className: `text-sm font-semibold flex items-center ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-history mr-2", "aria-hidden": "true" }), "Verification History"), /* @__PURE__ */ React.createElement(
@@ -19750,19 +21608,56 @@ ${querySpl}`,
               },
               /* @__PURE__ */ React.createElement("i", { className: "fas fa-times", "aria-hidden": "true" })
             )), /* @__PURE__ */ React.createElement("dl", { className: "grid gap-2 mb-3 grid-cols-2 lg:grid-cols-4" }, [
-              { key: "attempts", label: "Attempts", value: (_a2 = history.total_attempts) != null ? _a2 : 0 },
-              { key: "passed", label: "Passed", value: (_b2 = history.successful_attempts) != null ? _b2 : 0 },
-              { key: "rate", label: "Pass rate", value: `${Math.round((history.success_rate || 0) * 100)}%` },
+              { key: "attempts", label: "Attempts", value: (_a2 = history2.total_attempts) != null ? _a2 : 0 },
+              { key: "passed", label: "Passed", value: (_b2 = history2.successful_attempts) != null ? _b2 : 0 },
+              { key: "rate", label: "Pass rate", value: `${Math.round((history2.success_rate || 0) * 100)}%` },
               {
                 key: "trend",
                 label: "Trend",
-                value: history.improvement_trend === "improving" ? "Improving" : history.improvement_trend === "stable" ? "Stable" : history.improvement_trend ? "Declining" : "Not enough data"
+                value: history2.improvement_trend === "improving" ? "Improving" : history2.improvement_trend === "stable" ? "Stable" : history2.improvement_trend ? "Declining" : "Not enough data"
               }
-            ].map((stat) => /* @__PURE__ */ React.createElement("div", { key: stat.key, className: `flex flex-col-reverse rounded-lg border p-3 text-center ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("dt", { className: `text-xs ${summaryLabelClass}` }, stat.label), /* @__PURE__ */ React.createElement("dd", { className: `text-base font-semibold ${headingClass}` }, stat.value)))), history.time_to_success && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-2 mb-3 text-xs ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-clock mr-1", "aria-hidden": "true" }), "Time to success: ", /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, history.time_to_success)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-64 overflow-y-auto pr-1" }, (_c2 = history.verifications) == null ? void 0 : _c2.map((ver, vIdx) => /* @__PURE__ */ React.createElement("div", { key: vIdx, className: `rounded-lg p-3 border-l-4 ${ver.status === "success" ? isDarkTheme ? "bg-green-950/30 border-green-500" : "bg-green-50 border-green-500" : ver.status === "partial" ? isDarkTheme ? "bg-amber-950/30 border-amber-500" : "bg-amber-50 border-amber-500" : isDarkTheme ? "bg-red-950/30 border-red-500" : "bg-red-50 border-red-500"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold ${ver.status === "success" ? isDarkTheme ? "text-green-300" : "text-green-800" : ver.status === "partial" ? isDarkTheme ? "text-amber-300" : "text-amber-800" : isDarkTheme ? "text-red-300" : "text-red-800"}` }, "Attempt ", vIdx + 1, ": ", getVerificationStatusLabel(ver.status)), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${summaryLabelClass}` }, formatMissionDateTime(ver.timestamp))), /* @__PURE__ */ React.createElement("p", { className: `text-xs leading-5 ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, ver.message)))));
+            ].map((stat) => /* @__PURE__ */ React.createElement("div", { key: stat.key, className: `flex flex-col-reverse rounded-lg border p-3 text-center ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("dt", { className: `text-xs ${summaryLabelClass}` }, stat.label), /* @__PURE__ */ React.createElement("dd", { className: `text-base font-semibold ${headingClass}` }, stat.value)))), history2.time_to_success && /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border p-2 mb-3 text-xs ${summaryInsetClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-clock mr-1", "aria-hidden": "true" }), "Time to success: ", /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, history2.time_to_success)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 max-h-64 overflow-y-auto pr-1" }, (_c2 = history2.verifications) == null ? void 0 : _c2.map((ver, vIdx) => /* @__PURE__ */ React.createElement("div", { key: vIdx, className: `rounded-lg p-3 border-l-4 ${ver.status === "success" ? isDarkTheme ? "bg-green-950/30 border-green-500" : "bg-green-50 border-green-500" : ver.status === "partial" ? isDarkTheme ? "bg-amber-950/30 border-amber-500" : "bg-amber-50 border-amber-500" : isDarkTheme ? "bg-red-950/30 border-red-500" : "bg-red-50 border-red-500"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-1" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-semibold ${ver.status === "success" ? isDarkTheme ? "text-green-300" : "text-green-800" : ver.status === "partial" ? isDarkTheme ? "text-amber-300" : "text-amber-800" : isDarkTheme ? "text-red-300" : "text-red-800"}` }, "Attempt ", vIdx + 1, ": ", getVerificationStatusLabel(ver.status)), /* @__PURE__ */ React.createElement("span", { className: `text-xs ${summaryLabelClass}` }, formatMissionDateTime(ver.timestamp))), /* @__PURE__ */ React.createElement("p", { className: `text-xs leading-5 ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, ver.message)))));
           })());
         })()), task.rollback && /* @__PURE__ */ React.createElement("div", { className: taskSurfaceClass }, /* @__PURE__ */ React.createElement("h5", { className: `font-semibold mb-1 flex items-center text-sm ${headingClass}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-undo mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "How to Undo"), /* @__PURE__ */ React.createElement("p", { className: `text-sm leading-6 ${mutedTextClass}` }, task.rollback)))))));
       }) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border border-dashed p-6 text-center ${isDarkTheme ? "border-gray-700 bg-gray-900 text-gray-300" : "border-gray-300 bg-gray-50 text-gray-600"}` }, /* @__PURE__ */ React.createElement("p", { className: `text-sm font-semibold ${headingClass}` }, "No tasks match this filter."), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2" }, "Choose another filter to see more tasks.")))) : /* @__PURE__ */ React.createElement("div", { className: `rounded-lg border border-dashed p-8 text-center ${isDarkTheme ? "border-gray-700 bg-gray-900 text-gray-300" : "border-gray-300 bg-gray-50 text-gray-600"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-tasks text-2xl mb-3 ${summaryLabelClass}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-sm font-semibold ${headingClass}` }, "No admin tasks for this run."), /* @__PURE__ */ React.createElement("p", { className: "mt-2 text-sm" }, "This summary did not include recommended tasks. Ask in Chat for next steps.")))) : /* @__PURE__ */ React.createElement("div", { className: `text-center py-12 ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-exclamation-circle text-3xl mb-3", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", null, "No summary is available for this run.")))))
-    )), isSettingsOpen && config && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50", onClick: closeSettings }, /* @__PURE__ */ React.createElement("div", { className: `settings-modal-shell rounded-xl shadow-2xl w-full max-w-5xl h-5/6 flex flex-col ${isDarkTheme ? "bg-gray-800" : "bg-white"}`, onClick: (e) => e.stopPropagation(), role: "dialog", "aria-modal": "true", "aria-labelledby": "settings-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeSettings) }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b flex justify-between items-center ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-cog text-2xl text-indigo-600 mr-3" }), /* @__PURE__ */ React.createElement("h2", { id: "settings-modal-title", className: `text-xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Settings")), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: closeSettings, className: `${isDarkTheme ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`, "aria-label": "Close settings" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-times text-xl" }))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-6 space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "grid gap-2 grid-cols-2 sm:grid-cols-3 md:grid-cols-5" }, SETTINGS_MODAL_TABS.map((tab) => {
+    )), isSettingsOpen && (personalSettings || config) && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50", onClick: closeSettings }, /* @__PURE__ */ React.createElement("div", { className: `settings-modal-shell ${personalSettings ? "d4-personal" : ""} rounded-xl shadow-2xl w-full max-w-5xl h-5/6 flex flex-col ${isDarkTheme ? "bg-gray-800" : "bg-white"}`, onClick: (e) => e.stopPropagation(), role: "dialog", "aria-modal": "true", "aria-labelledby": "settings-modal-title", onKeyDown: (event) => handleDialogKeyDown(event, closeSettings) }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b flex justify-between items-center ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, fourActive ? /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "gear", size: 25 }) : /* @__PURE__ */ React.createElement("i", { className: "fas fa-cog text-2xl text-indigo-600 mr-3" }), /* @__PURE__ */ React.createElement("h2", { id: "settings-modal-title", className: `text-xl font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, "Settings")), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: closeSettings, className: `${isDarkTheme ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`, "aria-label": "Close settings" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-times text-xl" }))), /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-settings-body" : "flex-1 overflow-y-auto p-6 space-y-6" }, fourActive && leaveAccount && /* @__PURE__ */ React.createElement(
+      DiscoveryFour.ConfirmAction,
+      {
+        title: "Discard account edits?",
+        description: "This clears all draft fields, including the password.",
+        confirm: "Discard edits",
+        destructive: true,
+        onCancel: () => setLeaveAccount(""),
+        onConfirm: () => {
+          setLeaveAccount("");
+          if (leaveAccount === "close") closeSettings(true);
+          else setActiveSettingsTab(leaveAccount);
+        }
+      }
+    ), fourActive && forgetScope && forgetScope.workspaceKey === workspaceKey && /* @__PURE__ */ React.createElement(
+      DiscoveryFour.ConfirmAction,
+      {
+        title: "Forget memory for " + (((_Pa = environmentMemory == null ? void 0 : environmentMemory.scope) == null ? void 0 : _Pa.scope_label) || workspaceLabel) + "?",
+        description: "This deletes learned names and the change log immediately. Existing discovery reports remain. Learning resumes with the next run, check or chat search.",
+        destructive: true,
+        confirm: "Forget memory",
+        onCancel: () => confirmForget(null),
+        onConfirm: () => {
+          confirmForget(null);
+          clearEnvironmentMemory(forgetScope.workspaceKey);
+        }
+      }
+    ), personalSettings ? null : fourActive ? /* @__PURE__ */ React.createElement(
+      DiscoveryFour.PreferencesMenu,
+      {
+        tabs: SETTINGS_MODAL_TABS,
+        active: activeSettingsTab,
+        select: (tab) => {
+          if (editingAccount.current && tab !== activeSettingsTab) setLeaveAccount(tab);
+          else setActiveSettingsTab(tab);
+        }
+      }
+    ) : /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-2 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "grid gap-2 grid-cols-2 sm:grid-cols-3 md:grid-cols-5" }, SETTINGS_MODAL_TABS.map((tab) => {
       const isActive = activeSettingsTab === tab.id;
       return /* @__PURE__ */ React.createElement(
         "button",
@@ -19777,650 +21672,684 @@ ${querySpl}`,
         /* @__PURE__ */ React.createElement("i", { className: `fas ${tab.icon}`, "aria-hidden": "true" }),
         /* @__PURE__ */ React.createElement("span", null, tab.label)
       );
-    }))), renderServerCodeBanner(), renderSecurityAccessSettings(), renderSettingsTroubleshooter(), activeSettingsTab === "appearance" && /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-appearance-panel", className: "space-y-6" }, /* @__PURE__ */ React.createElement("section", { className: `rounded-lg border p-6 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`, "aria-labelledby": "settings-appearance-heading" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-2" }, /* @__PURE__ */ React.createElement("h3", { id: "settings-appearance-heading", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-adjust mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "Theme"), themePreference === "system" && /* @__PURE__ */ React.createElement("span", { "data-testid": "settings-theme-resolved", className: `text-xs ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "Showing ", resolvedTheme === "dark" ? "Dark" : "Light", " to match your computer")), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "Changes apply right away and are saved for this browser. System follows your computer's light or dark setting. Neo is a dark green-on-black theme."), /* @__PURE__ */ React.createElement("div", { className: `dt4sms-appearance-theme-group mt-4 inline-flex rounded-lg border overflow-hidden ${isDarkTheme ? "border-gray-600" : "border-gray-300"}`, role: "group", "aria-labelledby": "settings-appearance-heading" }, THEME_PREFERENCE_OPTIONS.map((option, index) => {
-      const isSelected = themePreference === option.value;
-      return /* @__PURE__ */ React.createElement(
+    }))), /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: fourActive ? "d4-settings-pane space-y-6" : "space-y-6",
+        ref: settingsPane,
+        onChangeCapture: () => setReviewSettings(false)
+      },
+      fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
+      !personalSettings && renderServerCodeBanner(),
+      !personalSettings && renderSecurityAccessSettings(),
+      !personalSettings && renderSettingsTroubleshooter(),
+      fourActive && !personalSettings && activeSettingsTab === "packages" && /* @__PURE__ */ React.createElement(DiscoveryFour.PackageList, { key: workspaceKey, request: fetch2 }),
+      personalSettings && /* @__PURE__ */ React.createElement("p", { className: "d4-personal-note" }, "Appearance applies to this browser. Your administrator manages connections and access."),
+      activeSettingsTab === "appearance" && /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-appearance-panel", className: "space-y-6" }, /* @__PURE__ */ React.createElement("section", { className: `rounded-lg border p-6 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`, "aria-labelledby": "settings-appearance-heading" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-2" }, /* @__PURE__ */ React.createElement("h3", { id: "settings-appearance-heading", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-adjust mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "Theme"), themePreference === "system" && /* @__PURE__ */ React.createElement("span", { "data-testid": "settings-theme-resolved", className: `text-xs ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "Showing ", resolvedTheme === "dark" ? "Dark" : "Light", " to match your computer")), /* @__PURE__ */ React.createElement("p", { className: `text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "Changes apply right away and are saved for this browser. System follows your computer's light or dark setting. Neo is a dark green-on-black theme."), /* @__PURE__ */ React.createElement("div", { className: `dt4sms-appearance-theme-group mt-4 inline-flex rounded-lg border overflow-hidden ${isDarkTheme ? "border-gray-600" : "border-gray-300"}`, role: "group", "aria-labelledby": "settings-appearance-heading" }, THEME_PREFERENCE_OPTIONS.map((option, index) => {
+        const isSelected = themePreference === option.value;
+        if (fourActive) return /* @__PURE__ */ React.createElement(DiscoveryFour.ThemeChoice, { key: option.value, ...option, selected: isSelected, onPick: applyThemePreference });
+        return /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            key: option.value,
+            type: "button",
+            "data-testid": `settings-theme-option-${option.value}`,
+            onClick: () => applyThemePreference(option.value),
+            className: `px-4 py-2 text-sm font-medium ${index > 0 ? "border-l" : ""} ${isSelected ? "bg-indigo-600 text-white border-indigo-500" : isDarkTheme ? "bg-gray-800 text-gray-200 hover:bg-gray-700 border-gray-600" : "bg-white text-gray-700 hover:bg-gray-100 border-gray-300"}`,
+            "aria-pressed": isSelected
+          },
+          option.label
+        );
+      }))), fourActive && /* @__PURE__ */ React.createElement("section", { className: "d4-compat" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", null, "Classic interface"), /* @__PURE__ */ React.createElement("p", null, "Return to the 3.9 layout for this session.")), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => {
+        closeSettings();
+        setIsChatOpen(false);
+        setClassicView(true);
+        setWorkspaceTab("mission");
+      } }, "Open classic · 3.9 ", /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "right" }))), /* @__PURE__ */ React.createElement("section", { className: `rounded-lg border p-6 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`, "aria-labelledby": "settings-welcome-heading" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { id: "settings-welcome-heading", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-door-open mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "Welcome Screen"), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "The introduction opens automatically when Splunk MCP still needs setup.")), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium border ${hasDismissedWelcomeSplash ? isDarkTheme ? "bg-gray-950 border-emerald-800 text-emerald-200" : "bg-emerald-50 border-emerald-200 text-emerald-800" : isDarkTheme ? "bg-gray-900 border-amber-800 text-amber-200" : "bg-amber-50 border-amber-200 text-amber-800"}` }, hasDismissedWelcomeSplash ? "Hidden in this browser" : welcomePreference === "next" || needsConnectionSetup(connectionInfo) ? "Shows next time" : "Skipped for this connection")), /* @__PURE__ */ React.createElement("div", { className: "mt-4 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement(
         "button",
         {
-          key: option.value,
           type: "button",
-          "data-testid": `settings-theme-option-${option.value}`,
-          onClick: () => applyThemePreference(option.value),
-          className: `px-4 py-2 text-sm font-medium ${index > 0 ? "border-l" : ""} ${isSelected ? "bg-indigo-600 text-white border-indigo-500" : isDarkTheme ? "bg-gray-800 text-gray-200 hover:bg-gray-700 border-gray-600" : "bg-white text-gray-700 hover:bg-gray-100 border-gray-300"}`,
-          "aria-pressed": isSelected
+          "data-testid": "settings-preview-welcome-splash",
+          onClick: previewWelcomeSplash,
+          className: `rounded-lg px-3 py-2 text-sm font-medium ${isDarkTheme ? "bg-gray-900 text-gray-100 border border-gray-600 hover:bg-gray-700" : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"}`
         },
-        option.label
-      );
-    }))), /* @__PURE__ */ React.createElement("section", { className: `rounded-lg border p-6 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`, "aria-labelledby": "settings-welcome-heading" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { id: "settings-welcome-heading", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-door-open mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "Welcome Screen"), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "The introduction opens automatically when Splunk MCP still needs setup.")), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium border ${hasDismissedWelcomeSplash ? isDarkTheme ? "bg-gray-950 border-emerald-800 text-emerald-200" : "bg-emerald-50 border-emerald-200 text-emerald-800" : isDarkTheme ? "bg-gray-900 border-amber-800 text-amber-200" : "bg-amber-50 border-amber-200 text-amber-800"}` }, hasDismissedWelcomeSplash ? "Hidden in this browser" : welcomePreference === "next" || needsConnectionSetup(connectionInfo) ? "Shows next time" : "Skipped for this connection")), /* @__PURE__ */ React.createElement("div", { className: "mt-4 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        "data-testid": "settings-preview-welcome-splash",
-        onClick: previewWelcomeSplash,
-        className: `rounded-lg px-3 py-2 text-sm font-medium ${isDarkTheme ? "bg-gray-900 text-gray-100 border border-gray-600 hover:bg-gray-700" : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-eye mr-2", "aria-hidden": "true" }),
-      "Show Welcome Screen"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        "data-testid": "settings-reset-welcome-splash",
-        onClick: resetWelcomeSplashPreference,
-        className: `rounded-lg px-3 py-2 text-sm font-medium ${isDarkTheme ? "bg-indigo-950 text-indigo-100 border border-indigo-800 hover:bg-indigo-900" : "bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100"}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-rotate-left mr-2", "aria-hidden": "true" }),
-      "Show Again Next Time"
-    )))), /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-connections-panel", className: "space-y-6", hidden: activeSettingsTab !== "connections" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-server mr-2 text-indigo-600", "aria-hidden": "true" }), "MCP Servers"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, authAccountsEnabled ? "Load switches your account to the selected server immediately." : "Load switches Discovery to the selected server immediately.")), effectiveMcpName && /* @__PURE__ */ React.createElement("div", { className: "mb-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-r-lg p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-check-circle text-emerald-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold text-gray-900" }, authAccountsEnabled ? "Connection in use for your account" : "Connection in use"), /* @__PURE__ */ React.createElement("p", { "data-testid": "settings-effective-mcp", className: "text-base font-bold text-gray-800" }, effectiveMcpName), headerMcpHost && /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-600" }, headerMcpHost))), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setLoadedMCPConfigName(null);
-          setShowMCPConfigForm(false);
-        },
-        className: "text-emerald-700 hover:text-emerald-900 text-sm font-medium",
-        title: "Clear and close editor"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-times-circle mr-1", "aria-hidden": "true" }),
-      "Close"
-    ))), !showMCPConfigForm && /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setShowMCPConfigForm(true);
-          setLoadedMCPConfigName(null);
-          setMCPTokenPlaceholder("Enter token");
-        },
-        className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
-      "Add MCP Server"
-    )), /* @__PURE__ */ React.createElement("div", { id: "mcp-configs-list", className: "space-y-2 max-h-96 overflow-y-auto" }, mcpProfilesStatus === "loading" && /* @__PURE__ */ React.createElement("p", { className: "py-4 text-center text-sm text-gray-500" }, "Loading configurations…"), mcpProfilesStatus === "error" && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "py-4 text-center text-sm text-red-700" }, "Could not load saved MCP servers."), mcpProfilesStatus === "ready" && !orderedMCPConfigs.length && /* @__PURE__ */ React.createElement("p", { className: "py-4 text-center text-sm text-gray-500" }, "No MCP servers saved yet."), orderedMCPConfigs.map((profile) => {
-      const active = profile.name === effectiveMcpName;
-      const profileButton = "rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60";
-      return /* @__PURE__ */ React.createElement("div", { key: profile.name, "data-mcp-card": profile.name, className: `rounded-lg border p-4 ${active ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h5", { className: "break-words font-semibold text-gray-900" }, profile.name), active && /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-profile", className: "rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800" }, "Active"), !profile.token && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-amber-800" }, "No token")), profile.description && /* @__PURE__ */ React.createElement("p", { className: "break-words text-sm text-gray-600" }, profile.description), /* @__PURE__ */ React.createElement("p", { className: "break-all text-sm text-gray-600" }, profile.url), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, profile.verify_ssl ? "Verifies TLS certificates" : "TLS certificate verification off")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => testMCPConfig(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700` }, "Test"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => loadMCPConfigIntoSettings(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700`, title: "Use this saved MCP connection" }, switchingMCPProfile === profile.name ? "Switching…" : "Load"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => deleteMCPConfig(profile.name), className: `${profileButton} bg-red-600 hover:bg-red-700` }, "Delete"))), isCapabilityAdmin && /* @__PURE__ */ React.createElement(McpCapabilityCheck, { formatMissionDateTime, profile, request: fetch2, dark: isDarkTheme }), isCapabilityAdmin && !active && effectiveMcpName && /* @__PURE__ */ React.createElement(
-        SkillComparison,
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-eye mr-2", "aria-hidden": "true" }),
+        "Show Welcome Screen"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
         {
-          key: effectiveMcpName + ":" + profile.name,
-          current: effectiveMcpName,
-          profile: profile.name,
-          request: fetch2,
-          dark: isDarkTheme
-        }
-      ));
-    })))), showMCPConfigForm && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-3" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-server mr-2 text-indigo-600", "aria-hidden": "true" }), loadedMCPConfigName ? "Edit Configuration" : "New Configuration"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setShowMCPConfigForm(false);
-          setLoadedMCPConfigName(null);
+          type: "button",
+          "data-testid": "settings-reset-welcome-splash",
+          onClick: resetWelcomeSplashPreference,
+          className: `rounded-lg px-3 py-2 text-sm font-medium ${isDarkTheme ? "bg-indigo-950 text-indigo-100 border border-indigo-800 hover:bg-indigo-900" : "bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100"}`
         },
-        className: "px-3 py-1 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-times mr-1", "aria-hidden": "true" }),
-      "Cancel"
-    )), /* @__PURE__ */ React.createElement("div", { key: `${loadedMCPConfigName || ""}:${effectiveMcp.url}`, className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "MCP URL"), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "text",
-        defaultValue: effectiveMcp.url,
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "mcp-url"
-      }
-    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Token"), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "password",
-        placeholder: mcpTokenPlaceholder,
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "mcp-token",
-        onChange: () => setMCPTokenPlaceholder("Enter token")
-      }
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "checkbox",
-        defaultChecked: effectiveMcp.verify_ssl,
-        className: "mr-2",
-        id: "mcp-verify-ssl"
-      }
-    ), /* @__PURE__ */ React.createElement("label", { htmlFor: "mcp-verify-ssl", className: "text-sm text-gray-700" }, "Verify SSL Certificate")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: "mcp-ca-bundle", className: "block text-sm font-medium text-gray-700 mb-1" }, "CA Bundle File", /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(optional; a .pem file on the app server, used when Verify SSL is on)")), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "text",
-        defaultValue: effectiveMcp.ca_bundle_path || "",
-        placeholder: "/path/to/splunk-ca.pem",
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "mcp-ca-bundle"
-      }
-    )), /* @__PURE__ */ React.createElement("div", { className: "pt-3 border-t border-gray-200 space-y-2" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: async (event) => {
-          var _a2, _b2;
-          const urlEl = document.getElementById("mcp-url");
-          const tokenEl = document.getElementById("mcp-token");
-          const verifySslEl = document.getElementById("mcp-verify-ssl");
-          const testUrl = (urlEl == null ? void 0 : urlEl.value) || effectiveMcp.url;
-          const testToken = (tokenEl == null ? void 0 : tokenEl.value) || "";
-          const testVerifySsl = (_a2 = verifySslEl == null ? void 0 : verifySslEl.checked) != null ? _a2 : effectiveMcp.verify_ssl;
-          if (!testUrl) {
-            alert("Please enter an MCP URL");
-            return;
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-rotate-left mr-2", "aria-hidden": "true" }),
+        "Show Again Next Time"
+      )))),
+      !personalSettings && /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-connections-panel", className: "space-y-6", hidden: activeSettingsTab !== "connections" }, fourActive && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.SwitchBar,
+        {
+          label: "Connection settings",
+          current: connectionPanel,
+          choose: chooseConnectionPanel,
+          items: [["mcp", "MCP servers", "database"], ["model", "AI models", "spark"], ["memory", "Memory", "layers"]]
+        }
+      ), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && (connectionPanel !== "mcp" || showMCPConfigForm) }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-server mr-2 text-indigo-600", "aria-hidden": "true" }), "MCP Servers"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, authAccountsEnabled ? "Load switches your account to the selected server immediately." : "Load switches Discovery to the selected server immediately.")), effectiveMcpName && /* @__PURE__ */ React.createElement("div", { className: "mb-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-r-lg p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-check-circle text-emerald-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold text-gray-900" }, authAccountsEnabled ? "Connection in use for your account" : "Connection in use"), /* @__PURE__ */ React.createElement("p", { "data-testid": "settings-effective-mcp", className: "text-base font-bold text-gray-800" }, effectiveMcpName), headerMcpHost && /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-600" }, headerMcpHost))), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setLoadedMCPConfigName(null);
+            setShowMCPConfigForm(false);
+          },
+          className: "text-emerald-700 hover:text-emerald-900 text-sm font-medium",
+          hidden: fourActive,
+          title: "Clear and close editor"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-times-circle mr-1", "aria-hidden": "true" }),
+        "Close"
+      ))), !showMCPConfigForm && /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setShowMCPConfigForm(true);
+            setLoadedMCPConfigName(null);
+            setMCPTokenPlaceholder("Enter token");
+          },
+          className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
+        "Add MCP Server"
+      )), /* @__PURE__ */ React.createElement("div", { id: "mcp-configs-list", className: "space-y-2 max-h-96 overflow-y-auto" }, mcpProfilesStatus === "loading" && /* @__PURE__ */ React.createElement("p", { className: "py-4 text-center text-sm text-gray-500" }, "Loading configurations…"), mcpProfilesStatus === "error" && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "py-4 text-center text-sm text-red-700" }, "Could not load saved MCP servers."), mcpProfilesStatus === "ready" && !orderedMCPConfigs.length && /* @__PURE__ */ React.createElement("p", { className: "py-4 text-center text-sm text-gray-500" }, "No MCP servers saved yet."), orderedMCPConfigs.map((profile) => {
+        const active = profile.name === effectiveMcpName;
+        const profileButton = "rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60";
+        return /* @__PURE__ */ React.createElement("div", { key: profile.name, "data-mcp-card": profile.name, className: `rounded-lg border p-4 ${active ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h5", { className: "break-words font-semibold text-gray-900" }, profile.name), active && /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-profile", className: "rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800" }, "Active"), !profile.token && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-amber-800" }, "No token")), profile.description && /* @__PURE__ */ React.createElement("p", { className: "break-words text-sm text-gray-600" }, profile.description), /* @__PURE__ */ React.createElement("p", { className: "break-all text-sm text-gray-600" }, profile.url), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, profile.verify_ssl ? "Verifies TLS certificates" : "TLS certificate verification off")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => testMCPConfig(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700` }, "Test"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => loadMCPConfigIntoSettings(profile.name), className: `${profileButton} bg-indigo-600 hover:bg-indigo-700`, title: "Use this saved MCP connection" }, switchingMCPProfile === profile.name ? "Switching…" : "Load"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !!switchingMCPProfile, onClick: () => deleteMCPConfig(profile.name), className: `${profileButton} bg-red-600 hover:bg-red-700` }, "Delete"))), isCapabilityAdmin && /* @__PURE__ */ React.createElement(McpCapabilityCheck, { formatMissionDateTime, profile, request: fetch2, dark: isDarkTheme }), isCapabilityAdmin && !active && effectiveMcpName && /* @__PURE__ */ React.createElement(
+          SkillComparison,
+          {
+            key: effectiveMcpName + ":" + profile.name,
+            current: effectiveMcpName,
+            profile: profile.name,
+            request: fetch2,
+            dark: isDarkTheme
           }
-          const button = event.currentTarget;
-          const originalHTML2 = button.innerHTML;
-          button.disabled = true;
-          button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i>Testing...';
-          try {
-            const response = await fetch2("/api/mcp-configs/test", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                url: testUrl,
-                token: testToken,
-                verify_ssl: testVerifySsl,
-                ca_bundle_path: String(((_b2 = document.getElementById("mcp-ca-bundle")) == null ? void 0 : _b2.value) || "").trim() || void 0,
-                name: loadedMCPConfigName || void 0
-              })
-            });
-            const { data, text } = await readApiResponse(response);
-            const result = data || {};
-            if (response.ok && result.status === "success") {
-              alert("✅ " + result.message);
-            } else {
-              const message = response.ok && result.message ? result.message : describeApiFailure(response, data, text);
-              if (confirm("⚠️ " + message + "\n\nRun Troubleshoot to find out why?")) {
-                openSettingsTroubleshooter("mcp", readTroubleshootDraftFromForm("mcp"), { autoRun: true });
-              }
+        ));
+      })))), showMCPConfigForm && /* @__PURE__ */ React.createElement("div", { hidden: fourActive && connectionPanel !== "mcp" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-3" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-server mr-2 text-indigo-600", "aria-hidden": "true" }), loadedMCPConfigName ? "Edit Configuration" : "New Configuration"), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setShowMCPConfigForm(false);
+            setLoadedMCPConfigName(null);
+          },
+          className: "px-3 py-1 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-times mr-1", "aria-hidden": "true" }),
+        "Cancel"
+      )), /* @__PURE__ */ React.createElement("div", { key: `${loadedMCPConfigName || ""}:${effectiveMcp.url}`, className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: "mcp-url", className: "block text-sm font-medium text-gray-700 mb-1" }, "MCP URL"), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "text",
+          defaultValue: effectiveMcp.url,
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "mcp-url"
+        }
+      )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: "mcp-token", className: "block text-sm font-medium text-gray-700 mb-1" }, "Token"), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "password",
+          placeholder: mcpTokenPlaceholder,
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "mcp-token",
+          onChange: () => setMCPTokenPlaceholder("Enter token")
+        }
+      )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center" }, /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "checkbox",
+          defaultChecked: effectiveMcp.verify_ssl,
+          className: "mr-2",
+          id: "mcp-verify-ssl"
+        }
+      ), /* @__PURE__ */ React.createElement("label", { htmlFor: "mcp-verify-ssl", className: "text-sm text-gray-700" }, "Verify SSL Certificate")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { htmlFor: "mcp-ca-bundle", className: "block text-sm font-medium text-gray-700 mb-1" }, "CA Bundle File", /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(optional; a .pem file on the app server, used when Verify SSL is on)")), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "text",
+          defaultValue: effectiveMcp.ca_bundle_path || "",
+          placeholder: "/path/to/splunk-ca.pem",
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "mcp-ca-bundle"
+        }
+      )), /* @__PURE__ */ React.createElement("div", { className: "pt-3 border-t border-gray-200 space-y-2" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: async (event) => {
+            var _a2, _b2;
+            const urlEl = document.getElementById("mcp-url");
+            const tokenEl = document.getElementById("mcp-token");
+            const verifySslEl = document.getElementById("mcp-verify-ssl");
+            const testUrl = (urlEl == null ? void 0 : urlEl.value) || effectiveMcp.url;
+            const testToken = (tokenEl == null ? void 0 : tokenEl.value) || "";
+            const testVerifySsl = (_a2 = verifySslEl == null ? void 0 : verifySslEl.checked) != null ? _a2 : effectiveMcp.verify_ssl;
+            if (!testUrl) {
+              alert("Please enter an MCP URL");
+              return;
             }
-          } catch (error) {
-            alert("❌ Test failed: " + error.message);
-          } finally {
-            button.disabled = false;
-            button.innerHTML = originalHTML2;
-          }
-        },
-        className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-network-wired mr-2", "aria-hidden": "true" }),
-      "Test Connection"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        "data-testid": "mcp-troubleshoot",
-        onClick: () => openSettingsTroubleshooter("mcp", readTroubleshootDraftFromForm("mcp"), { autoRun: true }),
-        className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-stethoscope mr-2", "aria-hidden": "true" }),
-      "Troubleshoot"
-    ), loadedMCPConfigName ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => openMCPSaveModal(""),
-        className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
-      "Save as New"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => openMCPSaveModal(loadedMCPConfigName),
-        className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-sync-alt mr-2", "aria-hidden": "true" }),
-      "Update Active Configuration"
-    )) : /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => openMCPSaveModal(""),
-        className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
-      "Save as New Configuration"
-    )))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-key mr-2 text-indigo-600", "aria-hidden": "true" }), "AI Models"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, "Saved connections to AI model providers.")), (loadedCredentialName || (config == null ? void 0 : config.active_credential_name)) && /* @__PURE__ */ React.createElement("div", { className: "mb-4 bg-amber-50 border-l-4 border-amber-500 rounded-r-lg p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-check-circle text-amber-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold text-gray-900" }, "Active Connection:"), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-gray-800" }, loadedCredentialName || (config == null ? void 0 : config.active_credential_name)))), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setLoadedCredentialName(null);
-          setShowConfigForm(false);
-        },
-        className: "text-amber-600 hover:text-amber-800 text-sm font-medium",
-        title: "Clear and close editor"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-times-circle mr-1", "aria-hidden": "true" }),
-      "Close"
-    ))), !showConfigForm && /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setShowConfigForm(true);
-          setLoadedCredentialName(null);
-          setApiKeyPlaceholder(getApiKeyPlaceholderForProvider(selectedProvider));
-        },
-        className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
-      "Add AI Model"
-    )), /* @__PURE__ */ React.createElement("div", { id: "credentials-list", className: "space-y-2 max-h-96 overflow-y-auto" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm text-gray-500 text-center py-4 italic" }, "Loading credentials...")))), showConfigForm && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-3" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-brain mr-2 text-indigo-600", "aria-hidden": "true" }), loadedCredentialName ? "Edit Connection" : "New Connection"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setShowConfigForm(false);
-          setLoadedCredentialName(null);
-        },
-        className: "px-3 py-1 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-times mr-1", "aria-hidden": "true" }),
-      "Cancel"
-    )), /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Provider"), /* @__PURE__ */ React.createElement(
-      "select",
-      {
-        value: selectedProvider,
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-provider",
-        onChange: (e) => {
-          setSelectedProvider(e.target.value);
-          setAvailableModels([]);
-          setModelRanking([]);
-          setLlmTuningSummary(null);
-          setApiKeyPlaceholder(getApiKeyPlaceholderForProvider(e.target.value));
-          handleSettingsChange();
-        }
-      },
-      /* @__PURE__ */ React.createElement("option", { value: "openai" }, "OpenAI"),
-      /* @__PURE__ */ React.createElement("option", { value: "azure" }, "Azure OpenAI"),
-      /* @__PURE__ */ React.createElement("option", { value: "anthropic" }, "Anthropic (Claude)"),
-      /* @__PURE__ */ React.createElement("option", { value: "gemini" }, "Google Gemini"),
-      /* @__PURE__ */ React.createElement("option", { value: "ollama" }, "Ollama"),
-      /* @__PURE__ */ React.createElement("option", { value: "custom" }, "Custom Endpoint")
-    )), selectedProvider !== "openai" && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Endpoint URL", /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(", selectedProvider === "custom" ? "used exactly as configured" : selectedProvider === "ollama" ? "base URL for local or remote Ollama" : "base URL or full API path", ")")), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "text",
-        defaultValue: config.llm.endpoint_url || "",
-        placeholder: selectedProvider === "azure" ? "https://YOUR-RESOURCE.openai.azure.com" : selectedProvider === "anthropic" ? "https://api.anthropic.com (optional)" : selectedProvider === "gemini" ? "https://generativelanguage.googleapis.com (optional)" : selectedProvider === "ollama" ? "http://localhost:11434" : "http://localhost:8000/v1/chat/completions",
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-endpoint-url",
-        onChange: handleSettingsChange
-      }
-    ), selectedProvider === "ollama" && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "Ollama uses the native ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "/api/tags"), " model inventory and will default to ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "http://localhost:11434"), " if you leave this blank."), selectedProvider === "custom" && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "✅ ", /* @__PURE__ */ React.createElement("strong", null, "Full API Path (Recommended):"), " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "http://localhost:8000/v1/chat/completions"), /* @__PURE__ */ React.createElement("br", null), "⚠️ ", /* @__PURE__ */ React.createElement("strong", null, "Base URL (Slower):"), " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "http://localhost:8000"), " - requires auto-detection", /* @__PURE__ */ React.createElement("br", null), /* @__PURE__ */ React.createElement("span", { className: "italic" }, "URL is used exactly as entered. No automatic path manipulation."))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "API Key", (selectedProvider === "custom" || selectedProvider === "ollama") && /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(", selectedProvider === "ollama" ? "Optional for local Ollama" : "Optional for local LLMs", ")")), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "password",
-        placeholder: apiKeyPlaceholder,
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-api-key",
-        onChange: handleApiKeyChange
-      }
-    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-y-1" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "llm-model", className: "text-sm font-medium text-gray-700" }, "Model"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: async () => {
-          var _a2, _b2;
-          setIsLoadingModels(true);
-          try {
-            const provider = document.getElementById("llm-provider").value;
-            const apiKey = document.getElementById("llm-api-key").value;
-            const endpointUrl = (_a2 = document.getElementById("llm-endpoint-url")) == null ? void 0 : _a2.value;
-            const response = await fetch2("/api/llm/list-models", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                provider,
-                api_key: apiKey,
-                endpoint_url: endpointUrl
-              })
-            });
-            if (response.ok) {
-              const data = await response.json();
-              const ranked = Array.isArray(data.ranked) ? data.ranked : [];
-              const orderedModels = ranked.length > 0 ? ranked.map((item) => item.model) : data.models || [];
-              const currentModel = (((_b2 = document.getElementById("llm-model")) == null ? void 0 : _b2.value) || selectedModel || "").trim();
-              setModelRanking(ranked);
-              setAvailableModels(orderedModels);
-              if (orderedModels.length > 0) {
-                setSelectedModel(
-                  currentModel && orderedModels.includes(currentModel) ? currentModel : data.recommended_model || orderedModels[0]
-                );
+            const button = event.currentTarget;
+            const originalHTML2 = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i>Testing...';
+            try {
+              const response = await fetch2("/api/mcp-configs/test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  url: testUrl,
+                  token: testToken,
+                  verify_ssl: testVerifySsl,
+                  ca_bundle_path: String(((_b2 = document.getElementById("mcp-ca-bundle")) == null ? void 0 : _b2.value) || "").trim() || void 0,
+                  name: loadedMCPConfigName || void 0
+                })
+              });
+              const { data, text } = await readApiResponse(response);
+              const result = data || {};
+              if (response.ok && result.status === "success") {
+                alert("✅ " + result.message);
+              } else {
+                const message = response.ok && result.message ? result.message : describeApiFailure(response, data, text);
+                if (confirm("⚠️ " + message + "\n\nRun Troubleshoot to find out why?")) {
+                  openSettingsTroubleshooter("mcp", readTroubleshootDraftFromForm("mcp"), { autoRun: true });
+                }
               }
-            } else {
-              const error = await response.json().catch(() => ({}));
-              alert("Failed to fetch models: " + (error.detail || response.statusText));
+            } catch (error) {
+              alert("❌ Test failed: " + error.message);
+            } finally {
+              button.disabled = false;
+              button.innerHTML = originalHTML2;
             }
-          } catch (error) {
-            alert("Error fetching models: " + error.message);
-          } finally {
-            setIsLoadingModels(false);
+          },
+          className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-network-wired mr-2", "aria-hidden": "true" }),
+        "Test Connection"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "mcp-troubleshoot",
+          onClick: () => openSettingsTroubleshooter("mcp", readTroubleshootDraftFromForm("mcp"), { autoRun: true }),
+          className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-stethoscope mr-2", "aria-hidden": "true" }),
+        "Troubleshoot"
+      ), loadedMCPConfigName ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => openMCPSaveModal(""),
+          className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
+        "Save as New"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => openMCPSaveModal(loadedMCPConfigName),
+          className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-sync-alt mr-2", "aria-hidden": "true" }),
+        fourActive ? "Review profile update" : "Update Active Configuration"
+      )) : /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => openMCPSaveModal(""),
+          className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
+        "Save as New Configuration"
+      )))), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && (connectionPanel !== "model" || showConfigForm) }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-key mr-2 text-indigo-600", "aria-hidden": "true" }), "AI Models"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, "Saved connections to AI model providers.")), (loadedCredentialName || (config == null ? void 0 : config.active_credential_name)) && /* @__PURE__ */ React.createElement("div", { className: "mb-4 bg-amber-50 border-l-4 border-amber-500 rounded-r-lg p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-check-circle text-amber-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold text-gray-900" }, "Active Connection:"), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-gray-800" }, loadedCredentialName || (config == null ? void 0 : config.active_credential_name)))), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setLoadedCredentialName(null);
+            setShowConfigForm(false);
+          },
+          className: "text-amber-600 hover:text-amber-800 text-sm font-medium",
+          hidden: fourActive,
+          title: "Clear and close editor"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-times-circle mr-1", "aria-hidden": "true" }),
+        "Close"
+      ))), !showConfigForm && /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setShowConfigForm(true);
+            setLoadedCredentialName(null);
+            setApiKeyPlaceholder(getApiKeyPlaceholderForProvider(selectedProvider));
+          },
+          className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
+        "Add AI Model"
+      )), /* @__PURE__ */ React.createElement("div", { id: "credentials-list", className: "space-y-2 max-h-96 overflow-y-auto" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm text-gray-500 text-center py-4 italic" }, "Loading credentials...")))), showConfigForm && /* @__PURE__ */ React.createElement("div", { hidden: fourActive && connectionPanel !== "model" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-3" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-brain mr-2 text-indigo-600", "aria-hidden": "true" }), loadedCredentialName ? "Edit Connection" : "New Connection"), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setShowConfigForm(false);
+            setLoadedCredentialName(null);
+          },
+          className: "px-3 py-1 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-times mr-1", "aria-hidden": "true" }),
+        "Cancel"
+      )), /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Provider"), /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          value: selectedProvider,
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-provider",
+          onChange: (e) => {
+            setSelectedProvider(e.target.value);
+            setAvailableModels([]);
+            setModelRanking([]);
+            setLlmTuningSummary(null);
+            setApiKeyPlaceholder(getApiKeyPlaceholderForProvider(e.target.value));
+            handleSettingsChange();
           }
         },
-        className: "ml-2 px-2 py-1 text-xs font-medium rounded border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50",
-        disabled: isLoadingModels,
-        type: "button"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: `fas ${isLoadingModels ? "fa-spinner fa-spin" : "fa-download"}`, "aria-hidden": "true" }),
-      " ",
-      isLoadingModels ? "Fetching..." : "Fetch Models"
-    )), availableModels.length > 0 ? /* @__PURE__ */ React.createElement(
-      "select",
-      {
-        value: selectedModel,
-        onChange: (e) => {
-          setSelectedModel(e.target.value);
-          handleSettingsChange();
-        },
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-model"
-      },
-      availableModels.map((model) => {
-        const ranking = modelRanking.find((item) => item.model === model);
-        const suffix = (ranking == null ? void 0 : ranking.recommended) ? " ★ recommended" : ranking && ranking.eligible === false ? " (not a chat model)" : "";
-        return /* @__PURE__ */ React.createElement("option", { key: model, value: model }, model, suffix);
-      })
-    ) : /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "text",
-        defaultValue: config.llm.model,
-        placeholder: selectedProvider === "openai" ? "gpt-4o" : selectedProvider === "azure" ? "your-azure-deployment-name" : selectedProvider === "anthropic" ? "claude-3-5-sonnet-latest" : selectedProvider === "gemini" ? "gemini-1.5-pro" : selectedProvider === "ollama" ? "gpt-oss:20b or llama3.2:1b" : "e.g., llama3.2:3b",
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-model",
-        onChange: (e) => {
-          setSelectedModel(e.target.value);
-          handleSettingsChange();
+        /* @__PURE__ */ React.createElement("option", { value: "openai" }, "OpenAI"),
+        /* @__PURE__ */ React.createElement("option", { value: "azure" }, "Azure OpenAI"),
+        /* @__PURE__ */ React.createElement("option", { value: "anthropic" }, "Anthropic (Claude)"),
+        /* @__PURE__ */ React.createElement("option", { value: "gemini" }, "Google Gemini"),
+        /* @__PURE__ */ React.createElement("option", { value: "ollama" }, "Ollama"),
+        /* @__PURE__ */ React.createElement("option", { value: "custom" }, "Custom Endpoint")
+      )), selectedProvider !== "openai" && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Endpoint URL", /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(", selectedProvider === "custom" ? "used exactly as configured" : selectedProvider === "ollama" ? "base URL for local or remote Ollama" : "base URL or full API path", ")")), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "text",
+          defaultValue: config.llm.endpoint_url || "",
+          placeholder: selectedProvider === "azure" ? "https://YOUR-RESOURCE.openai.azure.com" : selectedProvider === "anthropic" ? "https://api.anthropic.com (optional)" : selectedProvider === "gemini" ? "https://generativelanguage.googleapis.com (optional)" : selectedProvider === "ollama" ? "http://localhost:11434" : "http://localhost:8000/v1/chat/completions",
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-endpoint-url",
+          onChange: handleSettingsChange
         }
-      }
-    ), recommendedModelEntry && /* @__PURE__ */ React.createElement("div", { "data-testid": "llm-model-recommendation", className: "mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("i", { className: "fas fa-star mr-1", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, "Recommended:"), " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, recommendedModelEntry.model), /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-emerald-700" }, "(best balance of quality, speed, and cost)")), recommendedModelEntry.model !== selectedModel && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        "data-testid": "llm-use-recommended-model",
-        onClick: () => {
-          setSelectedModel(recommendedModelEntry.model);
-          handleSettingsChange();
-        },
-        className: "px-2 py-0.5 rounded bg-emerald-600 text-white hover:bg-emerald-700"
-      },
-      "Use recommended"
-    )), Array.isArray(recommendedModelEntry.reasons) && recommendedModelEntry.reasons.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: "mt-1 list-disc pl-4 space-y-0.5" }, recommendedModelEntry.reasons.slice(0, 4).map((reason, reasonIdx) => /* @__PURE__ */ React.createElement("li", { key: `recommended-reason-${reasonIdx}` }, reason)))), selectedModelRanking && !selectedModelRanking.recommended && Array.isArray(selectedModelRanking.notes) && selectedModelRanking.notes.length > 0 && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-amber-700" }, selectedModelRanking.notes.join(" ")), selectedProvider !== "openai" && !recommendedModelEntry && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500 italic" }, 'Tip: Click "Fetch Models" to list available models and get a recommendation')), /* @__PURE__ */ React.createElement("div", { "data-testid": "llm-auto-tune-panel", className: "rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2" }, /* @__PURE__ */ React.createElement("label", { className: "flex items-start gap-2 text-sm text-indigo-900" }, /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "checkbox",
-        id: "llm-auto-tune",
-        className: "mt-1",
-        checked: llmAutoTune,
-        onChange: (e) => {
-          setLlmAutoTune(e.target.checked);
-          handleSettingsChange();
+      ), selectedProvider === "ollama" && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "Ollama uses the native ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "/api/tags"), " model inventory and will default to ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "http://localhost:11434"), " if you leave this blank."), selectedProvider === "custom" && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "✅ ", /* @__PURE__ */ React.createElement("strong", null, "Full API Path (Recommended):"), " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "http://localhost:8000/v1/chat/completions"), /* @__PURE__ */ React.createElement("br", null), "⚠️ ", /* @__PURE__ */ React.createElement("strong", null, "Base URL (Slower):"), " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, "http://localhost:8000"), " - requires auto-detection", /* @__PURE__ */ React.createElement("br", null), /* @__PURE__ */ React.createElement("span", { className: "italic" }, "URL is used exactly as entered. No automatic path manipulation."))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "API Key", (selectedProvider === "custom" || selectedProvider === "ollama") && /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(", selectedProvider === "ollama" ? "Optional for local Ollama" : "Optional for local LLMs", ")")), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "password",
+          placeholder: apiKeyPlaceholder,
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-api-key",
+          onChange: handleApiKeyChange
         }
-      }
-    ), /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, "Auto-tune for this model"), " (recommended)", /* @__PURE__ */ React.createElement("span", { className: "block text-xs text-indigo-700" }, "Sets output budget, temperature, context window, timeout, and reasoning effort from the model profile. Turn off to use the Max Tokens and Temperature values below exactly."))), activeLlmTuning && /* @__PURE__ */ React.createElement("div", { "data-testid": "llm-tuning-summary", className: "mt-2 text-xs text-indigo-800" }, /* @__PURE__ */ React.createElement("div", { className: "font-medium" }, describeLlmTuning(activeLlmTuning)), activeLlmTuning.source && /* @__PURE__ */ React.createElement("div", { className: "text-indigo-700" }, "Based on ", activeLlmTuning.source, "."), Array.isArray(activeLlmTuning.notes) && activeLlmTuning.notes.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "text-amber-700" }, activeLlmTuning.notes.join(" ")))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-y-1" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "llm-max-tokens", className: "text-sm font-medium text-gray-700" }, "Max Tokens", llmAutoTune && /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(used when auto-tune is off)")), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: async (event) => {
-          var _a2, _b2, _c2, _d2, _e2;
-          const btn = event.currentTarget;
-          btn.disabled = true;
-          btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Checking...';
-          try {
-            const provider = ((_a2 = document.getElementById("llm-provider")) == null ? void 0 : _a2.value) || selectedProvider;
-            const model = ((_b2 = document.getElementById("llm-model")) == null ? void 0 : _b2.value) || selectedModel || config.llm.model;
-            const apiKey = ((_c2 = document.getElementById("llm-api-key")) == null ? void 0 : _c2.value) || void 0;
-            const endpointUrl = ((_d2 = document.getElementById("llm-endpoint-url")) == null ? void 0 : _d2.value) || void 0;
-            const response = await fetch2("/api/llm/assess-max-tokens", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                llm: {
+      )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-y-1" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "llm-model", className: "text-sm font-medium text-gray-700" }, "Model"), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: async () => {
+            var _a2, _b2;
+            setIsLoadingModels(true);
+            try {
+              const provider = document.getElementById("llm-provider").value;
+              const apiKey = document.getElementById("llm-api-key").value;
+              const endpointUrl = (_a2 = document.getElementById("llm-endpoint-url")) == null ? void 0 : _a2.value;
+              const response = await fetch2("/api/llm/list-models", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
                   provider,
                   api_key: apiKey,
-                  model,
                   endpoint_url: endpointUrl
+                })
+              });
+              if (response.ok) {
+                const data = await response.json();
+                const ranked = Array.isArray(data.ranked) ? data.ranked : [];
+                const orderedModels = ranked.length > 0 ? ranked.map((item) => item.model) : data.models || [];
+                const currentModel = (((_b2 = document.getElementById("llm-model")) == null ? void 0 : _b2.value) || selectedModel || "").trim();
+                setModelRanking(ranked);
+                setAvailableModels(orderedModels);
+                if (orderedModels.length > 0) {
+                  setSelectedModel(
+                    currentModel && orderedModels.includes(currentModel) ? currentModel : data.recommended_model || orderedModels[0]
+                  );
                 }
-              })
-            });
-            const result = await response.json();
-            if (!response.ok) {
-              throw new Error(result.detail || "Assessment failed");
-            }
-            if (Number.isFinite(result.recommended_max_tokens)) {
-              document.getElementById("llm-max-tokens").value = result.recommended_max_tokens;
-            }
-            const recommendedTemperature = (_e2 = result.recommended_config) == null ? void 0 : _e2.temperature;
-            const temperatureInput = document.getElementById("llm-temperature");
-            if (temperatureInput && Number.isFinite(recommendedTemperature)) {
-              temperatureInput.value = recommendedTemperature;
-            }
-            if (result.tuning) {
-              setLlmTuningSummary(result.tuning);
-            }
-            btn.innerHTML = result.applicable === false ? '<i class="fas fa-image" aria-hidden="true"></i> Not Required' : '<i class="fas fa-check" aria-hidden="true"></i> Done';
-            setTimeout(() => {
-              btn.disabled = isOpenAIImageModelSelected;
-              btn.innerHTML = isOpenAIImageModelSelected ? '<i class="fas fa-image" aria-hidden="true"></i> Not Used' : '<i class="fas fa-magic" aria-hidden="true"></i> Auto-Assess';
-            }, 2e3);
-          } catch (error) {
-            btn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i> Failed';
-            setTimeout(() => {
-              btn.disabled = isOpenAIImageModelSelected;
-              btn.innerHTML = isOpenAIImageModelSelected ? '<i class="fas fa-image" aria-hidden="true"></i> Not Used' : '<i class="fas fa-magic" aria-hidden="true"></i> Auto-Assess';
-            }, 2e3);
-          }
-        },
-        className: "ml-2 px-2 py-1 text-xs font-medium rounded border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed",
-        disabled: isOpenAIImageModelSelected
-      },
-      /* @__PURE__ */ React.createElement("i", { className: `fas ${isOpenAIImageModelSelected ? "fa-image" : "fa-magic"}`, "aria-hidden": "true" }),
-      " ",
-      isOpenAIImageModelSelected ? "Not Used" : "Auto-Assess"
-    )), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "number",
-        defaultValue: config.llm.max_tokens,
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-max-tokens",
-        onChange: handleSettingsChange,
-        disabled: isOpenAIImageModelSelected || llmAutoTune
-      }
-    ), isOpenAIImageModelSelected && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-amber-700" }, "gpt-image-2 uses the OpenAI images API. max_tokens is ignored for summary infographic generation, and text-generation features still require a text-capable model.")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Temperature"), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "number",
-        step: "0.1",
-        defaultValue: config.llm.temperature,
-        className: "w-full px-3 py-2 border border-gray-300 rounded-md",
-        id: "llm-temperature",
-        onChange: handleSettingsChange,
-        disabled: llmAutoTune
-      }
-    )), /* @__PURE__ */ React.createElement("details", { "data-testid": "llm-advanced-tuning", className: "rounded-md border border-gray-200 px-3 py-2" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-sm font-medium text-gray-700" }, "Advanced tuning overrides"), /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "Leave at 0 or Automatic to use the model profile. These apply with or without auto-tune."), /* @__PURE__ */ React.createElement("div", { className: "mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3" }, /* @__PURE__ */ React.createElement("label", { className: "text-xs text-gray-700" }, "Context window (tokens)", /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "number",
-        min: "0",
-        step: "1024",
-        id: "llm-context-window",
-        defaultValue: config.llm.context_window || 0,
-        className: "mt-1 w-full px-2 py-1 border border-gray-300 rounded-md",
-        onChange: handleSettingsChange
-      }
-    )), /* @__PURE__ */ React.createElement("label", { className: "text-xs text-gray-700" }, "Request timeout (seconds)", /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "number",
-        min: "0",
-        max: "3600",
-        id: "llm-request-timeout",
-        defaultValue: config.llm.request_timeout || 0,
-        className: "mt-1 w-full px-2 py-1 border border-gray-300 rounded-md",
-        onChange: handleSettingsChange
-      }
-    )), /* @__PURE__ */ React.createElement("label", { className: "text-xs text-gray-700" }, "Reasoning effort", /* @__PURE__ */ React.createElement(
-      "select",
-      {
-        id: "llm-reasoning-effort",
-        defaultValue: config.llm.reasoning_effort || "",
-        className: "mt-1 w-full px-2 py-1 border border-gray-300 rounded-md",
-        onChange: handleSettingsChange
-      },
-      /* @__PURE__ */ React.createElement("option", { value: "" }, "Automatic"),
-      /* @__PURE__ */ React.createElement("option", { value: "minimal" }, "Minimal"),
-      /* @__PURE__ */ React.createElement("option", { value: "low" }, "Low"),
-      /* @__PURE__ */ React.createElement("option", { value: "medium" }, "Medium"),
-      /* @__PURE__ */ React.createElement("option", { value: "high" }, "High")
-    )))), /* @__PURE__ */ React.createElement("div", { className: "pt-3 border-t border-gray-200" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        "data-testid": "llm-test-connection",
-        onClick: async (event) => {
-          const btn = event.currentTarget;
-          const resultsDiv = document.getElementById("llm-test-results");
-          const idleLabel = '<i class="fas fa-plug mr-2" aria-hidden="true"></i> Test Connection & Auto-Configure';
-          const resetButton = () => setTimeout(() => {
-            btn.disabled = false;
-            btn.innerHTML = idleLabel;
-          }, 3e3);
-          btn.disabled = true;
-          btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i> Testing Connection...';
-          resultsDiv.innerHTML = '<div class="text-blue-600"><i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i> Running tests...</div>';
-          resultsDiv.style.display = "block";
-          try {
-            const provider = document.getElementById("llm-provider").value;
-            const endpointUrlInput = document.getElementById("llm-endpoint-url");
-            const response = await fetch2("/api/llm/test-connection", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                llm: {
-                  provider,
-                  api_key: document.getElementById("llm-api-key").value || void 0,
-                  model: document.getElementById("llm-model").value,
-                  endpoint_url: provider !== "openai" && endpointUrlInput ? endpointUrlInput.value : void 0,
-                  max_tokens: parseInt(document.getElementById("llm-max-tokens").value),
-                  temperature: parseFloat(document.getElementById("llm-temperature").value),
-                  ...readLlmTuningFormValues(config.llm)
-                }
-              })
-            });
-            const { data, text } = await readApiResponse(response);
-            const result = response.ok && data ? data : { status: "error", message: describeApiFailure(response, data, text) };
-            const esc = escapeSettingsHtml;
-            let html = '<div class="space-y-2">';
-            if (result.status === "success") {
-              html += '<div class="bg-green-100 border border-green-300 rounded-lg p-3 mb-2">';
-              html += '<div class="font-semibold text-green-800"><i class="fas fa-check-circle mr-2" aria-hidden="true"></i>All Tests Passed</div>';
-              html += '<div class="text-sm text-green-700 mt-1">' + esc(result.message) + "</div>";
-              html += "</div>";
-              const recommended = result.recommended_config || {};
-              if (Number.isFinite(recommended.max_tokens)) {
-                document.getElementById("llm-max-tokens").value = recommended.max_tokens;
+              } else {
+                const error = await response.json().catch(() => ({}));
+                alert("Failed to fetch models: " + (error.detail || response.statusText));
               }
+            } catch (error) {
+              alert("Error fetching models: " + error.message);
+            } finally {
+              setIsLoadingModels(false);
+            }
+          },
+          className: "ml-2 px-2 py-1 text-xs font-medium rounded border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50",
+          disabled: isLoadingModels,
+          type: "button"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: `fas ${isLoadingModels ? "fa-spinner fa-spin" : "fa-download"}`, "aria-hidden": "true" }),
+        " ",
+        isLoadingModels ? "Fetching..." : "Fetch Models"
+      )), availableModels.length > 0 ? /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          value: selectedModel,
+          onChange: (e) => {
+            setSelectedModel(e.target.value);
+            handleSettingsChange();
+          },
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-model"
+        },
+        availableModels.map((model) => {
+          const ranking = modelRanking.find((item) => item.model === model);
+          const suffix = (ranking == null ? void 0 : ranking.recommended) ? " ★ recommended" : ranking && ranking.eligible === false ? " (not a chat model)" : "";
+          return /* @__PURE__ */ React.createElement("option", { key: model, value: model }, model, suffix);
+        })
+      ) : /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "text",
+          defaultValue: config.llm.model,
+          placeholder: selectedProvider === "openai" ? "gpt-4o" : selectedProvider === "azure" ? "your-azure-deployment-name" : selectedProvider === "anthropic" ? "claude-3-5-sonnet-latest" : selectedProvider === "gemini" ? "gemini-1.5-pro" : selectedProvider === "ollama" ? "gpt-oss:20b or llama3.2:1b" : "e.g., llama3.2:3b",
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-model",
+          onChange: (e) => {
+            setSelectedModel(e.target.value);
+            handleSettingsChange();
+          }
+        }
+      ), recommendedModelEntry && /* @__PURE__ */ React.createElement("div", { "data-testid": "llm-model-recommendation", className: "mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("i", { className: "fas fa-star mr-1", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", { className: "font-semibold" }, "Recommended:"), " ", /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, recommendedModelEntry.model), /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-emerald-700" }, "(best balance of quality, speed, and cost)")), recommendedModelEntry.model !== selectedModel && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "llm-use-recommended-model",
+          onClick: () => {
+            setSelectedModel(recommendedModelEntry.model);
+            handleSettingsChange();
+          },
+          className: "px-2 py-0.5 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+        },
+        "Use recommended"
+      )), Array.isArray(recommendedModelEntry.reasons) && recommendedModelEntry.reasons.length > 0 && /* @__PURE__ */ React.createElement("ul", { className: "mt-1 list-disc pl-4 space-y-0.5" }, recommendedModelEntry.reasons.slice(0, 4).map((reason, reasonIdx) => /* @__PURE__ */ React.createElement("li", { key: `recommended-reason-${reasonIdx}` }, reason)))), selectedModelRanking && !selectedModelRanking.recommended && Array.isArray(selectedModelRanking.notes) && selectedModelRanking.notes.length > 0 && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-amber-700" }, selectedModelRanking.notes.join(" ")), selectedProvider !== "openai" && !recommendedModelEntry && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500 italic" }, 'Tip: Click "Fetch Models" to list available models and get a recommendation')), /* @__PURE__ */ React.createElement("div", { "data-testid": "llm-auto-tune-panel", className: "rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2" }, /* @__PURE__ */ React.createElement("label", { className: "flex items-start gap-2 text-sm text-indigo-900" }, /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "checkbox",
+          id: "llm-auto-tune",
+          className: "mt-1",
+          checked: llmAutoTune,
+          onChange: (e) => {
+            setLlmAutoTune(e.target.checked);
+            handleSettingsChange();
+          }
+        }
+      ), /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, "Auto-tune for this model"), " (recommended)", /* @__PURE__ */ React.createElement("span", { className: "block text-xs text-indigo-700" }, "Sets output budget, temperature, context window, timeout, and reasoning effort from the model profile. Turn off to use the Max Tokens and Temperature values below exactly."))), activeLlmTuning && /* @__PURE__ */ React.createElement("div", { "data-testid": "llm-tuning-summary", className: "mt-2 text-xs text-indigo-800" }, /* @__PURE__ */ React.createElement("div", { className: "font-medium" }, describeLlmTuning(activeLlmTuning)), activeLlmTuning.source && /* @__PURE__ */ React.createElement("div", { className: "text-indigo-700" }, "Based on ", activeLlmTuning.source, "."), Array.isArray(activeLlmTuning.notes) && activeLlmTuning.notes.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "text-amber-700" }, activeLlmTuning.notes.join(" ")))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-y-1" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "llm-max-tokens", className: "text-sm font-medium text-gray-700" }, "Max Tokens", llmAutoTune && /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(used when auto-tune is off)")), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: async (event) => {
+            var _a2, _b2, _c2, _d2, _e2;
+            const btn = event.currentTarget;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Checking...';
+            try {
+              const provider = ((_a2 = document.getElementById("llm-provider")) == null ? void 0 : _a2.value) || selectedProvider;
+              const model = ((_b2 = document.getElementById("llm-model")) == null ? void 0 : _b2.value) || selectedModel || config.llm.model;
+              const apiKey = ((_c2 = document.getElementById("llm-api-key")) == null ? void 0 : _c2.value) || void 0;
+              const endpointUrl = ((_d2 = document.getElementById("llm-endpoint-url")) == null ? void 0 : _d2.value) || void 0;
+              const response = await fetch2("/api/llm/assess-max-tokens", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  llm: {
+                    provider,
+                    api_key: apiKey,
+                    model,
+                    endpoint_url: endpointUrl
+                  }
+                })
+              });
+              const result = await response.json();
+              if (!response.ok) {
+                throw new Error(result.detail || "Assessment failed");
+              }
+              if (Number.isFinite(result.recommended_max_tokens)) {
+                document.getElementById("llm-max-tokens").value = result.recommended_max_tokens;
+              }
+              const recommendedTemperature = (_e2 = result.recommended_config) == null ? void 0 : _e2.temperature;
               const temperatureInput = document.getElementById("llm-temperature");
-              if (temperatureInput && Number.isFinite(recommended.temperature)) {
-                temperatureInput.value = recommended.temperature;
+              if (temperatureInput && Number.isFinite(recommendedTemperature)) {
+                temperatureInput.value = recommendedTemperature;
               }
               if (result.tuning) {
                 setLlmTuningSummary(result.tuning);
-                html += '<div class="bg-indigo-50 border border-indigo-200 rounded-lg p-3 mb-2 text-xs text-indigo-900">';
-                html += '<div class="font-semibold"><i class="fas fa-sliders-h mr-1" aria-hidden="true"></i>Recommended runtime settings</div>';
-                html += '<div class="mt-1">' + esc(describeLlmTuning(result.tuning)) + "</div>";
-                const rationale = Array.isArray(result.tuning.rationale) ? result.tuning.rationale : [];
-                if (rationale.length > 0) {
-                  html += '<ul class="mt-1 list-disc pl-4">' + rationale.map((line) => "<li>" + esc(line) + "</li>").join("") + "</ul>";
+              }
+              btn.innerHTML = result.applicable === false ? '<i class="fas fa-image" aria-hidden="true"></i> Not Required' : '<i class="fas fa-check" aria-hidden="true"></i> Done';
+              setTimeout(() => {
+                btn.disabled = isOpenAIImageModelSelected;
+                btn.innerHTML = isOpenAIImageModelSelected ? '<i class="fas fa-image" aria-hidden="true"></i> Not Used' : '<i class="fas fa-magic" aria-hidden="true"></i> Auto-Assess';
+              }, 2e3);
+            } catch (error) {
+              btn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i> Failed';
+              setTimeout(() => {
+                btn.disabled = isOpenAIImageModelSelected;
+                btn.innerHTML = isOpenAIImageModelSelected ? '<i class="fas fa-image" aria-hidden="true"></i> Not Used' : '<i class="fas fa-magic" aria-hidden="true"></i> Auto-Assess';
+              }, 2e3);
+            }
+          },
+          className: "ml-2 px-2 py-1 text-xs font-medium rounded border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed",
+          disabled: isOpenAIImageModelSelected
+        },
+        /* @__PURE__ */ React.createElement("i", { className: `fas ${isOpenAIImageModelSelected ? "fa-image" : "fa-magic"}`, "aria-hidden": "true" }),
+        " ",
+        isOpenAIImageModelSelected ? "Not Used" : "Auto-Assess"
+      )), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "number",
+          defaultValue: config.llm.max_tokens,
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-max-tokens",
+          onChange: handleSettingsChange,
+          disabled: isOpenAIImageModelSelected || llmAutoTune
+        }
+      ), isOpenAIImageModelSelected && /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-amber-700" }, "gpt-image-2 uses the OpenAI images API. max_tokens is ignored for summary infographic generation, and text-generation features still require a text-capable model.")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-1" }, "Temperature"), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "number",
+          step: "0.1",
+          defaultValue: config.llm.temperature,
+          className: "w-full px-3 py-2 border border-gray-300 rounded-md",
+          id: "llm-temperature",
+          onChange: handleSettingsChange,
+          disabled: llmAutoTune
+        }
+      )), /* @__PURE__ */ React.createElement("details", { "data-testid": "llm-advanced-tuning", className: "rounded-md border border-gray-200 px-3 py-2" }, /* @__PURE__ */ React.createElement("summary", { className: "cursor-pointer text-sm font-medium text-gray-700" }, "Advanced tuning overrides"), /* @__PURE__ */ React.createElement("p", { className: "mt-1 text-xs text-gray-500" }, "Leave at 0 or Automatic to use the model profile. These apply with or without auto-tune."), /* @__PURE__ */ React.createElement("div", { className: "mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3" }, /* @__PURE__ */ React.createElement("label", { className: "text-xs text-gray-700" }, "Context window (tokens)", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "number",
+          min: "0",
+          step: "1024",
+          id: "llm-context-window",
+          defaultValue: config.llm.context_window || 0,
+          className: "mt-1 w-full px-2 py-1 border border-gray-300 rounded-md",
+          onChange: handleSettingsChange
+        }
+      )), /* @__PURE__ */ React.createElement("label", { className: "text-xs text-gray-700" }, "Request timeout (seconds)", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "number",
+          min: "0",
+          max: "3600",
+          id: "llm-request-timeout",
+          defaultValue: config.llm.request_timeout || 0,
+          className: "mt-1 w-full px-2 py-1 border border-gray-300 rounded-md",
+          onChange: handleSettingsChange
+        }
+      )), /* @__PURE__ */ React.createElement("label", { className: "text-xs text-gray-700" }, "Reasoning effort", /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          id: "llm-reasoning-effort",
+          defaultValue: config.llm.reasoning_effort || "",
+          className: "mt-1 w-full px-2 py-1 border border-gray-300 rounded-md",
+          onChange: handleSettingsChange
+        },
+        /* @__PURE__ */ React.createElement("option", { value: "" }, "Automatic"),
+        /* @__PURE__ */ React.createElement("option", { value: "minimal" }, "Minimal"),
+        /* @__PURE__ */ React.createElement("option", { value: "low" }, "Low"),
+        /* @__PURE__ */ React.createElement("option", { value: "medium" }, "Medium"),
+        /* @__PURE__ */ React.createElement("option", { value: "high" }, "High")
+      )))), /* @__PURE__ */ React.createElement("div", { className: "pt-3 border-t border-gray-200" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "llm-test-connection",
+          onClick: async (event) => {
+            const btn = event.currentTarget;
+            const resultsDiv = document.getElementById("llm-test-results");
+            const idleLabel = '<i class="fas fa-plug mr-2" aria-hidden="true"></i> Test Connection & Auto-Configure';
+            const resetButton = () => setTimeout(() => {
+              btn.disabled = false;
+              btn.innerHTML = idleLabel;
+            }, 3e3);
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i> Testing Connection...';
+            resultsDiv.innerHTML = '<div class="text-blue-600"><i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i> Running tests...</div>';
+            resultsDiv.style.display = "block";
+            try {
+              const provider = document.getElementById("llm-provider").value;
+              const endpointUrlInput = document.getElementById("llm-endpoint-url");
+              const response = await fetch2("/api/llm/test-connection", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  llm: {
+                    provider,
+                    api_key: document.getElementById("llm-api-key").value || void 0,
+                    model: document.getElementById("llm-model").value,
+                    endpoint_url: provider !== "openai" && endpointUrlInput ? endpointUrlInput.value : void 0,
+                    max_tokens: parseInt(document.getElementById("llm-max-tokens").value),
+                    temperature: parseFloat(document.getElementById("llm-temperature").value),
+                    ...readLlmTuningFormValues(config.llm)
+                  }
+                })
+              });
+              const { data, text } = await readApiResponse(response);
+              const result = response.ok && data ? data : { status: "error", message: describeApiFailure(response, data, text) };
+              const esc = escapeSettingsHtml;
+              let html = '<div class="space-y-2">';
+              if (result.status === "success") {
+                html += '<div class="bg-green-100 border border-green-300 rounded-lg p-3 mb-2">';
+                html += '<div class="font-semibold text-green-800"><i class="fas fa-check-circle mr-2" aria-hidden="true"></i>All Tests Passed</div>';
+                html += '<div class="text-sm text-green-700 mt-1">' + esc(result.message) + "</div>";
+                html += "</div>";
+                const recommended = result.recommended_config || {};
+                if (Number.isFinite(recommended.max_tokens)) {
+                  document.getElementById("llm-max-tokens").value = recommended.max_tokens;
                 }
-                html += '<div class="mt-1 text-indigo-700">Click Save Settings to keep these values.</div>';
+                const temperatureInput = document.getElementById("llm-temperature");
+                if (temperatureInput && Number.isFinite(recommended.temperature)) {
+                  temperatureInput.value = recommended.temperature;
+                }
+                if (result.tuning) {
+                  setLlmTuningSummary(result.tuning);
+                  html += '<div class="bg-indigo-50 border border-indigo-200 rounded-lg p-3 mb-2 text-xs text-indigo-900">';
+                  html += '<div class="font-semibold"><i class="fas fa-sliders-h mr-1" aria-hidden="true"></i>Recommended runtime settings</div>';
+                  html += '<div class="mt-1">' + esc(describeLlmTuning(result.tuning)) + "</div>";
+                  const rationale = Array.isArray(result.tuning.rationale) ? result.tuning.rationale : [];
+                  if (rationale.length > 0) {
+                    html += '<ul class="mt-1 list-disc pl-4">' + rationale.map((line) => "<li>" + esc(line) + "</li>").join("") + "</ul>";
+                  }
+                  html += '<div class="mt-1 text-indigo-700">Save this model connection to keep these values.</div>';
+                  html += "</div>";
+                }
+              } else {
+                html += '<div class="bg-red-100 border border-red-300 rounded-lg p-3 mb-2">';
+                html += '<div class="font-semibold text-red-800"><i class="fas fa-times-circle mr-2" aria-hidden="true"></i>Test Failed</div>';
+                html += '<div class="text-sm text-red-700 mt-1">' + esc(result.message || result.error || "Unknown error") + "</div>";
+                html += '<div class="text-xs text-red-700 mt-1">Click Troubleshoot below to find out why.</div>';
                 html += "</div>";
               }
-            } else {
-              html += '<div class="bg-red-100 border border-red-300 rounded-lg p-3 mb-2">';
-              html += '<div class="font-semibold text-red-800"><i class="fas fa-times-circle mr-2" aria-hidden="true"></i>Test Failed</div>';
-              html += '<div class="text-sm text-red-700 mt-1">' + esc(result.message || result.error || "Unknown error") + "</div>";
-              html += '<div class="text-xs text-red-700 mt-1">Click Troubleshoot below to find out why.</div>';
-              html += "</div>";
-            }
-            html += '<div class="text-xs font-semibold text-gray-700 mb-1">Test Details:</div>';
-            const tones = { success: ["green", "check"], error: ["red", "times"], warning: ["yellow", "exclamation-triangle"] };
-            for (const [testName, testResult] of Object.entries(result.tests || {})) {
-              const [statusColor, statusIcon] = tones[testResult.status] || ["blue", "info-circle"];
-              const label = testName.replace(/_/g, " ");
-              html += `<div class="bg-${statusColor}-50 border border-${statusColor}-200 rounded p-2 mb-1">`;
-              html += `<div class="text-xs font-medium text-${statusColor}-800">`;
-              html += `<i class="fas fa-${statusIcon} mr-1" aria-hidden="true"></i>${esc(label.charAt(0).toUpperCase() + label.slice(1))}: ${esc(testResult.message)}`;
-              html += "</div>";
-              if (testResult.response_preview) {
-                html += `<div class="text-xs text-gray-600 mt-1 italic">"${esc(testResult.response_preview)}"</div>`;
+              html += '<div class="text-xs font-semibold text-gray-700 mb-1">Test Details:</div>';
+              const tones = { success: ["green", "check"], error: ["red", "times"], warning: ["yellow", "exclamation-triangle"] };
+              for (const [testName, testResult] of Object.entries(result.tests || {})) {
+                const [statusColor, statusIcon] = tones[testResult.status] || ["blue", "info-circle"];
+                const label = testName.replace(/_/g, " ");
+                html += `<div class="bg-${statusColor}-50 border border-${statusColor}-200 rounded p-2 mb-1">`;
+                html += `<div class="text-xs font-medium text-${statusColor}-800">`;
+                html += `<i class="fas fa-${statusIcon} mr-1" aria-hidden="true"></i>${esc(label.charAt(0).toUpperCase() + label.slice(1))}: ${esc(testResult.message)}`;
+                html += "</div>";
+                if (testResult.response_preview) {
+                  html += `<div class="text-xs text-gray-600 mt-1 italic">"${esc(testResult.response_preview)}"</div>`;
+                }
+                html += "</div>";
               }
               html += "</div>";
-            }
-            html += "</div>";
-            resultsDiv.innerHTML = html;
-            btn.innerHTML = result.status === "success" ? '<i class="fas fa-check mr-2" aria-hidden="true"></i> Test Complete' : '<i class="fas fa-times mr-2" aria-hidden="true"></i> Test Failed';
-            resetButton();
-          } catch (error) {
-            resultsDiv.innerHTML = `<div class="bg-red-100 border border-red-300 rounded-lg p-3">
+              resultsDiv.innerHTML = html;
+              btn.innerHTML = result.status === "success" ? '<i class="fas fa-check mr-2" aria-hidden="true"></i> Test Complete' : '<i class="fas fa-times mr-2" aria-hidden="true"></i> Test Failed';
+              resetButton();
+            } catch (error) {
+              resultsDiv.innerHTML = `<div class="bg-red-100 border border-red-300 rounded-lg p-3">
                                                                 <div class="font-semibold text-red-800"><i class="fas fa-times-circle mr-2" aria-hidden="true"></i>Error</div>
                                                                 <div class="text-sm text-red-700 mt-1">${escapeSettingsHtml(error.message)}</div>
                                                             </div>`;
-            btn.innerHTML = '<i class="fas fa-times mr-2" aria-hidden="true"></i> Test Failed';
-            resetButton();
-          }
+              btn.innerHTML = '<i class="fas fa-times mr-2" aria-hidden="true"></i> Test Failed';
+              resetButton();
+            }
+          },
+          className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
         },
-        className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-plug mr-2", "aria-hidden": "true" }),
-      " Test Connection & Auto-Configure"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        "data-testid": "llm-troubleshoot",
-        onClick: () => openSettingsTroubleshooter("llm", readTroubleshootDraftFromForm("llm"), { autoRun: true }),
-        className: `mt-2 w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-stethoscope mr-2", "aria-hidden": "true" }),
-      "Troubleshoot"
-    ), /* @__PURE__ */ React.createElement("div", { id: "llm-test-results", className: "mt-3", style: { display: "none" } }), /* @__PURE__ */ React.createElement("div", { className: "mt-3 pt-3 border-t border-gray-200 space-y-2" }, loadedCredentialName ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setIsUpdateMode(false);
-          setCredentialName("");
-          setIsCredentialModalOpen(true);
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-plug mr-2", "aria-hidden": "true" }),
+        " Test Connection & Auto-Configure"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "llm-troubleshoot",
+          onClick: () => openSettingsTroubleshooter("llm", readTroubleshootDraftFromForm("llm"), { autoRun: true }),
+          className: `mt-2 w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
         },
-        className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
-      "Save as New"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setIsUpdateMode(true);
-          setCredentialName(loadedCredentialName);
-          setIsCredentialModalOpen(true);
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-stethoscope mr-2", "aria-hidden": "true" }),
+        "Troubleshoot"
+      ), /* @__PURE__ */ React.createElement("div", { id: "llm-test-results", className: "mt-3", style: { display: "none" } }), /* @__PURE__ */ React.createElement("div", { className: "mt-3 pt-3 border-t border-gray-200 space-y-2" }, loadedCredentialName ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setIsUpdateMode(false);
+            setCredentialName("");
+            setIsCredentialModalOpen(true);
+          },
+          className: `w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`
         },
-        className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-sync-alt mr-2", "aria-hidden": "true" }),
-      "Update Active Connection"
-    )) : /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => {
-          setIsUpdateMode(false);
-          setCredentialName("");
-          setIsCredentialModalOpen(true);
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-plus-circle mr-2", "aria-hidden": "true" }),
+        "Save as New"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setIsUpdateMode(true);
+            setCredentialName(loadedCredentialName);
+            setIsCredentialModalOpen(true);
+          },
+          className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
         },
-        className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
-      },
-      /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
-      "Save Connection"
-    ))))), renderEnvironmentMemorySettingsCard())), /* @__PURE__ */ React.createElement("div", { className: `p-6 border-t ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center" }, /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-sync-alt mr-2", "aria-hidden": "true" }),
+        "Update Active Connection"
+      )) : /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => {
+            setIsUpdateMode(false);
+            setCredentialName("");
+            setIsCredentialModalOpen(true);
+          },
+          className: "w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors"
+        },
+        /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
+        "Save Connection"
+      ))))), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && connectionPanel !== "memory" }, renderEnvironmentMemorySettingsCard()))
+    )), !personalSettings && (!fourActive || activeSettingsTab === "access" && securityPanel === "signin") && /* @__PURE__ */ React.createElement("div", { className: `p-6 border-t ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, fourActive && reviewSettings && /* @__PURE__ */ React.createElement("div", { className: "d4-settings-review", role: "status" }, /* @__PURE__ */ React.createElement("strong", null, "Review before saving"), /* @__PURE__ */ React.createElement("dl", { className: "d4-summary-rows" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "Sign-in"), /* @__PURE__ */ React.createElement("dd", null, securityConfig.auth_enabled ? securityConfig.auth_provider === "oidc" ? "OpenID Connect" : "Local account" : "Off · open access")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "Sessions"), /* @__PURE__ */ React.createElement("dd", null, (_Qa = securityConfig.session_timeout_minutes) != null ? _Qa : 480, " minutes")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "Local passwords"), /* @__PURE__ */ React.createElement("dd", null, (_Ra = securityConfig.password_min_length) != null ? _Ra : 12, " characters minimum · first sign-in reset ", securityConfig.require_password_reset_on_first_login ? "required" : "optional")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "External access"), /* @__PURE__ */ React.createElement("dd", null, "API ", securityConfig.external_api_enabled ? "on" : "off", " · MCP ", securityConfig.external_mcp_enabled ? "on" : "off")), ["api", "mcp"].map((kind) => {
+      var _a2, _b2;
+      return /* @__PURE__ */ React.createElement("div", { key: kind }, /* @__PURE__ */ React.createElement("dt", null, kind.toUpperCase(), " request limit"), /* @__PURE__ */ React.createElement("dd", null, (_a2 = securityConfig["external_" + kind + "_rate_limit_requests"]) != null ? _a2 : "Default", " per ", (_b2 = securityConfig["external_" + kind + "_rate_limit_window_seconds"]) != null ? _b2 : "default interval", " ", securityConfig["external_" + kind + "_rate_limit_window_seconds"] ? "seconds" : ""));
+    })), /* @__PURE__ */ React.createElement("p", null, "Applies access settings across Discovery, including OpenID Connect settings. Saved profiles and the active MCP server and AI model stay unchanged."), (showMCPConfigForm || showConfigForm) && /* @__PURE__ */ React.createElement("p", null, "Open connection drafts will close without saving. Save them separately first to keep them.")), /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center" }, !fourActive && /* @__PURE__ */ React.createElement(
       "button",
       {
         onClick: async () => {
@@ -20456,11 +22385,15 @@ ${querySpl}`,
       },
       /* @__PURE__ */ React.createElement("i", { className: "fas fa-list mr-2", "aria-hidden": "true" }),
       "View Dependencies"
-    ), activeSettingsTab !== "appearance" && activeSettingsTab !== "troubleshoot" && /* @__PURE__ */ React.createElement(
+    ), activeSettingsTab !== "appearance" && activeSettingsTab !== "troubleshoot" && (!fourActive || reviewSettings ? /* @__PURE__ */ React.createElement(React.Fragment, null, fourActive && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => setReviewSettings(false) }, "Back to editing"), /* @__PURE__ */ React.createElement(
       "button",
       {
         disabled: !!switchingMCPProfile,
         onClick: async () => {
+          if (fourActive) {
+            await saveSettings({ security: { ...securityConfig } });
+            return;
+          }
           const providerEl = document.getElementById("llm-provider");
           const endpointUrlInput = document.getElementById("llm-endpoint-url");
           const modelInput = document.getElementById("llm-model");
@@ -20504,8 +22437,8 @@ ${querySpl}`,
         className: "px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium disabled:opacity-60"
       },
       /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
-      "Save Settings"
-    ))))), renderAuthEnableInfoModal(), renderIncognitoLedgerModal(), renderWelcomeSplashModal(), isCredentialModalOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" }, /* @__PURE__ */ React.createElement(
+      fourActive ? "Save access settings" : "Save Settings"
+    )) : /* @__PURE__ */ React.createElement("button", { className: "d4-button d4-confirm", type: "button", onClick: reviewSettingsScope }, "Review settings")))))), renderAuthEnableInfoModal(), renderIncognitoLedgerModal(), fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-notices" }), renderWelcomeSplashModal(), isCredentialModalOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" }, /* @__PURE__ */ React.createElement(
       "div",
       {
         role: "dialog",
@@ -20518,6 +22451,7 @@ ${querySpl}`,
         }),
         className: `rounded-xl shadow-2xl w-full max-w-md ${isDarkTheme ? "bg-gray-800 border border-gray-700" : "bg-white border border-gray-200"}`
       },
+      fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
       /* @__PURE__ */ React.createElement("div", { className: `flex items-center justify-between gap-3 border-b px-6 py-4 ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("h2", { id: "credential-save-title", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, isUpdateMode ? "Update" : "Save", " AI Model Connection"), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -20532,7 +22466,7 @@ ${querySpl}`,
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-times", "aria-hidden": "true" })
       )),
-      /* @__PURE__ */ React.createElement("div", { className: "p-6" }, isUpdateMode ? /* @__PURE__ */ React.createElement("div", { role: "note", className: `mb-4 rounded-md border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-700 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "This replaces a saved connection"), /* @__PURE__ */ React.createElement("p", { className: "mt-1" }, 'Saving overwrites every setting in "', /* @__PURE__ */ React.createElement("strong", null, credentialName), '" with the values in the form. You cannot undo this.')) : /* @__PURE__ */ React.createElement("p", { className: `text-sm mb-4 ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "Save the current AI model settings with a name so you can load them again later."), /* @__PURE__ */ React.createElement("div", { className: "mb-6" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "credential-save-name", className: `block text-sm font-medium mb-2 ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, "Name ", /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: isDarkTheme ? "text-red-300" : "text-red-600" }, "*")), /* @__PURE__ */ React.createElement(
+      /* @__PURE__ */ React.createElement("div", { className: "p-6" }, isUpdateMode ? /* @__PURE__ */ React.createElement("div", { role: "note", className: `mb-4 rounded-md border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-700 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, /* @__PURE__ */ React.createElement("p", { className: "font-semibold" }, "This replaces a saved connection"), /* @__PURE__ */ React.createElement("p", { className: "mt-1" }, 'Saving overwrites every setting in "', /* @__PURE__ */ React.createElement("strong", null, credentialName), '" with the values in the form. You cannot undo this.')) : /* @__PURE__ */ React.createElement("p", { className: `text-sm mb-4 ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "Save the current AI model settings with a name so you can load them again later.", fourActive && " Select Load to start using the saved connection."), /* @__PURE__ */ React.createElement("div", { className: "mb-6" }, /* @__PURE__ */ React.createElement("label", { htmlFor: "credential-save-name", className: `block text-sm font-medium mb-2 ${isDarkTheme ? "text-gray-200" : "text-gray-700"}` }, "Name ", /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: isDarkTheme ? "text-red-300" : "text-red-600" }, "*")), /* @__PURE__ */ React.createElement(
         "input",
         {
           id: "credential-save-name",
@@ -20546,7 +22480,7 @@ ${querySpl}`,
           disabled: isUpdateMode,
           autoFocus: !isUpdateMode
         }
-      ), isUpdateMode && /* @__PURE__ */ React.createElement("p", { id: "credential-save-name-hint", className: `text-xs mt-1 ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "You cannot rename a connection while you update it.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-4 mb-6 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("h3", { className: `text-xs font-semibold mb-2 uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "Settings to Save"), /* @__PURE__ */ React.createElement("dl", { className: `space-y-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Provider:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, formatProviderName(selectedProvider))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Model:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ka = document.getElementById("llm-model")) == null ? void 0 : _Ka.value) || "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Max response length:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_La = document.getElementById("llm-max-tokens")) == null ? void 0 : _La.value) ? `${document.getElementById("llm-max-tokens").value} tokens` : "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Temperature:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ma = document.getElementById("llm-temperature")) == null ? void 0 : _Ma.value) || "Not set")))), /* @__PURE__ */ React.createElement("div", { className: "flex gap-3" }, /* @__PURE__ */ React.createElement(
+      ), isUpdateMode && /* @__PURE__ */ React.createElement("p", { id: "credential-save-name-hint", className: `text-xs mt-1 ${isDarkTheme ? "text-gray-400" : "text-gray-600"}` }, "You cannot rename a connection while you update it.")), /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-4 mb-6 border ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-gray-50 border-gray-200"}` }, /* @__PURE__ */ React.createElement("h3", { className: `text-xs font-semibold mb-2 uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-700"}` }, "Settings to Save"), /* @__PURE__ */ React.createElement("dl", { className: `space-y-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Provider:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, formatProviderName(selectedProvider))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Model:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Sa = document.getElementById("llm-model")) == null ? void 0 : _Sa.value) || "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Max response length:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ta = document.getElementById("llm-max-tokens")) == null ? void 0 : _Ta.value) ? `${document.getElementById("llm-max-tokens").value} tokens` : "Not set")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", { className: "inline font-medium" }, "Temperature:"), " ", /* @__PURE__ */ React.createElement("dd", { className: "inline" }, ((_Ua = document.getElementById("llm-temperature")) == null ? void 0 : _Ua.value) || "Not set")))), /* @__PURE__ */ React.createElement("div", { className: "flex gap-3" }, /* @__PURE__ */ React.createElement(
         "button",
         {
           onClick: () => {
@@ -20566,12 +22500,16 @@ ${querySpl}`,
               alert("Please enter a credential name");
               return;
             }
-            if (isUpdateMode) {
+            if (fourActive && !isUpdateMode && (savedCredentials == null ? void 0 : savedCredentials[credentialName.trim()])) {
+              addMessage("warning", { message: "That name is in use. Choose a new name or open the saved connection to update it." });
+              return;
+            }
+            if (!fourActive && isUpdateMode) {
               const confirmed = confirm(`Overwrite "${credentialName}"?
 
 This replaces its provider, model, API key, endpoint URL, max response length, and temperature. You cannot undo this.`);
               if (!confirmed) return;
-            } else if (savedCredentials == null ? void 0 : savedCredentials[credentialName.trim()]) {
+            } else if (!fourActive && (savedCredentials == null ? void 0 : savedCredentials[credentialName.trim()])) {
               const confirmed = confirm(`A credential named "${credentialName.trim()}" already exists.
 
 Overwrite it?`);
@@ -20585,6 +22523,7 @@ Overwrite it?`);
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   name: credentialName.trim(),
+                  ...fourActive && !isUpdateMode ? { activate: false } : {},
                   provider,
                   api_key: document.getElementById("llm-api-key").value,
                   model: document.getElementById("llm-model").value,
@@ -20601,6 +22540,7 @@ Overwrite it?`);
                 setCredentialName("");
                 const wasUpdate = isUpdateMode;
                 setIsUpdateMode(false);
+                if (fourActive) setShowConfigForm(false);
                 await loadCredentials();
                 if (result.activated) {
                   await loadConfig();
@@ -20618,7 +22558,7 @@ Overwrite it?`);
                                                                 </div>
                                                             </div>
                                                         `;
-                document.body.appendChild(successDiv);
+                attachSettingsNotice(successDiv);
                 setTimeout(() => {
                   successDiv.style.animation = "none";
                   successDiv.style.opacity = "0";
@@ -20662,6 +22602,7 @@ Overwrite it?`);
         }),
         className: `rounded-xl shadow-2xl w-full max-w-md ${isDarkTheme ? "bg-gray-800 border border-gray-700" : "bg-white border border-gray-200"}`
       },
+      fourActive && /* @__PURE__ */ React.createElement(DiscoveryFour.ModalFocus, null),
       /* @__PURE__ */ React.createElement("div", { className: `flex items-center justify-between gap-3 border-b px-6 py-4 ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("h2", { id: "mcp-save-title", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, (mcpSaveDraft == null ? void 0 : mcpSaveDraft.mode) === "update" ? "Update" : "Save", " MCP Configuration"), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -20767,6 +22708,7 @@ Overwrite it?`);
               const result = savedData || {};
               if (response.ok) {
                 setIsMCPSaveModalOpen(false);
+                if (fourActive) setShowMCPConfigForm(false);
                 setMCPSaveDraft(null);
                 setMCPConfigName("");
                 setMCPConfigDescription("");
@@ -20795,7 +22737,7 @@ Overwrite it?`);
                                                                 </div>
                                                             </div>
                                                         `;
-                document.body.appendChild(successDiv);
+                attachSettingsNotice(successDiv);
                 setTimeout(() => {
                   successDiv.style.animation = "none";
                   successDiv.style.opacity = "0";

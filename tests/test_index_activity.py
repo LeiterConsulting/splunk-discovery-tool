@@ -12,7 +12,7 @@ from discovery.v2_pipeline import DiscoveryV2Pipeline
 from discovery_dependencies import TOOL
 from workbench.environment import activity, inspect_report, relationships
 from workbench.modules import quiet_assessment, quiet_consumers
-from chat_comparison import _indexes
+from discovery.index_activity import event_counts
 from chat_reports import _freshness_evidence
 from environment_memory.record import empty_record, merge_observation, observation_from_blueprint
 
@@ -169,7 +169,7 @@ class ActivityTests(unittest.IsolatedAsyncioTestCase):
         bp = await self.run_report()
         result = activity(bp)
         self.assertEqual(result["totals"], dict(active=1, quiet=1, empty=1, metric_active=1, metric_no_points=1))
-        self.assertEqual(_indexes(bp, 3, 1), {"a": 3, "q": 0, "z": 0})
+        self.assertEqual(event_counts(bp, 3, 1), {"a": 3, "q": 0, "z": 0})
         self.assertIn("1 of 2 enabled metric indexes", _freshness_evidence(bp)[1])
         for n, count in (("m", 8), ("p", 0)):
             row = result["indexes"][n]

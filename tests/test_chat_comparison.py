@@ -49,6 +49,32 @@ class ChatComparisonTests(unittest.TestCase):
         self.assertEqual(activity_record(self.old, "b")["state"], "incomplete")
         self.assertIsNone(activity_record(self.old, "a")["fields"])
 
+    def test_separate_metric_record_is_recheckable_and_never_an_event_delta(self):
+        later = snapshot("20261102_110000", {"b": 8}, 80)
+        bp = later.blueprint
+        bp["discovered_inventory"]["index_types"]["a"] = "metric"
+        bounds = {"earliest_time": "1", "latest_time": "86401"}
+        bp["discovery_metrics"]["freshness"].update(bounds)
+        bp["finding_ledger"][0]["data"]["data"].update(bounds)
+        bp["discovery_metrics"]["metric_activity"] = dict(bounds, status="measured", checked_indexes=1,
+                                                          active_indexes=1, indexes=["a"])
+        step = bp["discovery_step_status"]["analytics:recent_metric_activity"] = {"status": "ok", "truncated": False}
+        bp["finding_ledger"].append({"data": {"analytics_id": "recent_metric_activity",
+                                             "data": dict(bounds, recent_metric_points={"a": 512})}})
+        row = activity_evidence(self.old, later)["rows"][0]
+        self.assertEqual(row["state"], "earlier_only")
+        self.assertEqual(row["points"], [None, 512])
+        self.assertIsNone(row["later"])
+        record = activity_record(later, "a")
+        self.assertEqual(record["metric_points"], 512)
+        self.assertIsNone(record["count"])
+        self.assertIn("512 metric points", answer(self.old, later, "Compare index a activity")["response"])
+        step["truncated"] = True
+        self.assertIsNone(activity_record(later, "a")["metric_points"])
+        step["truncated"] = False
+        bp["finding_ledger"][-1]["data"]["data"]["earliest_time"] = "2"
+        self.assertIsNone(activity_record(later, "a")["metric_points"])
+
     def test_dependency_paths_are_per_snapshot_and_limited(self):
         def obj(kind, name, refs, app="ops", inspected=True):
             return dict(kind=kind, name=name, app=app, inspected=inspected, disabled=False,
@@ -131,6 +157,17 @@ class ChatComparisonTests(unittest.TestCase):
             self.assertIn("Per-index evidence is incomplete", text, bad)
             self.assertNotIn("No shared index switched", text)
 
+    def test_explicit_subject_beats_ordinary_words_and_reports_gaps(self):
+        pair = [snapshot(s.timestamp, {"netops": 5, "network": 0}, 80) for s in (self.old, self.new)]
+        for report, start in zip(pair, (100, 90001)):
+            bounds = dict(earliest_time=str(start), latest_time=str(start+86400))
+            report.blueprint["discovery_metrics"]["freshness"].update(bounds)
+            report.blueprint["finding_ledger"][0]["data"]["data"].update(bounds)
+        result = answer(*pair, "For index netops, did network costs fall?")["response"]
+        self.assertIn("`netops`", result)
+        self.assertNotIn("`network`", result)
+        self.assertIn("Gap · 0h 58m 21s", result)
+
     def test_missing_values_and_definition_gaps(self):
         self.old.blueprint = {"overview": {}}
         self.new.blueprint["readiness_score"] = 0
@@ -172,7 +209,7 @@ class ChatComparisonTests(unittest.TestCase):
         self.assertTrue(pair["sources"][1]["untyped"])
         self.assertEqual(pair["shared"]["active"], [1, 0])
         msg = answer(other, self.old, "Which indexes changed?")["response"]
-        self.assertIn("50 events → none reported", msg)
+        self.assertIn("50 events → count unknown", msg)
         self.assertNotIn("Active to quiet", msg)
         self.assertNotIn("→ 0 events", msg)
         bp["finding_ledger"].pop()

@@ -1,5 +1,6 @@
 // Full app with an isolated local workspace. No MCP server or AI provider is required.
 import assert from 'node:assert/strict';
+import {testModuleEditor} from './four_workflows.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -787,6 +788,7 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         'Long index names or the app header expanded the page');
     assert.deepEqual(sent,[]);
+    await testModuleEditor(browser,url);
     assert.deepEqual(errors,[]);
     console.log('Workbench browser passed. Investigation reload, partial data, local test and publish, rollback, disable, mobile, unsent draft.');
 } catch(e) {

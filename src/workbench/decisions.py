@@ -30,6 +30,9 @@ class Amendment(Target):
     ratings: tuple[Rating, Rating]
     action: Literal["Keep monitoring", "Pause pending verification", "Escalate for review"]
     note: str = Field(min_length=1, max_length=1600)
+    question: str = Field(default="", max_length=1600)
+    # A private snapshot of the analyst's observations, never a verification receipt.
+    observations: str = Field(default="", max_length=6000)
 
 
 def digest(value):
@@ -85,6 +88,7 @@ class Journal:
                 self._decode(head[1], key, latest)
             item = {"partition": self.partition, "target": target, "revision": latest + 1,
                     "saved": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "question": update.question.strip(), "observations": update.observations.strip(),
                     "action": update.action, "note": update.note.strip(), "ratings": update.ratings,
                     "evidence": update.evidence, "records": records}
             encrypted = self.cipher.encrypt(json.dumps(item).encode())

@@ -33,6 +33,9 @@ const claim=evidence.expectedRecord(workspace,pair.sources[0],data.focus,0);
 const claims=stamps.map((timestamp,i)=>({workspace,timestamp,index:'example',count:10+i,window:[i+1,i+86401]}));
 const replay={workspace,index:'example',mode:'replay',first:stamps[0],second:stamps[1],planned:2,
     checks:[1,0].map(i=>({side:i?'later':'earlier',state:'matched',window:claims[i].window,expected:10+i,observed:10+i}))};
+assert.equal(evidence.windowRelation(claims),'Overlap · 23h 59m 59s');
+assert.equal(evidence.windowRelation([claims[0],{window:[90002,176402]}]),'Gap · 1h 0m 1s');
+assert.match(evidence.windowRelation([claims[0],{window:null}]),/unavailable/);
 assert.equal(evidence.assessReplay(claims,replay).length,2);
 for(const change of [{workspace:'elsewhere'},{first:stamps[1]},{mode:'current'},{checks:replay.checks.slice(0,1)},
     {checks:[{...replay.checks[0],observed:30},replay.checks[1]]},
@@ -50,6 +53,12 @@ for(const [state,change] of [
     ['out_of_scope',{workspace:'different'}],['out_of_scope',{index:'other'}],['out_of_scope',{file:'other'}],
 ]) assert.equal(evidence.assessRecord(claim,{...receipt,...change}),state);
 assert.equal(evidence.assessRecord(claim,null),'unavailable');
+assert.equal(evidence.assessRecord(claim,{...receipt,metric_points:10}),'changed');
+const metric={...claim,state:'not_checked',fields:null,count:null,metric_points:12};
+assert.equal(evidence.assessRecord(metric,metric),'metric');
+const invalidMetric=structuredClone(pair);
+invalidMetric.rows[0].points=[1,2];
+assert(!evidence.compareEvidence(invalidMetric,workspace,stamps).ok);
 assert.equal((await read(stamps[0],'missing')).status,200);
 assert.equal((await (await read(stamps[0],'missing')).json()).state,'not_checked');
 assert.equal((await read(stamps[0],claim.index,'other')).status,409);
@@ -106,6 +115,7 @@ try {
     assert.equal(await page.getByText('Recheck attempts · 1').count(),2);
     const earlier=page.getByLabel('Support for the earlier event count');
     const later=page.getByLabel('Support for the later event count');
+    await page.getByLabel('Investigation question').fill('Should we escalate edge delivery?');
     await earlier.selectOption('Supported');
     assert(await later.evaluate(select=>Array.from(select.options).find(opt=>opt.value==='Supported').disabled));
     await later.selectOption('Incomplete');
@@ -117,15 +127,29 @@ try {
         await page.getByRole('button',{name:/^Save (decision|amendment)$/}).click();
         await see('Saved · revision');
     }
+    await page.route('**/chat/stream',r=>r.abort('failed'),{times:1});
     await click('Challenge in Chat');
+    await see('Saved question interrupted');
+    const retry=page.waitForRequest(r=>r.url().endsWith('/chat/stream'));
+    await click('Retry question');
+    const request=(await retry).postDataJSON();
+    assert.equal(request.message,'For index edge_proxy, What evidence could challenge this finding?');
+    assert.deepEqual([request.report_timestamp,request.compare_report_timestamp],stamps);
     await see('How Discovery answered');
     await see('[1] 851 → [2] Count unknown');
+    assert.equal(await page.getByText(request.message,{exact:true}).count(),1);
+    await click('Verify index changes');
+    assert.equal(await page.getByText('Recheck attempts · 1').count(),2);
+    assert.equal(await page.getByLabel('Investigation question').inputValue(),'Should we escalate edge delivery?');
+    await click('Challenge in Chat');
+    await see('How Discovery answered');
     await click('Expand');
     assert((await page.locator('.d4-stream').innerText()).includes('851 events'));
-    assert.equal(await page.getByTestId('chat-report-citation').count(),2);
+    await page.getByTestId('chat-report-citation').nth(3).waitFor();
+    assert.equal(await page.getByTestId('chat-report-citation').count(),4);
     assert.equal(await page.getByTestId('chat-report-source').inputValue(),stamps[0]);
     assert.equal(await page.getByTestId('chat-report-compare').inputValue(),stamps[1]);
-    await page.getByText('How Discovery answered').click();
+    await page.getByText('How Discovery answered').last().click();
     await see('No other Chat history');
     await click('Beside evidence');
     await click('Close chat');
@@ -133,7 +157,7 @@ try {
     const got=page.waitForEvent('download');
     await click('Save synthetic handoff');
     const text=await readFile(await (await got).path(),'utf8');
-    for(const t of ['Synthetic example','Keep monitoring','851 events','Count unknown','Incomplete',...stamps]) assert(text.includes(t));
+    for(const t of ['Synthetic example','Should we escalate edge delivery?','views inspected','Keep monitoring','851 events','Count unknown','Incomplete',...stamps]) assert(text.includes(t));
     const independent=await browser.newPage();
     independent.setDefaultTimeout(6500);
     const link=text.trim().split('\n').at(-1);
@@ -193,30 +217,245 @@ try {
             assert(await page.evaluate(()=>[document.documentElement,document.querySelector('#d4-main')].every(el=>el.scrollWidth<=el.clientWidth+1)),'horizontal overflow at '+width);
         }
     }
+    await click('Appearance settings');
+    await page.getByTestId('settings-tab-appearance').waitFor();
+    assert.equal(await page.getByTestId('settings-tab-appearance').getAttribute('aria-pressed'),'true');
     await click('Open classic · 3.9');
+    assert.equal(await page.locator('.d4-app').count(),0);
     await click('← Back to briefing');
     const nav=name=>button(name,page.locator('.d4-rail')).click();
+    const savedSearch={asset_type:'spl_query_library',asset_id:'example_search',title:'Example SPL',
+        attributes:{spl_query:'index=edge_proxy | stats count'}};
+    await page.route('**/api/capabilities/rag/assets',route=>route.fulfill({
+        json:{details:{assets:[savedSearch],asset_count:1}},
+    }));
+    await page.route('**/api/capabilities/rag/assets/example_search',route=>route.fulfill({
+        json:{details:{asset:savedSearch}},
+    }));
+    // Keep a pair of case-distinct choices in the list, alongside a longer substring match.
+    await page.route('**/api/modules/workbench',async route=>{
+        const response=await route.fetch();
+        const data=await response.json();
+        data.indexes.push('alpha_more','Alpha','alpha');
+        await route.fulfill({response,json:data});
+    });
     for(const action of ['Overview','Findings','Investigate','Decisions','SPL Library','Discovery','Report Library',
                          'Knowledge Base','Dashboards','Modules','Capabilities','How it works','Summaries']) {
         await nav(action);
         await page.locator('.d4-panel-title').getByRole('heading',{name:action,exact:true}).waitFor();
         assert.equal(await page.locator('.dt4sms-top-shell:visible').count(),0);
+        if(action==='Investigate') {
+            const work=page.getByTestId('workbench');
+            await work.getByText('Dependency evidence',{exact:true}).waitFor();
+            await work.getByLabel('Only objects with gaps').check();
+            assert.equal(await work.locator('.d4-objects details').count(),1);
+            await work.getByLabel('Only objects with gaps').uncheck();
+            const indexSearch=work.getByLabel('Search environment indexes');
+            await indexSearch.fill('alpha');
+            await indexSearch.press('Enter');
+            await see('Names differ only by capitalization');
+            assert.equal(await page.getByTestId('impact-review').count(),0);
+            assert(await button('Use alpha',work).isVisible());
+            await button('Use Alpha',work).click();
+            await page.getByTestId('impact-review').waitFor();
+            assert((await work.locator('.d4-scope-summary').innerText()).includes('Alpha'));
+            await work.getByLabel('Search environment indexes').fill('edge_proxy');
+            await work.getByLabel('Search environment indexes').press('Enter');
+            await page.getByTestId('impact-review').waitFor();
+            // The same legacy report is untyped in Compare, so a quiet zero would be misleading.
+            assert.equal(await work.locator('.d4-scope-totals b').last().innerText(),'unknown');
+            await button('Case notes',work).click();
+            const note=work.getByPlaceholder('What should you check next?');
+            await note.fill('Verify the edge path');
+            await button('Activity history',work).click();
+            await work.getByText('Activity history · edge_proxy').waitFor();
+            await work.getByLabel('Search environment indexes').fill('service_01');
+            await work.getByLabel('Search environment indexes').press('Enter');
+            await button('Case notes',work).click();
+            assert.equal(await note.inputValue(),'');
+            await work.getByLabel('Search environment indexes').fill('edge_proxy');
+            await work.getByLabel('Search environment indexes').press('Enter');
+            assert.equal(await note.inputValue(),'Verify the edge path');
+            await click('Hand off briefing');
+            await page.locator('.d4-confirmation').getByText(/Investigate.*edge_proxy/).waitFor();
+            await page.keyboard.press('Escape');
+            await nav('Findings');
+            await nav('Investigate');
+            await work.getByLabel('Search environment indexes').fill('edge_proxy');
+            await work.getByLabel('Search environment indexes').press('Enter');
+            await button('Case notes',work).click();
+            assert.equal(await note.inputValue(),'Verify the edge path');
+            await button('Dependencies',work).click();
+            await button('Clear filters',work).click();
+            await work.getByText('Dependency evidence',{exact:true}).waitFor();
+        }
         if(action==='Report Library') {
+            if(await page.getByTestId('report-viewer-title').isVisible()) await click('All saved runs');
             await page.locator('#report-library-heading').waitFor();
+            const reportRequest=page.waitForResponse(r=>r.url().endsWith('/reports/v2_intelligence_blueprint_20261024_090000.json'));
+            await button('Read findings').first().click();
+            const reportBody=(await (await reportRequest).json()).content;
+            await page.getByTestId('report-viewer-title').waitFor();
+            const brief=page.getByLabel('Evidence brief',{exact:true});
+            await brief.getByText(/15 of 169 checked names/).waitFor();
+            await button('Freshness',brief).click();
+            await see('/discovery_metrics/freshness');
+            await click('Browse archive');
+            await page.locator('#report-library-heading').waitFor();
+            await click('Hide archive');
+            const filter=page.getByLabel('Filter section names');
+            await filter.fill('discovered inventory');
+            assert.equal(await page.locator('.d4-record-section').count(),1);
+            await page.locator('.d4-record-section button').click();
+            await see('This object is empty in the saved report');
+            await click('Section JSON');
+            assert.deepEqual(JSON.parse(await page.locator('.d4-report-fields pre').textContent()),{});
+            await filter.fill('discovery metrics');
+            await page.locator('.d4-record-section button').click();
+            await click('Open Freshness');
+            assert.equal(await page.locator('.d4-pointer').innerText(),'/discovery_metrics/freshness');
+            await click('Open Stale indexes');
+            await button('Next',page.locator('.d4-report-fields')).click();
+            await see('11–20 of 154 items');
+            await click('View full JSON');
+            await click('Browse sections');
+            await see('11–20 of 154 items');
+            await page.getByLabel('Filter these fields or values').fill('edge_proxy');
+            await page.locator('.d4-report-fields dd').getByText('"edge_proxy"').waitFor();
+            await button('Discovery metrics',page.locator('.d4-crumbs')).click();
+            await click('Section JSON');
+            assert.deepEqual(JSON.parse(await page.locator('.d4-report-fields pre').textContent()),reportBody.discovery_metrics);
+            await click('View full JSON');
+            const source=JSON.parse(await page.locator('.d4-record pre').textContent());
+            assert.equal(source.overview.total_indexes,169);
+            assert.deepEqual(source,reportBody);
+            await click('Browse sections');
+            assert.equal(await filter.inputValue(),'discovery metrics');
+            await click('Open Freshness');
+            await click('Open Stale indexes');
+            assert.equal(await page.getByLabel('Filter these fields or values').inputValue(),'edge_proxy');
+            await click('All saved runs');
+            await page.locator('.d4-archive .d4-finder').waitFor();
             assert.equal(await page.getByTestId('discovery-status-card').count(),0);
         }
-        if(action==='SPL Library') await page.getByTestId('context-library-filter-spl_library').waitFor();
+        if(action==='SPL Library') {
+            await page.getByTestId('context-library-filter-spl_library').waitFor();
+            assert.equal(await page.getByTestId('rag-workspace-status').count(),0);
+            await page.getByTestId('context-library-view-spl-details').click();
+            await page.getByTestId('context-library-detail-spl-query').waitFor();
+            assert((await page.getByTestId('library-detail').textContent()).includes(savedSearch.attributes.spl_query));
+            await click('Close Detail');
+            await page.getByTestId('library-detail').waitFor({state:'hidden'});
+        }
+        if(action==='Knowledge Base') {
+            assert(!await page.getByTestId('rag-workspace-status').isVisible());
+            await click('Manage Knowledge Base');
+            await page.getByTestId('rag-workspace-status').waitFor();
+            await click('Back to sources');
+        }
+        if(action==='Overview') {
+            await see('Readiness was not recorded for this run.');
+            assert(!/\b0\/100\b/.test(await page.locator('.d4-panels').innerText()));
+            await see('No discovery running');
+        }
+        if(action==='Findings') {
+            await see('Some sections are missing from this report.');
+            assert(!/\b0 coverage gaps/.test(await page.locator('.d4-panels').innerText()));
+        }
+        if(action==='Discovery') {
+            if(await page.getByTestId('report-viewer-title').isVisible()) await click('All saved runs');
+            await button('Browse saved runs').waitFor();
+            assert.equal(await page.locator('.d4-finder').count(),0);
+        }
     }
+    const readySummary=page.waitForResponse(r=>r.url().endsWith('/summarize-session'),{timeout:12000});
     await click('Open summary');
+    const summaryResponse=await readySummary;
+    assert.equal(summaryResponse.request().postDataJSON().timestamp,'20261024_090000');
+    assert.equal(summaryResponse.status(),200);
+    assert.equal(summaryResponse.request().postDataJSON().saved_only,true);
     await page.locator('.d4-summary').getByText('Synthetic example · 15 of 169',{exact:false}).first().waitFor({timeout:12000}).catch(async e=>{
         console.error((await page.locator('body').innerText()).slice(-650),failures);
         throw e;
     });
+    await nav('Overview');
+    await page.goBack();
+    await page.locator('.d4-summary').waitFor();
+    assert(!page.url().includes('20261024'));
+    // A separate owner-defined product from a run that already has a saved summary.
+    const designer=page.locator('dialog.d4-designer');
+    await button('Tailor summary',page.locator('.d4-summary')).click();
+    await button('Shift handoff',designer).click();
+    await designer.getByLabel('Owner context').fill('Unconfirmed incoming shift concern');
+    await designer.getByLabel('Who is this for?').fill('Telemetry team');
+    await designer.getByLabel('What decision').fill('Should the shift lead escalate missing traffic?');
+    assert.equal(await button('Interpret with AI',designer).count(),0);
+    const preview=page.waitForResponse(r=>r.url().endsWith('/chat'));
+    await button('Build from evidence',designer).click();
+    const reply=await preview;
+    assert.equal(reply.request().postDataJSON().brief_mode,'evidence');
+    assert.equal((await reply.json()).report_route,'local');
+    await designer.getByText(/15 of 169 checked names/).waitFor();
+    const template=page.waitForEvent('download');
+    await button('Download template',designer).click();
+    const saved=await readFile(await (await template).path(),'utf8');
+    assert(!saved.includes('Unconfirmed')&&!saved.includes('20261024'));
+    assert.equal(JSON.parse(saved).audience,'Telemetry team');
+    const output=page.waitForEvent('download');
+    await button('Download brief',designer).click();
+    const briefText=await readFile(await (await output).path(),'utf8');
+    for(const literal of ['Unconfirmed incoming shift concern','15 of 169','discovery_metrics.freshness','v2_intelligence_blueprint_20261024_090000.json']){
+        assert(briefText.includes(literal));
+    }
+    await designer.getByLabel('Who is this for?').fill('');
+    assert(await button('Build from evidence',designer).isDisabled());
+    await designer.locator('input[type=file]').setInputFiles({name:'brief.json',mimeType:'application/json',buffer:Buffer.from(saved)});
+    await designer.getByText(/Template loaded/).waitFor();
+    assert.equal(await designer.getByLabel('Owner context').inputValue(),'');
+    await button('Build from evidence',designer).click();
+    await button('Inspect activity',designer).click();
+    await see('/discovery_metrics/freshness');
     await nav('Chat');
+    await click('Open chat settings');
+    await click('Sources');
+    await page.getByText('Search the Knowledge Base',{exact:true}).first().waitFor();
+    await click('Model behavior');
+    await page.locator('#chat-settings-model-title').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.chat-settings-modal-shell').waitFor({state:'hidden'});
+    assert(await button('Open chat settings').evaluate(el=>document.activeElement===el));
+    await click('Side by side');
+    const comparison=page.getByTestId('activity-comparison');
+    await button('Index evidence',comparison).click();
+    await comparison.getByLabel('Find an index').fill('edge_proxy');
+    await button('Verify sources',comparison).click();
+    await comparison.getByText('How to verify the evidence').waitFor();
+    await button('Index evidence',comparison).click();
+    assert.equal(await comparison.getByLabel('Find an index').inputValue(),'edge_proxy');
+    await page.setViewportSize({width:390,height:844});
+    await comparison.getByLabel('Find an index').fill('EDGE_PROXY');
+    const exactName=comparison.getByRole('checkbox',{name:/Exact name/});
+    const verify=button('Verify edge_proxy',comparison);
+    assert(await verify.isVisible());
+    await exactName.check();
+    assert.equal(await verify.count(),0);
+    await comparison.getByLabel('Find an index').fill('edge_proxy');
+    await verify.click();
+    await comparison.getByTestId('pair-records').waitFor();
+    assert(await comparison.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.setViewportSize({width:1440,height:1010});
+    await page.keyboard.press('Escape');
+    await comparison.waitFor({state:'hidden'});
     await page.getByTestId('chat-report-compare').selectOption('');
-    await page.getByLabel('Chat message input').fill('Describe this report.');
+    await click('Hand off briefing');
+    await page.locator('.d4-confirmation').getByText(/Current selection.*Chat/).waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.d4-next-source').getByText('Next question',{exact:false}).waitFor();
+    await see('Earlier questions used');
+    await page.getByLabel('Chat message input').fill('Give me an evidence brief');
     await click('Send chat message');
     await page.getByTestId('chat-report-citation').nth(2).waitFor();
+    await page.getByTestId('chat-reply-markdown').last().getByText('This measures membership',{exact:false}).waitFor();
     await nav('Briefing');
     if(process.env.FOUR_TEST_SAVES==='1'){
         await view();
@@ -232,8 +471,10 @@ try {
         await button('Inspect saved records',rival).click();
         await rival.getByText('Saved · revision',{exact:false}).waitFor();
         await rival.getByLabel('Reason and next check').fill('Recheck permissions.');
+        const amended=rival.waitForResponse(r=>r.url().endsWith('/api/discovery/decisions/save'));
         await button('Save amendment',rival).click();
-        await rival.getByText('Unsaved changes').waitFor({state:'hidden'});
+        assert.equal((await amended).status(),200);
+        await rival.getByText('Saved · revision',{exact:false}).waitFor();
         await rival.close();
         await page.getByLabel('Reason and next check').fill('Inspect original boundaries.');
         await click('Save amendment');
@@ -250,14 +491,106 @@ try {
     for(const theme of ['light','dark','neo']) {
         await page.evaluate(name=>localStorage.setItem('dt4sms_theme_preference',name),theme);
         await view();
-        for(const step of ['Briefing','Inspect saved records']) {
-            if(step!=='Briefing') await click(step);
-            const audit=await page.evaluate(auditContrast,'.d4');
+        for(const step of ['Briefing','Inspect saved records','Chat','Appearance settings']) {
+            if(step==='Chat') {
+                await nav(step);
+                await page.getByLabel('Chat message input').waitFor();
+                await page.getByTestId('chat-report-source').waitFor();
+                assert.equal(await page.locator('.d4-source-controls #chat-report-source').count(),1);
+            } else if(step!=='Briefing') await click(step);
+            if(step==='Appearance settings') {
+                await page.locator('.d4-swatch').first().waitFor();
+                assert.equal(await page.getByTestId('settings-theme-option-'+theme).getAttribute('aria-pressed'),'true');
+            }
+            const audit=await page.evaluate(auditContrast,step==='Appearance settings'?'.settings-modal-shell':'.d4');
             assert(audit.checked>10);
             assert.deepEqual(audit.failures,[]);
             assert.deepEqual(audit.nestedControls,[]);
         }
     }
+    await page.setViewportSize({width:390,height:844});
+    await view();
+    const mobileNav=async name=>{
+        await click('Navigation');
+        await nav(name);
+    };
+    for(const name of ['Overview','Discovery','SPL Library','Chat']) {
+        await mobileNav(name);
+        const panel=page.locator(name==='Chat'?'.d4-conversation':'.d4-panels');
+        await panel.waitFor();
+        if(name==='Chat') await page.getByTestId('chat-report-source').waitFor();
+        else await panel.getByRole('heading',{level:1,name,exact:true}).waitFor();
+        assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' scrolls horizontally');
+    }
+    await mobileNav('Settings');
+    await click('Add MCP Server');
+    await page.locator('#mcp-url').fill('https://example.invalid/services/mcp');
+    await click('AI models');
+    await click('Add AI Model');
+    await page.locator('#llm-provider').waitFor();
+    await click('Memory');
+    assert(!await page.locator('#llm-provider').isVisible());
+    await click('MCP servers');
+    assert.equal(await page.locator('#mcp-url').inputValue(),'https://example.invalid/services/mcp');
+    assert.equal(await button('Review settings').count(),0);
+    await click('Save as New Configuration');
+    await page.getByLabel(/Use this connection.*after saving/).waitFor();
+    assert(!await page.getByLabel(/Use this connection.*after saving/).isChecked());
+    await page.keyboard.press('Escape');
+    await click('AI models');
+    assert.equal(await button('Review settings').count(),0);
+    await button('Save Connection').waitFor();
+    await page.getByTestId('settings-tab-access').click();
+    await click('Review settings');
+    await page.locator('.d4-settings-review').waitFor();
+    await button('Save access settings').waitFor();
+    await click('Back to editing');
+    let packageCalls=0;
+    await page.route('**/api/dependencies',r=>++packageCalls===1?r.fulfill({status:503,json:{}}):
+        r.fulfill({json:{packages:[{name:'example',version:'1.3'},{name:'other',version:'0.2'}]}}));
+    await page.getByTestId('settings-tab-packages').click();
+    await click('Try again');
+    await page.getByLabel('Filter packages').fill('1.3');
+    await see('1 of 2 packages');
+    assert.equal(await page.locator('.d4-packages dt').innerText(),'example');
+    assert.equal(packageCalls,2);
+    assert(!await button('Review settings').isVisible());
+    await page.getByTestId('settings-tab-connections').click();
+    assert.equal(await page.locator('#mcp-url').inputValue(),'https://example.invalid/services/mcp');
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-theme-option-light').click();
+    await page.locator('html[data-theme=light] .d4-swatch[aria-pressed=true]').waitFor();
+    assert(await page.locator('.d4-settings-pane').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.getByTestId('settings-preview-welcome-splash').click();
+    await page.getByTestId('welcome-splash-steps').waitFor();
+    await page.setViewportSize({width:1280,height:820});
+    // An assigned analyst can change browser preferences without the admin configuration endpoint.
+    const reader=await browser.newPage();
+    reader.setDefaultTimeout(8000);
+    let opening=false,configReads=0;
+    await reader.route('**/*',route=>{
+        const target=route.request().url();
+        if(!target.startsWith(url+'/')) return route.abort();
+        if(target===url+'/api/auth/status') return route.fulfill({json:{
+            authenticated:true,auth_enabled:true,user:{username:'analyst',role:'analyst'},
+        }});
+        if(target===url+'/api/config') {
+            if(opening) configReads++;
+            return route.fulfill({status:403,json:{}});
+        }
+        return route.continue();
+    });
+    await reader.goto(url+'/?ui=4');
+    await reader.locator('.d4-account b').getByText('analyst',{exact:true}).waitFor();
+    opening=true;
+    await button('Appearance settings',reader).click();
+    await reader.getByTestId('settings-theme-option-dark').click();
+    await reader.locator('html[data-theme=dark] .d4-personal').waitFor();
+    assert.equal(await reader.getByTestId('settings-connections-panel').count(),0);
+    assert.equal(await reader.getByTestId('settings-tab-users').count(),0);
+    assert.equal(await reader.getByTestId('settings-tab-packages').count(),0);
+    assert.equal(configReads,0);
+    await reader.close();
     await page.goto(url+'/?ui=3');
     await page.getByTestId('workspace-tab-knowledge-base').waitFor();
     assert.equal(await page.locator('.d4').count(),0);

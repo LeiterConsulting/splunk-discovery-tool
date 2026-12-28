@@ -13,6 +13,17 @@ import frontend_delivery
 
 
 class FrontendDeliveryTests(unittest.TestCase):
+    def test_authentication_only_changes_presentation_for_four(self):
+        from frontend_legacy import style_auth_page
+
+        form = '<body><form id="login-form"></form><script>submit()</script></body>'
+        source = "<head></head>" + form
+        self.assertEqual(style_auth_page(source, four=False), source)
+        themed = style_auth_page(source, four=True)
+        self.assertIn("dt4sms_theme_preference", themed)
+        self.assertIn("data-appearance=neo", themed)
+        self.assertTrue(themed.endswith(form))
+
     def test_static_bundle_matches_legacy_frontend_source(self):
         status = frontend_delivery.get_frontend_sync_status()
         self.assertTrue(status["ok"], "\n".join(status["issues"]))
@@ -345,7 +356,7 @@ class FrontendDeliveryTests(unittest.TestCase):
         self.assertIn("title: 'Coverage gaps',", template_source)
         self.assertIn("title: 'Investigations',", template_source)
         self.assertIn("title: 'Executive summary',", template_source)
-        self.assertIn("No executive summary was generated.", template_source)
+        self.assertIn("This file has no executive narrative. Check the run’s separate summary.", template_source)
         self.assertIn(">Environment Profile</h3>", template_source)
         self.assertIn(">Key evidence</h3>", template_source)
         self.assertIn("renderWorkspaceRefreshButton(refreshIntelligenceWorkspace, 'Refresh findings')", template_source)
@@ -519,7 +530,7 @@ class FrontendDeliveryTests(unittest.TestCase):
         self.assertIn("const workspaceShellClass = showWorkspaceRail", template_source)
         self.assertIn("const discoveryWorkspaceSplitClass = 'grid grid-cols-1 gap-6 lg:grid-cols-3';", template_source)
         self.assertIn("order-2 min-w-0 lg:order-1 lg:col-span-2", template_source)
-        self.assertIn("<div className=\"order-1 min-w-0 lg:order-2 lg:col-span-1\">", template_source)
+        self.assertIn("<div className=\"order-1 min-w-0 lg:order-2 lg:col-span-1\" hidden={fourActive && discoveryHasFocusedReport && !archiveOpen}>", template_source)
         self.assertIn("const workspaceRailClass = showWorkspaceRail", template_source)
         self.assertIn("const workspaceRailListClass = showWorkspaceRail", template_source)
         self.assertIn("const renderReportViewerPanel = () => {", template_source)

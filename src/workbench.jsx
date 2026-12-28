@@ -45,9 +45,10 @@ function IndexPicker({indexes, value, onChange, field, label='Index', searchLabe
         return () => onPending(false);
     }, [pending, onPending]);
     const matches = term ? indexes.filter(name => name.toLowerCase().includes(term)) : indexes;
-    const exact = term && matches.filter(name => name.toLowerCase() === term);
+    const exact = term ? matches.filter(name => name.toLowerCase() === term) : [];
+    const caseConflict = exact.length > 1;
     const target = term && (matches.length === 1 ? matches[0] : exact.length === 1 && exact[0]);
-    const suggestions = target ? [target] : matches.slice(0, 3);
+    const suggestions = target ? [target] : (caseConflict ? exact : matches).slice(0, 3);
     const pinned = value && !matches.includes(value);
     const choose = name => {
         setQuery('');
@@ -87,7 +88,8 @@ function IndexPicker({indexes, value, onChange, field, label='Index', searchLabe
             {pending ? <>
                 {matches.length ? matches.length + ' of ' + indexes.length + ' indexes' : 'No matching indexes'}
                 {value && ' · Still selected: ' + value}
-                {target ? ' · Press Enter to choose ' + target : matches.length > 0 && ' · Choose a match below or from the list'}
+                {caseConflict ? ' · Names differ only by capitalization. Choose the exact index.'
+                    : target ? ' · Press Enter to choose ' + target : matches.length > 0 && ' · Choose a match below or from the list'}
             </> : value && <>Selected · <strong className="break-all">{value}</strong></>}
         </div>
         {pending && <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -125,10 +127,16 @@ function savedInvestigation(raw) {
     return null;
 }
 
-function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness, compareReports}) {
+function Workbench({draftSpace,onScope,integrated=false, startInModules=false, scopeKey, headerHeight, formatMissionDateTime, request, workspaceLabel, panel, heading, muted, button:themeButton, dark, openDiscovery, draftChat, openFreshness, compareReports}) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [modules, showModules] = useState(false);
+    const [modules, showModules] = useState(startInModules);
+    const [view, setView] = useState(startInModules?'modules':'dependencies');
+    const [pickerGeneration,resetPicker] = useState(0);
+    const changeView = name => {
+        setView(name);
+        showModules(name === 'modules');
+    };
     const impactHeading = useRef(null);
     const [attempt, reload] = useState(0);
     const [app, commitApp] = useState('');
@@ -153,8 +161,21 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
     }, [attempt]);
     useEffect(() => { setLimit(30); }, [index, app, filter]);
     const latest = data?.history[0];
+    React.useLayoutEffect(() => {
+        if (!onScope) return;
+        onScope({app,index,report:latest?.report || '',pending:pendingIndex});
+        return () => onScope(null);
+    },[onScope,app,index,latest?.report,pendingIndex]);
+    // Keep only editable material, scoped to the mounted account, connection and snapshot.
+    const memory = React.useMemo(() => {
+        if (!draftSpace || !latest) return null;
+        const id = JSON.stringify([latest.report,latest.snapshot]);
+        if (draftSpace.snapshot?.id !== id) draftSpace.snapshot = {id};
+        return draftSpace.snapshot;
+    },[draftSpace,latest]);
     const [loadedScope, setLoadedScope] = useState(null);
     const [restored, setRestored] = useState(false);
+    const [initialScope, rememberScope] = useState(null);
     const [staleFilters, setStaleFilters] = useState(false);
     // Only restore committed filters after the server has authorized this same report.
     // Never persist notes, typed input, search text or a pending module action.
@@ -173,6 +194,7 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
             setIndex(saved.index);
             if (saved.index) setImpact(savedImpact(saved.impact));
             setRestored(true);
+            rememberScope(saved);
         } else if (raw) {
             setStaleFilters(!!saved);
             freshnessNavigation(scopeKey, null);
@@ -197,20 +219,30 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
         (state === 'active' || state === 'metric_active') ? (dark ? 'bg-emerald-900 text-emerald-100' : 'bg-emerald-100 text-emerald-900') :
         state === 'quiet' ? (dark ? 'bg-amber-900 text-amber-100' : 'bg-amber-100 text-amber-900') :
         (dark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'));
-    const ui = {surface, primary, field, line, button, muted, pill, dark, headerHeight, date:formatMissionDateTime};
+    const ui = {memory, integrated, surface, primary, field, line, button, muted, pill, dark, headerHeight, date:formatMissionDateTime};
     const select = (a,i) => {setApp(a); setIndex(i); setFilter('');};
     const inspectIndex = name => {
+        resetPicker(n=>n+1);
         select('', name);
-        showModules(false);
+        changeView('dependencies');
         requestAnimationFrame(() => {
             impactHeading.current?.focus({preventScroll:true});
             impactHeading.current?.scrollIntoView({block:'center'});
         });
     };
-    return <section data-testid="workbench" className={'space-y-4 text-sm ' + heading}>
+    const suggestions = !!data?.suggestions.length && <div className={surface}>
+            <h3 className="font-semibold">Suggested checks</h3>
+            <p className={'mb-2 ' + muted}>Ranked by all visible references, including disabled objects. Enabled saved searches are counted separately.</p>
+            <div className="grid gap-2 sm:grid-cols-2">{data.suggestions.map(s =>
+                <button key={s.index} className={button + ' min-w-0 flex-col items-start text-left'} onClick={() => integrated ? inspectIndex(s.index) : select('',s.index)}>
+                    <span className="break-all">{s.index} · {s.reason}</span>
+                    <span className="text-xs">{s.impact} {s.impact === 1 ? 'reference' : 'references'} · {s.enabled_searches} enabled saved {s.enabled_searches === 1 ? 'search' : 'searches'}</span>
+                </button>)}</div>
+        </div>;
+    return <section data-testid="workbench" data-layout={integrated?'investigation':undefined} className={'space-y-4 text-sm ' + heading}>
         <header className={surface + ' flex flex-wrap justify-between items-center gap-4'}>
-            <div><div className={'text-xs font-semibold ' + muted}>{workspaceLabel}</div>
-                <h2 className="text-xl font-semibold">Investigate</h2>
+            <div>{!integrated && <><div className={'text-xs font-semibold ' + muted}>{workspaceLabel}</div>
+                <h2 className="text-xl font-semibold">Investigate</h2></>}
                 <p className={muted}>Saved discovery evidence{latest ? ' · ' + formatMissionDateTime(latest.at) : ''}</p></div>
             <div className="flex flex-wrap items-center gap-4">
                 {compareReports}
@@ -224,14 +256,16 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
         {data && !latest && <div className={surface}><h3 className="font-semibold">No readable intelligence reports yet</h3>
             <p className={'mb-3 ' + muted}>Run discovery on this connection to map dependencies.</p>
             <button className={button} onClick={openDiscovery}>Open Discovery</button></div>}
-        {latest && <div className="flex gap-2">
+        {latest && integrated && <DiscoveryFour.SwitchBar label="Investigation view" current={view} choose={changeView}
+            items={[['dependencies','Dependencies','map'],['history','Activity history','clock'],['notes','Case notes','file'],['modules','Modules','cube']]}/>}
+        {latest && !integrated && <div className="flex gap-2">
             <button aria-pressed={!modules} className={modules ? button : primary} onClick={() => showModules(false)}>Environment</button>
             <button aria-pressed={modules} className={modules ? primary : button} onClick={() => showModules(true)}>Modules</button>
         </div>}
         {staleFilters && !modules && !app && !index && <p className={surface} role="status">
             The report or available filters changed. Choose a new scope to continue.
         </p>}
-        {restored && !modules && (app || index) && <div className={surface + ' flex flex-wrap items-center justify-between gap-2'} role="status">
+        {!integrated && restored && !modules && (app || index) && <div className={surface + ' flex flex-wrap items-center justify-between gap-2'} role="status">
             <span>Restored filters in this tab · {app || 'All applications'} · {index || 'All indexes'}</span>
             <button className={button} onClick={() => {select('', ''); setRestored(false);}}>Clear filters</button>
         </div>}
@@ -239,30 +273,34 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
             <ModulePanel key={latest.report} active={modules} {...{request,data,ui,draftChat,app,index,inspectIndex,pendingIndex}} />
         </div>}
         <div className={latest && modules ? 'hidden' : 'space-y-4'}>
-        {!!data?.suggestions.length && <div className={surface}>
-            <h3 className="font-semibold">Suggested checks</h3>
-            <p className={'mb-2 ' + muted}>Ranked by all visible references, including disabled objects. Enabled saved searches are counted separately.</p>
-            <div className="grid gap-2 sm:grid-cols-2">{data.suggestions.map(s =>
-                <button key={s.index} className={button + ' min-w-0 flex-col items-start text-left'} onClick={() => select('',s.index)}>
-                    <span className="break-all">{s.index} · {s.reason}</span>
-                    <span className="text-xs">{s.impact} {s.impact === 1 ? 'reference' : 'references'} · {s.enabled_searches} enabled saved {s.enabled_searches === 1 ? 'search' : 'searches'}</span>
-                </button>)}</div>
-        </div>}
+        {!integrated && suggestions}
         {data && !latest && <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness,pendingIndex}} />}
         {latest && <>
-            <div className={surface}>
+            <div className={surface + (integrated?' d4-invest-scope':'')} data-view={integrated ? view : undefined}>
+                {integrated && <div className="d4-spread">
+                    <div className="d4-label">Investigation scope</div>
+                    {restored && app===initialScope?.app && index===initialScope?.index && (app||index) && <small>Filters restored in this tab</small>}
+                </div>}
                 <div className="grid sm:grid-cols-3 gap-3">
                     <label>Application<select className={field} value={app} onChange={e => setApp(e.target.value)}>
                         <option value="">All applications</option>{data.apps.map(a => <option key={a}>{a}</option>)}</select></label>
-                    <IndexPicker indexes={data.indexes} onPending={setPendingIndex} value={index} onChange={setIndex} field={field}
+                    <IndexPicker key={pickerGeneration} indexes={data.indexes} onPending={setPendingIndex} value={index} onChange={setIndex} field={field}
                         empty="All indexes" searchLabel="Search environment indexes" />
-                    <label>Object or source<input className={field} type="search" placeholder="Filter by name, type or source" value={filter} onChange={e => setFilter(e.target.value)} /></label>
+                    {(!integrated || view==='dependencies') && <label>Object or source<input className={field} type="search" placeholder="Filter by name, type or source" value={filter} onChange={e => setFilter(e.target.value)} /></label>}
                 </div>
-                <h3 className="mt-5 font-semibold">Application coverage</h3>
+                {integrated && view==='dependencies' && <DiscoveryFour.ScopeSummary {...{app,index,rows,names,filter}}
+                    activity={activityText(latest.indexes[index])} pending={pendingIndex}
+                    clear={()=>{select('','');resetPicker(n=>n+1);setRestored(false);}}/>}
+                {integrated && view!=='dependencies' && <p className="d4-hint">{view==='history'
+                    ? 'Activity counts cover the selected index across applications. An application narrows the object comparison only.'
+                    : 'Select an application or index to record a private observation. You can also resume an existing investigation.'}
+                    {filter && ' The object text filter applies only to Dependencies.'}</p>}
+                {!integrated && <><h3 className="mt-5 font-semibold">Application coverage</h3>
                 <CoverageSummary coverage={data.coverage} muted={muted} />
-                <p className={muted}>{rows.length} {rows.length === 1 ? 'object' : 'objects'} · {names.length} referenced {names.length === 1 ? 'index' : 'indexes'} · {rows.filter(r => r.gaps.length).length} with unresolved references or missing definitions</p>
-                <details className="mt-3">
+                <p className={muted}>{rows.length} {rows.length === 1 ? 'object' : 'objects'} · {names.length} referenced {names.length === 1 ? 'index' : 'indexes'} · {rows.filter(r => r.gaps.length).length} with unresolved references or missing definitions</p></>}
+                <details hidden={integrated && view!=='dependencies'} className="mt-3">
                     <summary className="cursor-pointer">Evidence by object type · entire report</summary>
+                    {integrated && <CoverageSummary coverage={data.coverage} muted={muted} />}
                     <div className="overflow-x-auto">
                         <table className="w-full text-left my-2">
                             <thead><tr><th>Type</th><th>Listed</th><th>App known</th><th>Search inspected</th></tr></thead>
@@ -283,15 +321,24 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
                     {data.coverage?.alerts && <AlertCoverage counts={data.coverage.alerts.candidates} muted={muted} />}
                     <p className={muted}>Counts cover the objects returned to this account. Name-only entries cannot establish dependency coverage.</p>
                 </details>
-                <div className="mt-3 flex gap-2 flex-wrap">{(index ? [index] : names).map(i =>
+                {!integrated && <div className="mt-3 flex gap-2 flex-wrap">{(index ? [index] : names).map(i =>
                     <button className={pill(latest.indexes[i]?.state) + ' max-w-full break-all'} key={i} onClick={() => setIndex(i === index ? '' : i)}>
-                        {i} · {activityLabel(latest.indexes[i]?.state)}</button>)}</div>
-                <p className={'mt-3 text-xs ' + muted}>Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.</p>
+                        {i} · {activityLabel(latest.indexes[i]?.state)}</button>)}</div>}
+                <p hidden={integrated && view!=='dependencies'} className={'mt-3 text-xs ' + muted}>Static references indicate potential impact. Disabled objects are included. Unknown means the report cannot establish activity.</p>
             </div>
-            {index && <ImpactReview key={JSON.stringify([latest.snapshot,app,index,filter])}
+            {integrated && view==='dependencies' && !app && !index && !filter && suggestions}
+            {index && (!integrated || view==='dependencies') && <ImpactReview key={JSON.stringify([latest.snapshot,app,index,filter])}
                 {...{data,latest,app,index,filter,rows,scopeRows,impactHeading,ui,pendingIndex,openDiscovery,impact,setImpact}} />}
-            <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness,pendingIndex}} />
-            {!index && <div className={surface}>
+            <div className={integrated?'d4-case-log':'contents'} hidden={integrated && view!=='notes'}>
+                <InvestigationLog {...{request,app,index,data,select,draftChat,ui,openFreshness,pendingIndex}} />
+            </div>
+            {integrated && !index && view==='dependencies' && <DependencyList key={JSON.stringify([app,filter])}
+                {...{rows,ui}} choose={name=>{
+                    resetPicker(n=>n+1);
+                    setIndex(name);
+                    requestAnimationFrame(()=>impactHeading.current?.focus());
+                }}/>}
+            {!integrated && !index && <div className={surface}>
                 <h3 className="font-semibold">Dependencies</h3>
                 <p className={muted}>Choose an index above to review potential consumers, ownership, execution evidence and coverage gaps.</p>
                 {!rows.length && <p className={muted}>No matching references in the available evidence.</p>}
@@ -300,7 +347,7 @@ function Workbench({scopeKey, headerHeight, formatMissionDateTime, request, work
                 </div>)}
                 {limit < rows.length && <button className={button} onClick={() => setLimit(limit+30)}>Show more objects</button>}
             </div>}
-            <div className={surface}>
+            <div hidden={integrated && view!=='history'} className={surface}>
                 {data.history.length > 1 && <ReportComparison
                     key={JSON.stringify([latest.snapshot,app,index])} {...{data,app,index,request,ui,pendingIndex}} />}
                 <h3 className="font-semibold">Activity history · {index || 'all recorded indexes'}</h3>
@@ -571,7 +618,12 @@ function InvestigationLog({request, app, index, data, select, draftChat, ui, ope
     const {surface,field,button,muted,line,pill,date} = ui;
     const [list, setList] = useState([]);
     const [key, setKey] = useState('');
-    const [note, setNote] = useState('');
+    // A draft must never follow the analyst into a different scope.
+    const [drafts,setDrafts] = useState(() => ui.memory?.notes || {});
+    useEffect(()=>{if (ui.memory) ui.memory.notes = drafts;}, [ui.memory,drafts]);
+    const draftKey = ui.integrated ? JSON.stringify([key,app,index,data.history[0]?.snapshot]) : 'classic';
+    const note = drafts[draftKey] || '';
+    const setNote = text => setDrafts(prev => ({...prev,[draftKey]:text}));
     const [info, setInfo] = useState('');
     const [busy, setBusy] = useState(false);
     const [knowledge, setKnowledge] = useState(null);
@@ -621,7 +673,7 @@ function InvestigationLog({request, app, index, data, select, draftChat, ui, ope
             <select aria-label="Resume investigation" className={'max-w-full sm:max-w-sm ' + field} value={key} disabled={busy}
                 onChange={e => {
                     const item = list.find(c => c.id === e.target.value);
-                    setKey(e.target.value); setInfo(''); setNote('');
+                    setKey(e.target.value); setInfo(''); if(!ui.integrated) setNote('');
                     if (item) select(item.app,item.index);
                 }}>
                 <option value="">New investigation</option>
@@ -1167,6 +1219,7 @@ function ModuleBlockPicker({blocks,validation,source,editSource,ui}) {
 }
 
 function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pendingIndex}) {
+    const saved = ui.memory?.module;
     const [pendingRun, setPendingRun] = useState(false);
     const [pendingTest, setPendingTest] = useState(false);
     const {surface,button,field,muted,line} = ui;
@@ -1176,16 +1229,32 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
     const [result, setResult] = useState(null);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState('');
-    const [source, setSource] = useState('');
+    const [source, setSource] = useState(saved?.source ?? '');
     const [preview, setPreview] = useState(null);
     const [checked, setChecked] = useState(null);
     const [formEdit, setFormEdit] = useState(null);
     const importFile = useRef(null);
     const [fileError,setFileError] = useState('');
-    const [choices, setChoices] = useState({});
+    const [choices, setChoices] = useState(saved?.choices ?? {});
     const [draftError, setDraftError] = useState('');
     const [notice, setNotice] = useState('');
     const modulePicker = useRef(null);
+    const {integrated} = ui;
+    const [mode,setMode] = useState(saved?.mode ?? 'run');
+    const [stage,setStage] = useState(saved?.stage ?? 'identity');
+    const [confirm,setConfirm] = useState(null);
+    const [template,setTemplate] = useState(saved?.template ?? '');
+    const [runFilter,filterRuns] = useState('');
+    useEffect(()=>{
+        if (ui.memory) ui.memory.module = {source,stage,mode,template,choices};
+    },[ui.memory,source,stage,mode,template,choices]);
+    const sections = [['identity','Identity'],['workflow','Workflow'],['results','Results'],['test','Test & publish']];
+    const Container = integrated ? 'section' : 'details';
+    const heading = useRef(null);
+    const changeStage = next => {
+        setStage(next);
+        requestAnimationFrame(()=>heading.current?.scrollIntoView({block:'nearest'}));
+    };
     const usingExample = !!catalog?.example && source === catalog.example;
     const validation = checked?.source === source ? checked : null;
     const draft = validation?.definition;
@@ -1224,6 +1293,9 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
     const updateForm = definition => editSource(moduleSource(definition),{definition,bindings:editor.bindings});
     const item = catalog?.modules.find(m => m.definition.metadata.id === selected) || catalog?.modules[0];
     const def = item?.definition;
+    const base = (integrated && catalog?.modules.find(m=>m.definition.metadata.id===template)) || item;
+    const runs = (catalog?.runs||[]).filter(r=>[r.module.name, r.report, ...Object.values(r.inputs)]
+        .join(' ').toLowerCase().includes(runFilter.trim().toLowerCase()));
     const ready = def && Object.keys(def.inputs).every(k => inputs[k]);
     const call = async (action, body) => {
         setBusy(action || 'loading'); setError(''); setNotice(''); setResult(null);
@@ -1235,7 +1307,7 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
             else if(action === '/test') setPreview(v);
             else {
                 setCatalog(v); setPreview(null); setInputs({});
-                if (action === '/publish') {setSelected(preview.definition.metadata.id); setNotice('Published in this workspace.');}
+                if (action === '/publish') {setSelected(preview.definition.metadata.id); setMode('versions'); setNotice('Published in this workspace.');}
                 if (action === '/activate') setNotice('Active version updated.');
             }
         } catch(e) {
@@ -1263,15 +1335,28 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
             Object.keys(next).length !== Object.keys(current.definition.inputs).length && 'Select any missing inputs.',
             'Review the inputs, then run against the current report.'
         ].filter(Boolean).join(' '));
-        modulePicker.current?.focus({preventScroll:true});
-        modulePicker.current?.scrollIntoView({block:'center'});
+        setMode('run');
+        requestAnimationFrame(()=>{
+            modulePicker.current?.focus({preventScroll:true});
+            modulePicker.current?.scrollIntoView({block:'center'});
+        });
     };
-    const copy = () => {
-        if (source.trim() && !window.confirm('Replace the current editor contents with this module?')) return;
-        const draft = JSON.parse(JSON.stringify(def));
-        if (!item.local) draft.metadata.id = 'local-' + def.metadata.id;
+    const replaceDraft = (what,load) => {
+        const replace = () => {
+            load();
+            if (integrated) {setStage('identity');setChoices({});setPreview(null);}
+        };
+        if (!source.trim()) return replace();
+        if (integrated) {
+            setConfirm({title:'Replace this draft?',description:'Loading '+what+' discards the current draft and test inputs.',
+                confirm:'Replace draft',onConfirm:replace});
+        } else if (window.confirm('Replace the current editor contents with '+what+'?')) replace();
+    };
+    const copy = () => replaceDraft('this module',()=>{
+        const draft = JSON.parse(JSON.stringify(base.definition));
+        if (!base.local) draft.metadata.id = 'local-' + draft.metadata.id;
         editSource(moduleSource(draft));
-    };
+    });
     const download = () => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([moduleSource(draft)],{type:'application/json'}));
@@ -1289,27 +1374,48 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
             if (file.size > 16384) throw Error('Choose a module no larger than 16 KiB.');
             const text = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
             const checked = await workbenchCall(request,'/catalog/validate',{source:text});
-            if (source.trim() && !window.confirm('Replace the current editor contents with the imported module?')) return;
-            editSource(text);
-            setChecked({...checked,source:text});
-            setChoices({});
-            setPreview(null);
-            setResult(null);
+            replaceDraft('the imported module',()=>{
+                editSource(text);
+                setChecked({...checked,source:text});
+                setChoices({});
+                setPreview(null);
+                setResult(null);
+            });
         } catch (e) {
             setFileError('Import failed. ' + e.message + ' The current draft is unchanged.');
         } finally { setBusy(''); }
     };
-    const loadExample = () => {
-        if (source.trim() && !window.confirm('Replace the current editor contents with the quiet index example?')) return;
+    const loadExample = () => replaceDraft('the quiet index example',()=>{
         editSource(catalog.example); setResult(null); setError('');
-    };
+    });
     const activate = (id, version, revision) => {
+        if (integrated) return setConfirm({
+            title:version?'Activate version '+version+'?':'Disable module?',
+            description:id+' will '+(version?'use this version for new runs':'be unavailable for new runs')+' in this workspace.',
+            confirm:version?'Activate version':'Disable module',destructive:!version,
+            onConfirm:()=>call('/activate',{id,version,revision})
+        });
         if (window.confirm((version ? 'Activate ' + version + ' for ' : 'Disable ') + id + ' for this workspace?')) {
             call('/activate',{id,version,revision});
         }
     };
-    return <div className="space-y-4" data-testid="module-panel">
-        {def && <fieldset disabled={!!busy} className={surface + ' space-y-3 min-w-0'}>
+    const publish = () => {
+        const apply = () => call('/publish',{source,inputs:testInputs,review:preview.review});
+        if (!integrated) return apply();
+        setConfirm({title:'Publish '+draft.metadata.name+'?',
+            description:<><p>Version {draft.metadata.version} will be available to analysts in this workspace.</p>
+                <p>Tested on {preview.test.report} · {Object.values(testInputs).join(' / ')}</p>
+                <p>{preview.test.status==='partial'?'The test reported partial evidence.':'The test finished. Review coverage in the result.'}</p></>,
+            confirm:'Publish version',onConfirm:apply});
+    };
+    const only = section => integrated && stage!==section;
+    return <div className="space-y-4" data-testid="module-panel" data-four-modules={integrated||undefined}>
+        {integrated && catalog && <DiscoveryFour.SwitchBar label="Module library" current={mode} choose={setMode} items={[
+            ['run','Run','play'],['runs','My runs','clock'],
+            ...(catalog.admin?[['build','Build','cube'],['versions','Versions','layers']]:[])]}/>}
+        {confirm && active && <DiscoveryFour.ConfirmAction {...confirm} onCancel={()=>setConfirm(null)}
+            onConfirm={()=>{setConfirm(null);confirm.onConfirm();}}/>}
+        {def && <fieldset hidden={integrated && mode!=='run'} disabled={!!busy} className={surface + ' space-y-3 min-w-0'}>
             <h3 className="font-semibold">Run a saved module</h3>
             <label className="block font-semibold">Module<select ref={modulePicker} aria-label="Module" className={field} value={def.metadata.id}
                 onChange={e => {setSelected(e.target.value);setInputs({});setResult(null);setError('');setNotice('');}}>
@@ -1336,10 +1442,14 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
         {busy && <p role="status">{busy === '/run' ? 'Running local steps…' : 'Checking modules…'}</p>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert" className={surface}>{error}</p>}
-        {result && <ModuleResult definition={def} blocks={catalog.blocks} {...{result,ui,draftChat,inspectIndex,request}} coverage={data.coverage} />}
-        {!!catalog?.runs?.length && <details className={surface}>
-            <summary className="font-semibold cursor-pointer">My recent module runs · {catalog.runs.length}</summary>
-            {catalog.runs.map(r => <details key={r.run_id} className={'py-2 border-t mt-3 ' + line}>
+        {result && (!integrated || mode==='run') && <ModuleResult definition={def} blocks={catalog.blocks} {...{result,ui,draftChat,inspectIndex,request}} coverage={data.coverage} />}
+        {catalog && (integrated || !!catalog.runs.length) && <Container hidden={integrated && mode!=='runs'} className={surface}>
+            {integrated ? <div className="d4-spread"><h3>My runs · {runs.length}</h3>
+                <input className={field} type="search" aria-label="Filter module runs" placeholder="Find a module, input or report"
+                    value={runFilter} onChange={e=>filterRuns(e.target.value)}/></div>:
+                <summary className="font-semibold cursor-pointer">My recent module runs · {catalog.runs.length}</summary>}
+            {!runs.length && <p className={muted}>{runFilter?'No runs match this filter.':'Run a module to see its history here.'}</p>}
+            {runs.map(r => <details key={r.run_id} className={'py-2 border-t mt-3 ' + line}>
                 <summary className="cursor-pointer">{ui.date(r.at)} · {r.module.name} {r.module.version} · {Object.values(r.inputs).join(' / ')} · Run finished · {r.status === 'partial' ? 'Partial evidence' : 'No gaps reported'} · #{r.run_id.slice(0,8)}</summary>
                 <p className={'break-all text-xs ' + muted}>{r.report} · SHA-256 {r.digest}</p>
                 <p>{r.max_page_size ? pageLimits(r.max_page_size) : r.limits.max_rows + ' rows per step'} · {r.limits.timeout_ms} ms workflow budget</p>
@@ -1348,25 +1458,42 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
                     ? <button className={button + ' mt-2'} disabled={!!busy} onClick={() => reuse(r)}>Reuse inputs</button>
                     : <p className={muted}>This module is no longer active.</p>}
             </details>)}
-        </details>}
-        {catalog?.admin && def && <details className={surface}>
-            <summary className="font-semibold cursor-pointer">Author and manage local modules</summary>
+        </Container>}
+        {catalog?.admin && def && <Container hidden={integrated && mode!=='build' && mode!=='versions'} className={surface}>
+            {integrated ? <div className="d4-spread" ref={heading}>
+                <h3>{mode==='versions'?'Published versions':'Build a module'}</h3>
+                {mode==='build' && <span className={muted}>Local draft · Download before leaving Investigate</span>}
+            </div> : <summary className="font-semibold cursor-pointer">Author and manage local modules</summary>}
             <fieldset disabled={!!busy} className="space-y-3 mt-3 min-w-0">
+                <div hidden={integrated && mode!=='build'} className="space-y-3">
+                {integrated && <DiscoveryFour.WorkflowNav label="Module builder" items={sections} current={stage} onSelect={changeStage}/>}
+                <div hidden={only('identity')} className="space-y-3">
+                {integrated && <label className="block">Starting module<select aria-label="Starting module" className={field} value={base.definition.metadata.id}
+                    onChange={e=>setTemplate(e.target.value)}>
+                    {catalog.modules.map(m=><option key={m.digest} value={m.definition.metadata.id}>
+                        {m.definition.metadata.name} · {m.definition.metadata.version}</option>)}
+                </select></label>}
                 <p className={muted}>Copy a module or import a file to start. Your draft and test inputs are separate from the saved module above.</p>
                 <div className="flex flex-wrap gap-2">
                     <button className={button} onClick={copy}>Copy selection into editor</button>
                     {catalog.example && <button className={button} onClick={loadExample}>Load quiet index example</button>}
                     <input type="file" hidden ref={importFile} accept=".json,application/json" aria-label="Module file" onChange={loadFile} />
                     <button className={button} onClick={()=>importFile.current.click()}>Import module</button>
-                    <button className={button} disabled={!draft} onClick={download}>Download module</button>
+                    {!integrated && <button className={button} disabled={!draft} onClick={download}>Download module</button>}
                 </div>
                 <p className={muted}>Downloads contain the definition only. Each workspace requires its own test and publication.</p>
                 {fileError && <p role="alert" className={ui.pill('quiet')}>{fileError}</p>}
                 {editable && <ModuleIdentity draft={editable} update={updateForm} error={validation?.error} {...{ui,existing}} />}
-                <fieldset className="min-w-0" disabled={!!formEdit && !draft}>
+                </div>
+                {integrated && !source && stage!=='identity' && <p role="status">Start in Identity to copy or import a module.</p>}
+                <fieldset hidden={only('workflow')} className="min-w-0" disabled={!!formEdit && !draft}>
+                    {integrated && editable && <ol className="d4-steps">{editable.workflow.map((s,i)=><li key={s.id}>
+                        <span>{i+1}</span><div><b>{bindingTitle(editable,'$steps.'+s.id,catalog.blocks)}</b>
+                        <p>{Object.values(s.inputs).map(ref=>bindingTitle(editable,ref,catalog.blocks)).join(' · ')}</p></div>
+                    </li>)}</ol>}
                     <ModuleBlockPicker blocks={catalog.blocks} validation={editor} {...{source,editSource,ui}} />
                 </fieldset>
-                {editable && <ModulePresentation draft={editable} update={updateForm} bindings={editor.bindings}
+                {editable && !only('results') && <ModulePresentation draft={editable} update={updateForm} bindings={editor.bindings}
                     error={validation?.error} {...{ui,catalog}} />}
                 <details className="space-y-2"><summary className="cursor-pointer">Advanced · Edit module JSON</summary>
                     <p className="mt-3">Bind each input to $inputs.name or $steps.name. The summary, activity and dependencies components each require an output of the same type.</p>
@@ -1384,8 +1511,19 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
                     <div className={'text-xs ' + muted}>{bytes.toLocaleString()} / 16,384 bytes</div>
                     {bytes > 16384 || validation?.error
                         ? <p role="alert" className={ui.pill('quiet')}>{bytes > 16384 ? 'Keep the module under 16 KiB.' : validation.error}</p>
-                        : source.trim() && <p role="status">{draft ? 'Definition valid. Review the test inputs below.' : 'Checking definition…'}</p>}
+                        : source.trim() && <p role="status">{draft ? (integrated && stage!=='test'?'Definition valid.':'Definition valid. Review the test inputs below.') : 'Checking definition…'}</p>}
                 </div>
+                {integrated && stage!=='test' && <div className="d4-spread">
+                    <button type="button" className={button} disabled={!draft} onClick={download}>Download definition</button>
+                    {sections.map(([id],i)=>id===stage&&<button key={id} type="button" className={ui.primary}
+                        disabled={!draft} onClick={()=>changeStage(sections[i+1][0])}>Continue to {sections[i+1][1]}</button>)}
+                </div>}
+                <div hidden={only('test')} className="space-y-3">
+                {integrated && draft && <div className="d4-plan-source">
+                    <b>{editable.workflow.length} steps · {editable.interface.length} results</b>
+                    <p>{data.history[0].report} · Saved evidence only</p>
+                    <p>{pageLimits(draft.policies.max_rows)} · {draft.policies.timeout_ms} ms</p>
+                </div>}
                 {usingExample && <p className={muted}>Test a quiet index, then an active one. Only a quiet window can list enabled saved searches. Review the final test before publishing.</p>}
                 {draft && <div className="space-y-2">
                     <h4 className="font-semibold">Test draft · {draft.metadata.name} · {draft.metadata.version}</h4>
@@ -1403,11 +1541,20 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
                     {changed ?
                         <p role="status">Inputs changed. Validate and test again to review this scope.</p> :
                         <ModuleResult result={preview.test} definition={preview.definition} blocks={catalog.blocks} {...{request,source,ui}} coverage={data.coverage} />}
-                    <p>Publish this exact version to all analysts in this workspace?</p>
+                    {integrated && existing ? <p>Set a new version in Identity, then test it again before publishing.</p> :
+                        <p>Publish this exact version to all analysts in this workspace?</p>}
                     <button className={ui.primary} disabled={changed || existing || pendingTest}
-                        onClick={() => call('/publish',{source,inputs:testInputs,review:preview.review})}>Publish reviewed version</button>
+                        onClick={publish}>Publish reviewed version</button>
                 </>}
-                {Object.entries(catalog.versions).map(([id,entry]) => <div key={id} className={'border-t pt-3 ' + line}>
+                </div>
+                </div>
+                <div hidden={integrated && mode!=='versions'} className="space-y-3">
+                {integrated ? <DiscoveryFour.ModuleVersions records={catalog.versions} activate={activate} date={ui.date}
+                    copy={(id,version,text)=>replaceDraft(id+' · '+version,()=>{
+                        editSource(text);
+                        setMode('build');
+                        setNotice('Opened '+version+' as a draft. Choose a new version before publishing.');
+                    })}/> : Object.entries(catalog.versions).map(([id,entry]) => <div key={id} className={'border-t pt-3 ' + line}>
                     <p className="font-medium">{id} · {entry.active || 'Disabled'}</p>
                     <div className="flex gap-2 flex-wrap">
                         {Object.keys(entry.versions).filter(v => v !== entry.active).map(v =>
@@ -1415,7 +1562,48 @@ function ModulePanel({request,data,ui,draftChat,app,index,active,inspectIndex,pe
                         {entry.active && <button className={button} onClick={() => activate(id,null,entry.revision)}>Disable module</button>}
                     </div>
                 </div>)}
+                </div>
             </fieldset>
-        </details>}
+        </Container>}
     </div>;
+}
+
+// A bounded page of saved objects. Direct and inferred paths remain distinct in the detail.
+function DependencyList({rows,choose,ui}) {
+    const [page,turn]=useState(0);
+    const [gaps,onlyGaps]=useState(false);
+    const list=useRef(null);
+    const matches=gaps?rows.filter(row=>row.gaps.length):rows;
+    const start=page*10, end=Math.min(matches.length,start+10);
+    const go=n=>{
+        turn(n);
+        list.current?.focus({preventScroll:true});
+        list.current?.scrollIntoView({block:'nearest'});
+    };
+    return <section className={ui.surface+' d4-objects'} aria-label="Object dependencies">
+        <div className="d4-spread">
+            <h3 ref={list} tabIndex={-1}>Dependency evidence</h3>
+            <label><input type="checkbox" checked={gaps} onChange={e=>{onlyGaps(e.target.checked);turn(0);}}/> Only objects with gaps</label>
+        </div>
+        <p className="d4-hint">Open an object to see its recorded references. Select a referenced index to review other potential consumers.</p>
+        {matches.slice(start,end).map((row,n)=>{
+            const indexes=[...new Set([...row.direct,...Object.keys(row.via)])];
+            return <details key={JSON.stringify([gaps,start,n,row.name])}>
+                <summary><span>{row.name}<small>{row.app||'Unknown app'} · {row.kind.replaceAll('_',' ')}</small></span>
+                    <span>{indexes.length} {indexes.length===1?'index':'indexes'}{row.gaps.length>0&&<em>Check gaps</em>}</span>
+                </summary>
+                <div className="d4-object-info">
+                    <DependencyEvidence row={row} muted={ui.muted}/>
+                    {indexes.map(name=><button key={name} className="d4-button" type="button" onClick={()=>choose(name)}>Inspect {name}</button>)}
+                </div>
+            </details>;
+        })}
+        <div className="d4-spread d4-pager">
+            <span role="status">{matches.length? (start+1)+'–'+end+' of '+matches.length+' objects':'No matching objects in this report.'}</span>
+            {matches.length>10&&<div className="d4-inline">
+                <button className="d4-button" disabled={!page} onClick={()=>go(page-1)}>Previous</button>
+                <button className="d4-button" disabled={end>=matches.length} onClick={()=>go(page+1)}>Next</button>
+            </div>}
+        </div>
+    </section>;
 }

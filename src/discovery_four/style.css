@@ -1,13 +1,16 @@
-.d4 {
+.d4-app {
     --paper:#f5f8f5; --ink:#102f35; --muted:#476269; --card:#fff; --line:#d1dfda;
     --well:#eff5f2; --green:#006b57; --tint:#e3f6ed; --amber:#914100; --cream:#fff0d9;
+    --danger:#9c2436; --alert:#ffedef; --solid:#006b57; --on-solid:white;
+}
+.d4 {
     display:flex; height:100vh; height:100dvh; color:var(--ink); background:var(--paper);
     font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
     overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
 }
-.d4.d4-dark {
+[data-color-scheme=dark] .d4-app {
     --paper:#102025; --ink:#e8f7f4; --muted:#afc6c7; --card:#162e32; --line:#375156;
-    --well:#213b3f; --green:#8deac7; --tint:#1d4942; --amber:#ffd79a; --cream:#49341c; color-scheme:dark;
+    --well:#213b3f; --green:#8deac7; --tint:#1d4942; --amber:#ffd79a; --cream:#49341c; --danger:#ffbbbe; --alert:#501e29; color-scheme:dark;
 }
 .d4[hidden],.d4 [hidden]{display:none!important}
 .d4 button:not(:where(.d4-embedded *)),.d4 input:not(:where(.d4-embedded *)),.d4 textarea:not(:where(.d4-embedded *)),.d4 select:not(:where(.d4-embedded *)){color:inherit;font:inherit}
@@ -70,7 +73,7 @@
 .d4-section>.d4-button,.d4-section>.d4-link{margin-top:14px}
 .d4 .d4-button{display:inline-flex;justify-content:center;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:10px 14px;font-size:14px;font-weight:600;line-height:1.4}
 .d4 .d4-button:hover:not(:disabled){background:var(--well);border-color:var(--green)}
-.d4 .d4-primary{background:#006c58;border-color:#006c58;color:white}
+.d4 .d4-primary{background:var(--solid);border-color:var(--solid);color:var(--on-solid)}
 .d4 .d4-primary:hover:not(:disabled){background:#005646}
 .d4-comparison{display:grid;grid-template-columns:minmax(0,1.77fr) minmax(310px,1fr)}
 .d4-matrix,.d4-focus{padding:clamp(18px,2.45cqw,32px);min-width:0}
@@ -158,14 +161,13 @@
 .d4-account-tools [data-testid=header-auth-indicator]>span:not(.sr-only){display:none}
 .d4-embedded{font-size:15px}
 .d4-embedded .rounded-lg.shadow-sm,.d4-embedded .dt4sms-neo-workspace{border-color:var(--line);border-radius:16px;box-shadow:none}
-.d4-embedded .bg-indigo-600,.d4-embedded .bg-indigo-700{background-color:#006b57}
 .d4-embedded .text-indigo-600,.d4-embedded .text-indigo-700,.d4-embedded .ui-link{color:var(--green)}
 .d4-embedded .bg-indigo-50{background-color:var(--tint)}
 .d4-embedded .border-indigo-200{border-color:var(--line)}
 .d4-embedded h2{letter-spacing:-.02em}
 .d4-conversation{width:min(48%,600px);min-width:0;border-left:1px solid var(--line);background:var(--card)}
 .d4-expanded{flex:1;border:0}
-.d4-summary{height:calc(100dvh - 80px)}
+.d4-summary{height:100%;min-height:0}
 .d4-stream,.d4-stream>div,.d4-stream>div>[role=region]{height:100%;min-height:0;max-width:none;width:100%;padding:0;border:0;border-radius:0;box-shadow:none}
 .d4-stream>div>[role=region]>div:first-child{background:var(--card);padding:12px 16px}
 .d4-stream #chat-modal-title{font:normal 25px Georgia,serif;letter-spacing:-.025em}
@@ -226,3 +228,28 @@
 .d4-profile{margin-top:12px;padding:12px;border-radius:10px;background:var(--well)}
 .d4 .d4-inline.d4-fields{align-items:end;min-width:0;margin:16px 0}
 .d4 .d4-inline.d4-fields input{display:block;width:min(210px,100%);padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+
+/* Keep the investigation distinct from the selected Chat source. */
+.d4-stage>header,.d4-stage>header .d4-inline,.d4-account-tools{flex-wrap:wrap}
+.d4-stage>header button,.d4-stage>header b,.d4-status{white-space:nowrap;overflow-wrap:normal;flex-shrink:0}
+.d4-stage>header .d4-inline:last-child{margin-left:auto;gap:10px}
+.d4-account-tools [data-testid=header-incognito]{max-width:none}
+.d4-case{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding:7px clamp(16px,3vw,44px);background:var(--tint);color:var(--green);font-size:14px}
+.d4-case button{display:flex;align-items:center;gap:9px;min-width:0;flex:1;max-width:100%;text-align:left}
+.d4-case button:hover span{text-decoration:underline}
+.d4-case b,.d4-case span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d4-case b{max-width:40%;flex:none}
+.d4-case small{font-variant-numeric:tabular-nums}
+.d4-fields>label{display:grid;gap:5px;margin:16px 0;font-weight:600}
+.d4 .d4-disagreement{background:var(--cream);color:var(--amber);padding:12px 14px;border-left:4px solid var(--amber);font-weight:600}
+@media(max-width:940px){
+    .d4 .d4-account-tools [data-testid=header-incognito] span{display:inline}
+    .d4-stage>header{gap:6px}
+    .d4-case{font-size:13px}
+    .d4-case small{display:none}
+}
+@media(max-width:590px){
+    .d4-stage>header .d4-inline:last-child{gap:5px;margin-left:0}
+    .d4-account-tools .dt4sms-shell-action{font-size:12px;padding:5px}
+    .d4-case{padding:5px 12px}
+}

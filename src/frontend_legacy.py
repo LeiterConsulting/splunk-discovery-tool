@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from spl_card_policy import BUCKET_SIZES, TRANSFORMS, UNRESOLVED
+from discovery.summary_design import CONTRACT
 
 
 FRONTEND_LEGACY_TEMPLATE_PATH = Path(__file__).with_name("frontend_legacy_template.html")
@@ -13,11 +14,11 @@ FOUR = Path(__file__).with_name("discovery_four")
 
 def _four_components() -> str:
     # The static build and the inline fallback must ship the same opt-in UI.
-    sources = ("icons.jsx", "briefing.jsx", "live.jsx", "review.jsx", "references.jsx", "chat.jsx", "workspace.jsx")
+    sources = ("icons.jsx", "surfaces.jsx", "interactions.jsx", "authoring.jsx", "summary.jsx", "briefing.jsx", "live.jsx", "review.jsx", "references.jsx", "chat.jsx", "workspace.jsx")
     # Exclude the Node export so esbuild does not wrap the whole legacy application in CommonJS.
     logic = (FOUR / "evidence.js").read_text(encoding="utf-8").partition("if (typeof module")[0]
     body = logic + "\n".join((FOUR / filename).read_text(encoding="utf-8") for filename in sources)
-    return "const DiscoveryFour = (() => {\n" + body + "\nreturn Object.assign(Workspace, {ReportFinder});\n})();"
+    return "const DiscoveryFour = (() => {\nconst summaryContract=" + json.dumps(CONTRACT) + ";\n" + body + "\nreturn Object.assign(Workspace, {SummaryDesigner, SummaryPurpose, ReportFinder, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark});\n})();"
 
 
 @lru_cache(maxsize=1)
@@ -32,5 +33,23 @@ def get_frontend_html() -> str:
     ).replace(
         "/* WORKBENCH_COMPONENTS */", Path(__file__).with_name("workbench.jsx").read_text(encoding="utf-8")
     ).replace("/* DISCOVERY_FOUR_COMPONENTS */", _four_components()).replace(
-        "/* DISCOVERY_FOUR_STYLES */", (FOUR / "style.css").read_text(encoding="utf-8")
+        "/* DISCOVERY_FOUR_STYLES */", "\n".join((FOUR / name).read_text(encoding="utf-8")
+                                                   for name in ("style.css", "surfaces.css", "interactions.css", "authoring.css", "summary.css"))
     )
+
+
+
+def style_auth_page(page: str, *, four: bool) -> str:
+    """Keep the same authentication flow for both presentations."""
+    if not four:
+        return page
+    style = (FOUR / "auth.css").read_text(encoding="utf-8")
+    preference = """<script>
+        let appearance;
+        try { appearance = localStorage.getItem('dt4sms_theme_preference'); } catch {}
+        if (!['light', 'dark', 'neo'].includes(appearance)) {
+            appearance = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.appearance = appearance;
+    </script>"""
+    return page.replace("</head>", preference + "<style>" + style + "</style></head>", 1)

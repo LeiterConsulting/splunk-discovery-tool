@@ -1,0 +1,167 @@
+// This editor receives a run from the host. A portable template cannot select data or a provider.
+const startingBriefs = {
+    decision:{audience:'Splunk service owner',purpose:'Which issue deserves attention first, and what would justify action?',
+        topics:['risks','inventory','gaps']},
+    handoff:{audience:'Incoming shift analyst',purpose:'Which signals need a second check before we escalate?',
+        topics:['activity','alerts','gaps']},
+    technical:{audience:'Splunk engineer',purpose:'Which collection limits could change our interpretation of the results?',
+        topics:['gaps','inventory','activity','recommendations']},
+}
+function briefPreset(style) {
+    return {version:summaryContract.version,style,...startingBriefs[style],context:''}
+}
+function validBrief(d) {
+    return d?.version===summaryContract.version && typeof d.style==='string' && Object.hasOwn(summaryContract.styles,d.style) &&
+        Array.isArray(d.topics) && d.topics.length>0 && d.topics.length===new Set(d.topics).size &&
+        d.topics.every(key=>typeof key==='string'&&Object.hasOwn(summaryContract.topics,key)) &&
+        Object.entries(summaryContract.fields).every(([key,n])=>typeof d[key]==='string'&&d[key].length<=n&&
+            (key==='context'||d[key].trim())&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(d[key]))
+}
+function briefFile(name,text,type='text/plain'){
+    const url=URL.createObjectURL(new Blob([text],{type}))
+    const link=document.createElement('a')
+    link.href=url
+    link.download=name
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function SummaryPurpose({design}){
+    if(!validBrief(design)) return null
+    return <div className="d4-purpose">
+        <strong>{summaryContract.styles[design.style]} · {design.audience}</strong>
+        <p>{design.purpose}</p>
+        {design.context.trim()&&<p><b>Owner context · unverified</b> {design.context}</p>}
+    </div>
+}
+function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode,onClose,onBuild,onInspect,onChat,onSave}) {
+    const [design,setDesign]=useState(()=>validBrief(initial?.design)?initial.design:briefPreset('decision'))
+    const [result,show]=useState(initial?.result||null)
+    const [pending,wait]=useState('')
+    const [error,warn]=useState('')
+    const [tip,notify]=useState('')
+    const dialog=useRef(null), importFile=useRef(null), controller=useRef(null), preview=useRef(null)
+    const valid=validBrief(design)
+    const product=result?.summary_product
+    React.useLayoutEffect(()=>{
+        const node=dialog.current
+        node.showModal()
+        return ()=>{controller.current?.abort();node.close()}
+    },[])
+    const change=patch=>{setDesign({...design,...patch});show(null);warn('');notify('')}
+    const draft={design,result}
+    const close=()=>onClose(draft)
+    function choose(style){
+        const preset=briefPreset(style)
+        // Preserve an author's wording when changing presentation.
+        for(const key of ['audience','purpose']) if(design[key]!==startingBriefs[design.style][key]) preset[key]=design[key]
+        if(design.topics.join()!==startingBriefs[design.style].topics.join()) preset.topics=design.topics
+        change({...preset,context:design.context})
+    }
+    async function loadTemplate(e) {
+        const file=e.target.files?.[0]
+        e.target.value=''
+        if(!file)return
+        try{
+            if(file.size>8192)throw Error()
+            const fields=JSON.parse(await file.text())
+            const imported={...fields,context:''}
+            if(Object.keys(fields).sort().join()!=='audience,purpose,style,topics,version'||!validBrief(imported))throw Error()
+            change(imported)
+            notify('Template loaded. Review it and add context for this run.')
+        }catch{warn('Choose a valid Discovery summary template. It must contain only the audience, purpose, style, topics and version.')}
+    }
+    async function build(mode){
+        if(!valid||pending)return
+        wait(mode);warn('');notify('')
+        const call=new AbortController()
+        controller.current=call
+        try{
+            const value=await onBuild(design,mode,call.signal)
+            if(!call.signal.aborted){
+                show(value)
+                requestAnimationFrame(()=>{
+                    preview.current?.focus({preventScroll:true})
+                    if(dialog.current)dialog.current.scrollTop=Math.max(0,(preview.current?.offsetTop||0)-dialog.current.querySelector('header').offsetHeight)
+                })
+            }
+        }catch(e){if(!call.signal.aborted)warn(e.message||'Could not read this report. Check the connection and try again.')}
+        finally{if(!call.signal.aborted)wait('')}
+    }
+    function download(){
+        const text=[summaryContract.styles[design.style]+' · '+design.audience,workspace+' · '+label(stamp)+' server time',result.report_source,
+            '\nPurpose',design.purpose, ...(design.context.trim()?['\nOwner context · unverified',design.context]:[]),
+            ...(product.interpretation?['\nModel interpretation · verify independently',product.interpretation+' '+product.cited.map(i=>'['+i+']').join(' ')]:[]),
+            '\nSaved records', ...product.records.map((r,i)=>'['+(i+1)+'] '+r.title+' · '+r.text+'\n    '+r.source),
+            '\nNext check',product.check].join('\n')
+        briefFile('discovery-'+stamp+'-'+design.style+'.txt',text)
+    }
+    return <dialog className="d4-confirmation d4-designer" ref={dialog} aria-labelledby="d4-brief-title"
+            onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
+        <header className="d4-spread"><div>
+            <div className="d4-label">{workspace} · {label(stamp)} · server time</div>
+            <h3 id="d4-brief-title">Tailor summary</h3></div>
+            <Action onClick={close}>Close</Action>
+        </header>
+        <div className="d4-design-columns">
+            <fieldset disabled={!!pending} aria-label="Summary definition">
+                <div className="d4-formats">{Object.entries(summaryContract.styles).map(([id,name])=>
+                    <button type="button" key={id} aria-pressed={design.style===id} onClick={()=>choose(id)}>{name}</button>)}</div>
+                {Object.entries(summaryContract.fields).map(([key,max])=>{
+                    const props={value:design[key],maxLength:max,onChange:e=>change({[key]:e.target.value})}
+                    return <label key={key}>{{audience:'Who is this for?',purpose:'What decision or question should it address?',context:'Owner context (optional)'}[key]}
+                        {key==='audience'?<input required {...props}/>:<textarea rows={key==='context'?2:3} required={key==='purpose'} {...props}
+                            placeholder={key==='context'?'Business constraints or assumptions to check. Keep secrets out.':''}/>}</label>
+                })}
+                <fieldset><legend>Include in the summary</legend>
+                    <div className="d4-design-topics">{Object.entries(summaryContract.topics).map(([key,name])=>
+                        <label key={key}><input type="checkbox" checked={design.topics.includes(key)} onChange={e=>change({
+                            topics:e.target.checked?[...design.topics,key]:design.topics.filter(x=>x!==key)})}/>{name}</label>)}</div>
+                </fieldset>
+                <small>Coverage limits always travel with the summary. The first selected topic guides the next check.</small>
+                <div className="d4-inline">
+                    <Action onClick={()=>importFile.current.click()}>Load template</Action>
+                    <input type="file" hidden ref={importFile} accept=".json,application/json" aria-label="Summary template file" onChange={loadTemplate}/>
+                    <Action disabled={!valid} onClick={()=>{
+                        const {context,...portable}=design
+                        briefFile('discovery-'+design.style+'.json',JSON.stringify(portable,null,2),'application/json')
+                        notify('Template contains your wording and topic choices. Context and report data were left out.')
+                    }}>Download template</Action>
+                </div>
+                <small>Templates include audience, purpose, format and topics. Loading one replaces these choices and clears owner context.</small>
+                {tip&&<p role="status">{tip}</p>}
+            </fieldset>
+            <section className="d4-design-preview" aria-label="Tailored summary" ref={preview} tabIndex="-1">
+                <div className="d4-label">{product?result.report_route==='model'?'Model interpretation + evidence':'Evidence only':'Summary outline'}</div>
+                {valid?<SummaryPurpose design={design}/>:<p role="alert">Enter an audience and purpose and choose at least one section.</p>}
+                {!product&&<><ol>{design.topics.map(k=><li key={k}>{summaryContract.topics[k]}</li>)}<li>Coverage limits</li><li>Next check</li></ol>
+                    <p>Build a separate brief from this run. Original files and the Knowledge Base stay unchanged.</p></>}
+                {product&&<>
+                    {product.interpretation&&<p><strong>Model interpretation · verify independently</strong><br/>{product.interpretation} {product.cited.map(i=>'['+i+']').join(' ')}</p>}
+                    {result.report_route==='fallback'&&<p role="alert">A cited interpretation was unavailable. The saved evidence is still available.</p>}
+                    {product.records.map((r,i)=><article key={i}>
+                        <strong>[{i+1}] {r.title}</strong><p>{r.text}</p>
+                        {r.paths.length>0&&<button className="d4-link" type="button" onClick={()=>onInspect(r.paths[0],draft)}>
+                            Inspect {r.title.toLowerCase()} <span aria-hidden="true">↗</span></button>}
+                    </article>)}
+                    <p><strong>Next check</strong><br/>{product.check}</p>
+                    <div className="d4-inline">
+                        <Action onClick={download}>Download brief</Action>
+                        {model&&<Action disabled={busy||!!pending} primary onClick={()=>onChat(draft)}>Use in Chat</Action>}
+                    </div>
+                    <small>The text download includes context and references. {model?'Chat uses this design until you clear it or change reports.':''}</small>
+                </>}
+                {error&&<p role="alert">{error}</p>}
+                <div className="d4-inline">
+                    {!product&&<Action disabled={!valid||!!pending} primary onClick={()=>build('evidence')}>{pending==='evidence'?'Reading…':'Build from evidence'}</Action>}
+                    {model&&<Action disabled={!valid||!!pending} onClick={()=>build('interpret')}>{pending==='interpret'?'Writing…':product?.interpretation?'Interpret again':'Interpret with AI'}</Action>}
+                </div>
+                <small>{model?'AI sends selected excerpts, audience and purpose'+(privateMode?'':' and owner context')+' to '+model+'. Provider charges may apply.':'Evidence only · No model available here.'}
+                    {privateMode?' Incognito keeps optional owner context out of model requests and shared summaries. Keep secrets out of all fields.':''}</small>
+                {canSave&&<div className="d4-design-save">
+                    <Action disabled={!valid||!!pending} onClick={()=>onSave(draft)}>Review shared generation</Action>
+                    <small>Create the first saved summary for this run with this design and separate operational panels.</small>
+                </div>}
+            </section>
+        </div>
+    </dialog>
+}

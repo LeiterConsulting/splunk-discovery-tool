@@ -1,3 +1,4 @@
+import {testAdministration} from './four_workflows.mjs';
 import { spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -444,6 +445,24 @@ async function main() {
             await selector.filter({hasText:'Workspace Alpha'}).waitFor();
             await use('Beta').waitFor();
             assert(!await page.getByText('Verified HTTPS is required.').count(), 'Previous checks must clear on switch.');
+            // Exercise the 4.x editors on the disposable installation only.
+            await page.locator('.d4-rail').getByRole('button',{name:'Settings',exact:true}).click();
+            await page.getByRole('button',{name:'Add MCP Server'}).click();
+            await page.locator('#mcp-url').fill(secondUrl);
+            const startSave=page.getByRole('button',{name:'Save as New Configuration',exact:true});
+            await startSave.click();
+            await page.locator('#mcp-save-name').fill('Cancelled example');
+            await page.keyboard.press('Escape');
+            await page.locator('#mcp-save-name').waitFor({state:'hidden'});
+            assert(await page.locator('#mcp-url').inputValue()===secondUrl,'Cancel lost the server draft.');
+            await startSave.click();
+            const review=page.getByRole('dialog',{name:'Save MCP Configuration'});
+            await review.getByLabel('Use this connection',{exact:false}).uncheck();
+            await saveProfileFromForm(page,'Fourth example',{expectPreviewUrl:secondUrl});
+            assert(!await profileCard(page,'Cancelled example').count(),'Cancel created a configuration.');
+            await profileCard(page,'Workspace Alpha').getByTestId('active-mcp-profile').waitFor();
+            assert(!await page.locator('#mcp-url').count(),'Saved editors must return to the profile list.');
+            await testAdministration(page);
             await page.goto(baseUrl);
 
             // Simulate losing the HTTP reply after the server accepted Start. Reload must issue Status only.

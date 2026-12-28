@@ -23,6 +23,15 @@ from spl.spl_utils import extract_json_payload
 logger = logging.getLogger(__name__)
 
 
+def _cited_answer_schema():
+    """Fixed shape for saved-report interpretations. The reader validates citation IDs separately."""
+    return {"type": "object", "additionalProperties": False,
+            "required": ["answer", "sources"], "properties": {
+                "answer": {"type": "string"},
+                "sources": {"type": "array", "items": {"type": "integer"}},
+            }}
+
+
 def create_llm_ssl_context() -> ssl.SSLContext:
     """Trust system and bundled public CAs unless an explicit CA store is configured."""
     cafile = os.environ.get("SSL_CERT_FILE") or None
@@ -808,11 +817,7 @@ class OpenAIClient:
                 # The caller still validates these ordinals against the evidence for this turn.
                 shape = {
                     "name": "cited_answer", "strict": True,
-                    "schema": {"type": "object", "additionalProperties": False,
-                               "required": ["answer", "sources"], "properties": {
-                                   "answer": {"type": "string"},
-                                   "sources": {"type": "array", "items": {"type": "integer"}},
-                               }},
+                    "schema": _cited_answer_schema(),
                 }
                 if mode == "responses":
                     payload["text"] = {"format": {"type": "json_schema", **shape}}
@@ -1268,7 +1273,12 @@ class CustomLLMClient:
         response_preview = str(response_text or "").lower()
         return "error parsing tool call" in response_preview or "unexpected end of json input" in response_preview
     
-    def generate_response_sync(self, messages: list, max_tokens: int = 1000, temperature: float = 0.7) -> str:
+    @property
+    def supports_cited_answer(self) -> bool:
+        return self.provider_type == "ollama"
+
+    def generate_response_sync(self, messages: list, max_tokens: int = 1000, temperature: float = 0.7,
+                               cited_answer: bool = False) -> str:
         """SYNCHRONOUS response generation with health monitoring."""
         import requests
         import time
@@ -1339,6 +1349,8 @@ class CustomLLMClient:
                     adapted_max_tokens,
                     temperature,
                 )
+                if cited_answer and self.supports_cited_answer and endpoint_format in ("Ollama Chat", "Ollama Generate"):
+                    payload["format"] = _cited_answer_schema()
                 logger.info(f"[CustomLLM-SYNC] ⏱️  {time.time()-start_time:.3f}s - Sending HTTP POST to {candidate_url}...")
                 logger.info(f"[CustomLLM-SYNC] 🔧 Using {'PERSISTENT session' if self.use_session else 'FRESH connection'}")
                 logger.info(f"[CustomLLM-SYNC] 🧭 Endpoint format: {endpoint_format}")
@@ -1441,7 +1453,8 @@ class CustomLLMClient:
             logger.error(f"[CustomLLM-SYNC] 🏥 Health degraded: {self.health_monitor.get_metrics().to_dict()}")
             raise
     
-    async def generate_response(self, prompt: str = None, messages: list = None, max_tokens: int = 1000, temperature: float = 0.7) -> str:
+    async def generate_response(self, prompt: str = None, messages: list = None, max_tokens: int = 1000,
+                                temperature: float = 0.7, *, cited_answer: bool = False) -> str:
         """Generate response using custom LLM endpoint.
         
         Args:
@@ -1460,7 +1473,7 @@ class CustomLLMClient:
         # This allows the async task to be cancelled even though requests.post() is blocking
         import asyncio
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self.generate_response_sync, messages, max_tokens, temperature)
+        return await loop.run_in_executor(None, self.generate_response_sync, messages, max_tokens, temperature, cited_answer)
     
     def _messages_to_prompt(self, messages: list) -> str:
         """Convert messages to prompt text for completion-style endpoints, keeping speaker roles."""

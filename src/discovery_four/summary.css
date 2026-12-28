@@ -1,0 +1,38 @@
+.d4-app dialog.d4-designer{width:min(1040px,96vw);max-height:92dvh;margin:auto;padding:0;line-height:1.45}
+.d4-designer header{display:flex;position:sticky;top:0;z-index:1;justify-content:space-between;gap:8px;align-items:center;padding:18px 24px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.d4-designer .d4-label{font:600 12px/1.35 system-ui;color:var(--green);letter-spacing:.02em}
+.d4-design-columns{display:grid;grid-template-columns:1fr 1fr;min-width:0}
+.d4-designer fieldset{min-width:0;border:none;margin:0;padding:0}
+.d4-design-preview{padding:22px 24px}
+.d4-designer header>div{min-width:0;flex:1}
+.d4-designer :is(input,textarea,button){scroll-margin-top:110px}
+.d4-designer .d4-design-columns>fieldset{padding:22px 24px}
+.d4-design-preview{background:var(--well);min-width:0}
+.d4-design-preview:focus{outline:2px solid var(--green);outline-offset:-3px}
+.d4-design-preview ol{list-style:decimal;padding-left:22px;margin:17px 0}
+.d4-design-preview li,.d4-design-preview article{padding:8px 0;border-bottom:1px solid var(--line)}
+.d4-design-preview article p{margin:4px 0}
+.d4-designer .d4-link{font-weight:600;color:var(--green)}
+.d4-designer .d4-purpose{margin-top:12px}
+.d4-designer .d4-purpose>strong{font:normal 24px/1.22 Georgia,serif}
+.d4-designer .d4-purpose p{white-space:pre-line}
+.d4-designer .d4-formats{display:flex;gap:4px;background:var(--well);padding:4px;border-radius:12px}
+.d4-designer .d4-formats button{flex:1;padding:8px 5px;border-radius:9px;font-size:14px;font-weight:600}
+.d4-designer .d4-formats [aria-pressed=true]{background:var(--solid);color:var(--on-solid)}
+.d4-design-columns>fieldset>label,.d4-design-columns legend{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+.d4-design-columns textarea,.d4-design-columns input:not([type=checkbox],[type=file]){display:block;margin-top:5px;width:100%;background:var(--card);font:400 15px/1.45 system-ui;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.d4-design-topics{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:14px}
+.d4-design-topics label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.d4-design-topics input{width:16px;height:16px;accent-color:var(--solid)}
+.d4-designer small{display:block;font-size:13px;line-height:1.45;margin-top:8px;color:var(--muted)}
+.d4-app .d4-designer .d4-inline{justify-content:flex-start;display:flex;gap:8px}
+.d4-design-save{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+.d4-designer [role=alert]{color:var(--danger);font-weight:550}
+.d4-brief-pin{background:var(--tint);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:14px;overflow-wrap:anywhere}
+.d4-brief-pin button{font-weight:600;text-decoration:underline;color:var(--green);margin-left:8px}
+@media(max-width:790px){
+    .d4-design-columns{grid-template-columns:1fr}
+    .d4-design-columns .d4-design-preview,.d4-designer .d4-design-columns>fieldset,.d4-designer header{padding:14px}
+    .d4-designer .d4-formats button{font-size:13px}
+}
+@media(max-width:435px){.d4-design-topics{grid-template-columns:1fr}}

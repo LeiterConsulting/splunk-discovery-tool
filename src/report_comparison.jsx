@@ -8,9 +8,14 @@ function replaySides(sources, row) {
 }
 
 // Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
-function SavedActivityDialog({stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
+function SavedActivityDialog({integrated=false, stamps, initial, request, workspace, close, openReport, ask, dark, button, muted}) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
+    const [view,switchView]=React.useState('overview');
+    const changeView=name=>{
+        switchView(name);
+        if(dialog.current) dialog.current.scrollTop=0;
+    };
     const [result, setResult] = React.useState(null);
     const [error, setError] = React.useState('');
     const [attempt, retry] = React.useState(0);
@@ -40,7 +45,7 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
         })();
         return () => controller.abort();
     }, [a, b, valid, attempt]);
-    const read = next => {setError(''); setResult(null); setPair(next);};
+    const read = next => {changeView("overview"); setError(''); setResult(null); setPair(next);};
     return <dialog ref={dialog} aria-labelledby="compare-reports-title" data-testid="activity-comparison"
         onCancel={e => {e.preventDefault(); close(pair);}}
         className={'m-auto w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-xl p-0 shadow-xl text-sm backdrop:bg-black/50 ' +
@@ -51,8 +56,10 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
                 <p className={'break-words ' + muted}>{workspace} · Saved reports</p></div>
             <button type="button" className={control} onClick={() => close(pair)}>Close</button>
         </header>
+        {integrated && result && valid && <DiscoveryFour.SwitchBar label="Comparison view" current={view} choose={changeView}
+            items={[['overview','Overview','grid'],...(result.shared?[['indexes','Index evidence','database']]:[]),['sources','Verify sources','book']]}/>}
         <div className="p-4 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div hidden={view!=='overview'} className="grid gap-3 sm:grid-cols-2">
                 {pair.map((stamp,i) => <label key={i} className="grid gap-1 font-medium min-w-0">
                     {i ? 'Second report' : 'First report'}
                     <select data-testid={'pair-' + i} className={field} value={stamp}
@@ -63,19 +70,23 @@ function SavedActivityDialog({stamps, initial, request, workspace, close, openRe
                     </select>
                 </label>)}
             </div>
-            <p className={muted}>Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC.</p>
+            <p hidden={view!=='overview'} className={muted}>Run times use the Discovery server’s local clock when saved. Exact search windows are shown in UTC.</p>
+            {view!=='overview' && <div className="d4-pair-label">
+                {[a,b].sort().map((stamp,i)=><span key={stamp}>{i?'Later':'Earlier'} · {chatReportLabel(stamp)}</span>)}
+                <button className="d4-link" onClick={()=>changeView('overview')}>Change reports</button>
+            </div>}
             {!valid ? <p className={muted}>Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.</p>
                 : error ? <p role="alert">{error} <button type="button" className={control}
                     onClick={() => {setError(''); retry(n => n+1);}}>Retry</button></p>
                 : !result ? <p role="status">Checking both activity records…</p>
-                : <ActivityEvidence data={result} {...{field,control,dark,muted,request}}
+                : <ActivityEvidence data={result} {...{field,control,dark,muted,request,integrated,view,changeView}}
                     openReport={file => {close(pair); openReport(file);}}
                     ask={ask && (() => {close(pair); ask(...pair);})}/>}
         </div>
     </dialog>;
 }
 
-function ActivityEvidence({data, field, control, muted, dark, openReport, ask, request}) {
+function ActivityEvidence({data, integrated, view, changeView, field, control, muted, dark, openReport, ask, request}) {
     const {sources, shared, rows} = data;
     const [query, search] = React.useState('');
     const [exact, requireExact] = React.useState(false);
@@ -85,7 +96,7 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
     const records = React.useRef(null);
     React.useLayoutEffect(() => {
         const row = records.current;
-        if (!row) return;
+        if (!row || (integrated && view!=='indexes')) return;
         const parent = row.closest('dialog');
         const box = parent.getBoundingClientRect();
         const top = box.top + parent.querySelector('header').offsetHeight + 8;
@@ -94,22 +105,26 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
             parent.scrollTop += rect.top - top - Math.min(row.previousElementSibling.offsetHeight,
                 Math.max(0,box.bottom - top - rect.height - 8));
         }
-    }, [expanded]);
+    }, [expanded,view]);
     const [sort, setSort] = React.useState('activity');
     const delta = row => row.earlier == null || row.later == null ? null : row.later - row.earlier;
     const legacy = sources.some(s => s.untyped);
     const overlap = sources.every(s => s.window) && Math.min(...sources.map(s => s.window[1])) > Math.max(...sources.map(s => s.window[0]));
     const names = {events_earlier:legacy ? 'Events only earlier' : 'Active → quiet', events_later:legacy ? 'Events only later' : 'Quiet → active', volume:'Event count changed',
-        same:legacy ? 'No change reported' : 'Same count', earlier_only:'Earlier only', later_only:'Later only'};
+        same:'Same count', unknown:'Count change unknown', earlier_only:'Earlier only', later_only:'Later only'};
     const order = Object.keys(names);
     const byState = React.useMemo(() => {
         const groups = Object.fromEntries(order.map(k => [k, []]));
-        rows.forEach(row => groups[row.state].push(row));
+        rows.forEach(row => groups[row.state==='same' && delta(row)===null?'unknown':row.state].push(row));
         groups.volume.sort((a,b) => Math.abs(delta(b)) - Math.abs(delta(a)));
         return {all:Object.values(groups).flat(), ...groups};
     }, [rows]);
     const term = query.trim().toLowerCase();
-    const visible = byState[filter].filter(row => !term || (exact ? row.name.toLowerCase() === term : row.name.toLowerCase().includes(term)));
+    const visible = byState[filter].filter(row => {
+        if (!term) return true;
+        if (!exact) return row.name.toLowerCase().includes(term);
+        return integrated ? row.name === query.trim() : row.name.toLowerCase() === term;
+    });
     if (sort !== 'activity') visible.sort((a,b) => {
         const x = delta(a), y = delta(b);
         if (x == null || y == null) return Number(x == null) - Number(y == null);
@@ -119,19 +134,19 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
     const positive = shared?.checked ? shared.active[0] - byState.events_earlier.length : 0;
     const increases = byState.volume.filter(r => delta(r) > 0).length;
     const net = byState.volume.reduce((sum,r) => sum + delta(r),0);
-    const num = n => n == null ? 'None reported' : n.toLocaleString('en-US');
+    const num = n => n == null ? 'Count unknown' : n.toLocaleString('en-US');
     const line = dark ? 'border-gray-600' : 'border-gray-200';
     const tint = dark ? 'bg-indigo-950 text-indigo-100' : 'bg-indigo-50 text-indigo-950';
     const count = (active,total) => active + ' of ' + total + ' active (' + (100*active/total).toFixed(2) + '%)';
     const windowLabel = w => w ? w.map(t => new Date(1000*t).toISOString().slice(0,19).replace('T',' ')).join(' – ') + ' UTC'
         : 'Reported 24 hours · exact bounds unavailable';
-    const describe = n => n == null ? 'none reported' : num(n) + ' ' + eventLabel(n);
+    const describe = n => n == null ? 'count unknown' : num(n) + ' ' + eventLabel(n);
     const headline = !shared ? 'Index activity could not be verified in both reports'
         : !shared.checked ? 'No indexes were checked in both runs'
         : switches ? (switches === 1 ? 'One shared index changed activity' : switches + ' shared indexes changed activity')
         : shared.active[0] ? 'The same indexes reported events in both checks' : 'No shared indexes reported events in either check';
     return <>
-        <section role="status" className={'rounded-xl p-4 space-y-1 ' + tint}>
+        <section hidden={view!=='overview'} role="status" className={'rounded-xl p-4 space-y-1 ' + tint}>
             <h3 className="text-lg font-semibold">{headline}</h3>
             {!!shared?.checked && <>
                 <p>Of {shared.checked} indexes checked twice, <strong>{shared.active[0]} reported activity earlier and {shared.active[1]} later.</strong>
@@ -146,10 +161,15 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                     ? ' Any change in the overall rate comes from the set of indexes checked.'
                     : ' Overall percentages cover different sets of indexes.')}</p>}
             <p>{!shared && 'Incomplete or inconsistent records prevent a reliable match. '}
-                {legacy ? 'Older reports lack index types. “None reported” cannot confirm a zero.' : 'Quiet means zero events observed in that window.'} These snapshots cannot establish a current outage.</p>
+                {legacy ? 'Older reports lack index types. A missing count cannot confirm a zero.' : 'Quiet means zero events observed in that window.'} These snapshots cannot establish a current outage.</p>
+            <p>{DiscoveryFour.windowRelation(sources)}</p>
             {overlap && <p className="font-semibold">The recorded windows overlap. Some of the same events can contribute to both counts.</p>}
         </section>
-        <div className="grid gap-3 sm:grid-cols-2">
+        {integrated && view==='overview' && <div className="d4-spread">
+            <button className="d4-link" onClick={()=>changeView('sources')}>How to verify these numbers</button>
+            {shared && <button className="d4-button d4-confirm" onClick={()=>changeView('indexes')}>Explore {rows.length} indexes</button>}
+        </div>}
+        <div hidden={view==='indexes'} className="grid gap-3 sm:grid-cols-2">
             {sources.map((s,i) => <section key={s.timestamp} className={'border rounded-lg p-3 space-y-1 min-w-0 ' + line}>
                 <h3 className="font-semibold">{i ? 'Later' : 'Earlier'} · {chatReportLabel(s.timestamp)}</h3>
                 <p>All checked · {s.coverage}</p>
@@ -161,13 +181,13 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                     Open {i ? 'later' : 'earlier'} report</button>
             </section>)}
         </div>
-        {shared && <section className="space-y-3">
+        {shared && <section hidden={integrated && view!=='indexes'} className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-semibold mr-auto">Index evidence</h3>
                 <input type="search" className={field + ' w-44 max-w-full'} placeholder="Find an index" aria-label="Find an index"
                     value={query} onChange={e => {search(e.target.value); setPage(0);}}/>
                 <label className="inline-flex gap-1 items-center"><input type="checkbox" checked={exact}
-                    onChange={e => {requireExact(e.target.checked); setPage(0);}}/>Exact name</label>
+                    onChange={e => {requireExact(e.target.checked); setPage(0);}}/>Exact name{integrated && exact && ' (case-sensitive)'}</label>
                 <select aria-label="Filter index changes" value={filter} className={field + ' max-w-full'}
                     onChange={e => {choose(e.target.value); setPage(0);}}>
                     {['all', ...order].map(k => <option key={k} value={k}>{names[k] || 'All indexes'} ({byState[k].length})</option>)}
@@ -194,8 +214,14 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                                     {expanded === row.name ? 'Hide' : 'Verify'}</button>
                                 {data.context && <span className={'block break-normal text-xs ' + muted}>
                                     {['New check only', 'One replay', 'Both replayable'][replaySides(sources,row).length]}</span>}</th>
-                            <td className="p-2">{row.state === 'later_only' ? 'Not checked' : num(row.earlier)}</td><td className="p-2">{row.state === 'earlier_only' ? 'Not checked' : num(row.later)}</td>
-                            <td className="p-2">{names[row.state]}
+                            {[0,1].map(i=><td className="p-2" key={i}>
+                                {integrated && <span aria-hidden="true" className="d4-cell-title">
+                                    {i?'Later':'Earlier'}{row.points?.[i]==null?' events':''}</span>}
+                                {row.points?.[i]!=null ? num(row.points[i])+' metric points'
+                                    : row.state===(i?'earlier_only':'later_only') ? 'Not checked' : num(i?row.later:row.earlier)}
+                            </td>)}
+                            <td className="p-2">{integrated && <span aria-hidden="true" className="d4-cell-title">Change</span>}
+                                {row.state==='same'&&delta(row)===null ? names.unknown : names[row.state]}
                                 {delta(row) != null && delta(row) !== 0 &&
                                     <div className="font-semibold">{delta(row) > 0 ? '+' : ''}{num(delta(row))} {eventLabel(delta(row))}</div>}</td>
                         </tr>
@@ -209,8 +235,9 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                                         <strong>{i ? 'Later' : 'Earlier'} · {chatReportLabel(s.timestamp)}</strong>
                                         <p className="text-xs break-all">{s.file}</p>
                                         <p>{windowLabel(s.window)}</p>
-                                        {!record ? <p>Not checked. No measurement for this index.</p> : <>
-                                            <p>{value == null ? 'Listed without recent events. Index type unknown, zero unconfirmed.'
+                                        {row.points?.[i]!=null ? <p>Outside the event check. Separate recent_metric_points measurement · {num(row.points[i])} points.</p> :
+                                        !record ? <p>Outside the event check. No verified event count.</p> : <>
+                                            <p>{value == null ? 'Count change unknown. Index type unknown, zero unconfirmed.'
                                                 : value === 0 ? 'Checked event index with zero events.' : num(value) + ' ' + eventLabel(value) + ' recorded.'}</p>
                                             <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(record,null,2)}</pre>
                                         </>}
@@ -231,11 +258,12 @@ function ActivityEvidence({data, field, control, muted, dark, openReport, ask, r
                     <button type="button" className={control} disabled={page*10+10>=visible.length} onClick={() => setPage(page+1)}>Next</button>
                 </>}
             </div>
-            <p className={muted}>{legacy ? 'The table shows the event counts each report recorded.' : 'Only event indexes with a recorded check are compared.'} An index checked on just one side may have been outside the other run’s scope. Metric points and retained totals are excluded.</p>
+            <p className={muted}>{legacy ? 'The table shows the event counts each report recorded.' : 'Only event indexes with a recorded check are compared.'} An index checked on just one side may have been outside the other run’s scope. Separate metric measurements and retained totals do not enter event deltas.</p>
         </section>}
-        <details className={'rounded-lg border p-3 ' + line}>
+        <details hidden={integrated && view!=='sources'} open={integrated && view==='sources'?true:undefined}
+            className={'rounded-lg border p-3 ' + line}>
             <summary className="cursor-pointer font-semibold">How to verify the evidence</summary>
-            <p className="mt-2">In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no measurement.</p>
+            <p className="mt-2">In each Full findings report, check the freshness totals and the recent index activity record in the findings ledger. A positive event count is active. A stale or empty entry counts as zero only when the index type is verified. An unchecked name has no event measurement.</p>
             {sources.map(s => <p className="mt-2 break-all" key={s.file}>{s.file} · {s.complete ? 'Activity counts reconciled' : 'Activity not verified'}</p>)}
         </details>
         {ask && <button type="button" className={control} onClick={ask}>Use both reports in Chat</button>}
@@ -277,6 +305,8 @@ function ActivityFollowup({data,row,control,request,windowLabel,num,dark}) {
         }
     };
     const last = result?.checks.at(-1);
+    const metric = row.points?.[1]!=null;
+    if (metric && !replay.length) return <p>Use a metric search to check points. Event checks cannot verify metric activity.</p>;
     return <section className={'rounded-lg p-3 mt-3 space-y-2 ' + (dark ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900')}
         ref={panel} data-testid="activity-followup">
         <h4 className="font-semibold">Check in Splunk · {row.name}</h4>
@@ -287,7 +317,7 @@ function ActivityFollowup({data,row,control,request,windowLabel,num,dark}) {
         <div className="flex flex-wrap gap-2">
             {!!replay.length && <button type="button" disabled={busy} className={control} onClick={() => run('replay')}>
                 {replay.length === 2 ? 'Replay both windows' : 'Replay ' + replay[0] + ' window'}</button>}
-            <button type="button" disabled={busy} className={control} onClick={() => run('current')}>Check last 24 hours</button>
+            {!metric && <button type="button" disabled={busy} className={control} onClick={() => run('current')}>Check last 24 hours</button>}
         </div>
         {busy && <p role="status">Checking this index through Splunk MCP…</p>}
         {error && <p role="alert">{error}</p>}

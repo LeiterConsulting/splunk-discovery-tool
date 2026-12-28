@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
+import {testDashboardEditor} from './four_workflows.mjs';
 
 import { buildOperatorFixtureBlueprint, OPERATOR_FIXTURE_CREATED_AT, OPERATOR_FIXTURE_TIMESTAMP } from './browser_fixtures.mjs';
 
@@ -929,6 +930,9 @@ async function main() {
             'The review should preserve the grouped report source.');
         assert(fakeMcp.state.calls.filter(c=>c.name==='constellation_create_dashboard').length===createsBeforeLeads,'Recommendations must not create dashboards.');
         await opportunityPlan.getByTestId('report-dashboard-cancel').click();
+
+        await testDashboardEditor(browser,baseUrl,sendChat,source,REPORT_NAME,()=>
+            fakeMcp.state.calls.filter(c=>c.name==='constellation_create_dashboard').length);
 
         // Turned off: chat answers as usual and Create Dashboard leaves the report viewer.
         card = await openCapabilities(page);

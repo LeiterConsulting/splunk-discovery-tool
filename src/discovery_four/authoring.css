@@ -1,0 +1,100 @@
+/* Shared authoring surfaces. The classic presentation never mounts these controls. */
+.d4-flow,.d4-two,.d4-plan-page ol,.d4-tools{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.d4-flow{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px;border-radius:13px;background:var(--well);border:1px solid var(--line)}
+.d4-flow button{display:flex;gap:8px;align-items:center;justify-content:center;padding:9px 6px;line-height:1.3;border-radius:9px;font-weight:600;font-size:14px;color:var(--muted)}
+.d4-flow button:hover{color:var(--ink)}
+.d4-flow button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 2px #012d261a;color:var(--green)}
+:is(.d4-flow button,.d4-plan-page li,.d4-panel-input,.d4-steps li)>span:first-child{display:inline-grid;place-items:center;flex:none;min-width:23px;height:23px;border-radius:50%;background:var(--tint);color:var(--green);font:600 12px/1.1 system-ui}
+.d4-flow button[aria-pressed=true]>span:first-child{background:var(--solid);color:white}
+.d4-app .d4-plan,.d4-app [data-four-receipt]{container-type:inline-size;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;overflow-wrap:anywhere;min-width:0;font-size:14px;scroll-margin:20px}
+.d4-app .d4-plan h3,.d4-app .d4-admin h3,.d4-app .d4-confirmation h3{font:normal 25px/1.2 Georgia,serif;color:var(--ink);letter-spacing:-.03em;margin:8px 0}
+.d4-app .d4-plan h4{font:600 16px/1.4 system-ui;color:var(--ink)}
+.d4-plan .d4-plan-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin:6px 0 15px;color:var(--muted);font-size:13px}
+.d4-plan-body,.d4-admin fieldset,.d4-panel-editor{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
+.d4-plan-body{margin-block:17px}
+.d4-plan-body label,.d4-user-edit label{display:block;color:var(--ink);font-weight:550;font-size:14px}
+.d4-app :is(.d4-plan-body,.d4-user-edit,.d4-tools) :is(input:not([type=checkbox]),textarea,select){padding:9px 10px;width:100%;min-width:0;margin-top:4px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:400}
+.d4-plan-body textarea{resize:vertical}
+.d4-plan .d4-inspect:empty{display:none}
+.d4-plan-source,.d4-caution,.d4-plan .d4-inspect{margin:0;border-radius:12px;background:var(--well);color:var(--ink);padding:13px 15px;overflow-wrap:anywhere}
+.d4-plan-source pre{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;font-size:13px}
+.d4-plan .d4-inspect{background:var(--tint)}
+.d4-plan .d4-inspect>div{margin:0;color:var(--ink)}
+.d4-caution{background:var(--cream);color:var(--amber);margin-bottom:10px}
+.d4-caution button{display:flex;align-items:center;text-align:left;gap:4px;padding:5px 0}
+.d4-plan-page{margin-top:12px}
+.d4-plan-page>b{display:block;font-size:13px;color:var(--muted);margin:6px 0}
+.d4-plan-page li,.d4-steps li{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.d4-plan-page li:only-child{grid-column:1/-1}
+.d4-plan-actions{border-top:1px solid var(--line);padding-top:14px;margin-top:13px}
+.d4-panel-input{display:flex;align-items:center;gap:9px;margin:9px 0}
+.d4-panel-input>div{display:flex;gap:4px}
+.d4-panel-input .d4-button{padding:7px}
+.d4-panel-editor .d4-spread label{flex:1 1 160px}
+.d4-recent-plans section{border-top:1px solid var(--line);margin-top:16px;padding-top:15px;overflow-wrap:anywhere}
+.d4-recent-plans section p{margin:4px 0 8px}
+.d4-app [data-four-modules]{container-type:inline-size}
+.d4-app [data-four-modules]>:is(fieldset,section){padding:20px;border-radius:16px;background:var(--card);min-width:0}
+.d4-app [data-four-modules] [aria-label="Module library"]{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;justify-content:flex-start;padding:0 0 10px}
+.d4-app [data-four-modules] [aria-label="Module library"] button{flex:none}
+.d4-app [data-four-modules] [aria-label="Module library"] button[aria-pressed=true]{box-shadow:none;background:var(--tint)}
+.d4-app [data-four-modules] [aria-label="Filter module runs"]{max-width:310px}
+.d4-app [data-four-modules] .d4-flow{margin-bottom:18px}
+.d4-app [data-four-modules] #module-validation{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-block:15px;color:var(--muted)}
+.d4-app [data-four-modules] summary{cursor:pointer;color:var(--green);font-weight:550;padding-block:5px}
+.d4-steps{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.d4-steps li{padding:11px;background:var(--well);align-items:center}
+.d4-steps p{color:var(--muted);font-size:13px}
+.d4-app .d4-confirmation{margin:auto;padding:24px;width:min(450px,94vw);border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;overflow-wrap:anywhere}
+.d4-confirmation::backdrop{background:#03252888;backdrop-filter:blur(3px)}
+.d4-confirmation .d4-inline{justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.d4-confirmation dl>div{display:flex;gap:12px;justify-content:space-between;border-bottom:1px solid var(--line);padding-block:9px}
+.d4-confirmation dd{text-align:right;font-weight:600}
+.d4-confirmation p{margin:10px 0}
+.d4-app .d4-confirmation .d4-button{display:inline-flex;justify-content:center;padding:9px 14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;font-weight:600}
+.d4-app :is(.d4-settings-pane,.d4-confirmation) .d4-button.d4-primary:enabled{background:var(--solid);color:var(--on-solid);border-color:var(--solid)}
+.d4-app .d4-confirmation .d4-button.d4-primary[data-danger]:enabled{background:#a33126;border-color:transparent;color:white}
+.d4-app :is(.d4-admin,.d4-directory) [data-danger]{color:#ae3227}
+:is([data-color-scheme=dark],[data-theme=neo]) .d4-app :is(.d4-admin,.d4-directory) [data-danger]{color:#ffad9b}
+.d4-app [data-access-panel]{padding:0;border:0;background:none}
+.d4-app [data-access-panel]>.d4-switchbar{margin-bottom:15px}
+.d4-app [data-access-panel]>div:not(.d4-switchbar){margin-top:0;padding:14px;border-radius:14px}
+.d4-app [data-access-panel] :is(.text-gray-900,.text-gray-800,.text-gray-700,h4){color:var(--ink)}
+.d4-app [data-access-panel] :is(.text-gray-500,.text-gray-600){color:var(--muted)}
+.d4-app [data-access-panel] .bg-white{background:var(--card)}
+.d4-app [data-access-panel] .bg-gray-50{background:var(--well)}
+.d4-app :is(.d4-admin,.d4-directory,.d4-confirmation) .d4-inline{gap:10px;flex-wrap:wrap}
+.d4-app .d4-user-edit{padding:0}
+.d4-admin{font-size:14px}
+.d4-tools{grid-template-columns:minmax(0,1fr) minmax(110px,31%);margin:14px 0 10px}
+.d4-directory .d4-hint{margin:8px 0}
+.d4-directory details,.d4-user-row{border-top:1px solid var(--line);padding:14px 8px;overflow-wrap:anywhere}
+.d4-directory summary{cursor:pointer;font-weight:600}
+.d4-directory small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.d4-user-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left}
+.d4-user-row:hover{background:var(--well)}
+.d4-user-row svg{color:var(--green)}
+.d4-user-edit .d4-link{justify-self:start}
+.d4-user-edit .d4-hint{margin-top:-10px}
+.d4-user-edit input[type=checkbox]{margin-right:6px}
+.d4-user-edit>.d4-spread{padding-top:16px;border-top:1px solid var(--line)}
+@container(max-width:580px){
+    .d4-flow{grid-template-columns:1fr 1fr}
+    .d4-plan .d4-plan-page ol,.d4-plan .d4-two{grid-template-columns:1fr}
+    .d4-panel-input{flex-wrap:wrap}
+    .d4-panel-input textarea{flex:1 1 70%}
+    .d4-panel-input>div{margin-left:auto}
+}
+@media(max-width:620px){
+    .d4-app .d4-plan{padding:12px}
+    .d4-user-edit .d4-two,.d4-tools{grid-template-columns:1fr}
+    .d4-app [data-four-modules]>:is(fieldset,section){padding:12px}
+    .d4-app [data-four-modules] [aria-label="Module library"] button{padding:7px;flex:1 1 40%}
+    .d4-user-row{grid-template-columns:minmax(0,1fr) auto}
+    .d4-user-row>span:nth-child(2){grid-column:1}
+    .d4-user-row svg{grid-column:2;grid-row:1/3}
+}
+
+.d4-version{border-top:1px solid var(--line);padding-block:12px}
+.d4-version .d4-inline{flex-wrap:wrap}
+.d4-app .d4-version .d4-button[data-danger]:enabled{color:var(--ink);border-color:currentColor}

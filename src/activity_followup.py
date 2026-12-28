@@ -42,6 +42,8 @@ def plan(check, pair, binding, cipher, now):
     if not row or not INDEX_RE.fullmatch(check.index):
         raise HTTPException(400, "Choose one named index from the comparison.")
     if check.mode == "current":
+        if row.get("points") and row["points"][1] is not None:
+            raise HTTPException(409, "The latest selected report measured metric points. Use a metric search.")
         return [dict(side="current", window=[now - 86400, now], expected=None)]
     work = []
     for i, side in ((1, "later"), (0, "earlier")):

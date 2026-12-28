@@ -724,6 +724,22 @@ class CustomLLMClientCompatibilityTests(unittest.TestCase):
         self.assertEqual(response, "Final answer.")
         self.assertEqual(payload["options"], {"num_predict": 900, "temperature": 0.2, "num_ctx": 32768})
         self.assertIs(payload["think"], False)
+        self.assertNotIn("format", payload)
+
+    def test_ollama_report_schema_applies_only_to_requested_citations(self):
+        client = CustomLLMClient("http://localhost:11434/api/chat", model="llama3.1:8b", provider="ollama")
+        client.health_monitor = self._StubHealthMonitor()
+        client.timeout_manager = self._StubTimeoutManager()
+        client.payload_adapter = self._StubPayloadAdapter()
+        client.session = self._StubSession(self._StubResponse({"message": {"content": "reply"}}))
+        client.use_session = True
+        self.assertTrue(client.supports_cited_answer)
+        for structured in [True, False]:
+            asyncio.run(client.generate_response(prompt="Review the report.", cited_answer=structured))
+        first, second = client.session.calls
+        self.assertEqual(first["json"]["format"]["required"], ["answer", "sources"])
+        self.assertFalse(first["json"]["format"]["additionalProperties"])
+        self.assertNotIn("format", second["json"])
 
     def test_openai_compatible_response_ignores_reasoning_field(self):
         client = self._build_client(

@@ -103,7 +103,10 @@ async def _run_summary_job(payload: Dict[str, Any]) -> None:
     incognito = web_app.open_incognito_session_for_job(payload, "AI summary")
     try:
         with web_app.incognito_session_scope(incognito):
-            result = await web_app._summarize_session_impl({"timestamp": session_id, "scope_key": scope_key})
+            request = {"timestamp": session_id, "scope_key": scope_key}
+            if "summary_design" in payload:
+                request.update(summary_design=payload["summary_design"], workspace_key=scope_key)
+            result = await web_app._summarize_session_impl(request)
     finally:
         # The summary saves its own record when it finishes; this covers a run that stopped early.
         if incognito.ledger_id is None:

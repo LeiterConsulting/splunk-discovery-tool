@@ -22,6 +22,7 @@ def ko(name, kind="saved_searches", app="orders", **fields):
 
 def fixture():
     return {"generated_at": "2026-12-17T12:59:59",
+            "discovered_inventory": {"index_types": {"billing": "event", "orders": "event"}},
             "discovery_step_status": {"analytics:recent_index_activity": {"status": "ok"},
                                       "knowledge_objects:saved_searches": {"status": "ok"}},
             "discovery_metrics": {"freshness": {"status": "measured", "stale_indexes": ["billing"]}},
@@ -144,6 +145,18 @@ class EnvironmentTests(unittest.TestCase):
         self.assertNotIn("index=a", json.dumps(graph))
         legacy = {"finding_ledger": rows[:200], "finding_ledger_summary": {"knowledge_object": {"truncated": True}}}
         self.assertIn("sample", inspect_report(legacy)["warnings"][0])
+
+    def test_untyped_membership_without_index_ledger_is_not_zero(self):
+        report = fixture()
+        del report["discovered_inventory"]
+        report["discovery_metrics"]["freshness"]["empty_indexes"] = ["empty"]
+        sample = activity(report)
+        self.assertFalse(sample["measured"])
+        self.assertEqual(sample["indexes"], {"orders": {"state": "active", "events": 42}})
+        self.assertEqual(sample["totals"], {"active": 1})
+        view = inspect_report(report)
+        self.assertIn("empty", view["indexes"])
+        self.assertTrue(any("verified index types" in w for w in view["warnings"]))
 
     def test_incomplete_activity_is_unknown(self):
         report = fixture()

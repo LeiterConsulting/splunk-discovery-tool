@@ -1,0 +1,131 @@
+# Discovery 4.0 qualification
+
+## Initial P7 analyst exercise
+
+**Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.
+
+Tested revision `a9dcaf37ff3d81044fd5d2a80735f209183aa798` on the live 4.0 application in Chromium at 1440 × 960. Five fresh simulated analysts received business questions without navigation instructions, expected values or recovery hints. They represented a Splunk engineer, an AI operator new to Splunk, a dashboard user, a former administrator responsible for a budget and an audit reviewer. Each worked on two different Splunk connections under separate analyst identities. A temporary test launcher selected the model per identity and counted calls. We kept the normal saved provider and the stable installation separate.
+
+### What the analysts established
+
+| Measure | Observed | Interpretation |
+|---|---:|---|
+| Defensible decisions | 10/10 | Each analyst gave a bounded conclusion, cited relevant evidence and identified a check that could change the decision. All cases challenged overclaims. This does not measure willingness to act on a true positive. |
+| Both saved count records independently requested | 8/9 comparisons | One analyst relied on the aggregate comparison and supporting fields. The tenth case involved one report and its dependency list. A missing numeric count remains unknown even after the file is reopened. |
+| Live checks requested | 7/10 cases | Nine requests, including two repeat checks. Some historical reports lack bounds. The app can only replay a window it has. |
+| Interrupted record reads recovered | 4/4 reached | The four analysts reopened both records. A fifth used another route and never encountered the interruption. |
+| Interrupted Chat sends recovered | 5/5 | Analysts re-entered a question against the same report pair. Recovery required manual input and did not guarantee a complete answer. |
+
+The controlled failures occurred in the browser before dispatch. They test recovery from an unavailable request. They give no assurance about a write whose reply was lost. There were 162 attempted inputs including three automation timeouts, 16 successful count-record responses and seven dependency-record responses. These are interaction and transport counts. The [matched decision benchmark](DISCOVERY_4.md#acceptance-gates-for-rc1) has a different denominator.
+
+Native Splunk reproduced the positive per-index counts and totals for both latest windows on each connection. Separate searches also reproduced both zero counts used for one retirement decision. Current index types helped explain differences in checked membership. Current metadata cannot recover a missing historical type, window or caller. The handoff discrepancy above came from an additional older window.
+
+### Chat and provider checks
+
+Of 16 completed Chat turns in the initial investigations, 13 were local, including all two-report comparisons. Those comparisons use [the saved-report handler](../src/web_app.py) and [comparison logic](../src/chat_comparison.py). A selected model alone says nothing about which component answered.
+
+The same analysts then asked ten new single-report questions in their own words. All ten opened the requested historical scope. Seven first responses ran locally. Four recited the saved Recommendations section, two supplied only inventory or overview figures and one described coverage without answering the decision. The other three addressed the decision with varying quality. Examples included treating metric points as events and overlooking available licensed usage. A missing excerpt does not establish that the entire report lacks a measurement. Follow-ups and separate consistency questions exercised both providers for each profile.
+
+In an independent control, each model received the same question about using active indexes to measure expected event volume and the same follow-up about treating every quiet index as broken. Each used the same single report as the other provider on each connection.
+
+| Provider | Correct scoped fact pairs | Model advice accepted by the app | Input / output tokens | Median server turn |
+|---|---:|---:|---:|---:|
+| OpenAI | 4/4 | 3/4 | 2,236 / 445 | 1.25 s |
+| Ollama | 4/4 | 4/4 | 2,288 / 274 | 4.27 s |
+
+Discovery supplied and cited the inventory and activity facts. One OpenAI turn fell back to a clearly labeled Discovery check after a successful provider response. The control excludes one preliminary Ollama attempt affected by a measurement error. The complete control was repeated on fresh report scopes. Four turns per provider support a smoke test only.
+
+### Required fixes and how to retest them
+
+1. **Preserve contradictions through handoff.** Reopen two saved counts and replay them with a known discrepancy in one window. Review the [handoff](../src/discovery_four/review.jsx). It must retain the original question, separate file and live outcomes, exact bounds, dependency coverage and open checks. A recipient must be able to reopen each record under their own permissions. Keep live observations distinct from the analyst’s endorsement.
+2. **Use one interpretation of unknown.** Compare a legacy row with no count against a measured zero. Briefing, [Chat verification](../src/report_comparison.jsx) and handoff must all say that the change is unknown. Surface overlap or gaps in the original event windows alongside report dates.
+3. **Keep the investigation in view.** Move from a non-default index on the second results page to Chat, Verify, the cited report and back. Keep the question, host, index, report versions, result position and verification results. Mark obsolete checks on scope changes. A common word in a question must not silently select a second index. Keep the active connection and privacy state readable at desktop and narrow widths.
+4. **Answer the decision with the right evidence.** Exercise “recommend”, “recommendation” and “recommended next step” against an incident, capacity and audit question. Contrast these with an explicit request to list saved recommendations. Require source links for each claim, including any measured usage or dependency counts. Distinguish static references from execution. Expose unanswered parts of compound questions. Show whether a comparison, model or fallback supplied the answer.
+5. **Recover the question intact.** Interrupt a read and a Chat send separately. Keep the draft and its scope. Offer a deliberate retry with a scope check. Confirm that the retry reaches the same evidence and does not repeat a completed live check.
+
+Repeat with blind incoming analysts and include a supported action as well as claims to challenge. Keep the remaining security, privacy, accessibility, upgrade, rollback and release gates in the [release contract](DISCOVERY_4.md#acceptance-gates-for-rc1) open.
+
+## Blind shift transfers
+
+On December 21, 2026, five fresh outgoing and five fresh incoming simulated analysts used separate Chromium contexts in the live 4.0 app on two lab connections. This was a working tree based on `a9dcaf37`. Each analyst worked one case with each provider configured. The incoming analyst used the opposite provider for that case. Each recipient received the actual unsaved handoff text and business rule without navigation steps or the outgoing session. Two pairs also received incorrect colleague claims. No operational changes, notifications or decisions were submitted to the labs.
+
+We fixed the rubric before dispatch. A decision required the right disposition under the stated rule and no consequential overclaim. Evidence required the exact pair, subject, observed counts or uncertainty, a relevant limitation and a resolving check. Reproduction required the incoming analyst to open the supporting records independently. A request is not a fact check by itself.
+
+| Pair | First connection | Second connection |
+|---|---|---|
+| A | Investigate a decline above 4% and account for overlapping windows. | Refuse retirement when both counts are positive. |
+| B | Reject two claimed zeros when only the second was measured. | Reconcile a live discrepancy even though both files still match. |
+| C | Investigate an increase above fivefold using the last run on each date. | Withhold a total-outage notice. Identify what individual hosts could still be missing. |
+| D | Refuse retirement despite two measured zeros and no visible references. Inspection was incomplete. | Start workload review above fourfold. A gap between windows prevents causal attribution. |
+| E | Start ownership review on at least ten static matches. Execution remains unproven. | Reject removal inferred from a missing event-check row. Look for a separate metric measurement. |
+
+Both shifts reached the correct decision in **10/10 cases**, including five action cases each. Each shift reopened all 20 requested activity records on the correct subject and pair. Recipients challenged both misleading colleague claims. All ten outgoing previews included a question, records, analyst judgment and next check. Nine conveyed the material evidence found across both shifts. The remaining recipient found an additional metric measurement in the underlying report. This stricter completeness check supplements the original event-based rubric.
+
+The browser recorded 40 successful activity record reads, 21 dependency record reads and 16 replay requests across the two shifts. All five interrupted record reads and five interrupted Chat sends recovered. These were injected **before dispatch**. They do not test lost acknowledgements after a server action. Eight browser automation actions errored and were recovered. Native checks matched 15 of 16 distinct saved event observations. The exception differed by three events. The unchanged saved files and the live difference survived the handoff and independent replay.
+
+### Changes exercised
+
+1. [Shift handoff](../src/discovery_four/review.jsx) carries the original question, separate saved and replay outcomes, limitations and dependency observations. Reopening a journal entry labels prior observations separately. A file recheck cannot erase a live disagreement.
+2. [Evidence interpretation](../src/discovery_four/evidence.js) keeps unknown counts distinct from zero and describes gaps, overlaps and missing bounds. The two-report views share the event ledger.
+3. [Workspace](../src/discovery_four/workspace.jsx) keeps the case visible across views, including Verify and return from the library. The host and privacy controls stay readable. Report changes invalidate prior checks.
+4. [Saved Chat](../src/chat_reports.py) distinguishes a request for advice from a request to list the saved recommendations. The UI identifies local, model and fallback answers.
+5. [Interrupted turns](../src/frontend_legacy_template.html) retain the question for manual retry, bound to the original session, source and workspace. An investigation also checks the index, pair and report revisions.
+
+### Follow-up checks
+
+During the blind exercise, 31 single-report answers involved six OpenAI calls, ten Ollama calls and 15 local responses. Of the 20 opening questions, 17 had a numeric per-index measurement. Just **3 of those 17** first answers surfaced the right one. Analysts also found follow-ups using lifetime totals in place of a window count. Correct shift decisions depended on reading the underlying evidence.
+
+The subsequent changes share the [validated ledger](../src/discovery/index_activity.py) between Chat and comparison, isolate requested measurements from fleet totals and preserve legacy positive membership while leaving unverified zeros unknown. A separate metric record can explain absence from an event check. Its points never enter an event delta. Native metric replay exceeded the saved count by nine points. Neither observation identifies the cause. The app still replays event counts only. We independently verified the metric window in Splunk.
+
+Browser checks on the revised build confirmed that a handoff carries the metric field and UTC window, with a separate recheck result. Changing dates kept the selected index when available and cleared both prior rechecks. Dependency tabs now include run times. The library clears the old file before loading the requested file and discards superseded responses. Retrying a question leaves one user message.
+
+### Matched controls and limits
+
+We replayed the exact 31 questions in the 4.0 browser, keeping each lab, provider, report, wording and within-case turn order. Four extra questions tested the same single-window trend decision on each lab with both models. These were operator controls using the analysts’ questions on temporary analyst accounts. The blind shifts did not repeat on the subsequent revisions.
+
+- The first replay missed an aggregate follow-up on a legacy report. A verified set of positive counts can be reported with unverified types. The omitted count still cannot be called zero.
+- On the next revision the app presented every targeted fact. Both Ollama trend controls recommended checking peak throughput instead of comparing a prior window. We narrowed the supplied evidence and advice by question.
+- On the final revision the expected measurement was visible in **17/17** opening answers with a numeric value. Three other opening answers explicitly preserved uncertainty. All 11 follow-ups included the requested measurement or count. The application returned the requested report and evidence chunks on every turn. This is a check of the targeted facts. It does not certify all prose, recommendations or citation accuracy.
+- All four final trend controls identified the missing baseline and recommended a matched comparison. The local model gave identical advice on the two different reports. A single window cannot prove a spike, even when two verified windows would justify action.
+
+| Identical 35-turn controls | OpenAI input / output | Ollama input / output | Appropriate baseline advice |
+|---|---:|---:|---:|
+| Before narrowing | 5,112 / 985 | 5,260 / 420 | 2/4 |
+| Final | 3,142 / 1,318 | 3,298 / 454 | 4/4 |
+
+Each set used seven calls per provider and 21 local answers, with no additional calls for the narrower advice. Input fell by 38% across the two routes. The two final OpenAI trend controls took 2.71 and 3.00 seconds on the server, the two Ollama controls 2.82 and 2.91 seconds. The sample is too small for a provider ranking.
+
+The focused suite passed 154 tests, frontend sync, lint and the [Chromium exercise](../tools/test_four_browser.mjs). A synthetic saved-summary transition timed out intermittently during earlier browser runs. We added an assertion on the summary request, run and response. Two subsequent browser runs passed. During control setup, concurrent reloads with many idle sessions also timed out before question submission. Reducing the number of open contexts and waiting for the source list resolved the setup issue. Concurrent startup reliability is still unqualified.
+
+**Keep P7 open.** Retest the revised controls with unseen questions and new incoming analysts. A colleague must be able to distinguish the investigation pair from a single Chat source, and see a missing or incompatible measurement without searching raw JSON. The broader [RC gates](DISCOVERY_4.md#acceptance-gates-for-rc1) remain separate.
+
+## Report products and continuity retest · 22 December 2026
+
+See the [product map and remaining 3.9 checks](REPORT_PRODUCTS_4.md). The question for this pass was whether someone could inspect a historical run, challenge its interpretation in Chat and hand off the right investigation.
+
+| Running 4.0 app | Saved runs | Index inventory | Objects | Historical brief | Saved summary |
+| --- | ---: | ---: | ---: | --- | --- |
+| .52, light | 19 | 269 | 1,066 | All three sections matched Chat | Cache hit |
+| .210, dark | 19 | 271 | 2,717 | All three sections matched Chat | Cache hit |
+
+These are saved catalogs under the review account. Counts describe inventory and cannot measure event volume. Each browser exercise opened a historical report from the second page, returned to the list, filtered it, followed the brief's field links and compared the metrics section and full JSON with the selected report payload. The local Chat answer cited the original run. Changing to a comparison identified the next source without relabeling the previous answer. Both saved-summary requests returned cached artifacts. The exercise performed no new collection, model summary generation or dashboard creation on either lab.
+
+For a selection different from the briefing, both sessions identified the two scopes and could preview the original handoff without replacing the selection. On .52, the selected index also opened for review against the pair. On .210 the chosen scope could not transfer and the dialog explained the missing prerequisite. The dashboard entry offered planning on .52 and panel SPL on .210. Both preserved the Chat draft on cancellation and replaced it only after confirmation.
+
+### Synthetic controls
+
+The same four-index fixture went through Discovery's report answer path with OpenAI gpt-6-luna and Ollama llama3.1:8b. One of two eligible indexes had activity. The initial brief used zero model calls. Each follow-up used one and both rejected the inference that an activity share proves a fall in event volume. OpenAI proposed a comparable baseline check. Ollama recognized the need for a baseline but omitted a concrete action. A subsequent deterministic comparison check has a regression test for a terse reply. The paid call was not repeated after that change. This pair cannot establish relative model accuracy.
+
+The full Python run passed 1,122 tests. Frontend build and sync, lint, whitespace checks and the four Chromium suites passed. The disposable preview covered mobile layouts, draft handling, module and dashboard writes, settings and recovery paths. In-progress draft protection within the workspace does not guarantee restoration after a reload or connection change.
+
+**Keep P7 open.** Next, collect fresh reports, generate new summaries, check each consequential claim against the collected records, and have independent incoming analysts challenge the resulting handoffs. Score factual support separately from the decision. This browser retest did not measure independent first use, comparative task time, or upgrade and rollback.
+
+## Owner-defined summaries and single-report Chat · 22 December 2026
+
+- On the running 8004 app, temporary analyst accounts opened historical reports in the .52 light and .210 dark workspaces. Each shift handoff produced four records with eight resolvable field paths. Activity matched the findings reader. Opening the supporting record reached the original freshness section. Chat answered “Show the evidence” locally against the same selection and changing the source cleared the purpose. The test accounts and sessions were removed. No live summary writes or live model submissions were performed.
+- A disposable browser exercised template import, a context-free template download, a brief download with context, validation, the saved-summary path and field navigation. The [sample template](../examples/shift-handoff.summary.json) also opened from Summaries. The final Python suite passed 1,133 tests with sources held fixed. An earlier run detected changes to the source fingerprint during the test process. The 4.0 Chromium suite passed with synthetic decisions enabled. Build, sync, lint and whitespace checks passed.
+- The synthetic worker test exercised fresh collection, a custom narrative, Incognito masking, persistence and an empty task response using a scripted provider. A free-text organization name outside the inventory was initially unmasked. Optional owner context now stays out of model input and shared summary metadata in Incognito. This does not guarantee anonymity of other free text.
+- A synthetic shift note claimed that half the events disappeared. One OpenAI interpretation rejected escalation on an unreconciled activity record and recommended checking the ledger and window. No additional OpenAI request was made after refining the instructions.
+- Local Ollama sometimes answered outside the JSON contract. The native client now requests the same fixed answer and source fields as OpenAI on cited turns. A parser can retain a single leading object and discard trailing commentary. Competing objects are rejected. Ordinary Chat and other generators keep their existing formats.
+- In the final four synthetic Ollama controls (two repetitions each with and without the activity step receipt), all four used the requested structure and declined escalation. One incorrectly declared inventory unavailable. Another discussed additional sections without citing them. Replaying those four outputs through the additional citation and inventory checks retained two interpretations and fell back to the records for the other two. This is a narrow regression control. It does not measure general accuracy, prove every sentence, or validate arbitrary context. A correct escalation decision can still have a weak explanation.
+- Keep P7 open for a fresh live collection, provider-generated shared summary, independent claim audit and incoming analyst review. See [summary design and sharing](REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader).

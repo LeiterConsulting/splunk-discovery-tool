@@ -25,6 +25,8 @@ function interpret(pair) {
  }
  for(const r of pair.rows){
    if(!r||typeof r.name!=='string'||!r.name.trim()||ids.has(r.name)||!Array.isArray(r.records)||r.records.length!==2||!matches(r,0)||!matches(r,1)||!r.records.some(Boolean))return unavailable(conflict)
+   if(r.points!==undefined&&(!Array.isArray(r.points)||r.points.length!==2||r.points.some((v,i)=>
+     v!==null&&(!Number.isSafeInteger(v)||v<0||r.records[i]!==null||!src[i].window||src[i].untyped))))return unavailable(conflict)
    ids.add(r.name)
    const known=r.records.map(Boolean), v=[r.earlier,r.later], shared=known.every(Boolean)
    const delta=shared&&v.every(Number.isSafeInteger)?v[1]-v[0]:null
@@ -79,6 +81,7 @@ function compareEvidence(payload, workspace, stamps) {
 function expectedRecord(workspace, source, row, i) {
     return {
         workspace, index: row.name, timestamp: source.timestamp, file: source.file,
+        metric_points: row.points?.[i]??null,
         window: source.window, untyped: source.untyped, fields: row.records[i], count: row.v[i],
         state: row.known[i] ? 'present' : 'not_checked',
     }
@@ -105,11 +108,14 @@ function assessRecord(expected, receipt) {
     if (expected.revision && expected.revision !== receipt.revision) return 'changed'
     if (receipt.state !== expected.state || receipt.untyped !== expected.untyped ||
         receipt.count !== expected.count || !sameFields(receipt.fields, expected.fields)) return 'changed'
-    if (receipt.state === 'not_checked') return 'not_checked'
+    if ((receipt.metric_points??null)!==(expected.metric_points??null)) return 'changed'
+    if (receipt.state === 'not_checked') return receipt.metric_points!=null?'metric':'not_checked'
     return receipt.count === null ? 'unknown' : 'matched'
 }
 
 function describeIndex(row) {
+    if (row.points?.some(Number.isSafeInteger)) return ['Separate metric check',
+        'Only one event check included this name. Metric points cannot be compared to event counts. Check series cadence before inferring a gap.']
     if (!row.shared) return ['Coverage differs', 'Only one report checked this name. Creation, removal and event count changes remain unverified.']
     if (row.delta === null) return ['Count change unknown', 'At least one saved check has no measured count. A missing count cannot establish zero events or an outage.']
     if (row.delta === 0) return ['Same recorded count', 'Both saved windows report the same number of events. Activity between them remains unknown.']
@@ -138,4 +144,13 @@ function assessReplay(claims, receipt) {
     return result
 }
 
-if (typeof module !== 'undefined') module.exports = {compareEvidence, expectedRecord, assessRecord, describeIndex, assessReplay}
+function windowRelation(sources) {
+    const [a,b]=sources.map(s=>s.window)
+    if(!a||!b) return 'Window comparison unavailable · missing bounds'
+    const seconds=Math.min(a[1],b[1])-Math.max(a[0],b[0])
+    if(!seconds) return 'Adjacent windows'
+    const n=Math.abs(seconds)
+    return (seconds>0?'Overlap':'Gap')+' · '+Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s'
+}
+
+if (typeof module !== 'undefined') module.exports = {windowRelation, compareEvidence, expectedRecord, assessRecord, describeIndex, assessReplay}

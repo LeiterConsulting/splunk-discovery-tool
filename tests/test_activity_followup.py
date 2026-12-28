@@ -60,6 +60,14 @@ class ActivityFollowupTests(unittest.IsolatedAsyncioTestCase):
         self.request.mode = "current"
         self.assertEqual(self.plan(), [{"window": [113600,200000], "side":"current", "expected":None}])
 
+    def test_metric_record_cannot_be_read_as_a_current_event_zero(self):
+        self.pair["rows"][0].update(points=[None, 0], later=None)
+        self.request.mode = "current"
+        with self.assertRaisesRegex(HTTPException, "metric points"):
+            self.plan(True)
+        self.request.mode = "replay"
+        self.assertEqual([i["side"] for i in self.plan()], ["earlier"])
+
     async def run_check(self, *responses, guard=None):
         async def send(args):
             self.calls.append(copy.deepcopy(args))

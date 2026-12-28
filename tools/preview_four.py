@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 from contextlib import chdir
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,8 @@ def seed():
         ("20261024_090000", 169, None, False),
     ]:
         report = blueprint(total, edge, typed)
+        # Match the real workbench contract without inventing missing activity bounds or index types.
+        report["generated_at"] = datetime.strptime(stamp, "%Y%m%d_%H%M%S").isoformat() + "Z"
         file = f"v2_intelligence_blueprint_{stamp}.json"
         (folder / file).write_text(json.dumps(report), encoding="utf-8")
         paths = [file]

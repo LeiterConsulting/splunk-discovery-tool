@@ -1,0 +1,189 @@
+/* Shared view controls in the new shell and its dialogs. */
+.d4-switchbar {
+    display:flex;flex-wrap:wrap;gap:4px;padding:5px;background:var(--well);border:1px solid var(--line);
+    border-radius:14px;color:var(--muted);font-size:14px
+}
+.d4-switchbar button {
+    flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:8px;
+    padding:9px 11px;border-radius:9px;font-weight:600;line-height:1.4
+}
+.d4-switchbar button:hover{color:var(--ink)}
+.d4-switchbar button[aria-pressed=true] {
+    color:var(--green);background:var(--card);box-shadow:0 1px 3px #06201a12,inset 0 0 0 1px var(--line)
+}
+.d4-app .d4-confirm,.d4-app .d4-button.d4-confirm{
+    background:var(--solid);color:white;padding:10px 15px;border-radius:9px;font-size:14px;font-weight:600
+}
+.d4-app .d4-confirm:hover{background:#005646}
+.d4-hint,.d4-pager,.d4-report-fields small,.d4-sections small,.d4-objects small{color:var(--muted);font-size:13px}
+.d4-app .d4-embedded .d4-hint,.d4-pager{margin-top:12px}
+.d4-app .d4-embedded .d4-pager .d4-button{padding:6px 12px}
+
+/* Scope and object review */
+.d4-app [data-layout=investigation] :is(h3,.d4-objects h3){font-size:18px;letter-spacing:-.025em;font-weight:620}
+.d4-app [data-layout=investigation] :is(section,div).rounded-lg.border{border-radius:16px}
+.d4-app [data-layout=investigation] header a{font-size:13px}
+.d4-invest-scope>.grid{margin-top:13px;grid-template-columns:1fr 1.45fr 1fr}
+.d4-invest-scope:not([data-view=dependencies])>.grid{grid-template-columns:1fr 1.45fr}
+.d4-invest-scope>.grid label{font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+.d4-invest-scope :is(input,select){min-height:39px;font-weight:400}
+.d4-invest-scope summary{color:var(--green);font-weight:600}
+.d4-scope-summary{margin:13px 0}
+.d4-scope-summary>p{color:var(--amber);margin-block:8px}
+.d4-scope-summary strong span{color:var(--muted);margin:0 6px}
+.d4-scope-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px;margin-top:10px}
+.d4-scope-totals>div{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;
+    background:var(--well);border-radius:10px;padding:13px 16px;color:var(--muted);font-size:13px}
+.d4-scope-totals b{font-size:24px;letter-spacing:-.04em;line-height:1.18;color:var(--ink)}
+.d4-scope-totals>div:nth-child(4) b{font-size:16px}
+.d4-objects details{border-bottom:1px solid var(--line)}
+.d4-objects details:first-of-type{margin-top:13px;border-top:1px solid var(--line)}
+.d4-objects summary{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 8px;cursor:pointer}
+.d4-objects summary::before{content:'›';color:var(--green);font-size:23px;line-height:1}
+.d4-objects details[open] summary::before{transform:rotate(90deg)}
+.d4-objects summary:hover,.d4-objects details[open] summary{background:var(--well)}
+.d4-objects summary>span:first-of-type{font-weight:600}
+.d4-objects summary small{display:block;font-weight:400;margin-top:2px}
+.d4-objects summary em{font-style:normal;font-size:12px;padding:4px 7px;background:var(--cream);color:var(--amber);border-radius:6px;margin-left:9px}
+.d4-object-info{padding:14px 25px}
+.d4-object-info .d4-button{margin:10px 6px 0 0}
+.d4-pager .d4-inline,.d4-reading .d4-inline{flex-wrap:wrap}
+.d4-pager .d4-button:disabled{color:var(--muted)}
+.d4-app [data-layout=investigation] .d4-case-log>div>div:first-child select{width:auto;max-width:100%}
+
+/* Report contents are in the main scroll flow. The archive opens on demand. */
+.d4-archive.d4-reading:not(:has(>div:last-child:not([hidden]))){grid-template-columns:minmax(0,1fr)}
+.d4-reading>.min-w-0:first-child{container-type:inline-size}
+.d4-app .d4-reading [data-testid=report-viewer-title]{font-size:23px;letter-spacing:-.03em}
+.d4-reading .scroll-container:has(.d4-record){overflow:visible}
+.d4-reader{display:grid;grid-template-columns:minmax(175px,26%) minmax(0,1fr);gap:22px;margin-top:17px}
+.d4-sections{border-right:1px solid var(--line);padding-right:18px}
+.d4-app .d4-reader input{width:100%;padding:8px 10px;font-size:14px;border:1px solid var(--line)}
+.d4-sections small{display:block;margin:10px 0}
+.d4-sections>div{max-height:56vh;overflow:auto;scrollbar-width:thin}
+.d4-app .d4-sections .d4-record-section{border:none;margin-block:2px}
+.d4-sections .d4-record-section button{
+    display:flex;justify-content:space-between;gap:5px;padding:10px 12px;font-size:14px;border-radius:9px
+}
+.d4-sections .d4-record-section button[aria-current=true]{background:var(--tint);color:var(--green)}
+.d4-report-fields h3{font-weight:600;scroll-margin-block:20px}
+.d4-report-fields .d4-pointer{display:block;margin:4px 0 12px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.d4-report-fields dl{margin-top:14px}
+.d4-report-fields dl>div{display:grid;grid-template-columns:minmax(90px,39%) minmax(0,1fr);gap:18px;
+    border-top:1px solid var(--line);padding:12px 6px;font-size:14px}
+.d4-report-fields small,.d4-report-fields dt{display:block}
+.d4-report-fields dt{font-weight:600}
+.d4-report-fields dt small{font:12px/1.5 ui-monospace,monospace}
+.d4-report-fields dd{min-width:0}
+.d4-report-fields dd>span{font:14px/1.55 ui-monospace,monospace;white-space:pre-wrap}
+.d4-report-fields dd>button,.d4-crumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.d4-report-fields dd>button span{font-weight:500;color:var(--ink)}
+.d4-crumbs{margin-bottom:12px}
+.d4-crumbs button{display:flex;align-items:center;gap:4px;color:var(--green);font-weight:600;font-size:13px}
+.d4-crumbs button:hover{text-decoration:underline}
+@container(max-width:780px){
+    .d4-invest-scope>.grid,.d4-invest-scope:not([data-view=dependencies])>.grid{grid-template-columns:1fr}
+    .d4-objects summary em{display:block;margin:4px 0 0}
+    .d4-reader{grid-template-columns:minmax(0,1fr);gap:14px}
+    .d4-sections{border:0;padding:0}
+    .d4-sections>div{max-height:148px}
+    .d4-report-fields{border-top:1px solid var(--line);padding-top:14px}
+}
+@container(max-width:480px){
+    .d4-report-fields dl>div{grid-template-columns:1fr;gap:6px}
+    .d4-objects summary{padding:10px 0;gap:8px}
+    .d4-scope-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .d4-scope-totals>div{padding:10px}
+}
+@container(max-width:930px){
+    .d4-archive.d4-reading>div:last-child{grid-row:1}
+}
+
+/* Dialog styling stays within the 4.x root. */
+.d4-app .settings-modal-shell [data-testid=settings-connections-panel]>.d4-switchbar{margin-bottom:14px}
+.d4-app .settings-modal-shell [data-testid=settings-connections-panel]>div:not(.d4-switchbar){margin-top:0}
+.d4-settings-review{background:var(--well);font-size:14px;padding:12px 16px;border-radius:10px;margin-bottom:12px;max-height:25vh;overflow:auto}
+.d4-settings-review p{margin-top:4px;color:var(--muted)}
+.d4-app .settings-modal-shell>div:last-child>div.flex{flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.d4-app .settings-modal-shell .d4-packages h3{font-size:19px;font-weight:600}
+.d4-packages input{width:100%;margin:16px 0 8px;padding:10px 12px;font-size:14px}
+.d4-packages dl{margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+.d4-packages dl div{display:grid;grid-template-columns:2fr 1fr;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+.d4-packages dd{font-family:ui-monospace,monospace}
+.d4-packages [role=alert]{padding:16px 0}
+.d4-app :is(.chat-settings-modal-shell,[aria-labelledby=mcp-save-title],[aria-labelledby=credential-save-title]){
+    background:var(--card);border:1px solid var(--line);border-radius:18px;max-height:92dvh;overflow:auto
+}
+.d4-app :is([aria-labelledby=mcp-save-title],[aria-labelledby=credential-save-title]){max-width:540px}
+.d4-app .chat-settings-modal-shell .d4-switchbar{margin:12px 20px 0}
+.d4-app .chat-settings-modal-shell section{margin:0;padding:8px 0;border:none;background:var(--card)}
+.d4-app .chat-settings-modal-shell input[type=range]{accent-color:var(--green)}
+.d4-app .chat-settings-modal-shell [data-testid=chat-settings-model-line]{font-size:13px}
+.d4-app .chat-settings-modal-shell>div:first-child{flex-wrap:wrap}
+.d4-app .chat-settings-modal-shell>div:first-child>div:first-child{flex:1 1 290px}
+.d4-app .chat-settings-modal-shell>div:first-child>div:last-child{margin-left:auto}
+.d4-app dialog[data-testid=activity-comparison]{background:var(--card);color:var(--ink);width:min(1000px,96vw);border-radius:18px}
+.d4-app dialog[data-testid=activity-comparison]::backdrop{background:rgba(5,30,34,.46);backdrop-filter:blur(3px)}
+.d4-app dialog[data-testid=activity-comparison]>header{background:var(--card);padding:18px 22px}
+.d4-app #compare-reports-title{font:28px/1.18 Georgia,serif;letter-spacing:-.04em}
+.d4-app dialog[data-testid=activity-comparison] .d4-switchbar{margin:18px 18px 0}
+.d4-app dialog[data-testid=activity-comparison] table{font-size:14px}
+.d4-app dialog[data-testid=activity-comparison] th{letter-spacing:0;font:600 13px/1.5 system-ui,sans-serif}
+.d4-pair-label{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;font-size:14px}
+.d4-pair-label button{color:var(--green);font-weight:600;margin-left:auto}
+@media(max-width:640px){
+    .d4-switchbar{font-size:13px}
+    .d4-switchbar button{padding:8px 6px;gap:4px}
+    .d4-switchbar svg{display:none}
+    .d4-app .chat-settings-modal-shell>div:first-child{padding:14px}
+    .d4-app .chat-settings-modal-shell .d4-switchbar{margin:8px 10px 0}
+    .d4-app .chat-settings-modal-shell .overflow-y-auto{padding:12px}
+    .d4-app dialog[data-testid=activity-comparison] .d4-switchbar{margin:12px 10px 0}
+}
+
+.d4-sections .d4-record-section button{width:100%;align-items:center;text-align:left;font-weight:600}
+.d4-sections .d4-record-section button:hover{background:var(--well);color:var(--green)}
+.d4-sections .d4-record-section svg{flex:none}
+.d4-summary-rows{display:flex;flex-wrap:wrap;gap:10px 32px;margin-block:6px}
+.d4-summary-rows dt{font-size:12px;color:var(--muted)}
+.d4-summary-rows dd{font-weight:600}
+.d4-app #credentials-list .text-gray-400{color:var(--muted)}
+.d4-app [data-testid=settings-connections-panel] .text-gray-900{color:var(--ink)}
+@media(max-width:620px){
+    .d4-app [data-layout=investigation]>.d4-switchbar{display:grid;grid-template-columns:repeat(2,1fr)}
+}
+
+.d4-app [data-testid=pair-rows] .d4-cell-title{display:none}
+@media(max-width:600px) {
+    .d4-app [data-testid=pair-rows] thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .d4-app [data-testid=pair-rows] tbody{display:block}
+    .d4-app [data-testid=pair-rows] tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-block:7px}
+    .d4-app [data-testid=pair-rows] tbody :is(th,td:last-child){grid-column:1/-1}
+    .d4-app [data-testid=pair-rows] tbody th{font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .d4-app [data-testid=pair-rows] th button{word-break:normal}
+    .d4-app [data-testid=pair-rows] .d4-cell-title{display:block;font-size:12px;color:var(--muted)}
+}
+
+/* Source and navigation landmarks across discovery, reading and conversation. */
+.d4-app .d4-archive.d4-listing {grid-template-columns:minmax(0,1fr)}
+.d4-finder .d4-spread,.d4-run-products .d4-inline,.d4-run-products .d4-spread{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.d4-finder>.d4-spread+.d4-spread{margin-top:14px}
+.d4-finder .d4-products{display:grid;gap:5px;margin-top:10px}
+.d4-finder .d4-products button{display:grid;gap:2px;text-align:left;padding:10px 14px;border-radius:9px;background:var(--paper);overflow-wrap:anywhere;min-width:0}
+.d4-products button:hover,.d4-products button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.d4-products span,.d4-run-products p,.d4-next-source,.d4-turn-scope{font-size:13px;line-height:1.55;color:var(--muted)}
+.d4-app .d4-run-products {display:grid;gap:10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:13px;margin:0 0 16px;padding:16px;text-align:left;overflow-wrap:anywhere}
+.d4-next-source{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;padding:0 0 7px}
+.d4-turn-scope{margin:10px 0;text-align:center;border-top:1px solid var(--line);padding:10px 0 0}
+.d4-parent{font-size:13px;color:var(--muted)}
+.d4-confirmation p{margin:8px 0;overflow-wrap:anywhere}
+@media(max-width:900px){.d4-parent{display:none}}
+.d4-app .d4-evidence-brief {margin-bottom:18px}
+.d4-app .d4-evidence-brief article {display:grid;grid-template-columns:minmax(72px,14%) 1fr;border-bottom:1px solid var(--line);padding:14px 0;gap:12px;font-size:14px}
+.d4-app .d4-evidence-brief p {margin:0 0 6px;line-height:1.6}
+.d4-evidence-brief .d4-inline{flex-wrap:wrap;font-size:13px}
+@media(max-width:670px){.d4-app .d4-evidence-brief article{grid-template-columns:1fr;gap:4px}}
+.d4-app .d4-stage .d4-parent-button{display:inline-flex;align-items:center;gap:6px}
+.d4-app .dt4sms-neo-metric>div[data-unavailable]{font-size:15px;letter-spacing:0;color:var(--muted)}
+.d4-app .d4-archive .d4-finder input{width:min(28rem,100%)}
+.d4-app [data-testid=overview-stats]{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}

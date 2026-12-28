@@ -4,7 +4,64 @@ import re
 
 from discovery.alerts import describe, summary
 from discovery.index_activity import activity
-from workbench.environment import relationships
+from workbench.environment import MAX_OBJECTS, relationships
+
+
+def index_references(snapshot, index: str) -> dict:
+    """Static matches from this exact blueprint. Never infer execution or absence of use."""
+    result = {"timestamp": snapshot.timestamp, "file": snapshot.filename, "index": index,
+              "state": "unavailable", "matches": [], "omitted": 0}
+    graph = snapshot.blueprint.get("object_dependencies")
+    if not isinstance(graph, dict) or not isinstance(graph.get("objects"), list):
+        return result
+    if len(graph["objects"]) > MAX_OBJECTS:
+        return result
+    try:
+        rows, limited = relationships(graph)
+        partial = snapshot.partial or limited or any(row["gaps"] for row in rows)
+        matches = []
+        for position, row in enumerate(rows):
+            if index not in row["direct"] and index not in row["via"]:
+                continue
+            if not all(isinstance(row[key], str) and len(row[key]) <= 512 for key in ("kind", "app", "name")):
+                return result
+            matches.append({"kind": row["kind"], "app": row["app"], "name": row["name"],
+                            "position": position, "via": row["via"].get(index), "disabled": row["disabled"] is True,
+                            "gaps": len(row["gaps"])})
+    except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
+        return result
+    return {**result, "state": "partial" if partial or len(matches) > 100 else "observed",
+            "matches": matches[:100], "omitted": max(0, len(matches) - 100)}
+
+
+def named_indexes(question, available):
+    """Prefer a named subject over stray words that happen to be index names."""
+    tokens = set(re.findall(r"[\w.-]+", question.rstrip(".?!")))
+    explicit = set(re.findall(r"(?i:\bindex(?:\s*=\s*|\s+))[\"'`]?([\w.-]+)", question))
+    explicit.update(re.findall(r"([\w.-]+)\s+(?i:index)\b", question))
+    explicit.update(re.findall(r"`([\w.-]+)`", question))
+    names = set(available)
+    selected = {name.rstrip(".") for name in explicit} & names
+    if selected:
+        return selected
+    hits = names & tokens
+    distinctive = {name for name in hits if "_" in name or "-" in name}
+    return distinctive or (hits if len(hits) == 1 else set())
+
+
+def dependency_question(question):
+    return re.search(r"\b(?:depend\w*|consum\w*|uses|who (?:may |might )?use|used by|in use|referenc\w*|retir\w*|decommission\w*|remov\w*|dashboards?|impact\w*)\b", question, re.I)
+
+
+def reference_summary(snapshot, name):
+    refs = index_references(snapshot, name)
+    if refs["state"] == "unavailable":
+        return f"Static dependencies for {_label(name)} are unavailable."
+    matches = refs["matches"]
+    examples = ", ".join(_label(m["app"] + "/" + m["name"]) for m in matches[:3])
+    return (f"{_label(name)} · {len(matches) + refs['omitted']} static matches · {refs['state']} coverage. "
+            + (f"Examples include {examples}. " if examples else "")
+            + "Static definitions cannot establish execution, owners or absence of consumers.")
 
 
 def _topic(question):

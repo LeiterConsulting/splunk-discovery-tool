@@ -1,10 +1,15 @@
-function References({row, sources, revisions, workspace, request, open, go}) {
+function References({row, sources, revisions, workspace, request, open, go, setReferences}) {
     const [which,pick]=useState(1)
     const [reload,retry]=useState(0)
     const [page,turn]=useState(0)
-    const [answer,setAnswer]=useState(null)
+    const [answer,receive]=useState(null)
     const source=sources[which]
     useEffect(()=>{
+        const setAnswer=value=>{
+            receive(value)
+            setReferences(previous=>previous.map((ref,i)=>i===which?value:ref))
+        }
+        setAnswer({busy:true})
         const controller=new AbortController()
         const body={timestamp:source.timestamp,index:row.name,projection:'references'}
         request('/api/discovery/compare/record',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -19,7 +24,7 @@ function References({row, sources, revisions, workspace, request, open, go}) {
             }).catch(()=>{if(!controller.signal.aborted) setAnswer({error:'The selected report could not be reopened.'})})
         return ()=>controller.abort()
     },[which,reload])
-    const select=i=>{setAnswer(null);turn(0);pick(i);retry(n=>n+1)}
+    const select=i=>{receive(null);turn(0);pick(i);retry(n=>n+1)}
     const kind={saved_searches:'Saved search',views:'Dashboard',alerts:'Alert',macros:'Macro'}
     return <>
         <div className="d4-label">Static references · {row.name}</div>
@@ -28,10 +33,10 @@ function References({row, sources, revisions, workspace, request, open, go}) {
         <section className="d4-card d4-section">
             <div className="d4-spread"><h2>Trace dependencies</h2>
                 <div className="d4-switch">{sources.map((s,i)=><button key={i} aria-pressed={i===which}
-                    onClick={()=>select(i)}>{when[i]} · {date(s.timestamp)}</button>)}</div>
+                    onClick={()=>select(i)}>{when[i]} · {label(s.timestamp)}</button>)}</div>
             </div>
             <p>Requested · {source.file}</p>
-            {!answer?<p role="status">Opening the dependency inventory…</p>:answer.error?
+            {!answer||answer.busy?<p role="status">Opening the dependency inventory…</p>:answer.error?
                 <p role="alert">{answer.error} <Action onClick={()=>select(which)}>Retry</Action></p>:<>
                 <button className="d4-link" onClick={()=>open(answer.file)}>Returned · {answer.file} <I n="out"/></button>
                 {answer.state==='unavailable'?<p>No readable dependency inventory in this report.</p>:<>

@@ -10,9 +10,9 @@ from fastapi import HTTPException
 from capabilities.tools.dashboard_service import dashboard_chat_intent
 from chat_reports import DASHBOARD_GUIDANCE, SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
-from workbench.environment import MAX_OBJECTS, relationships
+from report_review import dependency_question, index_references as index_references, named_indexes, reference_summary
 from discovery import alerts
-from discovery.index_activity import activity
+from discovery.index_activity import event_counts, event_window, inventory_untyped, metric_points, nonnegative_count as _count
 
 
 def requests_pair(question: str) -> bool:
@@ -22,10 +22,6 @@ def requests_pair(question: str) -> bool:
         r"|\bcompare\b.{0,45}\b(?:report|run|discovery|snapshot)\b.{0,35}\b(?:with|against|to|vs)\b",
         question, re.I,
     ))
-
-
-def _count(value):
-    return value if type(value) is int and value >= 0 else None
 
 
 def _display(value):
@@ -38,73 +34,13 @@ def _names(values):
     return ", ".join(f"`{name}`" for name in safe[:5]) or "names unavailable"
 
 
-def _untyped(bp):
-    return not isinstance(bp.get("discovered_inventory", {}).get("index_types"), dict)
-
-
-def _indexes(bp, checked, active, *, records=None):
-    """Only infer transitions from complete, disjoint sets of named outcomes."""
-    metrics = bp["discovery_metrics"]
-    freshness = metrics["freshness"]
-    steps = bp.get("discovery_step_status", {})
-    key = "analytics:recent_index_activity"
-    status = steps.get(key, {})
-    if (status.get("status") != "ok" or status.get("truncated") is not False
-            or metrics.get("truncated", {}).get(key)):
-        return None
-    samples = [item["data"].get("data") for item in bp.get("finding_ledger", [])
-               if item.get("data", {}).get("analytics_id") == "recent_index_activity"]
-    if len(samples) != 1 or _count(samples[0].get("checked_indexes")) != checked:
-        return None
-    raw = samples[0].get("recent_event_counts")
-    if not isinstance(raw, dict) or any(_count(value) is None for value in raw.values()):
-        return None
-    silent = freshness.get("stale_indexes", [])
-    empty = freshness.get("empty_indexes", [])
-    if not isinstance(silent, list) or not isinstance(empty, list) or len(silent) + len(empty) != checked - active:
-        return None
-    sample = samples[0]
-    for key, expected in (("stale_indexes", silent), ("empty_indexes", empty),
-                          ("indexes_without_recent_events", silent + empty)):
-        if key in sample and (not isinstance(sample[key], list) or sorted(sample[key]) != sorted(expected)):
-            return None
-    if any(not isinstance(k, str) or not k or len(k) > 256 for k in [*raw, *silent, *empty]):
-        return None
-    if (set(raw).intersection(silent + empty) or any(v == 0 for v in raw.values())
-            or len(raw) != active or len(set(silent + empty)) != checked - active):
-        return None
-    # Keep only the fields that witnessed each outcome. Do not pass arbitrary
-    # ledger properties to the browser, even under an authorized report scope.
-    fields = {name: {"recent_event_counts": {name: value}} for name, value in raw.items()}
-    for field_name, names in (("stale_indexes", silent), ("empty_indexes", empty)):
-        for name in names:
-            fields[name] = {key: [name] for key in (field_name, "indexes_without_recent_events") if key in sample}
-            if field_name not in sample:
-                fields[name]["freshness." + field_name] = [name]
-    if _untyped(bp):
-        # The legacy ledger can establish reported membership, never a typed zero.
-        if (sample.get("truncated") or "indexes_without_recent_events" not in sample
-                or any(freshness.get(key) != sample.get(key) for key in ("earliest_time", "latest_time"))):
-            return None
-        values = {**raw, **dict.fromkeys(silent + empty)}
-    else:
-        result = activity(bp)
-        rows = {n: row for n, row in result["indexes"].items() if "events" in row}
-        if (not result["measured"] or len(rows) != checked or result["totals"].get("active", 0) != active
-                or not all(isinstance(k, str) and k and type(v["events"]) is int for k, v in rows.items())):
-            return None
-        values = {k: v["events"] for k, v in rows.items()}
-    if records is not None:
-        records.update(fields)
-    return values
-
-
 @dataclass
 class Run:
     report: Snapshot
     facts: list[str] = field(default_factory=list, init=False)
     counts: dict[str, int | None] | None = field(default=None, init=False)
     records: dict = field(default_factory=dict, init=False)
+    points: dict[str, int] = field(default_factory=dict, init=False)
     untyped: bool = field(default=False, init=False)
     window: list[int] | None = field(default=None, init=False)
     inventory_limited: bool = field(default=False, init=False)
@@ -128,17 +64,18 @@ class Run:
             measured = metrics.get("freshness", {})
             n = _count(measured.get("checked_indexes"))
             a = _count(measured.get("active_indexes"))
-            self.untyped = _untyped(bp)
+            self.untyped = inventory_untyped(bp)
             if measured.get("status") == "measured" and n and a is not None and a <= n:
                 self.coverage = f"{a} of {n} active ({a / n:.2%})"
                 if self.untyped:
                     self.coverage += " as reported"
-                self.counts = _indexes(bp, n, a, records=self.records)
-                if self.counts is not None and ("earliest_time" in measured or "latest_time" in measured):
-                    bounds = [str(measured.get(key, "")) for key in ("earliest_time", "latest_time")]
-                    if all(re.fullmatch(r"[0-9]{1,10}", t) for t in bounds) and int(bounds[1]) - int(bounds[0]) == 86400:
-                        self.window = list(map(int, bounds))
-                    else:
+                self.counts = event_counts(bp, n, a, records=self.records)
+                if self.counts is not None:
+                    try:
+                        self.window = event_window(measured)
+                        if self.window:
+                            self.points = metric_points(bp)
+                    except ValueError:
                         self.counts = None
                         self.coverage = "incompatible activity window"
         except (AttributeError, KeyError, TypeError, ValueError):
@@ -157,33 +94,6 @@ class Run:
                 "snippet": "\n".join(self.facts)}
 
 
-def index_references(snapshot: Snapshot, index: str) -> dict:
-    """Static matches from this exact blueprint. Never infer execution or absence of use."""
-    result = {"timestamp": snapshot.timestamp, "file": snapshot.filename, "index": index,
-              "state": "unavailable", "matches": [], "omitted": 0}
-    graph = snapshot.blueprint.get("object_dependencies")
-    if not isinstance(graph, dict) or not isinstance(graph.get("objects"), list):
-        return result
-    if len(graph["objects"]) > MAX_OBJECTS:
-        return result
-    try:
-        rows, limited = relationships(graph)
-        partial = snapshot.partial or limited or any(row["gaps"] for row in rows)
-        matches = []
-        for position, row in enumerate(rows):
-            if index not in row["direct"] and index not in row["via"]:
-                continue
-            if not all(isinstance(row[key], str) and len(row[key]) <= 512 for key in ("kind", "app", "name")):
-                return result
-            matches.append({"kind": row["kind"], "app": row["app"], "name": row["name"],
-                            "position": position, "via": row["via"].get(index), "disabled": row["disabled"] is True,
-                            "gaps": len(row["gaps"])})
-    except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
-        return result
-    return {**result, "state": "partial" if partial or len(matches) > 100 else "observed",
-            "matches": matches[:100], "omitted": max(0, len(matches) - 100)}
-
-
 def activity_record(snapshot: Snapshot, index: str) -> dict:
     """One authorized ledger observation, without exposing the rest of the blueprint."""
     run = Run(snapshot)
@@ -192,7 +102,7 @@ def activity_record(snapshot: Snapshot, index: str) -> dict:
         "timestamp": snapshot.timestamp, "file": snapshot.filename,
         "index": index, "window": run.window, "untyped": run.untyped,
         "state": "incomplete" if run.counts is None else "present" if record else "not_checked",
-        "fields": record,
+        "fields": record, "metric_points": run.points.get(index),
         "count": run.counts.get(index) if record else None,
     }
 
@@ -236,12 +146,13 @@ def activity_evidence(first: Snapshot, second: Snapshot) -> dict:
         else:
             state = "same"
         result["rows"].append({"name": name, "earlier": left, "later": right, "state": state,
-                               "records": [old.records.get(name), new.records.get(name)]})
+                               "records": [old.records.get(name), new.records.get(name)],
+                               "points": [old.points.get(name), new.points.get(name)]})
     return result
 
 
 def _observed(value):
-    return "none reported" if value is None else f"{value:,} events"
+    return "count unknown" if value is None else f"{value:,} events"
 
 
 def _matched(old, new, question):
@@ -251,13 +162,19 @@ def _matched(old, new, question):
     common = a.keys() & b.keys()
     lines = [f"Checked in both runs · {len(common)} indexes. Earlier only · {len(a.keys() - b.keys())}. "
              f"Later only · {len(b.keys() - a.keys())}."]
-    tokens = set(re.findall(r"[\w.-]+", question.rstrip(".?!")))
-    selected = (a.keys() | b.keys()) & tokens
+    selected = named_indexes(question, a.keys() | b.keys() | old.points.keys() | new.points.keys())
     for name in sorted(selected)[:5]:
-        values = [_observed(counts[name]) if name in counts else "not checked" for counts in (a, b)]
+        values = [(_observed(run.counts[name]) if name in run.counts else
+                   f"{run.points[name]:,} metric points (outside the event check)" if name in run.points
+                   else "not checked") for run in (old, new)]
         lines.append(f"{_names([name])} · {values[0]} → {values[1]}.")
         old.facts.append(f"{_names([name])} · {values[0]}")
         new.facts.append(f"{_names([name])} · {values[1]}")
+        if dependency_question(question):
+            for i, run in enumerate((old, new), 1):
+                summary = reference_summary(run.report, name)
+                run.facts.append(summary)
+                lines.append(f"[{i}] {summary}")
     for run, values in [(old, a), (new, b)]:
         run.facts.append(f"Common set · {sum(bool(values[k]) for k in common)} active of {len(common)}")
     if not common:
@@ -280,7 +197,7 @@ def _matched(old, new, question):
         if group:
             if legacy:
                 label = "Events only earlier" if group is went_quiet else "Events only later"
-                old_state, new_state = ("reported", "none reported") if group is went_quiet else ("none reported", "reported")
+                old_state, new_state = ("reported", "count unknown") if group is went_quiet else ("count unknown", "reported")
             lines.append(f"{label} · {len(group)} ({_names(group)}).")
             for k in sorted(group)[:5]:
                 if k not in selected:
@@ -388,10 +305,22 @@ def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
             limits.append("The overall rates and scores use different or unverified coverage. They alone cannot establish improvement or decline.")
         if old.inventory != new.inventory or old.inventory_limited or new.inventory_limited:
             limits.append("Inventory differences can reflect visibility or collection scope. They do not prove creation or deletion.")
+        if re.search(r"\b(?:volume|percentage|failure rate|percent|outage)\b", question, re.I):
+            limits.append("The percentage measures checked indexes with events. It cannot establish expected volume, a failure rate or an outage.")
+        if re.search(r"\b(?:costs?|billed|budget|saving[s]?|capacity)\b", question, re.I):
+            limits.append("Event counts alone cannot establish cost or capacity. Compare billed usage over equivalent periods, peak rates and expected demand.")
+        if re.search(r"\b(?:retir\w*|decommission\w*|remov\w*)\b", question, re.I):
+            limits.append("These counts cannot clear an index for retirement. Check actual executions, access, retention and ownership.")
         if old.report.partial or new.report.partial:
             limits.append("Object definition coverage was partial.")
         if not old.window or not new.window:
             limits.append("At least one exact 24-hour window is unavailable.")
+        else:
+            separation = min(old.window[1], new.window[1]) - max(old.window[0], new.window[0])
+            minutes, seconds = divmod(abs(separation), 60)
+            hours, minutes = divmod(minutes, 60)
+            label = "Overlap" if separation > 0 else "Gap"
+            limits.append(f"{label} · {hours}h {minutes}m {seconds}s." if separation else "Adjacent windows.")
         if old.untyped or new.untyped:
             limits.append("Legacy rows without counts cannot prove zero events. Current activity is unknown.")
         else:

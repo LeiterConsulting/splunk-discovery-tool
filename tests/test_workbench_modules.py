@@ -277,6 +277,7 @@ class CatalogTests(unittest.TestCase):
         source["interface"] = source["interface"][:1]
         source["policies"]["max_rows"] = 1
         data = base.fixture()
+        data["discovered_inventory"]["index_types"].update(silent="event", empty="event")
         data["discovery_metrics"]["freshness"].update(stale_indexes=["billing", "silent"], empty_indexes=["empty"])
         data["object_dependencies"] = base.capture([
             base.ko("base", "macros", definition="index=billing"),

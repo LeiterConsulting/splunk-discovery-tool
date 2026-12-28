@@ -50,6 +50,15 @@ class SavedReview(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(chunk["snippet"] + f" [{i}]", result["response"])
         generate.assert_not_awaited()
 
+    async def test_alert_execution_and_dependencies_answered_separately(self):
+        generate = AsyncMock()
+        reply = await answer(sample(), "Did all alerts fire and what depends on index orders?", "", generate)
+        self.assertIn("static matches", reply["response"])
+        self.assertIn("sales/Daily", reply["response"])
+        self.assertIn("trigger history", reply["response"])
+        self.assertIn("cannot establish execution", reply["response"])
+        generate.assert_not_awaited()
+
     async def test_missing_or_untrusted_evidence(self):
         s = sample()
         graph = s.blueprint["object_dependencies"]

@@ -2,27 +2,60 @@ const outcomes = {
     waiting:'Not rechecked', busy:'Reopening report…', matched:'Saved count matches',
     unavailable:'Record unavailable', stale:'Earlier run returned', out_of_scope:'Different scope',
     incomplete:'Incomplete ledger', different_window:'Window mismatch', changed:'Saved record changed',
-    not_checked:'Outside this check', unknown:'Entry matches · count unknown',
+    metric:'Metric points match · outside event check', not_checked:'Outside this check', unknown:'Entry matches · count unknown',
 }
 const judgment = ['Supported','Incomplete','Contradicted']
 const actions = ['Keep monitoring','Pause pending verification','Escalate for review']
 const openCheck = 'Confirm the index type, search access and exact windows. Recheck the original windows if retained data permits. A current count cannot fill a historical gap.'
 
-function handoffText({claims, audit, workspaceName, synthetic, row, decision, note, link}) {
+function observationsForShift(claims,live,references) {
+    const checks=live?.checks||[]
+    const lines=claims.map((claim,i)=>{
+        const check=checks.find(v=>v.i===i)
+        const result=check
+            ? (check.state==='different'?'COUNT DIFFERS':check.state==='matched'?'Count matches':'Count unconfirmed')+
+                ' · saved '+number(claim.count)+' · Splunk '+(check.observed===null?'unknown':number(check.observed))+' · '+windowLabel(check.window)
+            : !Number.isSafeInteger(claim.count)||claim.untyped||!claim.window?'Unavailable for this record'
+            : live?.busy?'In progress':live?.error?'Unconfirmed · '+live.error:'Not run'
+        return when[i]+' live · '+result
+    })
+    if(live?.at) lines.push('Replay received · '+live.at)
+    if(live?.previousConflict) lines.push('Previous conflict · '+live.previousConflict)
+    references.forEach((ref,i)=>{
+        const views=ref?.views
+        const label=!ref?'Not reviewed':ref.busy?'Opening…':ref.error||(
+            ref.state==='unavailable'?'Unavailable':
+            number(ref.matches.length+(ref.omitted||0))+' static matches · '+ref.state+
+            (views?' · '+number(views.inspected)+' of '+number(views.listed)+' views inspected':'')+
+            (ref.searches_truncated?' · search inventory truncated':'')+
+            (ref.matches.length?' · examples '+ref.matches.slice(0,3).map(m=>(m.app+'/'+m.name).slice(0,140)).join(', '):''))
+        lines.push(when[i]+' dependencies · '+label)
+    })
+    return lines.join('\n')
+}
+
+function handoffText({claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next}) {
     return ['Discovery 4.0 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
-        'Question · Did the recorded event count change for '+row.name+'?',
+        'Question · '+(question.trim()||'Did the recorded event count change for '+row.name+'?'),
+        'Index · '+row.name,windowRelation(claims),observations,
+        ...(prior && prior!==observations?['Prior analyst observations · recheck independently',prior]:[]),
+        'Static matches identify possible consumers. Execution and the original caller’s permissions remain unverified.',
         'Decision · '+(decision||'Unassessed'), 'Analyst note · '+(note||'None'),
         'Comparison · '+describeIndex(row).join('. '), '',
         ...claims.flatMap((claim,i)=>{
             const check=audit[i]
             return [when[i]+' · '+count(row,i)+(row.v[i]===null?'':' events'),
                 'Requested · '+claim.file+' · '+claim.index+' · '+windowLabel(claim.window),
-                'Saved fields · '+JSON.stringify(claim.fields),
+                'Saved fields · '+JSON.stringify(savedFields(claim)),
                 'Returned · '+(check?.returned||'No response recorded'),
                 'Recheck · '+outcomes[check?.state||'waiting']+' · attempts '+(check.attempts||0),
                 'Analyst assessment · '+(check?.rating||'Unassessed'), '']
-        }), 'Next check · '+openCheck,
+        }), 'Next check · '+next,
         ...(link ? ['', 'Reopen independently on this preview while it is running', link] : [])].join('\n')
+}
+
+function savedFields(claim) {
+    return claim.metric_points!=null ? {recent_metric_points:{[claim.index]:claim.metric_points}} : claim.fields
 }
 
 function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
@@ -48,14 +81,14 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
         const result=assessRecord(claim,payload)
         const returned=!payload?'No record received':payload.workspace!==claim.workspace?'Different workspace · details withheld':
             [workspaceName,payload.timestamp,payload.file,payload.index,windowLabel(payload.window),
-             payload.state==='present' ? (Number.isSafeInteger(payload.count)?number(payload.count)+' events':'Count unknown') : payload.state].join(' · ')
+             result==='metric' ? number(payload.metric_points)+' metric points' : payload.state==='present' ? (Number.isSafeInteger(payload.count)?number(payload.count)+' events':'Count unknown') : payload.state].join(' · ')
         patch(i,{state:result,returned})
     }
     return <section className="d4-card d4-section">
         <div className="d4-label">{when[i]} · {label(claim.timestamp)}</div>
         <h2>{count(row,i)}{row.v[i]!==null?' events':''}</h2>
         <div className="d4-well"><div className="d4-label">Saved fields</div>
-            <pre>{claim.fields?JSON.stringify(claim.fields,null,2):'No entry for this index in this check.'}</pre></div>
+            <pre>{savedFields(claim)?JSON.stringify(savedFields(claim),null,2):'No entry for this index in this check.'}</pre></div>
         <button className="d4-link" onClick={()=>open(claim.file)}>{claim.file} <I n="out"/></button>
         <p><b>Requested</b> · {workspaceName} · {claim.timestamp} · {claim.index} · {windowLabel(claim.window)}</p>
         <p><b>Returned</b> · {check.returned||'Reopen the registered file to check this record.'}</p>
@@ -73,7 +106,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
     </section>
 }
 
-function Review({sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context}) {
+function Review({onEditing, sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context, question, setQuestion, references}) {
     const [audit,setAudit]=useState([{},{}])
     const [decision,decide]=useState('')
     const [note,write]=useState('')
@@ -85,12 +118,25 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
     const params=new URLSearchParams(sources.map(s=>['run',s.timestamp]))
     params.set('index',row.name)
     const link=synthetic?location.origin+'/?ui=4#review?'+params:''
-    const text=handoffText({claims,audit,workspaceName,synthetic,row,decision,note,link})
+    const [live,setLive]=useState(null)
+    const [prior,setPrior]=useState('')
+    const observations=observationsForShift(claims,live,references)
+    const difference=live?.checks?.some(v=>v.state==='different')
+    const unsettled=difference || live?.previousConflict || prior.includes('COUNT DIFFERS')
+    const next=unsettled?'Resolve the replay discrepancy. Compare ingestion times, retention and access over the original bounds.':
+        live?.checks?.length===2&&live.checks.every(v=>v.state==='matched')
+            ?'Both counts reproduced. Check expected arrival cadence and dependency execution before assigning a cause.':openCheck
+    const show=result=>{
+        edit(true)
+        setLive({...result,previousConflict:difference?observations.split('\n').filter(line=>line.includes('live · COUNT DIFFERS')).join(' / '):live?.previousConflict})
+    }
+    const text=handoffText({claims,audit,workspaceName,synthetic,row,decision,note,link,question,observations,prior,next})
     const ready=decision && note.trim() && audit.every(v=>v.rating && v.state!=='busy')
     const [entries,setEntries]=useState([])
     const [pending,setPending]=useState(independent?'':'initial')
     const [error,fail]=useState('')
     const [dirty,edit]=useState(false)
+    useEffect(()=>{onEditing(dirty)},[dirty,onEditing])
     const [changed,markChanged]=useState(false)
     const [blocked,block]=useState(false)
     const [conflict,resolve]=useState(null)
@@ -98,7 +144,7 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
     const target={earlier:sources[0].timestamp,later:sources[1].timestamp,index:row.name}
     const latest=entries[0]
     const sameEvidence=entry=>sameFields(entry.evidence,revisions)
-    const authoring=ready && !pending && !blocked && !conflict && dirty &&
+    const authoring=ready && !live?.busy && !references.some(r=>r?.busy) && !pending && !blocked && !conflict && dirty &&
         !audit.some(v=>['changed','stale','different_window','out_of_scope'].includes(v.state))
     async function journal(method,signal) {
         const saving=method==='save'
@@ -108,7 +154,9 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
         fail('')
         try {
             const body=saving?{...target,revision:version,evidence:revisions,
-                ratings:audit.map(v=>v.rating),action:decision,note}:target
+                ratings:audit.map(v=>v.rating),action:decision,note,question,
+                observations:prior.includes('COUNT DIFFERS')&&!observations.includes('COUNT DIFFERS')
+                    ?observations+'\nPrior COUNT DIFFERS · see previous revision for the observed counts.':observations}:target
             const path=saving?'save':older?'history?before='+entries.at(-1).revision:'history'
             const response=await request('/api/discovery/decisions/'+path,{
                 method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify(body)
@@ -157,6 +205,8 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
     function restore(entry) {
         decide(entry.action)
         write(entry.note)
+        setQuestion(q=>q && !conflict ? q : (entry.question||''))
+        setPrior(entry.observations||'')
         const current=sameEvidence(entry)
         markChanged(!current)
         setAudit(current?entry.records.map((record,i)=>{
@@ -200,9 +250,11 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
             <summary>Decision history · {latest.revision} {latest.revision===1?'version':'versions'}</summary>
             {entries.map(entry=><article key={entry.revision}>
                 <small>Revision {entry.revision} · {entry.saved} · {sameEvidence(entry)?'Same evidence':'Earlier evidence'}</small>
+                {entry.question&&<b>{entry.question}</b>}
+                {entry.observations&&<p>Analyst observations · recheck independently<br/>{entry.observations}</p>}
                 <h3>{entry.action}</h3><p>{entry.note}</p>
                 {entry.records.map((record,i)=><div key={i}>
-                    {when[i]} · {record.state==='not_checked'?'Not checked':record.count===null?'Count unknown':number(record.count)+' events'} · {entry.ratings[i]}
+                    {when[i]} · {record.metric_points!=null?number(record.metric_points)+' metric points':record.state==='not_checked'?'Not checked':record.count===null?'Count unknown':number(record.count)+' events'} · {entry.ratings[i]}
                     <small> · {record.timestamp} · {windowLabel(record.window)}</small>
                 </div>)}
             </article>)}
@@ -222,13 +274,17 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
         <p className="d4-intro">{describeIndex(row).join('. ')}</p>
         <p>These checks verify the saved fields. The original Splunk caller and search permissions are unverified.</p>
         <fieldset disabled={!!pending} className="d4-fields">
+        <label>Investigation question<textarea rows={2} maxLength={1600} value={question}
+            placeholder={'Did the recorded event count change for '+row.name+'?'}
+            onChange={e=>{edit(true);setQuestion(e.target.value)}}/></label>
+        {prior&&<details open={prior.includes('COUNT DIFFERS')}><summary>Prior analyst observations · recheck independently</summary><pre>{prior}</pre></details>}
         <div className="d4-columns">{claims.map((claim,i)=>
             <Claim key={i} {...{claim,i,row,audit,patch,request,open,workspaceName}}/>)}</div>
-        {!synthetic&&context&&<LiveCheck {...{context,claims,workspace,workspaceName,request}}/>}
+        {!synthetic&&context&&<LiveCheck result={live} show={show} {...{context,claims,workspace,workspaceName,request}}/>}
         <section className="d4-card d4-section">
             <div className="d4-spread"><h2>What should the next shift do?</h2>
-                <Action icon="chat" onClick={()=>ask('What evidence could challenge this finding?')}>Challenge in Chat</Action></div>
-            <p>{openCheck}</p>
+                <Action icon="chat" onClick={()=>ask('What evidence could challenge this finding?',true)}>Challenge in Chat</Action></div>
+            <p>{windowRelation(claims)}. {next}</p>
             <label>Decision<select value={decision} onChange={e=>{edit(true);decide(e.target.value)}}>
                 <option value="">Choose an action…</option>{actions.map(v=><option key={v}>{v}</option>)}</select></label>
             <label>Reason and next check<textarea rows={3} placeholder="What would settle the open question?"
@@ -238,7 +294,9 @@ function Review({sources, row, workspace, workspaceName, synthetic, request, ope
         </section>
         </fieldset>
         {handoff&&<section className="d4-card d4-section" id="d4-handoff">
-            <h2>Handoff preview</h2><pre>{text}</pre>
+            <h2>Handoff preview</h2>
+            {unsettled&&<p role="alert" className="d4-disagreement">Live and saved counts have disagreed. Include the discrepancy in the decision.</p>}
+            <pre>{text}</pre>
             {!ready&&<p>Assess both counts independently, choose an action and add your reasoning.</p>}
             {synthetic?<div className="d4-spread">
                 <a href={link} target="_blank" rel="noopener noreferrer">Reopen independently ↗</a>

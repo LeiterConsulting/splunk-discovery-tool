@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "style": "handoff",
+  "audience": "Incoming shift lead",
+  "purpose": "Does this run justify escalating a suspected loss of traffic? Identify the smallest independent check that could change the decision.",
+  "topics": ["activity", "alerts", "gaps"]
+}

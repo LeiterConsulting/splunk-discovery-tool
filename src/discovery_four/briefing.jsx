@@ -8,7 +8,7 @@ const windowLabel = bounds => {
         !bounds.every(t=>Number.isSafeInteger(t)&&t>=0&&t<=9999999999)) return 'Time window unavailable'
     return bounds.map(t => new Date(t*1000).toISOString().replace('T',' ').slice(0,19)).join(' → ')+' UTC · end exclusive'
 }
-const count = (row,i) => !row.known[i] ? 'Not checked' : row.v[i] === null ? 'Count unknown' : number(row.v[i])
+const count = (row,i) => !row.known[i] ? (row.points?.[i]!=null?number(row.points[i])+' metric points':'Not checked') : row.v[i] === null ? 'Count unknown' : number(row.v[i])
 const when = ['Earlier','Later']
 
 function Action({icon, children, primary, ...props}) {
@@ -35,7 +35,7 @@ function ActivityGrid({rows, selected, inspect, source, i, scope}) {
         <div className="d4-cells" role="group" aria-label={when[i]+' indexes. Use arrows to explore and Enter to inspect.'}
             onKeyDown={navigate} style={{'--cols':cols}}>
             {rows.map(r => {
-                if (!r.known[i]) return <span key={r.name} className="d4-absent" title={r.name+' · Not checked'}/>
+                if (!r.known[i]) return <span key={r.name} className="d4-absent" title={r.name+' · '+count(r,i)}/>
                 const title = r.name+' · '+when[i]+' · '+count(r,i)+(r.v[i] !== null?' events':'')
                 return <button key={r.name} title={title} aria-label={title} aria-pressed={r === selected}
                     tabIndex={r===entry?0:-1} onFocus={()=>move(r.name)}
@@ -93,7 +93,7 @@ function Comparison({data, sources, current, select, inspect, review, ask, trace
             <section className="d4-focus" aria-live="polite">
                 <span className="d4-tag">{!current.shared?'Coverage differs':current.delta===null?'Missing event count':'Measured counts'}</span>
                 <h2>{current.name}</h2>
-                <div className="d4-well d4-columns">{when.map((t,i)=><div key={t}><small>{t} · events</small><strong>{count(current,i)}</strong></div>)}</div>
+                <div className="d4-well d4-columns">{when.map((t,i)=><div key={t}><small>{t} · {current.points?.[i]!=null?'separate check':'events'}</small><strong>{count(current,i)}</strong></div>)}</div>
                 <h3>{heading}</h3><p>{explanation}</p>
                 <Action primary onClick={inspect}>Inspect saved records <I n="arrow"/></Action>
                 <button className="d4-link" onClick={review}><I n="share"/> Prepare handoff</button>
@@ -101,7 +101,7 @@ function Comparison({data, sources, current, select, inspect, review, ask, trace
         </div>
         <div className="d4-spread d4-meta">
             <span>{sources.every(s=>s.window)?'Two saved 24-hour windows':'Reported 24 hours · exact times incomplete'}
-                {sources.some(s=>s.untyped)?' · index types unverified':''}{data.overlap?' · overlapping windows':''}</span>
+                {sources.some(s=>s.untyped)?' · index types unverified':''}{' · '+windowRelation(sources)}</span>
             <a href="#d4-indexes">Compare all counts ↓</a>
         </div>
         <Prompt name={current.name} ask={ask}/>

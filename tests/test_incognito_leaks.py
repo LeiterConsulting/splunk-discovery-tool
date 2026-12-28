@@ -142,7 +142,7 @@ class RecordingModel:
                 "type": "Forwarding gap", "severity": "high", "description": f"Gaps on {phrase}.",
                 "affected_resources": names[:3], "metric": "1", "recommendation": f"Check {host}.",
             }]})
-        if "Generate 8 SPL queries" in sent:
+        if "Generate up to 8 SPL queries" in sent:
             return json.dumps([{
                 "title": f"Events from {host}", "description": f"Counts events from {host} in {index}.",
                 "use_case": "Data Quality", "category": "Data Quality", "spl": spl, "finding_reference": "Gap",
@@ -289,11 +289,12 @@ class IncognitoLeakSuite(unittest.TestCase):
         self.assertEqual(len(sessions), 1)
         return sessions[0]["timestamp"]
 
-    def run_summary(self, timestamp):
+    def run_summary(self, timestamp, **options):
         with mock.patch.object(web_app, "_is_runtime_worker_process", return_value=True), \
                 mock.patch.dict(web_app.summarization_progress, {}, clear=True):
             asyncio.run(runtime_job_worker._run_summary_job({
                 "timestamp": timestamp, "scope_key": self.scope["scope_key"], "incognito": web_app.incognito_job_payload("local"),
+                **options,
             }))
         return json.loads((self.report_dir / f"v2_ai_summary_{timestamp}.json").read_text(encoding="utf-8"))
 
@@ -306,6 +307,21 @@ class IncognitoLeakSuite(unittest.TestCase):
         self.assert_real_names_restored(blueprint["recommendations"][0]["description"], "recommendation")
         for report in self.report_dir.glob(f"v2_*_{timestamp}.*"):
             self.assertIsNone(STAND_IN.search(report.read_text("utf-8")), f"{report.name} shows a stand-in")
+        self.assert_clean_afterwards()
+
+    def test_owner_brief_reaches_only_narrative_and_empty_tasks_stay_empty(self):
+        timestamp = self.run_discovery()
+        self.model.requests.clear()
+        self.model.scripted = [RecordingModel.answer, RecordingModel.answer, RecordingModel.answer, lambda _: "[]"]
+        design = dict(version=1, audience="Shift lead", purpose="Which collection steps need review?",
+                      context="Unverified note about contoso", topics=["activity"], style="handoff")
+        summary = self.run_summary(timestamp, summary_design=design)
+        self.assertEqual(summary["summary_design"], {**design, "context": ""})
+        self.assertEqual([row["title"] for row in summary["summary_records"]], ["Activity", "Coverage"])
+        self.assertEqual(summary["admin_tasks"], [])
+        self.assertEqual(sum("Which collection steps" in req for req in self.model.requests), 1)
+        self.assertNotIn("Unverified note", str(self.model.requests))
+        self.assert_nothing_identifying_sent()
         self.assert_clean_afterwards()
 
     def test_ai_summary_and_infographic(self):

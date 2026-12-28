@@ -11,7 +11,7 @@ from pathlib import Path
 from discovery_dependencies import VIEW_REASONS, project, references as references
 from discovery import alerts
 from discovery.companion_objects import _digest, application_name as _app, search_signature
-from discovery.index_activity import activity as activity, legacy_untyped
+from discovery.index_activity import activity as activity, inventory_untyped
 from discovery.local_analyzer import KIND_KNOWLEDGE_OBJECT, result_kind
 
 SNAPSHOT = re.compile(r"v2_intelligence_blueprint_\d{8}_\d{6}\.json")
@@ -382,7 +382,7 @@ def inspect_report(report, *, include_impact=False):
     if limited:
         warnings.append("Dependency analysis reached a size or traversal limit.")
     status = report.get("discovery_step_status", {})
-    if legacy_untyped(report):
+    if inventory_untyped(report) and report.get("discovery_metrics", {}).get("freshness"):
         warnings.append("This report lacks verified index types. Run discovery again to assess quiet indexes and metrics.")
     inventory = report.get("discovered_inventory", {})
     unknown = sum(t == "unknown" for t in inventory.get("index_types", {}).values())
@@ -403,6 +403,13 @@ def inspect_report(report, *, include_impact=False):
     apps = {a["name"] for a in report.get("environment_profile", {}).get("installed_apps", {}).get("items", [])
             if isinstance(a, dict) and a.get("name")}
     sources = {i for row in rows for i in [*row["direct"], *row["via"]]}
+    if inventory_untyped(report):
+        # Keep named choices accessible for dependency review even when activity is unknown.
+        freshness = report.get("discovery_metrics", {}).get("freshness", {})
+        for field in ("stale_indexes", "empty_indexes"):
+            names = freshness.get(field)
+            if isinstance(names, list):
+                sources.update(n for n in names if isinstance(n, str) and 0 < len(n) <= 256)
     return {"objects": rows, "coverage": coverage, "apps": sorted(apps | {r["app"] for r in rows}),
             "indexes": sorted(sources | set(report.get("discovered_inventory", {}).get("indexes", []))),
             "warnings": warnings}

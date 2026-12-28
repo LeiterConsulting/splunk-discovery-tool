@@ -96,8 +96,7 @@ function ReportMatches({workspace,request,open}) {
     </form>
 }
 
-function LiveCheck({context,claims,workspace,workspaceName,request}) {
-    const [result,show]=useState(null)
+function LiveCheck({context,claims,workspace,workspaceName,request,result,show}) {
     const planned=claims.filter(c=>Number.isSafeInteger(c.count)&&!c.untyped&&c.window)
     async function replay(){
         show({busy:true})
@@ -111,7 +110,7 @@ function LiveCheck({context,claims,workspace,workspaceName,request}) {
             }
             const checks=assessReplay(claims,await r.json())
             if(!checks || workspace!==claims[0].workspace) throw Error()
-            show({checks})
+            show({checks,at:new Date().toISOString()})
         } catch {show({error:'No matching reply. Check Splunk before trying again.'})}
     }
     return <section className="d4-card d4-section">
@@ -122,6 +121,8 @@ function LiveCheck({context,claims,workspace,workspaceName,request}) {
             ' for '+claims[0].index+' using the original UTC windows, latest first. A difference or incomplete reply stops the check.':
             'No measured event count with an exact search window is available to replay.'}</p>
         {planned.length===1&&<p>Only the {when[claims.indexOf(planned[0])].toLowerCase()} count can be checked.</p>}
+        {result?.checks?.some(v=>v.state==='different')&&<p role="alert" className="d4-disagreement">
+            Live count differs. The handoff includes both observations. Investigate the difference before relying on this count.</p>}
         <div role="status">
             {result?.error&&<p>{result.error}</p>}
             {result?.checks?.map(v=><div className="d4-well d4-profile" key={v.i}>
@@ -137,25 +138,51 @@ function LiveCheck({context,claims,workspace,workspaceName,request}) {
 function DashboardStart({actions,request}) {
     const {dashboardView:view}=actions
     const ready=actions.canAuthor&&view.data?.can_inspect&&view.data.binding_key
-    const checking=['idle','loading'].includes(view.status)
+    const checking=['idle','loading'].includes(view.status)||view.data?.support?.state==='checking'
+    const [pending,setPending]=useState(null)
+    const draftDashboard=prompt=>actions.hasChatDraft?setPending(prompt):actions.draftDashboard(prompt)
     return <>
+        {pending&&<ConfirmAction title="Change the Chat draft?"
+            description="This replaces any unsent text and switches the source to Latest + live. You can edit the question before sending."
+            confirm="Replace draft" onCancel={()=>setPending(null)} onConfirm={()=>{setPending(null);actions.draftDashboard(pending)}}/>}
         <article className="d4-card d4-section">
             <div className="d4-label">Splunk Dashboard Studio</div>
             <div className="d4-spread"><h2>{actions.dashboardSummary}</h2>
                 <Action disabled={view.status==='loading'} onClick={()=>actions.refreshDashboard({refresh:true})}>Check authoring</Action></div>
-            <p>{actions.canAuthor?'Start from a report or ask Chat to plan a dashboard. Review the source and panel searches before creating anything.':
+            <p>{actions.canAuthor?'Start from a report or ask Chat to plan a dashboard. Check the source and panel outline before creating anything.':
                 checking?'Checking the current connection…':view.data?.blocked_reason||'Check tools and privacy settings before starting a plan.'}</p>
-            <div className="d4-inline"><Action onClick={actions.library}>Browse reports</Action>
+            <div className="d4-inline">
+                {actions.canAuthor&&<Action primary icon="chat" disabled={actions.busy} onClick={()=>draftDashboard(
+                    'Plan a one-page Constellation dashboard with four complementary panels. Ask about my source, time range and question before choosing the panels.'
+                )}>Plan in Chat</Action>}
+                <Action onClick={actions.library}>Browse reports</Action>
                 <Action onClick={actions.dashboardDetails}>Dashboard capability</Action>
-                {!actions.canAuthor&&!checking&&<Action disabled={actions.busy} onClick={()=>actions.draftDashboard(
+                {!actions.canAuthor&&!checking&&<Action disabled={actions.busy} onClick={()=>draftDashboard(
                     'Help me design a Splunk dashboard using panel SPL only. Ask me for the source and time range first.')}>Draft panel SPL in Chat</Action>}
                 <a href="/static/show-how-it-works.html#create" target="_blank" rel="noreferrer">View example ↗</a></div>
         </article>
-        {ready&&<InspectIndex key={ready} binding={ready} {...{actions,request}}/>}
+        {ready&&<InspectIndex key={ready} binding={ready} {...{actions,request,draftDashboard}}/>}
+        {actions.dashboardHistory.status==='success'&&actions.dashboardHistory.items.length>0&&
+            <article className="d4-card d4-section d4-recent-plans">
+                <div className="d4-label">Your recent requests</div>
+                <h2>Continue in Splunk</h2>
+                {actions.dashboardHistory.items.map(op=><section key={op.request_id}>
+                    <div className="d4-spread">
+                        <b>{op.title||'Untitled dashboard'}</b><span>{actions.dashboardLabel(op)}</span>
+                    </div>
+                    <p>{[op.connection_label,op.splunk_user,actions.dashboardTime(op.created_at)].filter(Boolean).join(' · ')}</p>
+                    <div className="d4-inline">
+                        {op.receipt?.view_url&&<a href={op.receipt.view_url} target="_blank" rel="noopener noreferrer">Open Dashboard ↗</a>}
+                        {op.receipt?.edit_url&&<a href={op.receipt.edit_url} target="_blank" rel="noopener noreferrer">Edit in Constellation ↗</a>}
+                    </div>
+                    {op.recovery?.message&&<p>{op.recovery.message}</p>}
+                    {actions.dashboardLinks(op)}
+                </section>)}
+            </article>}
     </>
 }
 
-function InspectIndex({binding,actions,request}) {
+function InspectIndex({binding,actions,request,draftDashboard}) {
     const [index,pick]=useState('')
     const [earliest,range]=useState('-1h')
     const [options,list]=useState([])
@@ -193,7 +220,7 @@ function InspectIndex({binding,actions,request}) {
             {result?.sample&&<div className="d4-well d4-profile">
                 <b>{index} · last {earliest.slice(1)} · {result.sample.rows} sampled rows · {result.sample.completion} sample</b>
                 <p>{result.fields.join(', ')||'No field names confirmed.'}</p>
-                <Action icon="chat" disabled={actions.busy} onClick={()=>actions.draftDashboard(
+                <Action icon="chat" disabled={actions.busy} onClick={()=>draftDashboard(
                     'Plan a Constellation dashboard for index='+index+' over the last '+earliest.slice(1)+'. Inspect this source and propose panels supported by its fields.'
                 )}>Draft request in Chat</Action>
             </div>}
