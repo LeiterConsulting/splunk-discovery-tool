@@ -505,6 +505,12 @@ try {
             for(const colorScheme of ['dark','light']) {
                 await page.emulateMedia({colorScheme});
                 await page.locator('html[data-theme="'+colorScheme+'"] .d4').waitFor();
+                // A single contrast sample can miss the low-contrast middle of a crossfade.
+                const fadingLabels=await page.locator('.d4-account-tools .dt4sms-shell-action').evaluateAll(
+                    buttons=>buttons.filter(button=>getComputedStyle(button).transitionProperty
+                        .split(/,\s*/).some(prop=>['all','color','background-color'].includes(prop)))
+                        .map(button=>button.dataset.testid));
+                assert.deepEqual(fadingLabels,[]);
                 assert.deepEqual((await page.evaluate(auditContrast,'.d4')).failures,[]);
             }
         }

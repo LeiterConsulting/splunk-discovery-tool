@@ -786,7 +786,9 @@
 .d4-launch .d4-inline{flex-wrap:wrap}
 .d4-panels>.d4-embedded>div:first-child{padding:12px 32px 32px}
 .d4-account-tools{display:flex;align-items:center;gap:8px}
-.d4-account-tools .dt4sms-shell-action{padding:7px;border:1px solid var(--line);border-radius:8px;max-width:145px}
+/* Swap text and background together when the system switches themes.
+   Interpolating opposite palettes briefly makes both colors identical. */
+.d4-account-tools .dt4sms-shell-action{padding:7px;border:1px solid var(--line);border-radius:8px;max-width:145px;transition:none}
 .d4-account-tools [data-testid=header-connection-status]>span:last-of-type:not([data-testid]),
 .d4-account-tools [data-testid=header-connection-status] span:not([data-testid]):not(:first-child){display:none}
 .d4-account-tools [data-testid=header-auth-indicator]>span:not(.sr-only){display:none}
