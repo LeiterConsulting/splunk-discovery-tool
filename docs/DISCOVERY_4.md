@@ -172,6 +172,8 @@ The reference is 3.9.0 plus the header fix at bdc46bd. A bridge means the existi
 
 ## Acceptance gates for RC1
 
+The [3.9 recovery rehearsal and privacy checks](QUALIFICATION_4_0.md#39-recovery-and-access-controls) cover isolated development builds. Use the [full backup procedure](QUALIFICATION_4_0.md#preserve-the-runtime) before switching versions. The optional 8004 development initializer deliberately omits private histories.
+
 The [P7 register](QUALIFICATION_4_0.md) separates the initial analyst exercise, [blind shift transfers](QUALIFICATION_4_0.md#blind-shift-transfers) and subsequent controls. Both shifts independently reached the ten decisions, including five justified actions. Qualification remains open. A correct decision alone cannot establish that every supporting fact was present.
 
 1. Complete the register with linked tests or explicit approved exceptions. No unresolved critical/high defects, data loss, unauthorized operations, silent report substitution, cross-scope leakage, false proof of removal, incorrect zero or unsafe handoff acceptance.

@@ -198,3 +198,73 @@ All four Chat challenges reopened the exact findings file and its activity field
 The final worker rejected a different reviewed model on private copies of both new runs. With Ollama selected, both matched the OpenAI evidence records, claims and proposed SPL exactly. Discovery computes these fields. This checks consistent handling of identical inputs and does not rank the models. The two earlier live Ollama files predate the new model label. The temporary routing and fault injection are test instrumentation only. The normal launcher and saved OpenAI route remain active.
 
 The frontend sync check and all 1,179 Python tests passed, including refusal of a changed provider or model and preservation of warnings for a Markdown-only index. **P7 remains open** for the remaining release checks, including upgrade and rollback across supported platforms.
+
+## 3.9 recovery and access controls
+
+On 28 December 2026 we tested the application at `9c62bab08835c0c7987f5dadc72011f7f9d12f7b` and repeated recovery at `fea14db3f08f5903e931f82812021f4905a28739`, which changes only the test harness. The released starting point was `v3.9.0` at `bdc46bdd6495ccade310cccea489dfcbacf5d3d5`. Both versions still display 3.9.0. The [rehearsal](../tools/check_upgrade_40.py) pins the tag, verifies each checkout and imported application path, and distinguishes the decision module on 4.0. Each step uses a fresh process with separate code and runtime directories. Every account, profile, report, conversation and credential in this exercise is synthetic.
+
+### Access changes and sharing
+
+The initial signed-in Chromium exercise reproduced stale report contents after an administrator disabled an analyst. The server already refused fresh reads and exports. **Zero of two open tabs** returned to sign-in within the 15-second test window. The regular connection request followed the sign-in redirect, received HTML and retained the previous workspace after JSON parsing failed.
+
+The app now unmounts the workspace on an authentication redirect or 401 from the connection check. It polls every five seconds and rechecks when a tab becomes visible or returns from browser history. A change of role also refreshes the controls when the workspace stays the same. Ordinary connection failures retain the current work. Disclosure ends on detection. A suspended or offline browser cannot receive immediate revocation, and existing downloads remain with the recipient.
+
+| Exercise | Observed result |
+| --- | --- |
+| [Signed-in browser](../tools/test_four_privacy.mjs) | Two analyst tabs switched from North to South and removed the prior report. A third tab discarded a late North response. Both tabs recognized a same-profile role change, lost their assigned data as viewers and reopened the report after reinstatement. Both returned to sign-in automatically after disablement and stayed there after reload. The separate administrator remained signed in. |
+| [Report and export tests](../tests/test_private_export.py) | Two different users opened identically named files at the same timestamp. Known hosts and indexes received consistent stand-ins in JSON and Markdown, with event counts of zero and 73 preserved. Originals were unchanged. Missing and stale selections returned 404 and 409, respectively. |
+| [Browser downloads](../tools/test_four_browser.mjs) | An owner brief retains its context. A reusable template omits that context. A stand-in report download masks known values. A markup-like field stayed literal text in the raw report viewer. |
+| [Provider boundary](../tests/test_incognito_leaks.py) and [offline examples](../tests/test_offline_examples.py) | Recording fixtures check the model-facing payloads separately from originals. Unset or disabled internet sources and offline examples are tested separately from a saved opt-in. No live provider, IdP or Splunk request was needed for these checks. |
+
+These are functional checks of the tested controls. The [Incognito limits](INCOGNITO_MODE.md) still apply. Check free text, images and downloaded files before sharing. A stand-in export cannot establish remote retention or proxy behavior.
+
+### What survived the version switch
+
+1. Seed 3.9.0 with an administrator and two analysts, two assigned profiles with TLS verification enabled, a dummy model credential, one discovery per workspace, private Chat goals and messages, and two saved windows for the same query per workspace. Take a full stopped backup.
+2. Open the same data in 4.0. Add a third connection, another discovery per workspace, new knowledge assets, another SPL window and two decision revisions per workspace. Take a second full stopped backup.
+3. Run 3.9.0 against that extended data. Save a fourth connection during rollback. Verify the 4.0 decision database remains byte-for-byte intact. **3.9 cannot display or edit the 4.0 decision history.** Reopen on 4.0 and read back all four revisions with their exact supporting records.
+4. Separately restore each backup to an empty location. Compare every copied file's SHA-256 before opening it. Verify the first restore on 3.9.0 and the second on 4.0. Recheck that neither backup changed during the exercise.
+5. Separately run the optional 8004 initializer on a third copy of the original data. Verify profile assignments, reports and scoped Knowledge Base retrieval. Confirm that the separate copy starts without the prior Chat goals.
+
+The extended library contained **4 discovery sessions, 12 report files and 10 managed knowledge assets** across two workspaces. Both used identical timestamps and filenames with different contents. The checks compare report digests, session paths, asset IDs, authored bodies, metadata, saved window pairs and scoped retrieval. Derived SPL recommendations may change when a new discovery is added. No reindex was requested for a version switch or a restore. The [history checks](../tools/check_upgrade_history.py) compare private goal IDs, items, progress, saved conversations and scratchpads, including a repeated chat ID under different owners. Neither a real password nor a working network connection was tested by the synthetic credentials.
+
+The first rehearsal used a Markdown placeholder. The strengthened check uses runbooks, findings and native saved JSON summaries. It reads all three through the catalog on both versions. On 4.0 it also opens each summary with `saved_only`, checks the exact cached interpretation and verifies the original digest again. It checks the active provider, model and endpoint, Chroma enablement and the saved counts of 101/102 versus 201/202. Both cases retain unknown index types and missing time bounds.
+
+### Preserve the runtime
+
+For a real installation, use a maintenance window. Allow collection and indexing to finish and stop writes before copying. Record the exact program revision, dependency environment, runtime location, profile assignments, representative report names and hashes, and matching library assets and SPL windows. Keep each backup private and outside the checkout.
+
+- Copy the matching `.config.key`, `config.encrypted`, `security.db` and sidecars, the entire `output/` tree including hidden folders, and any external storage, CA or referenced files. Keep permissions restrictive. Verify the inventory and hashes before startup. Missing keys or an unexpected empty workspace are reasons to stop and check the runtime location before saving or reindexing.
+- Change the code and compatible dependencies while preserving the runtime and paths. Verify sign-in, profiles, scoped reports, retrieval, windows and private histories. Preserve another complete stopped copy before any downgrade. To roll back, restore the old code and its dependencies against the current data first. Keep the journal for the next upgrade.
+- If the older reader cannot use the data, restore the matching pre-upgrade set into a **separate** stopped runtime and verify it before use. The first backup predates subsequent edits. Retain the newer runtime and backup until those changes have been reconciled. The 8004 initializer skips histories and does not synchronize two installations.
+
+### Repeat locally
+
+Use a clean clone with the original tag and full history, the project dependencies, Chroma 1.5.9, the Node dependencies and Playwright Chromium. Run from the repository root. The upgrade check exercises committed HEAD. The browser launchers choose their own temporary ports and homes.
+
+```sh
+python -B tools/check_upgrade_40.py
+python -B tools/check_installer.py
+python -B -m unittest -v tests.test_private_export tests.test_security_access tests.test_incognito tests.test_incognito_app tests.test_incognito_leaks tests.test_knowledge_library
+node tools/test_four_privacy.mjs
+python -B tools/test_four_restart.py
+```
+
+## RC1 assessment · 28 December 2026
+
+**Hold RC1.** The tested recovery path passed. The strongest outstanding issues concern independent reproduction and the release build. Do not count the earlier offline protocol or a repeated question as an unseen case in the application.
+
+### Build and platform evidence
+
+- The clean macOS checkout passed 1,181 application tests and 34 Companion tests. Ruff, strict compilation, installer shell syntax and frontend synchronization passed. A rebuild using the installed Node dependencies produced no tracked difference. The browser runs exercised local and simulated OIDC sign-in, account changes, profile switches, troubleshooting, dashboards, modules, environment memory, offline examples, visualization, report downloads and durable decisions across two processes.
+- Chromium passed the shared contrast check across 165 surface and theme combinations. The distinct 4.0 exercise checked Briefing, records, Chat and appearance on Light, Dark, Neo and System, including a change of OS color preference. Automated contrast, grid navigation and keyboard shortcuts provide partial accessibility evidence.
+- The first Linux ARM64 run passed its readbacks and listener check but the installer escalated shutdown in a container without an init process. The repeat used a container init process. Debian 12 with Python 3.11 passed 267 focused tests, full recovery and clean installer shutdown. macOS used Python 3.13 for the migration. Both used Chroma 1.5.9.
+- The installer was incorrectly reporting a busy 8003 for any non-default port. Commit `e2d708b` uses the actual startup fallback message. The [installer test](../tools/check_installer.py) checks the configured address, denied anonymous session access, served assets and shutdown. On macOS and Linux the selected temporary ports produced no spurious warning, and all eight recovery steps passed again. A separate macOS check occupied a private test port and confirmed both the correct fallback warning and the actual response on the next port. The Windows installer change awaits native validation.
+- The final Debian run at `e2d708b` passed 1,180 tests in the main invocation. One test skipped under root. The separate non-root run passed that remaining test, which checks that a read-only settings directory is reported without attempting a save.
+- [Repo validation](../.github/workflows/repo-validation.yml) now includes the 3.9 recovery, 4.0 restart and signed-in multi-tab checks on the Windows and Ubuntu matrices. No hosted run or candidate archive is represented by these results.
+
+### Outstanding evidence in priority order
+
+1. **Reproduction and cost.** Run the matched 36 decisions in the app with 96 required citations, at most 134 logical reads and no hard stop. The [decision journal](../src/workbench/decisions.py) records two index observations. That alone cannot count every underlying source read, optional record or incoming review. Map the frozen scenarios to actual records and instrument those reads separately from HTTP requests, bytes and user actions. Test unseen handoffs and measure time to the supporting field against 3.9.
+2. **Release parity.** Sign off the [12 parity rows](DISCOVERY_4.md#39-parity-register) or document approved exceptions. Recheck changed paths on the release revision. Retain the lab, caller, provider, citations, failures and recovery costs per successful investigation. Earlier live tests provide useful results on particular revisions. The [remaining workflow checks](REPORT_PRODUCTS_4.md) include native SPL, external integrations, accessible navigation and export review.
+3. **Platform and artifact validation.** Run the hosted matrix on the proposed revision. Independently verify screen-reader use and whole keyboard journeys. During P8, confirm version labels, release notes, license and example contents, checksums and the same install, upgrade and restore checks on exact Windows and Unix packages. Keep stable data separate throughout.

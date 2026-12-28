@@ -87,10 +87,10 @@ The most useful difference from 3.9 is that the analyst can take a statement fro
 | Investigate and decisions | Scoped review, independent records and protected handoff choice | Blind incoming review of unseen evidence and conflicting claims |
 | Chat | Dated source boundaries, local evidence and live challenges to owner and shift briefs on both providers | Unseen multi-turn cases and cost per successful investigation |
 | SPL cards | Browser chart, table, report and library controls | Native execution, expansion, bounded time windows and timezone parity |
-| Summaries and task verification | Tailored downloads on fresh reports, cited checks and scripted shared-summary safeguards | Live shared generation, indexing, task validation and infographic |
-| Knowledge Base and libraries | Source-first navigation, management separation and report isolation | Import, opt-in, reindex, retrieval and deletion across connections |
+| Summaries and task verification | [Four live shared summaries and recovered citations](QUALIFICATION_4_0.md#shared-publication-and-recovery-on-8004--28-december-2026), saved-only readback after upgrade | Task validation and infographic on the candidate |
+| Knowledge Base and libraries | Source-first navigation, restored scoped retrieval, saved windows and live index recovery | Candidate import, opt-in, reindex and deletion across connections |
 | Modules and Companion | Disposable build, test, publish, reuse and rollback | Live freshness recovery, optional module states and removal |
 | Constellation | Both plan origins, draft restoration, reinspection and disposable creation | Live create, interrupted reply, Studio and editable copy |
-| Settings and administration | Profile regression, separate access review and account-discard protection | External API, OIDC and access matrix in an isolated installation |
-| Privacy and accessibility | Automated privacy tests, narrow browser checks and keyboard interactions | Independent screen-reader, all themes and export review |
-| Installation and rollback | Frontend build and synchronization | Clean Windows and Unix installation, upgrade and restore from the candidate archives |
+| Settings and administration | Local and simulated OIDC sign-in, role changes, profile reassignment and session revocation | Confirm the access matrix and external API behavior on the candidate |
+| Privacy and accessibility | [Scoped exports and tab isolation](QUALIFICATION_4_0.md#access-changes-and-sharing), narrow layouts, selected keyboard paths, Light, Dark, Neo and System contrast | Independent screen-reader and full keyboard journeys, review remaining export formats |
+| Installation and rollback | [Source checkout recovery](QUALIFICATION_4_0.md#what-survived-the-version-switch), installer and frontend sync | Hosted Windows and Ubuntu validation and installation, upgrade and restore from exact candidate archives |
