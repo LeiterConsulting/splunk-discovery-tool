@@ -132,6 +132,9 @@ jobs:
       - name: Run 4.0 browser and decision recovery on a private preview
         run: python -B tools/test_four_restart.py
 
+      - name: Verify evidence plugin install, removal, cold boot without media and reinstall
+        run: python -B tools/check_plugin.py
+
       - name: Run settings profile browser regression
         run: npm run test:settings-profiles-browser
 

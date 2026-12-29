@@ -681,7 +681,7 @@ class DashboardRouteTests(DashboardRouteCase):
             '{"title":"Deployment signals","purpose":"Count deployment events",'
             '"pages":[{"name":"Overview","panels":[{"name":"Overall event count","description":"Single value"}]}]}',
         ])
-        with mock.patch.object(web_app, "_is_llm_available_for_m26_14_advisory", return_value=(True, "")), \
+        with mock.patch.object(web_app, "_configured_model_available", return_value=(True, "")), \
                 mock.patch.object(web_app, "get_or_create_llm_client", return_value=model):
             draft, author = asyncio.run(web_app.draft_dashboard_plan(
                 "Turn this into a dashboard",
@@ -711,7 +711,7 @@ class DashboardRouteTests(DashboardRouteCase):
 
         model = mock.Mock()
         model.generate_response = mock.AsyncMock(side_effect=[answer([panels[:2]]), answer([panels[:2], panels[2:]])] * 2)
-        with mock.patch.object(web_app, "_is_llm_available_for_m26_14_advisory", return_value=(True, "")), \
+        with mock.patch.object(web_app, "_configured_model_available", return_value=(True, "")), \
                 mock.patch.object(web_app, "get_or_create_llm_client", return_value=model):
             chat = self.client.post("/chat", json={"message": "Create a four-panel dashboard for deployments on one Overview page"})
             report_plan = self.client.post("/api/dashboards/propose", json={"report_name": REPORT_NAME})
@@ -726,7 +726,7 @@ class DashboardRouteTests(DashboardRouteCase):
         self.assertFalse(self.fake.named(CREATE_TOOL))
 
     def test_explicit_panel_count_does_not_get_padded_with_generic_panels(self):
-        with mock.patch.object(web_app, "_is_llm_available_for_m26_14_advisory", return_value=(False, "")):
+        with mock.patch.object(web_app, "_configured_model_available", return_value=(False, "")):
             draft, author = asyncio.run(web_app.draft_dashboard_plan(
                 "Create a dashboard with four charts", [], self.config_manager.get(), panel_count=4,
             ))

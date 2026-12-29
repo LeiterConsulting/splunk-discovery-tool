@@ -24,6 +24,38 @@ config = ConfigParser(interpolation=None)
 config.read(SOURCE / "default" / "app.conf", encoding="utf-8")
 VERSION = config["launcher"]["version"]
 RULES = ROOT.parent / "src" / "discovery_dependencies.py"
+EVIDENCE_PACKAGE = ROOT.parent / "plugins" / "m26_14_advisor" / "plugin.json"
+EVIDENCE_PIN = "d7365fdb56fce343ca18d8c114c86a95bbd7f4f7ddf730754c46fe5282205ceb"
+
+
+def evidence_catalog():
+    """Embed only the reviewed check identities and fixed event SPL in the archive."""
+    data = EVIDENCE_PACKAGE.read_bytes()
+    if hashlib.sha256(data).hexdigest() != EVIDENCE_PIN:
+        raise ValueError("The evidence package differs from the reviewed Companion release.")
+    catalog = {}
+    for pack in json.loads(data)["packs"]:
+        query = pack["query"]
+        catalog[pack["id"]] = (pack["kind"], hashlib.sha256(query.encode()).hexdigest(),
+                               query if pack["kind"] == "events" else "")
+    return catalog
+
+
+def evidence_definition():
+    """Independent registration. Never take SPL, a URL, a user or a job ID from the client."""
+    fields = ["schema_version", "request_id", "check_id", "query_sha256", "earliest_epoch", "latest_epoch"]
+    name = "run_evidence_check"
+    return {
+        "name": name, "title": name,
+        "description": "Run one approved evidence check with caller-scoped job or paginated settings proof.",
+        "inputSchema": {"type": "object", "required": fields,
+                        "properties": {key: {"type": "string"} for key in fields}},
+        "_meta": {"external_app_id": APP, "tags": ["discovery", "evidence"], "execution": {
+            "type": "api", "method": "POST", "endpoint": f"/services/{APP}/v1/evidence",
+            "headers": {"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
+            "params": {"output_mode": "json"}, "body": {key: f"${key}$" for key in fields},
+        }},
+    }
 
 
 def dependency_definition():
@@ -83,8 +115,12 @@ def main():
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
     archive = options.output / f"{APP}-{VERSION}.tgz"
+    catalog = ("CHECKS = " + repr(evidence_catalog()) + "\n").encode("utf-8")
     with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz, \
             tarfile.open(fileobj=gz, mode="w", format=tarfile.USTAR_FORMAT) as bundle:
+        entry = tarfile.TarInfo(f"{APP}/bin/discovery_evidence_catalog.py")
+        entry.size, entry.mode = len(catalog), 0o644
+        bundle.addfile(entry, io.BytesIO(catalog))
         for source in [RULES, *sorted(SOURCE.rglob("*"))]:
             relative = Path("bin") / RULES.name if source == RULES else source.relative_to(SOURCE)
             if relative.parts[0] not in {"default", "metadata", "appserver", "bin"}:
@@ -104,12 +140,16 @@ def main():
     dependency = options.output / f"{APP}-{VERSION}-dependencies.json"
     dependency.write_text(json.dumps({"external_app_id": APP, "tools": [dependency_definition()]}, indent=2) + "\n",
                           encoding="utf-8", newline="\n")
+    evidence = options.output / f"{APP}-{VERSION}-evidence.json"
+    evidence.write_text(json.dumps({"external_app_id": APP, "tools": [evidence_definition()]}, indent=2) + "\n",
+                        encoding="utf-8", newline="\n")
     checksums = options.output / "SHA256SUMS"
     checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                                 for p in (archive, registration, dependency)), encoding="utf-8", newline="\n")
+                                 for p in (archive, registration, dependency, evidence)), encoding="utf-8", newline="\n")
     print(archive)
     print(registration)
     print(dependency)
+    print(evidence)
 
 
 if __name__ == "__main__":

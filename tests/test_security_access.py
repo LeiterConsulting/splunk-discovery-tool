@@ -409,8 +409,6 @@ class WebAppLocalAuthTests(unittest.TestCase):
         web_app.oidc_login_state_store = web_app.OIDCLoginStateStore()
         if hasattr(web_app, "clear_oidc_provider_jwks_cache"):
             web_app.clear_oidc_provider_jwks_cache()
-        if hasattr(web_app, "clear_m26_14_validation_cache"):
-            web_app.clear_m26_14_validation_cache()
 
         self.client = TestClient(web_app.app)
 
@@ -423,8 +421,6 @@ class WebAppLocalAuthTests(unittest.TestCase):
         web_app.oidc_login_state_store = self.original_oidc_login_state_store
         if hasattr(web_app, "clear_oidc_provider_jwks_cache"):
             web_app.clear_oidc_provider_jwks_cache()
-        if hasattr(web_app, "clear_m26_14_validation_cache"):
-            web_app.clear_m26_14_validation_cache()
         os.chdir(self.original_cwd)
         self.temp_dir.cleanup()
 
@@ -494,6 +490,9 @@ class WebAppLocalAuthTests(unittest.TestCase):
         )
 
     def _enable_m26_14_advisor(self):
+        catalog = patch.object(web_app, "get_connection_tool_catalog", new=AsyncMock(return_value={"tools": []}))
+        catalog.start()
+        self.addCleanup(catalog.stop)
         install_result = web_app.capability_manager.install_capability("m26_14_advisor")
         self.assertTrue(install_result.ok, install_result.message)
 
@@ -547,6 +546,7 @@ class WebAppLocalAuthTests(unittest.TestCase):
         session_id = "20260526_120000"
         self._register_discovery_session_fixture(session_id)
 
+        self._populate_plugin_blueprint(session_id)
         profile_response = self.client.get("/api/discovery/m26-14/profile")
         self.assertEqual(profile_response.status_code, 200)
         profile_payload = profile_response.json()
@@ -562,76 +562,72 @@ class WebAppLocalAuthTests(unittest.TestCase):
         self.assertTrue(any(pack.get("id") == "audit_and_admin_activity" for pack in catalog_payload["packs"]))
         self.assertEqual(catalog_payload["capability"]["health_status"], "ready")
 
-    def test_m26_14_compare_endpoint_uses_session_history_and_deduplicates_recommended_packs(self):
+    def test_m26_14_compare_uses_two_real_reports_and_no_recommendation_as_evidence(self):
         self._enable_m26_14_advisor()
-        previous_session_id = "20260525_120000"
-        latest_session_id = "20260526_120000"
-        self._register_discovery_session_fixture(previous_session_id)
-        self._register_discovery_session_fixture(latest_session_id)
+        sessions = ["20260525_120000", "20260526_120000"]
+        for i, key in enumerate(sessions):
+            self._register_discovery_session_fixture(key)
+            report = self.temp_path / "output" / f"v2_intelligence_blueprint_{key}.json"
+            report.write_text(json.dumps({
+                "overview": {"total_indexes": 2, "total_hosts": 1, "total_sources": 1},
+                "recommendations": [{"title": "Add alerts and audit logging. No long retention is in place."}] if i else [],
+            }), encoding="utf-8")
+        api = "/api/discovery/m26-14/compare"
+        response = self.client.get(api, params={"current": "latest", "baseline": "previous"})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertTrue(result["has_data"])
+        self.assertEqual(result["baseline"]["timestamp"], sessions[0])
+        self.assertEqual(result["current"]["timestamp"], sessions[1])
+        self.assertEqual(result["current"]["areas"], result["baseline"]["areas"])
+        self.assertTrue(result["comparison"]["areas"])
+        self.assertNotIn("readiness_estimate", response.text)
+        self.assertNotIn("readiness_delta", response.text)
+        for baseline in ("latest", "19990101_120000"):
+            self.assertFalse(self.client.get(api, params={"baseline": baseline}).json()["has_data"])
 
-        profile_by_timestamp = {
-            latest_session_id: {
-                "has_data": True,
-                "framework": "OMB M-26-14",
-                "readiness_estimate": 82,
-                "confidence": "medium",
-                "maturity_floor": {"level": 3, "explanation": "Latest session shows broader evidence coverage."},
-                "priority_objectives": {},
-                "maturity_elements": [],
-                "live_validation": {
-                    "curated_pack_count": 2,
-                    "recommended_pack_ids": [
-                        "network_visibility_coverage",
-                        "audit_and_admin_activity",
-                    ],
-                },
-                "source_summary": {},
-            },
-            previous_session_id: {
-                "has_data": True,
-                "framework": "OMB M-26-14",
-                "readiness_estimate": 64,
-                "confidence": "low",
-                "maturity_floor": {"level": 2, "explanation": "Previous session had narrower evidence coverage."},
-                "priority_objectives": {},
-                "maturity_elements": [],
-                "live_validation": {
-                    "curated_pack_count": 2,
-                    "recommended_pack_ids": [
-                        "audit_and_admin_activity",
-                        "timestamp_freshness_sanity",
-                    ],
-                },
-                "source_summary": {},
-            },
-        }
+    def test_plugin_lifecycle_restricts_actions_and_preserves_reports(self):
+        self._enable_auth_and_complete_admin_reset()
+        route = "/api/capabilities/m26_14_advisor/"
+        endpoint = "/api/discovery/m26-14/"
+        file = self.temp_path / ".discovery-plugins" / "m26_14_advisor.json"
+        report = self.temp_path / "output" / "v2_intelligence_blueprint_20260526_120000.json"
+        self._register_discovery_session_fixture("20260526_120000")
+        original = report.read_bytes()
 
-        def stub_build_profile_from_blueprint(blueprint):
-            timestamp = blueprint.get("_session", {}).get("timestamp")
-            return copy.deepcopy(profile_by_timestamp[timestamp])
+        def action(name):
+            response = self.client.post(route + name)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()["ok"], response.text)
+            return response.json()["state"]
 
-        with patch.object(web_app, "build_m26_14_profile_from_blueprint", side_effect=stub_build_profile_from_blueprint):
-            compare_response = self.client.get("/api/discovery/m26-14/compare?current=latest&baseline=previous")
+        def inaccessible():
+            for sub in ("profile", "compare", "validation-packs"):
+                self.assertEqual(self.client.get(endpoint + sub).status_code, 404)
+            with patch.object(web_app, "execute_mcp_tool_call", new=AsyncMock()) as dispatch:
+                self.assertEqual(self.client.post(endpoint + "validate", json={
+                    "pack_id": "audit_and_admin_activity", "confirmed": True,
+                }).status_code, 404)
+                dispatch.assert_not_awaited()
 
-        self.assertEqual(compare_response.status_code, 200)
-        compare_payload = compare_response.json()
-        self.assertTrue(compare_payload["has_data"])
-        self.assertEqual(compare_payload["current"]["timestamp"], latest_session_id)
-        self.assertEqual(compare_payload["baseline"]["timestamp"], previous_session_id)
-        self.assertEqual(compare_payload["comparison"]["readiness_delta"], 18)
-        self.assertEqual(compare_payload["comparison"]["maturity_floor_delta"], 1)
-        self.assertEqual(
-            compare_payload["comparison"]["recommended_pack_ids"],
-            [
-                "network_visibility_coverage",
-                "audit_and_admin_activity",
-                "timestamp_freshness_sanity",
-            ],
-        )
-        self.assertEqual(
-            [session.get("timestamp") for session in compare_payload["sessions"][:2]],
-            [latest_session_id, previous_session_id],
-        )
+        inaccessible()
+        for _ in range(2):
+            state = action("install")
+            self.assertFalse(state["enabled"])
+            self.assertEqual(file.read_bytes(), (ROOT / "plugins/m26_14_advisor/plugin.json").read_bytes())
+            inaccessible()
+            self.assertTrue(action("enable")["enabled"])
+            self.assertEqual(self.client.get(endpoint + "profile").status_code, 200)
+            self.assertFalse(action("disable")["enabled"])
+            self.assertTrue(file.is_file())
+            inaccessible()
+            action("enable")
+            self.assertFalse(action("uninstall")["installed"])
+            self.assertFalse(file.exists())
+            inaccessible()
+            self.assertEqual(report.read_bytes(), original)
+            self.assertEqual(self.client.get("/api/capabilities").status_code, 200)
+            self.assertEqual(self.client.get("/api/auth/status").status_code, 200)
 
     def test_m26_14_validation_endpoint_rejects_viewer_role(self):
         self._enable_m26_14_advisor()
@@ -664,246 +660,131 @@ class WebAppLocalAuthTests(unittest.TestCase):
         self.assertEqual(validation_response.status_code, 403)
         self.assertIn("analyst or admin", validation_response.json()["detail"].lower())
 
-    def test_m26_14_validation_endpoint_allows_admin_and_analyst_execution(self):
-        admin_password = self._enable_auth_and_complete_admin_reset()
-        self._enable_m26_14_advisor()
-
-        create_analyst = self.client.post(
-            "/api/security/users",
-            json={
-                "username": "analyst-m2614",
-                "password": "AnalystPassword123!",
-                "role": "analyst",
-                "require_password_reset": False,
-            },
+    def _populate_plugin_blueprint(self, key, scope=None):
+        output = web_app._discovery_scope_output_dir(scope)
+        (output / f"v2_intelligence_blueprint_{key}.json").write_text(
+            json.dumps({"overview": {"total_indexes": 2, "total_hosts": 1}}), encoding="utf-8"
         )
-        self.assertEqual(create_analyst.status_code, 200)
 
-        captured_calls = []
+    def _plugin_scope(self):
+        self.assertTrue(self.config_manager.save_mcp_config(
+            "fixture", "https://fixture.example.com/mcp", "test-token", activate=True
+        ))
+        return web_app._mcp_workspace(self.config_manager.get())["scope_key"]
 
-        def build_runtime_config(request=None):
-            return SimpleNamespace(
-                mcp=SimpleNamespace(url="https://mcp.example.com"),
-                active_mcp_config_name="global",
-            )
+    @staticmethod
+    def _settings_reply():
+        return {"result": {"structuredContent": {"complete": True, "status_code": 200, "results": [{
+            "inspected_count": 2, "checked_count": 2, "match_count": 2, "min_seconds": 700000,
+            "max_seconds": 9000000, "observed_at_epoch": int(time.time()),
+        }]}}}
 
-        async def stub_execute_mcp_tool_call(payload, runtime_config):
-            captured_calls.append(
-                {
-                    "payload": copy.deepcopy(payload),
-                    "runtime_url": getattr(runtime_config.mcp, "url", None),
-                    "runtime_name": getattr(runtime_config, "active_mcp_config_name", None),
-                }
-            )
-            return {
-                "result": {
-                    "structuredContent": {
-                        "status_code": 200,
-                        "results": [
-                            {
-                                "index": "main",
-                                "retention_days": 400,
-                                "retention_status": "meets_floor",
-                            }
-                        ],
-                    }
-                }
-            }
-
-        with patch.object(web_app, "resolve_effective_runtime_config", side_effect=build_runtime_config), patch.object(
-            web_app,
-            "execute_mcp_tool_call",
-            new=AsyncMock(side_effect=stub_execute_mcp_tool_call),
-        ):
-            admin_response = self.client.post(
-                "/api/discovery/m26-14/validate",
-                json={
-                    "pack_id": "retention_and_searchability",
-                    "earliest": "-14d",
-                    "latest": "now",
-                },
-            )
-
-            self.assertEqual(admin_response.status_code, 200)
-            admin_payload = admin_response.json()
-            self.assertEqual(admin_payload["status"], "success")
-            self.assertEqual(admin_payload["result"]["status_code"], 200)
-            self.assertEqual(admin_payload["result"]["summary"]["status"], "observed")
-            self.assertEqual(admin_payload["result"]["summary"]["row_count"], 1)
-            self.assertEqual(admin_payload["time_range"], {"earliest": "-14d", "latest": "now"})
-
-            admin_logout = self.client.post("/api/auth/logout")
-            self.assertEqual(admin_logout.status_code, 200)
-
-            analyst_login = self.client.post(
-                "/api/auth/login",
-                json={"username": "analyst-m2614", "password": "AnalystPassword123!"},
-            )
-            self.assertEqual(analyst_login.status_code, 200)
-
-            analyst_response = self.client.post(
-                "/api/discovery/m26-14/validate",
-                json={
-                    "pack_id": "retention_and_searchability",
-                    "earliest": "-7d",
-                    "latest": "now",
-                },
-            )
-
-        self.assertEqual(analyst_response.status_code, 200)
-        analyst_payload = analyst_response.json()
-        self.assertEqual(analyst_payload["status"], "success")
-        self.assertEqual(analyst_payload["pack"]["id"], "retention_and_searchability")
-        self.assertEqual(analyst_payload["result"]["rows"][0]["index"], "main")
-        self.assertEqual(analyst_payload["result"]["summary"]["sample_fields"], ["index", "retention_days", "retention_status"])
-
-        self.assertEqual(len(captured_calls), 2)
-        self.assertEqual(captured_calls[0]["runtime_url"], "https://mcp.example.com")
-        self.assertEqual(captured_calls[1]["runtime_name"], "global")
-        self.assertEqual(captured_calls[0]["payload"]["params"]["name"], "splunk_run_query")
-        self.assertEqual(captured_calls[0]["payload"]["params"]["arguments"]["earliest_time"], "-14d")
-        self.assertEqual(captured_calls[1]["payload"]["params"]["arguments"]["earliest_time"], "-7d")
-        self.assertIn("| rest /services/data/indexes", captured_calls[0]["payload"]["params"]["arguments"]["query"])
-
-        admin_relogin = self.client.post(
-            "/api/auth/login",
-            json={"username": "admin", "password": admin_password},
-        )
-        self.assertEqual(admin_relogin.status_code, 200)
-
-    def test_m26_14_validation_endpoint_reuses_cached_result_for_repeated_requests(self):
+    def test_m26_14_validation_endpoint_allows_admin_and_assigned_analyst_execution(self):
         self._enable_auth_and_complete_admin_reset()
         self._enable_m26_14_advisor()
-        session_id = "20260526_120000"
-        self._register_discovery_session_fixture(session_id)
+        scope = self._plugin_scope()
+        self.assertTrue(self.config_manager.save_mcp_config(
+            "other", "https://other.example.com/mcp", "other-token", activate=False))
+        result = self.client.post("/api/security/users", json={
+            "username": "analyst-m2614", "password": "AnalystPassword123!", "role": "analyst",
+            "mcp_config_name": "other", "require_password_reset": False,
+        })
+        self.assertEqual(result.status_code, 200, result.text)
+        api = "/api/discovery/m26-14/validate"
+        body = {"pack_id": "retention_and_searchability", "confirmed": True}
+        with patch.object(web_app, "execute_mcp_tool_call", new=AsyncMock(return_value=self._settings_reply())) as dispatch:
+            admin = self.client.post(api, headers={"X-Discovery-Workspace": scope}, json=body)
+            self.assertEqual(admin.status_code, 200, admin.text)
+            self.assertEqual(admin.json()["time_range"]["kind"], "settings")
+            self.assertIsNone(admin.json()["time_range"]["earliest"])
+            self.assertEqual(admin.json()["result"]["summary"]["status"], "observed")
+            self.client.post("/api/auth/logout")
+            self.assertEqual(self.client.post("/api/auth/login", json={
+                "username": "analyst-m2614", "password": "AnalystPassword123!",
+            }).status_code, 200)
+            self.assertEqual(self.client.post(api, headers={"X-Discovery-Workspace": scope}, json=body).status_code, 409)
+            other = self._mcp_scope("other")
+            analyst = self.client.post(api, headers={"X-Discovery-Workspace": other}, json=body)
+            self.assertEqual(analyst.status_code, 200, analyst.text)
+            self.assertEqual(analyst.json()["scope"]["scope_key"], other)
+            self.assertEqual(self.client.post("/api/capabilities/m26_14_advisor/uninstall").status_code, 403)
+            self.assertEqual(dispatch.await_count, 2)
+            self.assertEqual([c.args[1].active_mcp_config_name for c in dispatch.await_args_list], ["fixture", "other"])
 
-        captured_calls = []
+    def test_m26_14_validation_distinguishes_failure_partial_and_zero_without_caching(self):
+        self._enable_m26_14_advisor()
+        headers = {"X-Discovery-Workspace": self._plugin_scope()}
+        api = "/api/discovery/m26-14/validate"
+        body = {"pack_id": "network_visibility_coverage", "earliest": "-1h", "confirmed": True}
+        with patch.object(web_app, "execute_mcp_tool_call", new=AsyncMock()) as dispatch, \
+                patch.object(web_app, "_plugin_advisory", new=AsyncMock()) as model:
+            for overrides in ({"confirmed": False}, {"confirmed": 1}, {"earliest": "-31d"}, {"earliest": "-721h"},
+                              {"latest": "0"}, {"query": "other"}, {"earliest": "0"}):
+                self.assertEqual(self.client.post(api, headers=headers, json={**body, **overrides}).status_code, 422)
+            self.assertEqual(self.client.post(api, headers=headers, json={**body, "pack_id": "absent"}).status_code, 404)
+            self.assertEqual(self.client.post(api, json=body).status_code, 409)
+            dispatch.assert_not_awaited()
+            for reply, status in [
+                ({"result": {"isError": True, "content": [{"type": "text", "text": "private diagnostic"}]}}, 502),
+                ({"error": "private diagnostic", "status_code": 504}, 504),
+                ({"result": {"structuredContent": {"status_code": 403, "results": []}}}, 403),
+                ({"result": {"content": [{"type": "text", "text": "private diagnostic"}]}}, 502),
+                ({"result": {"structuredContent": {"status_code": 200, "results": None}}}, 502),
+            ]:
+                dispatch.return_value = reply
+                response = self.client.post(api, headers=headers, json=body)
+                self.assertEqual(response.status_code, status, response.text)
+                self.assertNotIn("private diagnostic", response.text)
+            dispatch.return_value = {"result": {"structuredContent": {"status_code": 200, "results": []}}}
+            self.assertEqual(self.client.post(api, headers=headers, json=body).json()["result"]["summary"]["status"], "partial")
 
-        def build_runtime_config(request=None):
-            return SimpleNamespace(
-                mcp=SimpleNamespace(url="https://mcp.example.com"),
-                active_mcp_config_name="global",
-            )
+            async def zero(call, runtime, **options):
+                args = call["params"]["arguments"]
+                self.assertEqual(int(args["latest_time"]) - int(args["earliest_time"]), 3600)
+                self.assertNotIn("earliest=", args["query"])
+                self.assertFalse(options["record_feedback"])
+                row = dict(match_count=0, earliest_epoch=args["earliest_time"], latest_epoch=args["latest_time"],
+                           observed_at_epoch=args["latest_time"])
+                return {"result": {"structuredContent": {"status_code": 200, "results": [row], "complete": True}}}
 
-        async def stub_execute_mcp_tool_call(payload, runtime_config):
-            captured_calls.append(
-                {
-                    "payload": copy.deepcopy(payload),
-                    "runtime_url": getattr(runtime_config.mcp, "url", None),
-                    "runtime_name": getattr(runtime_config, "active_mcp_config_name", None),
-                }
-            )
-            return {
-                "result": {
-                    "structuredContent": {
-                        "status_code": 200,
-                        "results": [
-                            {
-                                "index": "main",
-                                "retention_days": 400,
-                                "retention_status": "meets_floor",
-                            }
-                        ],
-                    }
-                }
-            }
+            dispatch.side_effect = zero
+            for _ in range(2):
+                response = self.client.post(api, headers=headers, json=body)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertIn("no-store", response.headers["cache-control"])
+                self.assertTrue(response.json()["time_range"]["verified"])
+                self.assertEqual(response.json()["result"]["summary"]["status"], "gap")
+            self.assertEqual(dispatch.await_count, 8)
+            model.assert_not_awaited()
 
-        request_payload = {
-            "pack_id": "retention_and_searchability",
-            "timestamp": "latest",
-            "earliest": "-14d",
-            "latest": "now",
-        }
+    def test_plugin_discards_reply_after_reinstallation_and_checks_ai_permission(self):
+        self._enable_m26_14_advisor()
+        headers = {"X-Discovery-Workspace": self._plugin_scope()}
+        api = "/api/discovery/m26-14/validate"
+        req = {"pack_id": "retention_and_searchability", "confirmed": True, "include_ai": True}
+        name = "m26_14_advisor"
+        manager = web_app.capability_manager
 
-        with patch.object(web_app, "resolve_effective_runtime_config", side_effect=build_runtime_config), patch.object(
-            web_app,
-            "execute_mcp_tool_call",
-            new=AsyncMock(side_effect=stub_execute_mcp_tool_call),
-        ):
-            first_response = self.client.post("/api/discovery/m26-14/validate", json=request_payload)
-            second_response = self.client.post("/api/discovery/m26-14/validate", json=request_payload)
-            changed_range_response = self.client.post(
-                "/api/discovery/m26-14/validate",
-                json={**request_payload, "earliest": "-7d"},
-            )
+        async def replace_install(*args, **kwargs):
+            self.assertTrue(manager.uninstall_capability(name).ok)
+            self._enable_m26_14_advisor()
+            return self._settings_reply()
 
-        self.assertEqual(first_response.status_code, 200)
-        self.assertEqual(second_response.status_code, 200)
-        self.assertEqual(changed_range_response.status_code, 200)
-
-        first_payload = first_response.json()
-        second_payload = second_response.json()
-        changed_range_payload = changed_range_response.json()
-
-        self.assertFalse(first_payload["from_cache"])
-        self.assertFalse(changed_range_payload["from_cache"])
-        self.assertTrue(second_payload["from_cache"])
-        self.assertEqual(first_payload["cache_key"], second_payload["cache_key"])
-        self.assertNotEqual(first_payload["cache_key"], changed_range_payload["cache_key"])
-        self.assertEqual(first_payload["cached_at"], second_payload["cached_at"])
-        self.assertEqual(second_payload["result"], first_payload["result"])
-        self.assertEqual(len(captured_calls), 2)
-        self.assertEqual(captured_calls[0]["payload"]["params"]["arguments"]["earliest_time"], "-14d")
-        self.assertEqual(captured_calls[1]["payload"]["params"]["arguments"]["earliest_time"], "-7d")
+        with patch.object(web_app, "execute_mcp_tool_call", new=AsyncMock(side_effect=replace_install)) as dispatch, \
+                patch.object(web_app, "_plugin_advisory", new=AsyncMock()) as model:
+            self.assertEqual(self.client.post(api, headers=headers, json=req).status_code, 409)
+            self.assertTrue(manager.update_capability_config(name, {"allow_bespoke_follow_up": False}).ok)
+            self.assertEqual(self.client.post(api, headers=headers, json=req).status_code, 403)
+            self.assertEqual(dispatch.await_count, 1)
+            model.assert_not_awaited()
 
     def test_m26_14_validation_endpoint_returns_grounded_advisory_context(self):
         self._enable_auth_and_complete_admin_reset()
         self._enable_m26_14_advisor()
+        scope = self._plugin_scope()
         session_id = "20260526_120000"
-        self._register_discovery_session_fixture(session_id)
-
-        def build_runtime_config(request=None):
-            return SimpleNamespace(
-                mcp=SimpleNamespace(url="https://mcp.example.com"),
-                active_mcp_config_name="global",
-            )
-
-        async def stub_execute_mcp_tool_call(payload, runtime_config):
-            return {
-                "result": {
-                    "structuredContent": {
-                        "status_code": 200,
-                        "results": [
-                            {
-                                "index": "main",
-                                "retention_days": 400,
-                                "retention_status": "meets_floor",
-                            }
-                        ],
-                    }
-                }
-            }
-
-        fake_profile_payload = {
-            "has_data": True,
-            "timestamp": session_id,
-            "readiness_estimate": 78,
-            "confidence": "medium",
-            "maturity_floor": {"level": 3, "explanation": "Fixture floor"},
-            "priority_objectives": {
-                "thirf": {
-                    "objective": "Threat Hunting, Investigation, and Response Findings",
-                    "notes": ["Retention evidence is the current focus."],
-                },
-            },
-            "maturity_elements": [
-                {
-                    "id": "data_retention",
-                    "label": "Data Retention",
-                    "gaps": ["Searchable retention needs confirmation for critical indexes."],
-                    "remediation": ["Validate the highest-value indexes first."],
-                },
-            ],
-            "source_summary": {
-                "total_indexes": 4,
-                "total_hosts": 12,
-                "security_source_count": 3,
-                "compliance_source_count": 1,
-            },
-            "live_validation": {
-                "recommended_pack_ids": ["retention_and_searchability"],
-            },
-        }
+        self._register_discovery_session_fixture(session_id, scope, "fixture")
+        self._populate_plugin_blueprint(session_id, scope)
         fake_rag_context = {
             "status": "ready",
             "provider": "rag_chromadb",
@@ -953,21 +834,13 @@ class WebAppLocalAuthTests(unittest.TestCase):
             )
         )
 
-        with patch.object(web_app, "resolve_effective_runtime_config", side_effect=build_runtime_config), patch.object(
+        with patch.object(web_app, "execute_mcp_tool_call", new=AsyncMock(return_value=self._settings_reply())), patch.object(
             web_app,
-            "execute_mcp_tool_call",
-            new=AsyncMock(side_effect=stub_execute_mcp_tool_call),
-        ), patch.object(
-            web_app,
-            "build_m26_14_profile_payload",
-            return_value=fake_profile_payload,
-        ), patch.object(
-            web_app,
-            "_build_m26_14_rag_context_payload",
+            "_build_plugin_rag_context_payload",
             return_value=fake_rag_context,
         ), patch.object(
             web_app,
-            "_is_llm_available_for_m26_14_advisory",
+            "_configured_model_available",
             return_value=(True, ""),
         ), patch.object(
             web_app,
@@ -976,7 +849,9 @@ class WebAppLocalAuthTests(unittest.TestCase):
         ):
             response = self.client.post(
                 "/api/discovery/m26-14/validate",
+                headers={"X-Discovery-Workspace": scope},
                 json={
+                    "confirmed": True, "include_ai": True,
                     "pack_id": "retention_and_searchability",
                     "timestamp": "latest",
                     "earliest": "-14d",

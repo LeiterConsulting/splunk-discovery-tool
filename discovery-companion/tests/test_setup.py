@@ -28,6 +28,8 @@ class CompanionSetupTests(TestCase):
                 conf = archive.extractfile(package_lab.APP + "/default/discovery_companion_lab.conf").read()
                 self.assertIn(b"mode = off", conf)
                 self.assertIn(b"[dependencies]\nallowed_users =\n", conf)
+                self.assertIn(b"[evidence]\nallowed_users =\n", conf)
+                self.assertIn(package_lab.APP + "/bin/discovery_evidence_catalog.py", archive.getnames())
                 manifest = archive.extractfile(package_lab.APP + "/default/app.conf").read()
                 self.assertNotIn(b"is_configured", manifest)
                 self.assertIn(b"[id]\nname = discovery_companion_lab\nversion = " + setup.VERSION.encode(), manifest)
@@ -44,6 +46,10 @@ class CompanionSetupTests(TestCase):
             self.assertEqual(endpoint["method"], "GET")
             self.assertEqual(endpoint["endpoint"], "/services/discovery_companion_lab/v1/dependencies")
             self.assertEqual(set(endpoint["params"]), {"output_mode", "schema_version", "kind", "offset"})
+            checked = json.loads(next(Path(output).glob("*-evidence.json")).read_text())["tools"]
+            self.assertEqual(checked, [package_lab.evidence_definition()])
+            self.assertEqual(checked[0]["_meta"]["execution"]["method"], "POST")
+            self.assertNotIn("query", checked[0]["inputSchema"]["properties"])
 
     def test_checkout_line_endings_do_not_change_package_or_registration_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -61,7 +67,7 @@ class CompanionSetupTests(TestCase):
                         patch.object(sys, "argv", ["package_lab", str(output)]), patch("sys.stdout", io.StringIO()):
                     package_lab.main()
                 files = {p.name: p.read_bytes() for p in output.iterdir()}
-                self.assertEqual(len(files), 4)
+                self.assertEqual(len(files), 5)
                 for name, data in files.items():
                     if not name.endswith(".tgz"):
                         self.assertNotIn(b"\r", data)

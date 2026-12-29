@@ -598,10 +598,18 @@ class CapabilityFrameworkTests(unittest.TestCase):
                 manager = CapabilityManager(ConfigManager(str(temp_path / "config.encrypted")), registry=CapabilityRegistry())
                 states = manager.list_capabilities(refresh_health=False)
 
-                advisor_workspace = states["m26_14_advisor"]["workspace"]
+                advisor = "m26_14_advisor"
+                self.assertEqual(states[advisor]["install_method"], "plugin")
+                self.assertIsNone(states[advisor]["workspace"])
+                self.assertTrue(manager.install_capability(advisor).ok)
+                self.assertIsNone(manager.get_capability_state(advisor)["workspace"])
+                self.assertTrue(manager.enable_capability(advisor).ok)
+                advisor_workspace = manager.get_capability_state(advisor)["workspace"]
                 self.assertEqual(advisor_workspace["id"], "m26-14")
                 self.assertEqual(advisor_workspace["label"], "M-26-14")
                 self.assertTrue(advisor_workspace["description"])
+                self.assertTrue(manager.uninstall_capability(advisor).ok)
+                self.assertIsNone(manager.get_capability_state(advisor)["workspace"])
                 self.assertIsNone(states["rag_local"]["workspace"])
                 json.dumps(states)
             finally:

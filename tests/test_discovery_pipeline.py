@@ -363,6 +363,32 @@ class ToolResponseParsingTests(unittest.TestCase):
         parsed = self.engine._parse_tool_response(body)
         self.assertEqual(parsed["results"], [{"title": "main"}])
 
+    def test_inventory_records_only_confirmed_row_counts(self):
+        for layer, expected in [
+            ({"complete": True, "results": []}, True),
+            ({"complete": True, "results": [{"title": "main"}]}, True),
+            ({"results": [{"title": "main", "complete": True}]}, False),
+            ({"results": []}, False),
+            ({"complete": True}, False),
+            ({"complete": True, "results": [], "partial": True}, False),
+            ({"complete": True, "results": [], "total_rows": 1}, False),
+            ({"complete": True, "results": [], "warnings": ["incomplete"]}, False),
+        ]:
+            with self.subTest(layer=layer):
+                parsed = self.engine._parse_tool_response({"result": {"structuredContent": layer}})
+                self.engine._step_status.clear()
+                self.engine._record_step(engine_module.StepOutcome(
+                    "indexes", "ok", response=parsed, rows=self.engine._extract_rows(parsed)
+                ))
+                self.assertIs(self.engine.get_step_status()["indexes"]["rows_confirmed"], expected)
+
+    def test_text_receipt_cannot_override_enclosing_partial_status(self):
+        for outer, expected in [({}, True), ({"truncated": True}, False), ({"complete": False}, False)]:
+            with self.subTest(outer=outer):
+                item = {"text": json.dumps({"results": [], "complete": True})}
+                parsed = self.engine._parse_tool_response({"result": {**outer, "content": [item]}})
+                self.assertIs(parsed["complete"], expected)
+
     def test_structured_content_error_status_raises(self):
         body = {"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"status_code": 403, "message": "forbidden"}}}
         with self.assertRaises(MCPToolError) as ctx:

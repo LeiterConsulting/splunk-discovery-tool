@@ -123,7 +123,7 @@ The header holds the connection status, Chat, sign-in, and Settings. Each tab ke
 - **Discovery**: Run discovery, follow each stage, and open saved reports and summaries
 - **Knowledge Base**: Library health (how well public Splunk references, Splunkbase, and versioned docs cover your environment, with gaps to fix), searchable Splunk documentation for your versions and installed apps, managed knowledge assets, the SPL Library, reusable query evidence, and context previews
 - **Capabilities**: Optional add-ons for the knowledge base, exports, charts, Splunk search links, and Splunk dashboards. Each can be installed, turned on or off, tested, and removed (by admins when sign-in is on)
-- **Capability tabs**: An enabled capability can add its own tab after the core tabs. The M-26-14 Readiness Advisor adds an M-26-14 tab
+- **Capability tabs** can extend the workspace. The optional [M-26-14 Evidence Advisor](docs/M-26-14/README.md) offers eight investigations with [Companion completion receipts](discovery-companion/README.md#development-build-for-discovery-4), separate Splunk Web calculations, supporting records and remediation guidance.
 - **Chat and Summary**: Investigation chat, which opens as a Chat tab or in a window, plus the runbook and summary views when you need more detail
 
 ## 💬 Chat, Goals, and Chat Settings
@@ -315,7 +315,8 @@ src/chat_goals.py               Chat goals, tracked questions, and saved chats
 src/incognito/                  Incognito mode: stand-ins, masking, and records of what the AI saw
 src/llm/                        AI provider clients, model profiles, and auto-tuning
 src/knowledge_library/          Library sources, documentation index, ranking, and scorecard
-src/capabilities/               Optional capabilities (Knowledge Base, exports, charts, links, dashboards, M-26-14)
+src/capabilities/               Optional capabilities, local plugin store and shared evidence engine
+plugins/m26_14_advisor/         M-26-14 Evidence Advisor installation package and reading guide
 src/troubleshooting.py          Settings > Troubleshoot checks
 src/config_manager.py           Encrypted config manager
 src/security_manager.py         Local auth, OIDC, sessions, roles, and token management
@@ -341,7 +342,7 @@ output/                         Discovery reports, summaries, chat data, the kno
 - [docs/AUTH_TESTING.md](docs/AUTH_TESTING.md): local-password, OIDC, and account-function test guidance
 - [docs/EXTERNAL_RAG_API_QUICKSTART.md](docs/EXTERNAL_RAG_API_QUICKSTART.md): read-only external RAG API setup and examples
 - [docs/EXTERNAL_MCP_QUICKSTART.md](docs/EXTERNAL_MCP_QUICKSTART.md): inbound MCP setup, helper client, and stdio bridge usage
-- [docs/M-26-14/](docs/M-26-14/): the M-26-14 Readiness Advisor plan and development ledger
+- [M-26-14 Evidence Advisor](docs/M-26-14/README.md) covers installation, removal, verification and the plugin contract
 
 ## ✅ Validation
 

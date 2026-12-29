@@ -81,7 +81,7 @@ const REQUIRED_SURFACES = [
     'welcome',
     'tab-overview',
     'tab-findings',
-    'tab-m26-14',
+    'tab-evidence-plugin',
     'tab-discovery',
     'tab-knowledge-base',
     'tab-capabilities',
@@ -288,7 +288,7 @@ async function closeDialogs(page) {
     }
 }
 
-async function auditTheme(browser, baseUrl, themeName) {
+async function auditTheme(browser, baseUrl, themeName, pluginWorkspaceId) {
     const theme = THEMES[themeName];
     if (!theme) throw new Error(`Unknown theme "${themeName}". Known: ${Object.keys(THEMES).join(', ')}`);
     const reset = await fetch(`${baseUrl}/api/incognito/preference`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: null }) });
@@ -301,6 +301,10 @@ async function auditTheme(browser, baseUrl, themeName) {
     const pageErrors = [];
     const surfaces = [];
     page.on('pageerror', (error) => pageErrors.push(String(error)));
+    await context.route('**/api/discovery/*/validate', route => {
+        pageErrors.push('Opening a workspace attempted a live check without confirmation');
+        return route.abort();
+    });
     page.on('dialog', (dialog) => dialog.dismiss().catch(() => {}));
     await context.route('**/api/incognito/ledger/**', (route) => route.fulfill({
         status: 200,
@@ -325,10 +329,16 @@ async function auditTheme(browser, baseUrl, themeName) {
             await splash.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
         }
 
-        for (const tab of ['overview', 'findings', 'm26-14', 'discovery', 'knowledge-base', 'capabilities']) {
+        for (const tab of ['overview', 'findings', pluginWorkspaceId, 'discovery', 'knowledge-base', 'capabilities']) {
             if (await clickIfPresent(page.locator(`#workspace-tab-${tab}`))) {
                 await settle(page, 1200);
-                await capture(`tab-${tab}`, null, true);
+                if (tab === pluginWorkspaceId) {
+                    await page.getByTestId('plugin-query').waitFor({ state: 'visible' });
+                    if (await page.getByTestId('plugin-run-validation').isEnabled()) {
+                        pageErrors.push('An unconfirmed plugin check was available to run');
+                    }
+                }
+                await capture(tab === pluginWorkspaceId ? 'tab-evidence-plugin' : `tab-${tab}`, null, true);
             }
         }
 
@@ -599,16 +609,25 @@ async function main() {
     let browser = null;
     try {
         await waitForServer(`${baseUrl}/`, logs, server);
-        // Turning on the M-26-14 module adds its tab, so the module tab and its page are audited too.
+        // Discover the tab from the verified installation in the isolated test workspace.
+        const catalog = async () => {
+            const response = await fetch(`${baseUrl}/api/capabilities`);
+            if (!response.ok) throw new Error(`Could not read the capability catalog: HTTP ${response.status}`);
+            return (await response.json()).capabilities;
+        };
+        const plugin = Object.values(await catalog()).find(item => item.install_method === 'plugin' && item.package_available);
+        if (!plugin) throw new Error('The contrast test requires a reviewed evidence plugin package');
         for (const action of ['install', 'enable']) {
-            const response = await fetch(`${baseUrl}/api/capabilities/m26_14_advisor/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-            if (!response.ok) throw new Error(`Could not ${action} the M-26-14 module: HTTP ${response.status}`);
+            const response = await fetch(`${baseUrl}/api/capabilities/${encodeURIComponent(plugin.name)}/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+            if (!response.ok) throw new Error(`Could not ${action} the evidence plugin: HTTP ${response.status}`);
         }
+        const installed = (await catalog())[plugin.name];
+        if (!installed?.plugin_verified || !installed.enabled || !installed.workspace?.id) throw new Error('Evidence plugin workspace is unavailable');
         await seedChatGoal(baseUrl);
         browser = await chromium.launch({ headless: true });
         problems.push(...await checkThemeSwitching(browser, baseUrl));
         for (const themeName of themeNames) {
-            const { surfaces, pageErrors } = await auditTheme(browser, baseUrl, themeName);
+            const { surfaces, pageErrors } = await auditTheme(browser, baseUrl, themeName, installed.workspace.id);
             report.push(...surfaces);
             const captured = new Set(surfaces.map((entry) => entry.surface));
             for (const surface of REQUIRED_SURFACES) {

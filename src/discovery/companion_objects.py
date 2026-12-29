@@ -114,7 +114,8 @@ async def inventory(engine, kind, outcome, principal=None):
     if kind == "indexes":
         original = {r["name"]: r for r in rows}
         expanded = [{**original.get(r["name"], {}), **r} for r in expanded]
-    step.update(rows=len(expanded), standard_rows=len(rows), metadata_tool=TOOL, row_limit=MAX_ROWS, truncated=False)
+    step.update(rows=len(expanded), standard_rows=len(rows), metadata_tool=TOOL, row_limit=MAX_ROWS,
+                truncated=False, rows_confirmed=page["status"] == "ok")
     outcome.truncated = False
     return expanded
 

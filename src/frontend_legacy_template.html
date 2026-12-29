@@ -4214,6 +4214,921 @@
             return target ? ReactDOM.createPortal(children, target) : null;
         }
 
+        function pluginTime(epoch) {
+            if (!Number.isFinite(epoch)) return 'Unknown';
+            const [seconds,fraction] = epoch.toFixed(6).split('.');
+            return new Date(Number(seconds)*1000).toISOString().slice(0,19).replace('T',' ') + '.' + fraction + ' UTC';
+        }
+
+        // A user-supplied row can corroborate a measurement, never authenticate a job or certify readiness.
+        function compareNativeMeasurement(validation, input, confirmed) {
+            const native = validation.native_review;
+            const summary = validation.result.summary;
+            const row = summary.sample_rows?.[0];
+            const blocked = message => ({ state: 'unverified', message });
+            if (!native || !row || !summary.complete) return blocked('Resolve incomplete scope or collection before comparing.');
+            if (!input.trim()) return blocked('Waiting for the independent result.');
+            const [tag, ...values] = input.trim().split('/');
+            if (tag !== native.tag) return blocked('This value belongs to another run or is incomplete. Use the search shown here.');
+            const keys = [...native.fields, ...native.extras];
+            const columns = validation.pack.verification.columns;
+            if (values.length !== keys.length) return blocked('Copy the entire review_code cell from the final row.');
+            const diffs = [];
+            const supplied = {};
+            for (const [i, key] of keys.entries()) {
+                const raw = values[i];
+                const actual = raw === '-' ? null : Number(raw);
+                const expected = row[key] ?? null;
+                const newest = key === 'newest_event_epoch';
+                const time = newest || key === 'observed_at_epoch' || columns.some(c => c.field === key && c.type === 'time');
+                if (raw !== '-' && (!/^\d{1,16}(?:\.\d{1,9})?$/.test(raw) ||
+                    (time ? actual >= 32503680000 : !Number.isSafeInteger(actual)))) {
+                    return blocked('Use only the review_code cell. Do not paste events or the entire row.');
+                }
+                supplied[key] = actual;
+                if (native.extras.includes(key)) continue;
+                if (key === 'earliest_epoch' || key === 'latest_epoch') {
+                    if (!validation.time_range.verified || actual !== validation.time_range[key]) {
+                        return blocked('The native time range differs. Use the exact start and end shown above.');
+                    }
+                }
+                if (key === 'inspected_count' && actual >= validation.pack.input_limit) {
+                    return blocked('The native inventory reached its limit. Confirm full coverage before comparing.');
+                }
+                if (actual !== expected && !(newest && actual !== null && expected !== null &&
+                        Math.abs(expected - actual) <= 0.000001)) {
+                    const display = v => v == null ? 'missing' : newest ? pluginTime(v) : v;
+                    diffs.push(key.replaceAll('_', ' ') + ' · Discovery ' + display(expected) + ' / native ' + display(actual));
+                }
+            }
+            if (!confirmed) return blocked('Confirm the native job and account before comparing.');
+            const parts = columns.filter(c => c.part);
+            if (!supplied.observed_at_epoch || supplied.match_count === null ||
+                columns.some(c => c.type === 'count' && supplied[c.field] === null) ||
+                (parts.length && parts.reduce((sum, c) => sum + supplied[c.field], 0) !== supplied.match_count)) {
+                return blocked('The native breakdown is missing or inconsistent. Inspect the final row before comparing.');
+            }
+            if (diffs.length) return { state: 'different', supplied, message: 'Measurements differ. ' + diffs.join(' · ') +
+                (validation.pack.kind === 'events' ? '. Check late arrivals and access before interpreting the change.' :
+                    '. Check visibility and settings changes between the two snapshots.') };
+            return { state: 'match', supplied, message: 'Measurements agree with the supplied native row. The underlying control still needs independent evidence.' };
+        }
+
+        // Keep only numeric measurements and analyst notes. Never store a review code, model reply or SPL.
+        function newPluginReading(v) {
+            const s = v.result.summary, w = v.time_range;
+            return {
+                checked_at:v.checked_at, timestamp:v.timestamp || null,
+                earliest_epoch:w.earliest_epoch, latest_epoch:w.latest_epoch,
+                cadence_minutes:s.cadence_minutes ?? null,
+                status:s.status, complete:s.complete === true, primary:s.sample_rows?.[0] || {},
+                request_id:v.result.receipt?.verified ? v.result.receipt.request_id : '',
+                comparison:'unverified', native:{}
+            };
+        }
+
+        function appendPluginReading(previous, reading, guide) {
+            const {readings = [], ...prior} = previous || {};
+            const history = readings.map((r,i) => i === readings.length - 1 ? {...r, prior} : r);
+            return {
+                readings:[...history,reading], closed:false, rationale:'', owner:previous?.owner || guide.owner,
+                records:guide.requirements.map(() => ({state:'Unreviewed',reference:''}))
+            };
+        }
+
+        function pluginDisposition(sheet) {
+            if (!sheet) return 'Not started';
+            const row = sheet.readings.at(-1);
+            if (!row.complete) return 'Collection incomplete · keep open';
+            if (row.comparison === 'different' || sheet.records.some(r => r.state === 'Conflicts')) return 'Conflicting evidence · reconcile first';
+            if (row.comparison !== 'match') return 'Native comparison pending';
+            if (row.status !== 'observed' || !row.primary.match_count) return 'Scope needs review · keep open';
+            if (row.cadence_minutes && row.cadence_minutes * 60 > row.latest_epoch - row.earliest_epoch) return 'Extend the window · keep open';
+            if (sheet.records.some(r => r.state !== 'Supported' || !r.reference.trim())) return 'Supporting evidence still required';
+            return sheet.closed ? 'Sample closed by reviewer' : 'Ready for owner review';
+        }
+
+        // Keep exported records stable when a saved worksheet is read back.
+        function pluginSnapshot(value) {
+            return JSON.stringify(value, (_,item) => item && typeof item === 'object' && !Array.isArray(item)
+                ? Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])) : item);
+        }
+
+        function shiftDigest(packs, cases, label, utc) {
+            const priority = p => {
+                const sheet = cases[p.id];
+                if (!sheet) return 3;
+                if (sheet.closed) return 4;
+                const row = sheet.readings.at(-1);
+                if (row.comparison === 'different' || sheet.records.some(x => x.state === 'Conflicts')) return 0;
+                return row.complete && row.status === 'observed' && row.comparison === 'match' ? 2 : 1;
+            };
+            return [label + ' · Reviewer decisions by priority',
+                ...[...packs].sort((a,b) => priority(a)-priority(b)).map(p => {
+                    const sheet = cases[p.id], row = sheet?.readings.at(-1);
+                    if (!row) return p.title + ' · Not started · ' + p.investigation.owner;
+                    const history = sheet.readings.slice(0,-1).some(x => x.comparison === 'different')
+                        ? ' · Prior difference on file' : '';
+                    return p.title + ' · ' + pluginDisposition(sheet) + history + '\n' +
+                        (sheet.owner.trim() || p.investigation.owner) + ' · ' + utc(row.checked_at) + '\n' +
+                        (sheet.rationale.trim() || p.investigation.resolution);
+                }), 'Sample decisions apply only to the records reviewed. Use the full handoff to reproduce them.'].join('\n\n');
+        }
+
+        // Rebuild handoffs from the pinned catalog and the minimal, connection-scoped case.
+        function pluginHandoff(pack, sheet, label, plugin, utc) {
+            const guide = pack.investigation;
+            if (!sheet) return pack.title + ' · Not started\nQuestion · ' + guide.question + '\nOwner · ' + guide.owner;
+            const row = sheet.readings.at(-1), primary = row.primary, native = row.native;
+            const comparison = {match:'Measurements agree with the supplied native row.',different:'Measurements differ. Reconcile before acting.',unverified:'No confirmed native comparison.'};
+            const period = r => r.earliest_epoch == null ? 'Current settings at observation' :
+                'Exact event window · ' + utc(r.earliest_epoch) + ' to ' + utc(r.latest_epoch) +
+                ' (' + r.earliest_epoch + ' to ' + r.latest_epoch + ', end exclusive) · Cadence ' +
+                (r.cadence_minutes ? r.cadence_minutes + ' min' : 'not set');
+            return [
+                pack.title + ' · ' + label + ' · ' + utc(row.checked_at),
+                'Question · ' + guide.question, 'Owner · ' + (sheet.owner.trim() || guide.owner),
+                'Review · ' + pluginDisposition(sheet), 'Reason and next action · ' + (sheet.rationale.trim() || 'No reviewer note'),
+                'Plugin ' + plugin.version + ' · ' + pack.id + ' · ' + plugin.sha256,
+                'Saved report context · ' + (row.timestamp || 'None'), period(row),
+                'Live measurement · ' + row.status + ' · ' + pack.count_label + ' · ' + (primary.match_count ?? 'unknown') +
+                    (row.complete ? ' · complete' : ' · coverage unverified'),
+                'Discovery aggregate · ' + pluginSnapshot(primary),
+                ...(Number.isFinite(primary.newest_event_epoch) ? ['Newest event · ' + pluginTime(primary.newest_event_epoch) +
+                    ' · Age at window end ' + (row.latest_epoch-primary.newest_event_epoch).toFixed(3) + ' s'] : []),
+                ...pack.limitations,
+                ...(row.request_id ? ['Companion request · ' + row.request_id] : []),
+                'Native comparison · ' + comparison[row.comparison],
+                ...(row.comparison !== 'unverified' ? ['Reviewer-supplied row · ' + utc(native.observed_at_epoch),
+                    'Native aggregate · ' + pluginSnapshot(native),
+                    ...pack.verification.columns.map(c => c.label + ' · ' +
+                        (c.type === 'time' ? utc(native[c.field]) : native[c.field]?.toLocaleString())),
+                    pack.verification.limitations] : []),
+                'Supporting records · reviewer supplied',
+                ...sheet.records.map((item,i) => item.state + (item.reference ? ' [' + item.reference + ']' :
+                    item.state === 'Supported' ? ' [reference needed]' : '') + ' · ' + guide.requirements[i]),
+                'Independent checks', ...guide.verify, 'If a problem is confirmed', ...guide.remediation,
+                'Resolution evidence · ' + guide.resolution,
+                ...sheet.readings.slice(0,-1).map(r => 'Earlier reading · ' + utc(r.checked_at) + ' · ' + period(r) +
+                    ' · ' + comparison[r.comparison] + ' · ' + pluginSnapshot(r)),
+                'Reviewer notes and native rows are self-reported. Closure covers only the documented sample. A compliance decision requires separate review.',
+                'Primary search', pack.query, 'Independent calculation', pack.verification.query
+            ].join('\n');
+        }
+
+        function ReadingHistory({sheet,utc,code}) {
+            const latest = sheet.readings.at(-1);
+            const previous = sheet.readings.slice(0,-1).reverse();
+            const sameWindow = previous.find(r => r.earliest_epoch != null && r.checked_at !== latest.checked_at &&
+                r.earliest_epoch === latest.earliest_epoch && r.latest_epoch === latest.latest_epoch);
+            const describe = row => row.match_count == null ? 'No confirmed count' :
+                row.match_count.toLocaleString() + (row.newest_event_epoch ? ' · newest ' + pluginTime(row.newest_event_epoch) : '');
+            return <div className="space-y-2" data-testid="plugin-history">
+                {sameWindow && <div className="rounded-lg border p-3 space-y-1">
+                    <strong>Same event window · two observations</strong>
+                    <p>Earlier · {describe(sameWindow.primary)} · native {describe(sameWindow.native)}</p>
+                    <p>Latest · {describe(latest.primary)} · native {describe(latest.native)}</p>
+                    <p>Events can be indexed after the first search. Compare indexing times with both search times and check access before attributing a change. A later match does not explain the earlier difference.</p>
+                </div>}
+                {previous.length > 0 && <details>
+                    <summary className="cursor-pointer font-medium">Earlier readings and decisions ({previous.length})</summary>
+                    {previous.map((r,i) => <div key={i} className="mt-3 border-t pt-3">
+                        <strong>{utc(r.checked_at)} · {r.comparison} · {r.prior?.closed ? 'Sample closed by reviewer' : 'Open'}</strong>
+                        {r.checked_at === (previous[i-1] || latest).checked_at && <p>Earlier comparison of the same Discovery reading</p>}
+                        <p>{r.earliest_epoch ? utc(r.earliest_epoch) + ' – ' + utc(r.latest_epoch) : 'Settings snapshot'}</p>
+                        <p>Discovery · {describe(r.primary)}<br/>Native · {describe(r.native)}</p>
+                        <p>{r.prior?.owner} · {r.prior?.rationale || 'No note'}</p>
+                        <details><summary>Inspect measurements and references</summary><pre className={code}>{JSON.stringify(r,null,2)}</pre></details>
+                    </div>)}
+                </details>}
+            </div>;
+        }
+
+        function InvestigationReview({validation, sheet, edit, savedPack, scopeLabel, identity, children, openSearch, webBase, card, field, code, title, headingClass, buttonClass, list, utc}) {
+            const pack = validation?.pack || savedPack;
+            const native = validation?.native_review;
+            const guide = pack.investigation;
+            const [proof, setProof] = useState('');
+            const [confirmed, setConfirmed] = useState(false);
+            const [notice, setNotice] = useState('');
+            const reading = sheet.readings.at(-1);
+            const settings = pack.kind === 'settings';
+            const bounds = reading;
+            const review = validation ? compareNativeMeasurement(validation, proof, confirmed) : {
+                state:reading.comparison, supplied:reading.comparison === 'unverified' ? null : reading.native,
+                message:'Saved reviewer comparison · ' + reading.comparison
+            };
+            const details = review.supplied ? pack.verification.columns.map(({field,label,type}) => {
+                const value = review.supplied[field];
+                return {label, value: type === 'time' ? utc(value) : value.toLocaleString()};
+            }) : [];
+            const evidence = guide.requirements.map((text,i) => {
+                const {state, reference} = sheet.records[i];
+                return {text,state,reference,supported:state === 'Supported' && !!reference.trim()};
+            });
+            const supported = evidence.filter(item => item.supported).length;
+            const decision = pluginDisposition(sheet);
+            const update = (index, changes) => {
+                if (changes.reference && (!/^[a-zA-Z0-9_.:/-]+$/.test(changes.reference) || /[a-f0-9]{20}\//i.test(changes.reference))) {
+                    setNotice('Record ID unchanged. Use letters, numbers, dots, underscores, colons, slashes or hyphens. Leave review codes out.');
+                    return;
+                }
+                setNotice('');
+                edit({closed:false,records:sheet.records.map((r,i) => i === index ? {...r,...changes} : r)});
+            };
+            const updateNote = (key, value) => {
+                // A later recheck moves this note into read-only history.
+                if (/[\p{C}\p{Z}]/u.test(value.replaceAll(' ','')) ||
+                    /\||[a-f0-9]{20}\/|\breview_code\b|\b(index|sourcetype|source|host)\s*=/i.test(value)) {
+                    setNotice('Note unchanged. Use plain text without pipes, queries, control characters or review codes.');
+                    return;
+                }
+                setNotice('');
+                edit({[key]:value});
+            };
+            const changeProof = (value, checked) => {
+                const next = compareNativeMeasurement(validation, value, checked);
+                const readings = sheet.readings.slice(0,-1);
+                if (reading.comparison !== 'unverified') {
+                    const {readings:unused,...prior} = sheet;
+                    readings.push({...reading,prior});
+                }
+                readings.push({...reading,comparison:next.state,native:next.supplied || {}});
+                edit({closed:false,readings});
+                setProof(value); setConfirmed(checked); setNotice('');
+            };
+            const windowLabel = settings ? 'Current settings · compare two snapshots' :
+                'Exact event window · ' + utc(bounds.earliest_epoch) + ' to ' + utc(bounds.latest_epoch)
+                    + ' (' + bounds.earliest_epoch + ' to ' + bounds.latest_epoch + ', end exclusive)';
+            const copy = async (text, message) => {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    setNotice(message);
+                } catch {
+                    setNotice('Clipboard unavailable. Select and copy the text directly.');
+                }
+            };
+            const brief = pluginHandoff(pack, sheet, scopeLabel, identity, utc);
+            const lockedProof = sheet.readings.length >= 16 && reading.comparison !== 'unverified';
+            return (
+                <div data-testid="plugin-investigation" className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+                        <h4 className={title}>Investigate the finding</h4>
+                        <span role="status" data-testid="plugin-decision" className={'font-semibold ' + headingClass}>{decision}</span>
+                    </div>
+                    <p className={'text-base ' + headingClass}>{guide.question}</p>
+                    <ReadingHistory sheet={sheet} utc={utc} code={code} />
+                    {lockedProof && <p>History full. Copy the handoff before starting another case set.</p>}
+                    <div className={card}>
+                        <h5 className={title}>1 · Verify the measurement in Splunk Web</h5>
+                        <p>{pack.verification.measure}</p>
+                        <p>{pack.verification.limitations}</p>
+                        {!validation ? <p>Recorded comparison · {reading.comparison}. Recheck to verify a new native row.</p> :
+                        !native ? <p role="status">The native comparison is unavailable. Check coverage, permissions and input limits. Keep the finding open.</p> : <>
+                            <p className="font-medium">{windowLabel}</p>
+                            <p>Use the same Splunk account and environment. {openSearch ? 'Opening Splunk Web sends this search to ' + webBase + '.' : 'Copy the search into Splunk Web and set the scope above.'}</p>
+                            <details>
+                                <summary className="cursor-pointer font-medium">Inspect independent SPL</summary>
+                                <pre className={code + ' mt-2'} data-testid="plugin-native-query">{native.query}</pre>
+                            </details>
+                            <div className="flex flex-wrap gap-2">
+                                {openSearch && <button type="button" className={buttonClass(false, false)}
+                                    data-testid="plugin-native-open" onClick={() => openSearch(native.query, settings ? {} :
+                                        { earliest: String(bounds.earliest_epoch), latest: String(bounds.latest_epoch) })}>
+                                    Open in Splunk Web <i aria-hidden="true" className="fas fa-external-link-alt ml-1" />
+                                </button>}
+                                <button type="button" className={buttonClass(false, false)} onClick={() => copy(native.query, 'Independent SPL copied.')}>Copy independent SPL</button>
+                            </div>
+                            <label className="block font-medium">Paste only the review_code cell from the final row
+                                <input autoComplete="off" spellCheck={false} data-testid="plugin-review-code" className={field + ' font-mono'}
+                                    disabled={lockedProof || sheet.closed} maxLength={240} value={proof} onChange={e => changeProof(e.target.value,false)} />
+                            </label>
+                            <label className="flex items-start gap-2">
+                                <input className="mt-1" data-testid="plugin-native-confirm" type="checkbox" disabled={!proof.trim() || lockedProof || sheet.closed}
+                                    checked={confirmed} onChange={e => changeProof(proof,e.target.checked)} />
+                                <span>I checked the caller and scope. The native job finished with one final row and no warnings or truncation.</span>
+                            </label>
+                            <p role="status" data-testid="plugin-native-result" data-state={review.state} className={'font-medium ' + headingClass}>{review.message}</p>
+                            {review.supplied && <div data-testid="plugin-breakdown" className="space-y-2">
+                                <p className="font-medium">Reviewer-supplied breakdown · {utc(review.supplied.observed_at_epoch)}</p>
+                                <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                    {details.map(item => <div key={item.label} className="rounded-lg border p-3">
+                                        <dt>{item.label}</dt>
+                                        <dd className={'text-base font-semibold ' + headingClass}>{item.value}</dd>
+                                    </div>)}
+                                </dl>
+                            </div>}
+                            <p className="text-xs">Compared in this browser. Discovery cannot authenticate a pasted result or verify your Splunk Web session.</p>
+                        </>}
+                    </div>
+                    {children}
+                    <div className={card}>
+                        <h5 className={title}>2 · Check supporting records</h5>
+                        {list(guide.verify)}
+                        <p>{supported} of {evidence.length} requirements supported with a reference. Use short record IDs only. Leave sensitive details in the source system.</p>
+                        <p>Choose Unavailable if you cannot inspect a record. Choose Confirmed absent only after checking the responsible source. Cite that check and request missing evidence from the owner.</p>
+                        {evidence.map((item, i) => <div key={i} className="grid grid-cols-1 gap-3 border-t pt-3 lg:grid-cols-2">
+                            <p className={'font-medium ' + headingClass}>{item.text}</p>
+                            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                                <label>Review
+                                    <select aria-label={'Evidence ' + (i+1) + ' review'} className={field} value={item.state} disabled={sheet.closed}
+                                        onChange={e => update(i,{state:e.target.value})}>
+                                        {['Unreviewed','Supported','Unavailable','Confirmed absent','Conflicts'].map(s => <option key={s}>{s}</option>)}
+                                    </select>
+                                </label>
+                                <label>Record ID{item.state === 'Supported' && !item.supported ? ' required' : ''}
+                                    <input aria-label={'Evidence ' + (i+1) + ' record ID'} disabled={sheet.closed} className={field} value={item.reference}
+                                        autoComplete="off" maxLength={64} onChange={e => update(i,{reference:e.target.value})} />
+                                </label>
+                            </div>
+                        </div>)}
+                    </div>
+                    <div className={card}>
+                        <h5 className={title}>3 · Resolve with the owner</h5>
+                        <p><strong>Suggested owner</strong> · {guide.owner}</p>
+                        {list(guide.remediation, 'If the evidence confirms a problem')}
+                        <p><strong>Before closing</strong> · {guide.resolution}</p>
+                        <label className="block font-medium">Review owner
+                            <input className={field} value={sheet.owner} disabled={sheet.closed} maxLength={96} autoComplete="off"
+                                onChange={e => updateNote('owner',e.target.value)}/>
+                        </label>
+                        <label className="block font-medium">Reason and next action
+                            <input className={field} value={sheet.rationale} disabled={sheet.closed} maxLength={512} autoComplete="off"
+                                placeholder="Name the sample, decision, or specific evidence to request. No secrets or raw events."
+                                onChange={e => updateNote('rationale',e.target.value)}/>
+                        </label>
+                        <p>Closure covers the referenced sample only. Confirm each record applies to this environment, period and question. Resolve prior differences in your note. Leave all untested scope open.</p>
+                        <label className="flex items-start gap-2">
+                            <input type="checkbox" className="mt-1" data-testid="plugin-close" checked={sheet.closed}
+                                disabled={!sheet.closed && (!validation || decision !== 'Ready for owner review' || !sheet.rationale.trim() || !sheet.owner.trim())}
+                                onChange={e => edit({closed:e.target.checked})}/>
+                            <span>Close this sample · I verified the records and documented the outcome.</span>
+                        </label>
+                        {sheet.closed && <p>Sample closed by reviewer. Clear the checkbox to reopen it before editing.</p>}
+                        <details>
+                            <summary className="cursor-pointer font-medium">Preview shift handoff</summary>
+                            <pre data-testid="plugin-brief" className={code + ' mt-2'}>{brief}</pre>
+                        </details>
+                        <button type="button" className={buttonClass(false, false)} data-testid="plugin-copy-brief"
+                            onClick={() => copy(brief, 'Handoff copied, including the scope and record IDs.')}>Copy handoff with record IDs</button>
+                    </div>
+                    {notice && <p role="status">{notice}</p>}
+                </div>
+            );
+        }
+
+
+        // Plugin packages contribute data only. All rendering and requests stay in the scoped host.
+        function EvidencePluginWorkspace({
+            capability, request, workspaceKey, workspaceLabel, readOnly, connected, incognito, model, openSearch, webBase,
+            formatRun, renderIncognitoNote, dark, panelClass, panelMutedClass, headingClass, subtextClass, buttonClass
+        }) {
+            const base = '/api/discovery/' + encodeURIComponent(capability.workspace.id);
+            const [profile, setProfile] = useState(null);
+            const [selection, setSelection] = useState('latest');
+            const [packs, setPacks] = useState([]);
+            const [packId, setPackId] = useState('');
+            const [baseline, setBaseline] = useState('');
+            const [comparison, setComparison] = useState(null);
+            const [amount, setAmount] = useState('1');
+            const [unit, setUnit] = useState('h');
+            const [includeAI, setIncludeAI] = useState(false);
+            const [confirmed, setConfirmed] = useState(false);
+            const [validation, setValidation] = useState(null);
+            const [busy, setBusy] = useState('');
+            const [problem, setProblem] = useState(null);
+            const active = useRef(null);
+            const picker = useRef(null);
+            const resultPanel = useRef(null);
+            useEffect(() => { if (validation) resultPanel.current?.focus(); }, [validation]);
+            const pack = packs.find(item => item.id === packId);
+            const current = profile?.timestamp;
+            const runs = (profile?.sessions || []).map(item => item.timestamp).filter(Boolean);
+            const settings = pack?.kind === 'settings';
+            const limit = unit === 'd' ? 30 : 720;
+            const validWindow = settings || (/^[1-9]\d*$/.test(amount) && Number(amount) <= limit);
+            const earliest = '-' + amount + unit;
+            const block = readOnly ? 'An analyst or administrator can run live checks.'
+                : !connected || !workspaceKey ? 'Select a configured Splunk connection to run live checks.'
+                : typeof incognito !== 'boolean' ? 'Check the Incognito status before running a live check.'
+                : !pack?.query || !['settings', 'events'].includes(pack.kind) ? 'There is no verified search for this check.'
+                : !validWindow ? 'Choose 1 to 30 days or 1 to 720 hours.' : '';
+            const aiAvailable = !!model && capability.config?.allow_bespoke_follow_up !== false;
+            const section = 'dt4sms-neo-workspace min-w-0 rounded-lg border p-5 shadow-sm ' + panelClass;
+            const card = 'min-w-0 space-y-3 rounded-lg border p-4 ' + panelMutedClass;
+            const field = 'mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal ' +
+                (dark ? 'bg-gray-900 border-gray-600 text-gray-100' : 'bg-white border-gray-300 text-gray-900');
+            const title = 'text-base font-semibold ' + headingClass;
+            const code = 'overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-xs font-mono ' +
+                (dark ? 'bg-gray-950 text-gray-100 border-gray-700' : 'bg-gray-50 text-gray-900 border-gray-200');
+            const status = value => (
+                <span className={'inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ' +
+                    (value === 'observed' ? (dark ? 'bg-emerald-900 text-emerald-100 border-emerald-700' : 'bg-emerald-100 text-emerald-900 border-emerald-300')
+                        : (dark ? 'bg-amber-900 text-amber-100 border-amber-700' : 'bg-amber-100 text-amber-900 border-amber-300'))}>
+                    {String(value || 'unknown').replace(/_/g, ' ')}
+                </span>
+            );
+            const list = (values, label) => Array.isArray(values) && values.length > 0 && (
+                <div>
+                    {label && <h5 className={'mb-1 font-medium ' + headingClass}>{label}</h5>}
+                    <ul className="list-disc space-y-1 pl-5">{values.map((value, i) => <li key={i}>{value}</li>)}</ul>
+                </div>
+            );
+            const utc = value => {
+                const date = Number.isFinite(value) ? new Date(value * 1000) : typeof value === 'string' ? new Date(value) : null;
+                return date && Number.isFinite(date.getTime())
+                    ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }) + ' UTC'
+                    : 'Unknown';
+            };
+            const [cases, setCases] = useState({});
+            const [revision, setRevision] = useState(null);
+            const [dirty, setDirty] = useState(false);
+            const [caseNote, setCaseNote] = useState('');
+            const [cadence,setCadence] = useState('');
+            const [replaying,setReplaying] = useState(false);
+            const [confirmClear,setConfirmClear] = useState(false);
+            const canPersist = !readOnly && connected && incognito === false && !!workspaceKey;
+            const sheet = cases[packId];
+            const newest = sheet?.readings.at(-1);
+            const selected = packs.filter(p => cases[p.id]);
+            const identity = {version:capability.plugin_version,sha256:capability.plugin_sha256};
+            const changeCase = patch => {
+                setCases(prev => ({...prev,[packId]:{...prev[packId],...patch}}));
+                setDirty(true);
+                setCaseNote('');
+                setConfirmClear(false);
+            };
+            const readCases = async (api, signal) => {
+                try {
+                    const data = await api('/cases');
+                    if (signal.aborted) return;
+                    setRevision(data.revision);
+                    setCases(data.cases);
+                    if (Object.keys(data.cases).length) setCaseNote('Restored your saved reviews. Check the observation times before using them.');
+                } catch (e) {
+                    if (!signal.aborted) setCaseNote('Private storage unavailable. ' + e.message + ' You can still copy a handoff.');
+                }
+            };
+            const saveCases = (clear = false) => run('cases', async (api,signal) => {
+                if (!canPersist || revision === null) return;
+                const data = await api('/cases', {revision,cases:clear ? {} : cases}, 'PUT');
+                if (signal.aborted) return;
+                setRevision(data.revision);
+                setDirty(false);
+                setConfirmClear(false);
+                if (clear) {setCases({}); clearCheck();}
+                setCaseNote(clear ? 'Saved reviews cleared for this connection.' : 'Private reviews saved for this connection.');
+            });
+            const digest = shiftDigest(packs,cases,workspaceLabel,utc);
+            const combined = [capability.title + ' · ' + workspaceLabel + ' · ' + selected.length + ' of ' + packs.length + ' started',
+                digest, 'Measurement details and searches', ...packs.map(item => pluginHandoff(item,cases[item.id],workspaceLabel,identity,utc))].join('\n\n────\n\n');
+            const copyGroup = async summaryOnly => {
+                try {
+                    await navigator.clipboard.writeText(summaryOnly ? digest : combined);
+                    setCaseNote(summaryOnly ? 'Action summary copied. The supporting records are in the full handoff.' :
+                        'Shift handoff copied with record IDs and scope.');
+                }
+                catch {setCaseNote('Select and copy the text from the preview.');}
+            };
+            const caseActions = <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={!selected.length || !!busy} className={buttonClass(false,!selected.length || !!busy)}
+                        data-testid="plugin-copy-group" onClick={() => copyGroup(false)}>Copy shift handoff ({selected.length}/{packs.length})</button>
+                    <button type="button" disabled={!selected.length || !!busy} className={buttonClass(false,!selected.length || !!busy)}
+                        data-testid="plugin-copy-actions" onClick={() => copyGroup(true)}>Copy action summary</button>
+                    {canPersist && revision !== null && <>
+                        <button type="button" data-testid="plugin-save-cases" disabled={!dirty || !!busy} className={buttonClass(false,!dirty || !!busy)}
+                            onClick={() => saveCases()}>Save private cases</button>
+                        {selected.length > 0 && <button type="button" className="underline" disabled={!!busy} onClick={() => setConfirmClear(!confirmClear)}>
+                            {confirmClear ? 'Cancel' : 'Clear cases'}</button>}
+                        {confirmClear && <button type="button" className={buttonClass(false,!!busy)} disabled={!!busy}
+                            onClick={() => saveCases(true)}>Clear saved and unsaved reviews for this connection</button>}
+                    </>}
+                </div>
+                <p className="text-xs">{incognito ? 'Incognito · In memory only. Copy before leaving this workspace.' :
+                    canPersist && revision !== null ? (dirty ? 'Unsaved changes. ' : '') + 'Only Save private cases retains this account’s measurements, history, record IDs and notes on this connection. No model or Knowledge Base receives them.' :
+                    'In memory only. Copy before leaving.'}</p>
+                {problem?.action === 'cases' && <p role="alert">{problem.message} Copy your work before reloading.</p>}
+                {caseNote && <p role="status">{caseNote}</p>}
+            </div>;
+            const reviewPanel = sheet && pack?.investigation && <fieldset disabled={!!busy} className="min-w-0 space-y-4">
+                {!validation && <div className={card}>
+                    <h3 className={title}>Previous review · {utc(newest.checked_at)}</h3>
+                    <p>Reviewer notes only. Run the check again before a new closure decision.</p>
+                    <p>{pack.count_label} · {newest.primary.match_count ?? 'Unknown'} · {newest.status}</p>
+                    <p>{newest.earliest_epoch ? utc(newest.earliest_epoch) + ' – ' + utc(newest.latest_epoch) : 'Settings at observation time'}</p>
+                    <details><summary>Inspect recorded measurements</summary><pre className={code}>{JSON.stringify(newest,null,2)}</pre></details>
+                </div>}
+                <InvestigationReview key={packId + (validation?.checked_at || 'history')} validation={validation}
+                    sheet={sheet} edit={changeCase} savedPack={pack} scopeLabel={workspaceLabel} identity={identity}
+                    openSearch={openSearch} webBase={webBase} card={card} field={field} code={code} title={title}
+                    headingClass={headingClass} buttonClass={buttonClass} list={list} utc={utc}>
+                    {newest.earliest_epoch && sheet.readings.length < 16 && !readOnly && connected && <div className={card}>
+                        <h4 className={title}>Recheck the original window</h4>
+                        <p>{utc(newest.earliest_epoch)} – {utc(newest.latest_epoch)} · end exclusive · No AI review</p>
+                        <label className="flex items-start gap-2">
+                            <input type="checkbox" checked={replaying} data-testid="plugin-confirm-replay"
+                                onChange={e => setReplaying(e.target.checked)}/>
+                            <span>I reviewed the same search and exact bounds for {workspaceLabel}. Keep this reading and start a fresh review.</span>
+                        </label>
+                        <button type="button" data-testid="plugin-replay" disabled={!replaying || !!busy}
+                            className={buttonClass(false,!replaying || !!busy)} onClick={() => validate(true)}>Recheck exact window</button>
+                        {problem?.action === 'validate' && <p role="alert">{problem.message}</p>}
+                    </div>}
+                </InvestigationReview>
+                <button type="button" className="underline font-medium" onClick={() => document.getElementById('plugin-cases')?.focus()}>Back to cases and shift handoff</button>
+            </fieldset>;
+
+            const clearCheck = () => {
+                setReplaying(false);
+                setConfirmed(false);
+                setValidation(null);
+                setProblem(previous => previous?.action === 'validate' ? null : previous);
+            };
+            const selectPack = id => {
+                clearCheck();
+                setIncludeAI(false);
+                setPackId(id);
+                setCadence(String(cases[id]?.readings.at(-1)?.cadence_minutes ?? ''));
+            };
+
+            // Keep one request in flight. A changed scope, user, plugin or privacy mode unmounts this view.
+            const run = async (action, work) => {
+                if (active.current) return;
+                const controller = new AbortController();
+                active.current = controller;
+                setProblem(null);
+                setBusy(action);
+                const api = async (path, body, method = 'POST') => {
+                    const reply = await request(base + path, {
+                        cache: 'no-store', signal: controller.signal,
+                        ...(body && { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                    });
+                    const data = await reply.json().catch(() => null);
+                    if (!reply.ok || !data || data.status === 'error') {
+                        throw new Error(typeof data?.detail === 'string' ? data.detail : 'Could not verify the response. Check your connection and access.');
+                    }
+                    if (reply.headers.get('X-Discovery-Workspace-Changed') === '1'
+                        || (data.scope_key && data.scope_key !== workspaceKey)
+                        || (data.scope?.scope_key && data.scope.scope_key !== workspaceKey)
+                        || data.plugin?.sha256 !== capability.plugin_sha256) {
+                        throw new Error('The connection or plugin changed. Reopen this workspace.');
+                    }
+                    return data;
+                };
+                try {
+                    await work(api, controller.signal);
+                } catch (error) {
+                    if (!controller.signal.aborted) setProblem({ action, message: error.message });
+                } finally {
+                    if (active.current === controller) {
+                        active.current = null;
+                        setBusy('');
+                    }
+                }
+            };
+            const load = (timestamp = 'latest') => run('profile', async (api, signal) => {
+                setProfile(null);
+                setPacks([]);
+                setComparison(null);
+                selectPack('');
+                const [saved, catalog] = await Promise.allSettled([
+                    api('/profile?' + new URLSearchParams({ timestamp })), api('/validation-packs')
+                ]);
+                if (signal.aborted) return;
+                if (saved.status === 'rejected') throw saved.reason;
+                const data = saved.value;
+                setProfile(data);
+                setSelection(data.timestamp || timestamp);
+                setBaseline(data.sessions?.find(item => item.timestamp !== data.timestamp)?.timestamp || '');
+                if (catalog.status === 'rejected') throw catalog.reason;
+                const checks = catalog.value.packs || data.validation_packs || [];
+                setPacks(checks);
+                setPackId(checks[0]?.id || '');
+                if (canPersist && revision === null && !dirty) await readCases(api, signal);
+            });
+            useEffect(() => {
+                load();
+                return () => {
+                    active.current?.abort();
+                    active.current = null;
+                };
+            }, []);
+            const compare = () => run('compare', async (api, signal) => {
+                setComparison(null);
+                const result = await api('/compare?' + new URLSearchParams({ current, baseline }));
+                if (!signal.aborted) setComparison(result);
+            });
+            const capacity = (sheet?.readings.length || 0) < 16;
+            const badCadence = !settings && cadence !== '' && (!/^[1-9]\d*$/.test(cadence) || Number(cadence)>43200);
+            const validate = (recheck = false) => {
+                if (busy || !capacity || (recheck ? !replaying || !newest?.earliest_epoch || readOnly || !connected || typeof incognito !== 'boolean' :
+                    block || badCadence || !confirmed)) return;
+                const span = recheck ? '-' + ((newest.latest_epoch-newest.earliest_epoch)/3600) + 'h' : earliest;
+                const target = recheck ? newest.cadence_minutes : Number(cadence);
+                const report = recheck ? newest.timestamp : current;
+                run('validate', async (api, signal) => {
+                    setValidation(null);
+                    setConfirmed(false);
+                    setReplaying(false);
+                    const result = await api('/validate', {
+                        pack_id: pack.id, confirmed: true, include_ai: !recheck && aiAvailable && includeAI,
+                        ...(report && { timestamp: report }),
+                        ...(!settings && { earliest:span, latest:'now', ...(target && {cadence_minutes:target}) }),
+                        ...(recheck && {replay_earliest_epoch:newest.earliest_epoch,replay_latest_epoch:newest.latest_epoch})
+                    });
+                    if (signal.aborted) return;
+                    if (!result.result?.summary || result.scope?.scope_key !== workspaceKey
+                        || result.pack?.id !== pack.id || result.query !== pack.query
+                        || result.time_range?.kind !== pack.kind || (report && result.timestamp !== report)
+                        || (recheck && (result.time_range.replayed !== true || result.time_range.earliest_epoch !== newest.earliest_epoch ||
+                            result.time_range.latest_epoch !== newest.latest_epoch))
+                        || (!settings && (result.time_range.earliest !== span || result.time_range.latest !== 'now' ||
+                            (result.result.summary.cadence_minutes ?? null) !== (target || null)))) {
+                        throw new Error('The result could not be matched to this workspace and plugin.');
+                    }
+                    changeCase(appendPluginReading(sheet,newPluginReading(result),pack.investigation));
+                    setValidation(result);
+                });
+            };
+            const summary = validation?.result?.summary;
+            const range = validation?.time_range;
+            const receipt = validation?.result?.receipt;
+            const proof = receipt?.proof;
+            // The host verifies the receipt. Keep its scope separate from the evidence verdict.
+            const verifiedReceipt = receipt?.source === 'companion' && receipt.verified === true
+                && receipt.kind === range?.kind && typeof receipt.request_id === 'string' && /^[a-f0-9]{32}$/i.test(receipt.request_id)
+                && (receipt.kind === 'settings'
+                    ? proof?.stable === true && Number.isSafeInteger(proof.pages) && proof.pages >= 0
+                        && Number.isSafeInteger(proof.total) && proof.total >= 0
+                    : receipt.kind === 'events' && proof?.dispatch_state === 'DONE' && proof.result_count === 1
+                        && proof.preview === false && proof.finalized === false && proof.failed === false
+                        && proof.earliest_epoch === range.earliest_epoch && proof.latest_epoch === range.latest_epoch);
+            const ai = validation?.advisory?.llm_analysis;
+            const context = validation?.advisory?.rag_context;
+            const snapshot = validation?.advisory?.profile_snapshot;
+            const error = action => problem?.action === action && (
+                <p role="alert" data-testid={action === 'validate' ? 'plugin-validation-error' : 'plugin-load-error'}
+                    className={'rounded-lg border p-3 ' + (dark ? 'bg-red-950 text-red-100 border-red-800' : 'bg-red-50 text-red-900 border-red-200')}>
+                    {problem.message}
+                </p>
+            );
+
+            return (
+                <div role="tabpanel" aria-labelledby="plugin-title" data-testid="plugin-workspace"
+                    className={'mb-6 space-y-5 text-sm break-words ' + subtextClass}>
+                    <section className={section + ' space-y-4'}>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 id="plugin-title" className={'text-xl font-semibold ' + headingClass}>{capability.title}</h2>
+                                <p className="mt-1">{workspaceLabel || 'Current workspace'} · Plugin {capability.plugin_version}</p>
+                            </div>
+                            <button type="button" className={buttonClass(false, !!busy)} disabled={!!busy}
+                                onClick={() => load()}>{busy === 'profile' ? 'Loading…' : 'Refresh latest run'}</button>
+                        </div>
+                        <p>Review the evidence collected for this connection. Missing observations remain unknown. Only a reviewer can determine compliance.</p>
+                        {packs.length > 0 && <div className={card}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 id="plugin-cases" tabIndex={-1} className={title}>Investigations · {selected.length}/{packs.length} started</h3>
+                                <span>{selected.filter(item => cases[item.id].closed).length} samples closed by reviewer</span>
+                            </div>
+                            {caseActions}
+                            {selected.length > 0 && <details>
+                                <summary className="cursor-pointer font-medium">Preview combined handoff</summary>
+                                <pre className={code} data-testid="plugin-combined">{combined}</pre>
+                            </details>}
+                            <p>Choose a question to see the required records, run a scoped check and verify it in Splunk Web.</p>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                                {packs.map((item, i) => <button type="button" key={item.id} data-testid="plugin-start"
+                                    className={'rounded-lg border p-3 text-left hover:underline ' + headingClass}
+                                    disabled={!!busy} onClick={() => {selectPack(item.id); picker.current?.focus();}}>
+                                    <span className="text-xs font-semibold">{String(i+1).padStart(2,'0')} · {item.title}</span>
+                                    <span className="mt-1 block">{item.investigation?.question || item.description}</span>
+                                    <span className="mt-2 block text-xs font-semibold">{pluginDisposition(cases[item.id])}</span>
+                                </button>)}
+                            </div>
+                        </div>}
+                        {error('profile')}
+                        {profile && !profile.has_data && <p role="status" className={card}>
+                            {profile.message || 'Run discovery to collect evidence for this connection.'}
+                        </p>}
+                        {profile && (current || runs.length > 0) && <>
+                            <div className="flex flex-wrap items-end gap-3">
+                                <label className="min-w-0 font-medium">Discovery run
+                                    <select data-testid="plugin-current-run" className={field} value={selection} disabled={!!busy}
+                                        onChange={e => load(e.target.value)}>
+                                        {[...new Set([selection, ...runs])].map(stamp => <option key={stamp} value={stamp}>{formatRun(stamp)}</option>)}
+                                    </select>
+                                </label>
+                                {current && baseline && <>
+                                    <label className="min-w-0 font-medium">Compare with
+                                        <select data-testid="plugin-baseline-run" className={field} value={baseline} disabled={!!busy}
+                                            onChange={e => { setComparison(null); setBaseline(e.target.value); setProblem(null); }}>
+                                            {runs.filter(stamp => stamp !== current).map(stamp => <option key={stamp} value={stamp}>{formatRun(stamp)}</option>)}
+                                        </select>
+                                    </label>
+                                    <button type="button" data-testid="plugin-compare" disabled={!!busy} className={buttonClass(false, !!busy)}
+                                        onClick={compare}>{busy === 'compare' ? 'Comparing…' : 'Compare runs'}</button>
+                                </>}
+                            </div>
+                            <p className="text-xs">Run {formatRun(current || selection)}{profile.artifact?.name && ' · ' + profile.artifact.name}
+                                {profile.source?.generated_at && ' · Collected ' + formatRun(profile.source.generated_at)}</p>
+                            {profile.source?.activity_window && <p className="text-xs">Activity window · {utc(profile.source.activity_window.earliest_epoch)} to {utc(profile.source.activity_window.latest_epoch)}</p>}
+                            {error('compare')}
+                            {comparison && <div data-testid="plugin-comparison" className={card}>
+                                <h3 className={title}>Changes from {formatRun(baseline)} to {formatRun(current)}</h3>
+                                {!comparison.has_data && <p>{comparison.message || 'These runs cannot be compared.'}</p>}
+                                {comparison.comparison?.areas?.map(area => <div key={area.id} className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h4 className="font-medium">{area.title}</h4>
+                                        {status(area.baseline_status)} → {status(area.current_status)}
+                                    </div>
+                                    {area.changes?.map(change => <p key={change.path}>
+                                        {change.label} · {change.baseline ?? 'Unknown'} → {change.current ?? 'Unknown'}
+                                        {Number.isFinite(change.delta) && ' (' + (change.delta > 0 ? '+' : '') + change.delta + ')'}
+                                    </p>)}
+                                </div>)}
+                                {list(comparison.comparison?.limitations, 'Limits of this comparison')}
+                            </div>}
+                        </>}
+                    </section>
+                    {profile?.areas?.length > 0 && <section aria-labelledby="plugin-evidence" className={section}>
+                        <h3 id="plugin-evidence" className={title}>Saved evidence</h3>
+                        <div className="mt-3 grid grid-cols-1 gap-4 xl:grid-cols-2">
+                            {profile.areas.map(area => <article key={area.id} data-testid="plugin-evidence-area" className={card}>
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <h4 className={'font-semibold ' + headingClass}>{area.title}</h4>
+                                    {status(area.status)}
+                                </div>
+                                <p>{area.claim}</p>
+                                {area.evidence?.length > 0 && <dl className="space-y-2">
+                                    {area.evidence.map(item => <div key={item.path} className="flex justify-between gap-2">
+                                        <dt>{item.label}{item.complete === false && ' · Partial'}
+                                            <code className="block break-all text-xs">{item.path}</code>
+                                            {item.step_path && <code className="block break-all text-xs">{item.step_path}</code>}
+                                        </dt>
+                                        <dd className={'font-semibold ' + headingClass}>{item.value ?? 'Unknown'}</dd>
+                                    </div>)}
+                                </dl>}
+                                {list(area.limitations, 'What remains unverified')}
+                                {area.next_check && <p><strong>Next check</strong> · {area.next_check}</p>}
+                                {packs.filter(item => area.pack_ids?.includes(item.id)).map(item =>
+                                    <button key={item.id} type="button" className="ui-link block text-left font-medium underline"
+                                        disabled={!!busy} onClick={() => { selectPack(item.id); picker.current?.focus(); }}>
+                                        Review {item.title}
+                                    </button>
+                                )}
+                            </article>)}
+                        </div>
+                    </section>}
+                    {profile && <section className={section + ' space-y-4'} aria-labelledby="plugin-check">
+                        <h3 id="plugin-check" className={title}>Live check · {pack?.title}</h3>
+                        {pack?.investigation && <p className={'text-base font-medium ' + headingClass}>{pack.investigation.question}</p>}
+                        {!pack ? <p>No approved checks are available for this plugin.</p> : <>
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                                <div className="min-w-0 space-y-3">
+                                    <label className="block font-medium">Read-only Splunk search
+                                        <select ref={picker} data-testid="plugin-validation-pack" className={field} value={packId}
+                                            disabled={!!busy} onChange={e => selectPack(e.target.value)}>
+                                            {packs.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                                        </select>
+                                    </label>
+                                    <p>{pack.description}</p>
+                                    <pre className={code} data-testid="plugin-query">{pack.query}</pre>
+                                    {settings ? <p>Current settings only. This check does not cover a historical period.</p> :
+                                        <fieldset disabled={!!busy}>
+                                            <legend className="font-medium">Look back from now</legend>
+                                            <div className="flex items-center gap-2">
+                                                <input aria-label="Window length" type="number" min="1" max={limit} step="1"
+                                                    className={field} data-testid="plugin-window-value" value={amount}
+                                                    onChange={e => { clearCheck(); setAmount(e.target.value); }} />
+                                                <select aria-label="Window unit" className={field} data-testid="plugin-window-unit" value={unit}
+                                                    onChange={e => { clearCheck(); setUnit(e.target.value); }}>
+                                                    <option value="d">Days</option><option value="h">Hours</option>
+                                                </select>
+                                            </div>
+                                            <p className="mt-1 text-xs">Maximum 30 days or 720 hours. The search uses event time.</p>
+                                            <label className="mt-3 block font-medium">Expected cadence in minutes (optional)
+                                                <input type="number" className={field} data-testid="plugin-cadence" min="1" max="43200" step="1"
+                                                    placeholder="No target" value={cadence} onChange={e => {clearCheck();setCadence(e.target.value);}}/>
+                                            </label>
+                                            <p>Use a documented delivery interval. An aggregate can hide a silent feed.</p>
+                                            {badCadence ? <p role="alert">Choose 1 to 43,200 whole minutes.</p> :
+                                                Number(cadence) > Number(amount)*(unit==='d'?1440:60) &&
+                                                <p role="status">Window shorter than the expected cadence. Extend it before assessing delivery.</p>}
+                                        </fieldset>}
+                                </div>
+                                <div className={card}>
+                                    {list(pack.expected_evidence, 'What the search checks')}
+                                    {list(pack.investigation?.requirements, 'Evidence needed for the investigation')}
+                                    {list(pack.limitations, 'Limits of this search')}
+                                    {pack.next_check && <p><strong>Follow-up</strong> · {pack.next_check}</p>}
+                                </div>
+                            </div>
+                            {block && <p role="status">{block}</p>}
+                            {!readOnly && <div className="space-y-3">
+                                {aiAvailable && <label className="flex items-start gap-2">
+                                    <input type="checkbox" className="mt-1" disabled={!!busy || !!block} data-testid="plugin-include-ai"
+                                        checked={includeAI} onChange={e => { clearCheck(); setIncludeAI(e.target.checked); }} />
+                                    <span>Ask {model} for an optional review. This shares the check results, selected discovery evidence and related
+                                        Knowledge Base context with the configured model. {incognito === true ? 'Incognito is on.' : incognito === false ? 'Incognito is off.' : ''}</span>
+                                </label>}
+                                <label className="flex items-start gap-2">
+                                    <input type="checkbox" className="mt-1" data-testid="plugin-confirm" disabled={!!busy || !!block}
+                                        checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+                                    <span>I reviewed this search for <strong>{workspaceLabel || 'the selected connection'}</strong>
+                                        {settings ? ' using current settings' : validWindow ? ' over the last ' + amount + (unit === 'd' ? ' day' : ' hour') + (amount === '1' ? '' : 's') : ''}
+                                        {includeAI ? ' with AI review' : ''}.</span>
+                                </label>
+                                {!capacity && <p role="alert">History full for this investigation. Copy the handoff before clearing cases.</p>}
+                                <button type="button" data-testid="plugin-run-validation" onClick={() => validate()}
+                                    disabled={!!busy || !!block || !confirmed || badCadence || !capacity}
+                                    className={buttonClass(true, !!busy || !!block || !confirmed || badCadence || !capacity)}>
+                                    {busy === 'validate' ? 'Running check…' : 'Run live check'}
+                                </button>
+                            </div>}
+                        </>}
+                        {error('validate')}
+                    </section>}
+                    {sheet && !validation && <section className={section}>{reviewPanel}</section>}
+                    {summary && <section tabIndex={-1} ref={resultPanel} data-testid="plugin-validation-result" aria-labelledby="plugin-result" className={section + ' space-y-4'}>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h3 id="plugin-result" className={title}>{validation.pack.title}</h3>
+                            {status(summary.status)}
+                            <span>{summary.complete === true ? 'Complete response' : 'Completeness unverified'}</span>
+                        </div>
+                        <p role="status" data-testid="plugin-validation-headline" className={'font-semibold ' + headingClass}>{summary.headline}</p>
+                        <p>{validation.scope.scope_label} · Checked {utc(validation.checked_at)}</p>
+                        {verifiedReceipt ? <p data-testid="plugin-validation-receipt">
+                            <strong className={headingClass}>Verified Companion receipt</strong> · {receipt.kind === 'settings'
+                                ? <>{proof.pages.toLocaleString()} {proof.pages === 1 ? 'page' : 'pages'} · Stable total of {proof.total.toLocaleString()} {proof.total === 1 ? 'entry' : 'entries'}</>
+                                : <>Splunk job DONE · One final aggregate row</>}
+                        </p> : summary.complete !== true && <p data-testid="plugin-validation-fallback">
+                            Standard MCP response · No verified Companion receipt. Coverage remains unverified.
+                        </p>}
+                        {Number.isFinite(summary.observed_at_epoch) && <p>Splunk observation · {utc(summary.observed_at_epoch)}</p>}
+                        {range?.kind === 'settings' ? <p>Current settings snapshot</p> : <div className={card} data-testid="plugin-bounds">
+                            <h4 className={'font-medium ' + headingClass}>{range?.verified ? 'Time range verified' : 'Time range unverified'}</h4>
+                            <p>Requested · {utc(range?.earliest_epoch)} to {utc(range?.latest_epoch)}</p>
+                            <p>Returned · {utc(range?.returned_earliest_epoch)} to {utc(range?.returned_latest_epoch)}</p>
+                            {Number.isFinite(summary.newest_event_epoch) && <p>Newest event · {pluginTime(summary.newest_event_epoch)}</p>}
+                            <p>Expected cadence · {summary.cadence_minutes ? summary.cadence_minutes.toLocaleString() + ' min' : 'Not set'}</p>
+                            {Number.isFinite(summary.age_seconds) && <p>Measured age at window end · {summary.age_seconds.toFixed(3)} seconds</p>}
+                            {range.replayed && <strong>Rechecked the original event window</strong>}
+                        </div>}
+                        {list(summary.findings, 'Findings')}
+                        {list(summary.limitations, 'What remains unverified')}
+                        {summary.next_check && <p><strong>Next check</strong> · {summary.next_check}</p>}
+                        <details>
+                            <summary className="cursor-pointer font-medium">Inspect the search and aggregate evidence</summary>
+                            <div className="mt-3 space-y-2">
+                                {verifiedReceipt && <p>Companion request ID · <code className="break-all">{receipt.request_id}</code></p>}
+                                <p className="break-all">Plugin {validation.plugin.version} · SHA-256 {validation.plugin.sha256}</p>
+                                <pre className={code}>{validation.query}</pre>
+                                <p>Aggregate rows returned · {summary.row_count ?? 'Unknown'}</p>
+                                {summary.sample_rows?.length > 0 && <pre className={code}>{JSON.stringify(summary.sample_rows, null, 2)}</pre>}
+                            </div>
+                        </details>
+                        {reviewPanel}
+                        {validation.advisory?.status && validation.advisory.status !== 'disabled' && (
+                            <aside className={card} data-testid="plugin-validation-advisory">
+                                <h4 className={title}>AI review · Interpretation only</h4>
+                                {renderIncognitoNote(validation.incognito, { testId: 'plugin-incognito-note' })}
+                                {validation.advisory.message && <p>{validation.advisory.message}</p>}
+                                {ai?.message && <p>{ai.message}</p>}
+                                {ai?.summary && <p>{ai.summary}</p>}
+                                {ai?.environment_relevance && <p>{ai.environment_relevance}</p>}
+                                {list(ai?.evidence_gaps, 'Evidence gaps')}
+                                {list(ai?.confidence_notes, 'Confidence notes')}
+                                {list(ai?.recommended_adjustments, 'Suggested adjustments')}
+                                {list(ai?.suggested_follow_ups, 'Suggested follow-ups')}
+                                {snapshot && <div data-testid="plugin-validation-grounding">
+                                    <h5 className="font-medium">Saved evidence used for review</h5>
+                                    {snapshot.has_data && snapshot.area
+                                        ? <p>Run {formatRun(snapshot.timestamp)} · {snapshot.area.title} · {status(snapshot.area.status)}</p>
+                                        : <p>No saved evidence for this check.</p>}
+                                </div>}
+                                {context && <details data-testid="plugin-validation-context">
+                                    <summary className="cursor-pointer font-medium">Related Knowledge Base context</summary>
+                                    {context.message && <p>{context.message}</p>}
+                                    {context.operator_brief && <p>{context.operator_brief}</p>}
+                                    {list(context.recommended_uses, 'Suggested uses')}
+                                    {list(context.coverage_gaps, 'Coverage gaps')}
+                                    {context.reusable_spl_queries?.slice(0, 3).map((item, i) =>
+                                        <div key={i} className="mt-3 space-y-1">
+                                            <p>{item.title} · {item.validation_status || 'Unverified'} · {item.environment_fit_status || 'Fit unknown'}</p>
+                                            {item.why_reuse && <p>{item.why_reuse}</p>}
+                                            <pre className={code}>{item.query}</pre>
+                                        </div>
+                                    )}
+                                </details>}
+                            </aside>
+                        )}
+                    </section>}
+                </div>
+            );
+        }
+
         function WorkspaceApp() {
             const [connectionInfo, setConnectionInfo] = useState(null);
             const [accessEnded, setAccessEnded] = useState(false);
@@ -4380,21 +5295,6 @@
             const [environmentChangesShown, setEnvironmentChangesShown] = useState(12);
             const [environmentSettingsDraft, setEnvironmentSettingsDraft] = useState(null);
             const [environmentSettingsState, setEnvironmentSettingsState] = useState({ saving: false, clearing: false, error: '', notice: '' });
-            const [m2614Profile, setM2614Profile] = useState({ has_data: false, message: 'Loading M-26-14 readiness...' });
-            const [m2614Compare, setM2614Compare] = useState({ has_data: false, message: 'Choose two runs, then select Compare.' });
-            const [m2614ValidationCatalog, setM2614ValidationCatalog] = useState({
-                status: 'idle',
-                capability: null,
-                packs: [],
-                error: ''
-            });
-            const [m2614ValidationSelection, setM2614ValidationSelection] = useState({
-                packId: '',
-                earliest: '-30d',
-                latest: 'now'
-            });
-            const [m2614ValidationState, setM2614ValidationState] = useState({ status: 'idle', error: '' });
-            const [m2614ValidationResult, setM2614ValidationResult] = useState(null);
             const [runbookPayload, setRunbookPayload] = useState(null);
             const [selectedReport, setSelectedReport] = useState(null);
             const [reportContent, setReportContent] = useState(null);
@@ -4756,7 +5656,6 @@
             const libraryOnly = fourActive && workspaceTab === 'reports4';
             const isMissionTab = workspaceTab === 'mission';
             const isIntelligenceTab = workspaceTab === 'intelligence';
-            const isM2614Tab = workspaceTab === 'm26-14';
             const isArtifactsTab = workspaceTab === 'artifacts' || libraryOnly;
             const isCapabilitiesTab = workspaceTab === 'capabilities';
             const isChatTab = isChatFullscreen && workspaceTab === 'chat';
@@ -4826,17 +5725,25 @@
             };
             const capabilityList = Object.values(capabilitiesData?.capabilities || {});
             const genericCapabilityList = capabilityList.filter((capability) => capability.name !== 'rag_chromadb');
+            // Namespace plugin navigation separately from the host's own routes.
+            const pluginIsActive = (capability) => capabilitiesData.status === 'success'
+                && capability.install_method === 'plugin' && capability.installed && capability.enabled
+                && capability.plugin_verified === true && !!capability.workspace?.id;
+            const activePlugin = capabilityList.find(capability => pluginIsActive(capability)
+                && workspaceTab === 'plugin:' + capability.workspace.id);
             const capabilityCountSummary = (() => {
                 const onCount = capabilityList.filter((capability) => capability.installed && capability.enabled && !capability.restart_required).length;
                 const offCount = capabilityList.filter((capability) => capability.installed && !capability.enabled && !capability.restart_required).length;
                 const restartCount = capabilityList.filter((capability) => capability.installed && capability.restart_required).length;
                 const notInstalledCount = capabilityList.filter((capability) => capability.runtime_available && !capability.installed).length;
-                const plannedCount = capabilityList.filter((capability) => !capability.runtime_available).length;
+                const plannedCount = capabilityList.filter((capability) => !capability.runtime_available && capability.install_method !== 'plugin').length;
+                const missingCount = capabilityList.filter(capability => capability.install_method === 'plugin' && !capability.installed && !capability.package_available).length;
                 const parts = [
                     `${onCount} on`,
                     offCount > 0 ? `${offCount} off` : null,
                     restartCount > 0 ? `${restartCount} waiting for a restart` : null,
                     notInstalledCount > 0 ? `${notInstalledCount} not installed` : null,
+                    missingCount > 0 ? `${missingCount} unavailable` : null,
                     plannedCount > 0 ? `${plannedCount} planned` : null,
                 ].filter(Boolean);
                 return `${countLabel(capabilityList.length, 'capability', 'capabilities')}: ${parts.join(', ')}.`;
@@ -4878,43 +5785,9 @@
             const ragDisplayedAssetCount = ragAssetWorkspace.summary?.asset_count ?? ragKnowledgeAssetSummary?.asset_count ?? 0;
             const ragDisplayedAssetDir = ragAssetWorkspace.summary?.asset_dir || ragKnowledgeAssetSummary?.asset_dir || 'output/rag/assets';
             const ragSplLibraryAssetCount = ragDisplayedAssets.filter((asset) => String(asset?.asset_type || '').toLowerCase() === SPL_LIBRARY_ASSET_TYPE).length;
-            const m2614AdvisorCapability = capabilitiesData?.capabilities?.m26_14_advisor || null;
-            const showM2614WorkspaceTab = !!(m2614AdvisorCapability?.installed && m2614AdvisorCapability?.enabled);
-            const m2614PriorityObjectives = Object.values(m2614Profile?.priority_objectives || {}).filter((item) => item && typeof item === 'object');
-            const m2614MaturityElements = Array.isArray(m2614Profile?.maturity_elements)
-                ? m2614Profile.maturity_elements.filter((item) => item && typeof item === 'object')
-                : [];
-            const m2614ValidationPacks = Array.isArray(m2614ValidationCatalog?.packs) && m2614ValidationCatalog.packs.length > 0
-                ? m2614ValidationCatalog.packs
-                : (Array.isArray(m2614Profile?.validation_packs) ? m2614Profile.validation_packs : []);
-            const selectedM2614ValidationPack = m2614ValidationPacks.find((pack) => pack?.id === m2614ValidationSelection.packId) || m2614ValidationPacks[0] || null;
-            const m2614RecommendedPackIds = Array.isArray(m2614Profile?.live_validation?.recommended_pack_ids)
-                ? m2614Profile.live_validation.recommended_pack_ids
-                : [];
-            const m2614RecommendedPacks = m2614ValidationPacks.filter((pack) => m2614RecommendedPackIds.includes(pack?.id));
             const [reviewIndex, setReviewIndex] = useState('');
             useEffect(() => { if (workspaceTab !== 'index-freshness') setReviewIndex(''); }, [workspaceTab]);
             const canRunLiveModules = !authAccountsEnabled || ['admin', 'analyst'].includes(String(currentAuthUser?.role || '').trim().toLowerCase());
-            const canRunM2614Validation = canRunLiveModules;
-            const m2614ValidationSummary = m2614ValidationResult?.result?.summary && typeof m2614ValidationResult.result.summary === 'object'
-                ? m2614ValidationResult.result.summary
-                : null;
-            const m2614ValidationRows = Array.isArray(m2614ValidationResult?.result?.rows) ? m2614ValidationResult.result.rows : [];
-            const m2614ValidationAdvisory = m2614ValidationResult?.advisory && typeof m2614ValidationResult.advisory === 'object'
-                ? m2614ValidationResult.advisory
-                : null;
-            const m2614ValidationProfileSnapshot = m2614ValidationAdvisory?.profile_snapshot && typeof m2614ValidationAdvisory.profile_snapshot === 'object'
-                ? m2614ValidationAdvisory.profile_snapshot
-                : null;
-            const m2614ValidationRagContext = m2614ValidationAdvisory?.rag_context && typeof m2614ValidationAdvisory.rag_context === 'object'
-                ? m2614ValidationAdvisory.rag_context
-                : null;
-            const m2614ValidationReusableQueries = Array.isArray(m2614ValidationRagContext?.reusable_spl_queries)
-                ? m2614ValidationRagContext.reusable_spl_queries.filter((candidate) => typeof candidate?.query === 'string' && candidate.query.trim()).slice(0, 3)
-                : [];
-            const m2614ValidationLlmAnalysis = m2614ValidationAdvisory?.llm_analysis && typeof m2614ValidationAdvisory.llm_analysis === 'object'
-                ? m2614ValidationAdvisory.llm_analysis
-                : null;
             const ragLibraryStatusCounts = ragAssetWorkspace.summary?.library_status_counts && typeof ragAssetWorkspace.summary.library_status_counts === 'object'
                 ? ragAssetWorkspace.summary.library_status_counts
                 : (ragKnowledgeAssetSummary?.library_status_counts && typeof ragKnowledgeAssetSummary.library_status_counts === 'object'
@@ -6560,9 +7433,6 @@
                 if (isIntelligenceTab) {
                     loadV2Intelligence();
                 }
-                if (isM2614Tab) {
-                    refreshM2614Workspace();
-                }
                 if (isArtifactsTab) {
                     loadDiscoveryStatus();
                     loadReports();
@@ -6628,24 +7498,10 @@
                 if (workspaceTab === 'index-freshness' && capabilitiesData.status === 'success' && (
                     !capabilitiesData.capabilities.index_freshness?.enabled || !canRunLiveModules
                 )) setWorkspaceTab('mission');
-                if (!showM2614WorkspaceTab && workspaceTab === 'm26-14') {
-                    setWorkspaceTab('mission');
+                if (workspaceTab.startsWith('plugin:') && !activePlugin && ['success', 'error'].includes(capabilitiesData.status)) {
+                    setWorkspaceTab(fourActive ? 'modules4' : 'mission');
                 }
-            }, [showM2614WorkspaceTab, workspaceTab, capabilitiesData, canRunLiveModules]);
-
-            useEffect(() => {
-                if (m2614ValidationPacks.length === 0) {
-                    return;
-                }
-
-                const hasSelectedPack = m2614ValidationPacks.some((pack) => pack?.id === m2614ValidationSelection.packId);
-                if (!hasSelectedPack) {
-                    setM2614ValidationSelection((prev) => ({
-                        ...prev,
-                        packId: m2614ValidationPacks[0]?.id || ''
-                    }));
-                }
-            }, [m2614ValidationPacks, m2614ValidationSelection.packId]);
+            }, [activePlugin, workspaceTab, capabilitiesData, canRunLiveModules, fourActive]);
 
             useEffect(() => {
                 if (!isCapabilitiesTab) {
@@ -7103,26 +7959,22 @@
                 refreshArtifactsWorkspace();
             };
 
-            const openM2614Workspace = () => {
-                setWorkspaceTab('m26-14');
-                refreshM2614Workspace();
-            };
-
             const openFindingsWorkspace = () => {
                 setWorkspaceTab('intelligence');
                 refreshIntelligenceWorkspace();
             };
 
-            // A capability lists its tab in its "workspace" metadata; this map says which page renders it.
+            // Built-in tools use dedicated views. Verified plugins share one host-rendered workspace.
             const MODULE_WORKSPACE_OPENERS = {
-                'm26-14': openM2614Workspace,
                 'index-freshness': canRunLiveModules ? () => setWorkspaceTab('index-freshness') : null,
             };
             const moduleWorkspaceTabs = Object.values(capabilitiesData?.capabilities || {})
                 .filter((capability) => capability?.installed && capability?.enabled && capability?.workspace?.id)
                 .map((capability) => {
                     const workspaceId = String(capability.workspace.id);
-                    const open = MODULE_WORKSPACE_OPENERS[workspaceId];
+                    const plugin = capability.install_method === 'plugin';
+                    if (plugin && !pluginIsActive(capability)) return null;
+                    const open = plugin ? () => setWorkspaceTab('plugin:' + workspaceId) : MODULE_WORKSPACE_OPENERS[workspaceId];
                     if (!open) {
                         return null;
                     }
@@ -7130,7 +7982,7 @@
                         id: workspaceId,
                         label: String(capability.workspace.label || capability.title || workspaceId),
                         description: String(capability.workspace.description || ''),
-                        isActive: workspaceTab === workspaceId,
+                        isActive: plugin ? activePlugin === capability : workspaceTab === workspaceId,
                         open,
                     };
                 })
@@ -7602,23 +8454,6 @@
                 }
             };
 
-            const getM2614StatusClasses = (status) => {
-                switch (String(status || '').toLowerCase()) {
-                    case 'ready':
-                    case 'observed':
-                        return isDarkTheme ? 'bg-emerald-900 text-emerald-100 border border-emerald-700' : 'bg-emerald-100 text-emerald-800 border border-emerald-300';
-                    case 'partial':
-                    case 'warn':
-                    case 'degraded':
-                        return isDarkTheme ? 'bg-amber-900 text-amber-100 border border-amber-700' : 'bg-amber-100 text-amber-900 border border-amber-300';
-                    case 'gap':
-                        return isDarkTheme ? 'bg-rose-900 text-rose-100 border border-rose-700' : 'bg-rose-100 text-rose-900 border border-rose-300';
-                    case 'unknown':
-                    default:
-                        return isDarkTheme ? 'bg-slate-800 text-slate-100 border border-slate-600' : 'bg-slate-100 text-slate-800 border border-slate-300';
-                }
-            };
-
             const formatTokenLabel = (value) => {
                 const cleaned = String(value || '').trim();
                 if (!cleaned) {
@@ -7653,15 +8488,6 @@
                 }
             };
 
-            const formatM2614StatusLabel = (status) => {
-                switch (String(status || '').toLowerCase()) {
-                    case 'very_low':
-                        return 'Very low';
-                    default:
-                        return formatTokenLabel(status) || 'Unknown';
-                }
-            };
-
             const formatCapabilityCategoryLabel = (category) => {
                 switch (String(category || '').toLowerCase()) {
                     case 'rag':
@@ -7681,6 +8507,8 @@
                         return 'Built In';
                     case 'pip':
                         return 'Optional Download';
+                    case 'plugin':
+                        return 'Removable plugin';
                     default:
                         return formatTokenLabel(method) || 'Unknown';
                 }
@@ -7846,6 +8674,9 @@
                     case 'disable':
                         return `${title} is off.`;
                     case 'uninstall':
+                        if (capabilitiesData.capabilities[name]?.install_method === 'plugin') {
+                            return `Removed the installed package for ${title}. Its settings are saved for reinstallation.`;
+                        }
                         return `${title} was removed. Its settings are kept if you install it again.`;
                     case 'config':
                         return `Saved settings for ${title}.`;
@@ -8751,109 +9582,6 @@
                 setTimeout(() => chatInputRef.current?.focus(), 0);
             };
 
-            const loadM2614Profile = async (timestamp = compareSelection.current || 'latest') => {
-                try {
-                    const params = new URLSearchParams();
-                    if (timestamp) params.set('timestamp', timestamp);
-                    const response = await fetch(`/api/discovery/m26-14/profile?${params.toString()}`);
-                    const result = await response.json();
-                    if (!response.ok) {
-                        throw new Error(result?.detail || result?.message || `HTTP ${response.status}`);
-                    }
-                    setM2614Profile(result);
-                    return result;
-                } catch (error) {
-                    console.error('Failed to load M-26-14 profile:', error);
-                    const fallbackResult = { has_data: false, message: error.message || 'Failed to load M-26-14 profile.' };
-                    setM2614Profile(fallbackResult);
-                    return fallbackResult;
-                }
-            };
-
-            const loadM2614Compare = async (current = compareSelection.current || 'latest', baseline = compareSelection.baseline || 'previous') => {
-                try {
-                    const params = new URLSearchParams();
-                    if (current) params.set('current', current);
-                    if (baseline) params.set('baseline', baseline);
-                    const response = await fetch(`/api/discovery/m26-14/compare?${params.toString()}`);
-                    const result = await response.json();
-                    if (!response.ok) {
-                        throw new Error(result?.detail || result?.message || `HTTP ${response.status}`);
-                    }
-                    setM2614Compare(result);
-                    return result;
-                } catch (error) {
-                    console.error('Failed to load M-26-14 compare:', error);
-                    const fallbackResult = { has_data: false, message: error.message || 'Failed to load M-26-14 compare.' };
-                    setM2614Compare(fallbackResult);
-                    return fallbackResult;
-                }
-            };
-
-            const loadM2614ValidationPacks = async () => {
-                try {
-                    const response = await fetch('/api/discovery/m26-14/validation-packs');
-                    const result = await response.json();
-                    if (!response.ok) {
-                        throw new Error(result?.detail || result?.message || `HTTP ${response.status}`);
-                    }
-                    setM2614ValidationCatalog({
-                        status: 'success',
-                        capability: result?.capability || null,
-                        packs: Array.isArray(result?.packs) ? result.packs : [],
-                        error: ''
-                    });
-                    return result;
-                } catch (error) {
-                    console.error('Failed to load M-26-14 validation packs:', error);
-                    setM2614ValidationCatalog({
-                        status: 'error',
-                        capability: null,
-                        packs: [],
-                        error: error.message || 'Failed to load M-26-14 validation packs.'
-                    });
-                    return { status: 'error', packs: [], message: error.message || 'Failed to load M-26-14 validation packs.' };
-                }
-            };
-
-            const refreshM2614Workspace = (options = {}) => {
-                const current = options.current || compareSelection.current || 'latest';
-                const baseline = options.baseline || compareSelection.baseline || 'previous';
-                loadM2614Profile(current);
-                loadM2614Compare(current, baseline);
-                loadM2614ValidationPacks();
-            };
-
-            const runM2614Validation = async () => {
-                if (!selectedM2614ValidationPack?.id) {
-                    setM2614ValidationState({ status: 'error', error: 'Choose a check before you run it.' });
-                    return;
-                }
-
-                setM2614ValidationState({ status: 'loading', error: '' });
-                try {
-                    const response = await fetch('/api/discovery/m26-14/validate', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            pack_id: selectedM2614ValidationPack.id,
-                            timestamp: compareSelection.current || 'latest',
-                            earliest: m2614ValidationSelection.earliest,
-                            latest: m2614ValidationSelection.latest,
-                        }),
-                    });
-                    const result = await response.json();
-                    if (!response.ok) {
-                        throw new Error(result?.detail || result?.message || `HTTP ${response.status}`);
-                    }
-                    setM2614ValidationResult(result);
-                    setM2614ValidationState({ status: 'success', error: '' });
-                } catch (error) {
-                    console.error('Failed to run M-26-14 validation:', error);
-                    setM2614ValidationState({ status: 'error', error: error.message || 'The check could not run.' });
-                }
-            };
-
             const loadRunbookPayload = async (timestamp = 'latest', persona = workflowTab, voice = operatorVoice) => {
                 try {
                     const params = new URLSearchParams();
@@ -8891,10 +9619,6 @@
 
             const refreshCompareSelection = () => {
                 loadDiscoveryCompare(compareSelection.current, compareSelection.baseline);
-            };
-
-            const refreshM2614CompareSelection = () => {
-                refreshM2614Workspace({ current: compareSelection.current, baseline: compareSelection.baseline });
             };
 
             const refreshRunbook = () => {
@@ -10802,6 +11526,10 @@
             };
 
             const getCapabilityLifecycleState = (capability) => {
+                if (capability?.install_method === 'plugin') {
+                    if (capability.installed && !capability.plugin_verified) return 'invalid_package';
+                    if (!capability.installed && !capability.package_available) return 'package_unavailable';
+                }
                 if (!capability?.runtime_available) return 'planned';
                 if (!capability.installed) return 'not_installed';
                 if (capability.restart_required) return 'restart_required';
@@ -10810,6 +11538,8 @@
 
             const CAPABILITY_LIFECYCLE_ACTIONS = {
                 planned: [],
+                invalid_package: [{ action: 'uninstall' }],
+                package_unavailable: [],
                 not_installed: [{ action: 'install', primary: true }],
                 restart_required: [{ action: 'uninstall' }],
                 off: [{ action: 'enable', primary: true }, { action: 'uninstall' }],
@@ -10835,9 +11565,12 @@
                 const isBusy = !!actionInProgress;
                 const lifecycle = getCapabilityLifecycleState(capability);
                 const actions = CAPABILITY_LIFECYCLE_ACTIONS[lifecycle] || [];
+                const plugin = capability.install_method === 'plugin';
+                const mayManage = isCapabilityAdmin && (!plugin || authStatus?.auth_enabled === false || headerAuthVisible);
                 const actionHints = {
                     disable: `Turn off ${title}. You can turn it back on at any time.`,
-                    uninstall: `Turn off ${title} and mark it not installed. Its settings and data are kept.`,
+                    uninstall: plugin ? `Delete the installed ${title} package and keep its settings.`
+                        : `Turn off ${title} and mark it not installed. Its settings and data are kept.`,
                     test: `Check that ${title} is working.`,
                 };
 
@@ -10849,10 +11582,10 @@
                         {lifecycle === 'restart_required' && (
                             <span className={`text-xs ${mutedTextClass}`}>Restart Splunk Discovery Tool to finish installing.</span>
                         )}
-                        {!isCapabilityAdmin && lifecycle !== 'planned' && (
+                        {!mayManage && lifecycle !== 'planned' && (
                             <span className={`text-xs ${mutedTextClass}`} data-testid={`capability-admin-only-${name}`}>Only an administrator can install, turn on, or change capabilities.</span>
                         )}
-                        {isCapabilityAdmin && actions.map(({ action, primary }) => {
+                        {mayManage && actions.map(({ action, primary }) => {
                             const labels = CAPABILITY_ACTION_LABELS[action];
                             const busyLabel = action === 'install' && name === 'rag_chromadb'
                                 ? `Installing... ${formatCapabilityActionElapsed(ragInstallElapsedSeconds)}`
@@ -10872,7 +11605,7 @@
                                 </button>
                             );
                         })}
-                        {isCapabilityAdmin && extraButtons}
+                        {mayManage && extraButtons}
                     </div>
                 );
             };
@@ -10910,6 +11643,9 @@
             const renderCapabilityHealth = capability => {
                 let status = capability.health_status || 'unknown';
                 let label = formatCapabilityStatusLabel(status);
+                if (capability.install_method === 'plugin' && status === 'unavailable') {
+                    label = capability.installed ? 'Package failed verification' : 'Package unavailable';
+                }
                 if (capability.name === 'splunk_dashboards' && dashboardsCapabilityOn) {
                     const view = dashboardStatus.data;
                     const checking = ['loading', 'idle'].includes(dashboardStatus.status) || view?.support?.state === 'checking';
@@ -11478,533 +12214,6 @@
                             </div>
                         )}
                     </section>
-                );
-            };
-
-            const M2614_OBJECTIVE_NAMES = {
-                CEM: 'Continuous Event Monitoring (CEM)',
-                THIRF: 'Threat Hunting, Investigation, Response, and Forensics (THIRF)',
-            };
-            const formatM2614ObjectiveName = (value) => {
-                const raw = String(value || '').trim();
-                return M2614_OBJECTIVE_NAMES[raw.toUpperCase()] || raw || 'Objective';
-            };
-            const formatM2614Delta = (value) => {
-                if (value == null || value === '') return 'Unknown';
-                const numeric = Number(value);
-                if (!Number.isFinite(numeric)) return String(value);
-                return numeric > 0 ? `+${numeric}` : String(numeric);
-            };
-            const formatM2614Level = (value) => (value == null ? 'Unknown' : `Level ${value}`);
-
-            const renderM2614WorkspaceView = () => {
-                const m2614IconClass = isDarkTheme ? 'text-indigo-300' : 'text-indigo-600';
-                const m2614SectionClass = `rounded-lg shadow-sm p-6 border ${panelClass}`;
-                const m2614CardClass = `rounded-lg border p-4 ${panelMutedClass}`;
-                const m2614PillClass = `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${isDarkTheme ? 'bg-gray-800 text-gray-200 border-gray-600' : 'bg-white text-gray-700 border-gray-300'}`;
-                const m2614InputClass = `w-full rounded-md border px-3 py-2 text-sm ${isDarkTheme ? 'border-gray-600 bg-gray-900 text-gray-100' : 'border-gray-300 bg-white text-gray-900'}`;
-                const m2614LabelClass = `block text-sm font-medium mb-1 ${headingClass}`;
-                const m2614CodeClass = `overflow-x-auto rounded-md border p-3 text-xs font-mono whitespace-pre-wrap ${isDarkTheme ? 'bg-gray-950 border-gray-700 text-gray-100' : 'bg-gray-50 border-gray-200 text-gray-900'}`;
-                const m2614BulletClass = `mt-1.5 h-1.5 w-1.5 flex-shrink-0 rounded-full ${isDarkTheme ? 'bg-gray-400' : 'bg-gray-500'}`;
-                const m2614NoticeClass = `rounded-md border px-3 py-2 text-sm ${isDarkTheme ? 'border-red-800 bg-red-950 text-red-100' : 'border-red-200 bg-red-50 text-red-800'}`;
-                const canStartM2614Validation = !!selectedM2614ValidationPack && canRunM2614Validation && m2614ValidationState.status !== 'loading';
-                const renderSectionHeader = (icon, title, description, id) => (
-                    <div className="mb-4">
-                        <h3 id={id} className={`flex items-center gap-2 text-base font-semibold ${headingClass}`}>
-                            <i className={`fas ${icon} text-sm ${m2614IconClass}`} aria-hidden="true"></i>
-                            {title}
-                        </h3>
-                        {description && <p className={`mt-1 text-sm ${subtextClass}`}>{description}</p>}
-                    </div>
-                );
-                const renderLabeledLine = (label, value, toneClass = subtextClass) => (
-                    value ? (
-                        <div className={`text-sm ${toneClass}`}>
-                            <dt className="inline font-semibold">{label}</dt>{' '}
-                            <dd className="inline">{value}</dd>
-                        </div>
-                    ) : null
-                );
-                const renderBulletList = (items, keyPrefix) => (
-                    <ul className={`space-y-1.5 text-sm ${subtextClass}`}>
-                        {items.map((item, itemIdx) => (
-                            <li key={`${keyPrefix}-${itemIdx}`} className="flex items-start gap-2">
-                                <span aria-hidden="true" className={m2614BulletClass}></span>
-                                <span>{item}</span>
-                            </li>
-                        ))}
-                    </ul>
-                );
-                const firstItem = (value) => (Array.isArray(value) && value.length > 0 ? value[0] : '');
-                const sourceSummary = m2614Profile?.source_summary || {};
-
-                return (
-                    <>
-                        <section aria-labelledby="m2614-page-title" className={m2614SectionClass}>
-                            <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                                <div className="max-w-3xl">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <h2 id="m2614-page-title" className={`text-lg font-semibold ${headingClass}`}>M-26-14 Readiness</h2>
-                                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getCapabilityStatusClasses(m2614AdvisorCapability?.health_status || 'unknown')}`}>
-                                            {formatCapabilityStatusLabel(m2614AdvisorCapability?.health_status || 'unknown')}
-                                        </span>
-                                        {headerAuthVisible && (
-                                            <span className={m2614PillClass}>{headerAuthRoleLabel}</span>
-                                        )}
-                                    </div>
-                                    <p className={`mt-2 text-sm leading-6 ${subtextClass}`}>
-                                        Estimates how ready this Splunk environment is for the logging requirements in OMB memo M-26-14. It uses your discovery results, shows where the evidence is thin, and runs read-only searches to check monitoring, investigation, retention, and log management.
-                                    </p>
-                                    <p className={`mt-2 text-sm ${mutedTextClass}`}>
-                                        <span className="font-semibold">Advisory only.</span> These are estimates to guide your review, not a compliance decision.{' '}
-                                        {canRunM2614Validation
-                                            ? 'You can run live checks while the Splunk MCP server is connected.'
-                                            : 'You can review results. Only analysts and admins can run live checks.'}
-                                    </p>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                    {renderWorkspaceRefreshButton(() => refreshM2614Workspace(), 'Refresh M-26-14 readiness')}
-                                    <button
-                                        type="button"
-                                        onClick={openCapabilitiesOverview}
-                                        className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${secondaryButtonClass}`}
-                                    >
-                                        <i className="fas fa-sliders-h" aria-hidden="true"></i>
-                                        Capability Settings
-                                    </button>
-                                </div>
-                            </div>
-
-                            {!m2614Profile || !m2614Profile.has_data ? (
-                                <div className={`mt-6 rounded-lg border px-4 py-4 text-sm ${panelMutedClass} ${mutedTextClass}`}>
-                                    {m2614Profile?.message || 'No readiness estimate yet. Run discovery to create one.'}
-                                </div>
-                            ) : (
-                                <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                    <div className={m2614CardClass}>
-                                        <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>Readiness estimate</dt>
-                                        <dd className={`mt-2 text-2xl font-semibold ${headingClass}`}>{formatMissionMetricValue(m2614Profile?.readiness_estimate)}/100</dd>
-                                        <dd className={`mt-1 text-sm ${subtextClass}`}>From the run on {formatMissionSessionSelectionLabel(m2614Profile?.timestamp || compareSelection.current)}</dd>
-                                    </div>
-                                    <div className={m2614CardClass}>
-                                        <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>Confidence</dt>
-                                        <dd className={`mt-2 text-2xl font-semibold ${headingClass}`}>{formatM2614StatusLabel(m2614Profile?.confidence)}</dd>
-                                        <dd className={`mt-1 text-sm ${subtextClass}`}>How strongly the evidence supports this estimate. Live checks can raise it.</dd>
-                                    </div>
-                                    <div className={m2614CardClass}>
-                                        <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>Maturity floor</dt>
-                                        <dd className={`mt-2 text-2xl font-semibold ${headingClass}`}>{formatM2614Level(m2614Profile?.maturity_floor?.level)}</dd>
-                                        <dd className={`mt-1 text-sm ${subtextClass}`}>{m2614Profile?.maturity_floor?.explanation || 'The lowest maturity level the evidence supports. Not enough evidence yet.'}</dd>
-                                    </div>
-                                    <div className={m2614CardClass}>
-                                        <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>What discovery saw</dt>
-                                        <dd className={`mt-2 text-lg font-semibold ${headingClass}`}>
-                                            {countLabel(Number(sourceSummary.total_indexes) || 0, 'index', 'indexes')}, {countLabel(Number(sourceSummary.total_hosts) || 0, 'host')}
-                                        </dd>
-                                        <dd className={`mt-1 text-sm ${subtextClass}`}>
-                                            {countLabel(Number(sourceSummary.security_source_count) || 0, 'security source')}, {countLabel(Number(sourceSummary.compliance_source_count) || 0, 'compliance source')}
-                                        </dd>
-                                    </div>
-                                </dl>
-                            )}
-                        </section>
-
-                        {m2614Profile?.has_data && (
-                            <>
-                                <section aria-labelledby="m2614-objectives-title" className={m2614SectionClass}>
-                                    {renderSectionHeader('fa-bullseye', 'Priority Objectives', 'M-26-14 organizes logging around two objectives. Each status starts from discovery results and gets stronger as live checks confirm it.', 'm2614-objectives-title')}
-                                    {m2614PriorityObjectives.length > 0 ? (
-                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                            {m2614PriorityObjectives.map((objective) => (
-                                                <div key={objective.objective || objective.status} className={m2614CardClass}>
-                                                    <div className="flex items-start justify-between gap-3">
-                                                        <h4 className={`text-sm font-semibold ${headingClass}`}>{formatM2614ObjectiveName(objective.objective)}</h4>
-                                                        <span className={`inline-flex flex-shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getM2614StatusClasses(objective.status)}`}>
-                                                            {formatM2614StatusLabel(objective.status)}
-                                                        </span>
-                                                    </div>
-                                                    <p className={`mt-2 text-sm ${subtextClass}`}>{firstItem(objective.notes) || 'No notes for this objective yet.'}</p>
-                                                    {firstItem(objective.evidence) && (
-                                                        <dl className="mt-2">{renderLabeledLine('Evidence:', firstItem(objective.evidence), mutedTextClass)}</dl>
-                                                    )}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className={`rounded-lg border px-4 py-4 text-sm ${panelMutedClass} ${mutedTextClass}`}>
-                                            No objective status is available for this run.
-                                        </div>
-                                    )}
-                                </section>
-
-                                {sessionCatalog.length >= 2 && (
-                                    <section aria-labelledby="m2614-compare-title" className={m2614SectionClass}>
-                                        {renderSectionHeader('fa-code-compare', 'Compare Runs', 'See how readiness changed between two discovery runs.', 'm2614-compare-title')}
-                                        <div className="flex flex-wrap items-end gap-3 mb-4">
-                                            <div>
-                                                <label htmlFor="m2614-compare-current" className={m2614LabelClass}>Run</label>
-                                                <select
-                                                    id="m2614-compare-current"
-                                                    value={compareSelection.current}
-                                                    onChange={(e) => setCompareSelection((prev) => ({ ...prev, current: e.target.value }))}
-                                                    data-testid="m2614-compare-current-select"
-                                                    className={m2614InputClass}
-                                                >
-                                                    <option value="latest">Latest run</option>
-                                                    {sessionCatalog.map((session) => (
-                                                        <option key={`m2614-current-${session.timestamp}`} value={session.timestamp}>
-                                                            {formatMissionSessionSelectionLabel(session.timestamp)}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label htmlFor="m2614-compare-baseline" className={m2614LabelClass}>Compared with</label>
-                                                <select
-                                                    id="m2614-compare-baseline"
-                                                    value={compareSelection.baseline}
-                                                    onChange={(e) => setCompareSelection((prev) => ({ ...prev, baseline: e.target.value }))}
-                                                    data-testid="m2614-compare-baseline-select"
-                                                    className={m2614InputClass}
-                                                >
-                                                    <option value="previous">Previous run</option>
-                                                    {sessionCatalog.map((session) => (
-                                                        <option key={`m2614-baseline-${session.timestamp}`} value={session.timestamp}>
-                                                            {formatMissionSessionSelectionLabel(session.timestamp)}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={refreshM2614CompareSelection}
-                                                data-testid="m2614-compare-submit"
-                                                className={`inline-flex items-center rounded-md border px-3 py-2 text-sm font-medium transition-colors ${secondaryButtonClass}`}
-                                            >
-                                                Compare
-                                            </button>
-                                        </div>
-
-                                        {!m2614Compare || !m2614Compare.has_data ? (
-                                            <div className={`rounded-lg border px-4 py-4 text-sm ${panelMutedClass} ${mutedTextClass}`}>
-                                                {m2614Compare?.message || 'Run discovery at least twice to compare runs.'}
-                                            </div>
-                                        ) : (
-                                            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                                <div className={m2614CardClass}>
-                                                    <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>Readiness change</dt>
-                                                    <dd data-testid="m2614-compare-readiness-delta" className={`mt-1 text-lg font-semibold ${headingClass}`}>{formatM2614Delta(m2614Compare?.comparison?.readiness_delta ?? 0)}</dd>
-                                                </div>
-                                                <div className={m2614CardClass}>
-                                                    <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>Maturity floor change</dt>
-                                                    <dd className={`mt-1 text-lg font-semibold ${headingClass}`}>{formatM2614Delta(m2614Compare?.comparison?.maturity_floor_delta)}</dd>
-                                                </div>
-                                                <div className={m2614CardClass}>
-                                                    <dt className={`text-xs uppercase tracking-wide ${mutedTextClass}`}>Suggested checks</dt>
-                                                    <dd className={`mt-1 text-lg font-semibold ${headingClass}`}>{Array.isArray(m2614Compare?.comparison?.recommended_pack_ids) ? m2614Compare.comparison.recommended_pack_ids.length : 0}</dd>
-                                                </div>
-                                            </dl>
-                                        )}
-                                    </section>
-                                )}
-
-                                <section aria-labelledby="m2614-elements-title" className={m2614SectionClass}>
-                                    {renderSectionHeader('fa-layer-group', 'Maturity Elements', 'Each area shows what discovery found, what is missing, and what to do next.', 'm2614-elements-title')}
-                                    <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-                                        {m2614MaturityElements.map((element) => (
-                                            <div key={element.id || element.label} className={m2614CardClass}>
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <h4 className={`text-sm font-semibold ${headingClass}`}>{element.label || element.id || 'Element'}</h4>
-                                                    <span className={`inline-flex flex-shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getM2614StatusClasses(element.status)}`}>
-                                                        {formatM2614StatusLabel(element.status)}
-                                                    </span>
-                                                </div>
-                                                <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                    <span className={m2614PillClass}>Confidence: {formatM2614StatusLabel(element.confidence)}</span>
-                                                    <span className={m2614PillClass}>Maturity floor: {formatM2614Level(element.estimated_level_floor)}</span>
-                                                </div>
-                                                <dl className="mt-3 space-y-1.5">
-                                                    {renderLabeledLine('Found:', firstItem(element.evidence))}
-                                                    {renderLabeledLine('Missing:', firstItem(element.gaps))}
-                                                    {renderLabeledLine('Not yet known:', firstItem(element.unknowns), mutedTextClass)}
-                                                    {renderLabeledLine('Next step:', firstItem(element.remediation), mutedTextClass)}
-                                                </dl>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </section>
-
-                                <section aria-labelledby="m2614-checks-title" className={m2614SectionClass}>
-                                    {renderSectionHeader('fa-vial', 'Live Checks', 'Run a prepared, read-only Splunk search. You can review the exact search before it runs.', 'm2614-checks-title')}
-                                    {m2614ValidationCatalog.status === 'error' && (
-                                        <div role="alert" className={`mb-4 ${m2614NoticeClass}`}>{m2614ValidationCatalog.error}</div>
-                                    )}
-                                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                                        <div className="space-y-4">
-                                            <div>
-                                                <label htmlFor="m2614-validation-pack" className={m2614LabelClass}>Check</label>
-                                                <select
-                                                    id="m2614-validation-pack"
-                                                    value={m2614ValidationSelection.packId || selectedM2614ValidationPack?.id || ''}
-                                                    onChange={(e) => {
-                                                        const nextPackId = e.target.value;
-                                                        setM2614ValidationSelection((prev) => ({ ...prev, packId: nextPackId }));
-                                                        setM2614ValidationResult(null);
-                                                        setM2614ValidationState({ status: 'idle', error: '' });
-                                                    }}
-                                                    data-testid="m2614-validation-pack-select"
-                                                    className={m2614InputClass}
-                                                >
-                                                    {m2614ValidationPacks.map((pack) => (
-                                                        <option key={pack.id} value={pack.id}>{pack.title}</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            {m2614RecommendedPacks.length > 0 && (
-                                                <div>
-                                                    <div id="m2614-suggested-checks-label" className={`text-sm font-medium mb-2 ${headingClass}`}>Suggested checks</div>
-                                                    <div role="group" aria-labelledby="m2614-suggested-checks-label" className="flex flex-wrap gap-2">
-                                                        {m2614RecommendedPacks.map((pack) => {
-                                                            const isSelected = selectedM2614ValidationPack?.id === pack.id;
-                                                            return (
-                                                                <button
-                                                                    key={`m2614-recommended-${pack.id}`}
-                                                                    type="button"
-                                                                    aria-pressed={isSelected}
-                                                                    onClick={() => setM2614ValidationSelection((prev) => ({ ...prev, packId: pack.id }))}
-                                                                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${isSelected ? 'bg-indigo-600 text-white border-indigo-600' : secondaryButtonClass}`}
-                                                                >
-                                                                    {pack.title}
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            )}
-                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                                <div>
-                                                    <label htmlFor="m2614-validation-earliest" className={m2614LabelClass}>From</label>
-                                                    <input
-                                                        id="m2614-validation-earliest"
-                                                        type="text"
-                                                        aria-describedby="m2614-validation-time-hint"
-                                                        value={m2614ValidationSelection.earliest}
-                                                        onChange={(e) => setM2614ValidationSelection((prev) => ({ ...prev, earliest: e.target.value }))}
-                                                        className={m2614InputClass}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <label htmlFor="m2614-validation-latest" className={m2614LabelClass}>To</label>
-                                                    <input
-                                                        id="m2614-validation-latest"
-                                                        type="text"
-                                                        aria-describedby="m2614-validation-time-hint"
-                                                        value={m2614ValidationSelection.latest}
-                                                        onChange={(e) => setM2614ValidationSelection((prev) => ({ ...prev, latest: e.target.value }))}
-                                                        className={m2614InputClass}
-                                                    />
-                                                </div>
-                                            </div>
-                                            <p id="m2614-validation-time-hint" className={`text-xs ${mutedTextClass}`}>Use Splunk time values, such as -30d for 30 days ago or now.</p>
-                                            {!canRunM2614Validation && (
-                                                <div className={`rounded-md border px-3 py-2 text-sm ${isDarkTheme ? 'border-amber-700 bg-amber-950 text-amber-100' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
-                                                    Only analysts and admins can run live checks. Sign in with one of those roles to run this search.
-                                                </div>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={runM2614Validation}
-                                                disabled={!canStartM2614Validation}
-                                                data-testid="m2614-run-validation-button"
-                                                className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${canStartM2614Validation ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : (isDarkTheme ? 'bg-gray-700 text-gray-300 cursor-not-allowed' : 'bg-gray-200 text-gray-600 cursor-not-allowed')}`}
-                                            >
-                                                <i className={`fas ${m2614ValidationState.status === 'loading' ? 'fa-spinner fa-spin' : 'fa-play'}`} aria-hidden="true"></i>
-                                                {m2614ValidationState.status === 'loading' ? 'Running Check...' : 'Run Check'}
-                                            </button>
-                                        </div>
-
-                                        {selectedM2614ValidationPack && (
-                                            <div className={m2614CardClass}>
-                                                <div className="flex flex-wrap items-center gap-2 mb-2">
-                                                    {selectedM2614ValidationPack.control_area && (
-                                                        <span className={m2614PillClass}>{formatTokenLabel(selectedM2614ValidationPack.control_area)}</span>
-                                                    )}
-                                                    {selectedM2614ValidationPack.priority_objective && (
-                                                        <span className={m2614PillClass} title={formatM2614ObjectiveName(selectedM2614ValidationPack.priority_objective)}>
-                                                            {String(selectedM2614ValidationPack.priority_objective).toUpperCase()}
-                                                        </span>
-                                                    )}
-                                                    {selectedM2614ValidationPack.required_role && (
-                                                        <span className={m2614PillClass}>{formatTokenLabel(selectedM2614ValidationPack.required_role)} role</span>
-                                                    )}
-                                                </div>
-                                                <h4 className={`text-sm font-semibold ${headingClass}`}>{selectedM2614ValidationPack.title}</h4>
-                                                {selectedM2614ValidationPack.description && (
-                                                    <p className={`mt-1 text-sm leading-6 ${subtextClass}`}>{selectedM2614ValidationPack.description}</p>
-                                                )}
-                                                <details className="mt-3" open>
-                                                    <summary className={`cursor-pointer text-sm font-medium ${headingClass}`}>Search that will run</summary>
-                                                    <pre className={`mt-2 ${m2614CodeClass}`}>{selectedM2614ValidationPack.query}</pre>
-                                                </details>
-                                            </div>
-                                        )}
-                                    </div>
-                                </section>
-
-                                {(m2614ValidationState.status === 'error' || m2614ValidationResult) && (
-                                    <section data-testid="m2614-validation-result" aria-labelledby="m2614-result-title" className={m2614SectionClass}>
-                                        {renderSectionHeader('fa-clipboard-check', 'Check Result', '', 'm2614-result-title')}
-
-                                        {m2614ValidationState.status === 'error' ? (
-                                            <div role="alert" className={m2614NoticeClass}>{m2614ValidationState.error}</div>
-                                        ) : (
-                                            <div className="space-y-4">
-                                                <div>
-                                                    <div className="flex flex-wrap items-center gap-2 mb-2">
-                                                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getM2614StatusClasses(m2614ValidationSummary?.status || 'unknown')}`}>
-                                                            {formatM2614StatusLabel(m2614ValidationSummary?.status || 'unknown')}
-                                                        </span>
-                                                        <span className={m2614PillClass}>
-                                                            {countLabel(m2614ValidationSummary?.row_count || m2614ValidationRows.length, 'row')}
-                                                        </span>
-                                                    </div>
-                                                    <p data-testid="m2614-validation-summary-headline" className={`text-sm font-semibold ${headingClass}`}>{m2614ValidationSummary?.headline || 'The check finished.'}</p>
-                                                    {Array.isArray(m2614ValidationSummary?.findings) && m2614ValidationSummary.findings.length > 0 && (
-                                                        <div className="mt-3">{renderBulletList(m2614ValidationSummary.findings, 'm2614-finding')}</div>
-                                                    )}
-                                                    {Array.isArray(m2614ValidationSummary?.sample_rows) && m2614ValidationSummary.sample_rows.length > 0 && (
-                                                        <details className="mt-3">
-                                                            <summary className={`cursor-pointer text-sm font-medium ${headingClass}`}>Show sample rows</summary>
-                                                            <pre className={`mt-2 ${m2614CodeClass}`}>{JSON.stringify(m2614ValidationSummary.sample_rows, null, 2)}</pre>
-                                                        </details>
-                                                    )}
-                                                </div>
-
-                                                {m2614ValidationProfileSnapshot && (
-                                                    <div data-testid="m2614-validation-grounding-panel" className={m2614CardClass}>
-                                                        <h4 className={`text-sm font-semibold mb-2 ${headingClass}`}>What Discovery Found</h4>
-                                                        {m2614ValidationProfileSnapshot.has_data ? (
-                                                            <>
-                                                                <div className="flex flex-wrap gap-2 mb-2">
-                                                                    <span className={m2614PillClass}>Readiness {formatMissionMetricValue(m2614ValidationProfileSnapshot.readiness_estimate)}/100</span>
-                                                                    <span className={m2614PillClass}>Confidence: {formatM2614StatusLabel(m2614ValidationProfileSnapshot.confidence || 'unknown')}</span>
-                                                                    <span className={m2614PillClass}>Run: {formatMissionSessionSelectionLabel(m2614ValidationProfileSnapshot.timestamp || compareSelection.current)}</span>
-                                                                </div>
-                                                                <dl className="space-y-1.5">
-                                                                    {renderLabeledLine('Objective:', m2614ValidationProfileSnapshot.priority_objective?.objective ? formatM2614ObjectiveName(m2614ValidationProfileSnapshot.priority_objective.objective) : '')}
-                                                                    {renderLabeledLine('Current state:', firstItem(m2614ValidationProfileSnapshot.priority_objective?.notes))}
-                                                                    {renderLabeledLine('Gap to watch:', firstItem(m2614ValidationProfileSnapshot.maturity_element?.gaps))}
-                                                                    {renderLabeledLine('Suggested next step:', firstItem(m2614ValidationProfileSnapshot.maturity_element?.remediation), mutedTextClass)}
-                                                                </dl>
-                                                            </>
-                                                        ) : (
-                                                            <p className={`text-sm ${mutedTextClass}`}>
-                                                                {m2614ValidationProfileSnapshot.message || 'No discovery results are available for this check yet.'}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                )}
-
-                                                {m2614ValidationRagContext && (
-                                                    <div data-testid="m2614-validation-rag-panel" className={m2614CardClass}>
-                                                        <h4 className={`text-sm font-semibold mb-2 ${headingClass}`}>Related Context</h4>
-                                                        {m2614ValidationRagContext.operator_brief && (
-                                                            <p className={`text-sm ${subtextClass}`}>{m2614ValidationRagContext.operator_brief}</p>
-                                                        )}
-                                                        {Array.isArray(m2614ValidationRagContext.recommended_uses) && m2614ValidationRagContext.recommended_uses.length > 0 && (
-                                                            <div className="mt-3">{renderBulletList(m2614ValidationRagContext.recommended_uses.slice(0, 3), 'm2614-rag-use')}</div>
-                                                        )}
-                                                        {firstItem(m2614ValidationRagContext.coverage_gaps) && (
-                                                            <dl className="mt-3">{renderLabeledLine('Missing context:', firstItem(m2614ValidationRagContext.coverage_gaps), mutedTextClass)}</dl>
-                                                        )}
-                                                        {m2614ValidationReusableQueries.length > 0 && (
-                                                            <div className="mt-4 space-y-3">
-                                                                <h5 className={`text-xs font-semibold uppercase tracking-wider ${mutedTextClass}`}>Searches you can reuse</h5>
-                                                                {m2614ValidationReusableQueries.map((candidate, candidateIdx) => {
-                                                                    const query = String(candidate.query || '').trim();
-                                                                    const reuseTier = String(candidate.reuse_tier || '').trim().toLowerCase();
-                                                                    const fitStatus = String(candidate.environment_fit_status || '').trim().toLowerCase();
-                                                                    const validationStatus = String(candidate.validation_status || '').trim().toLowerCase();
-                                                                    const knownGood = Boolean(candidate.known_good) || validationStatus === 'known_good';
-
-                                                                    return (
-                                                                        <SplCardFrame dark={isDarkTheme} actions={renderSplResultActions} key={`m2614-validation-reuse-${candidateIdx}`} data-testid="m2614-validation-reusable-query-card" className={`rounded-lg border p-3 ${isDarkTheme ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}>
-                                                                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                                                                <div>
-                                                                                    <div className={`text-sm font-medium ${headingClass}`}>{candidate.title || 'Reusable search'}</div>
-                                                                                    {candidate.why_reuse && (
-                                                                                        <div className={`mt-1 text-sm ${subtextClass}`}>{candidate.why_reuse}</div>
-                                                                                    )}
-                                                                                </div>
-                                                                                {renderSplQueryActionButtons(query, {
-                                                                                    allowSave: false,
-                                                                                    originKind: 'm2614_validation_reuse',
-                                                                                    originLabel: candidate.title || selectedM2614ValidationPack?.title || 'M-26-14 reusable SPL candidate',
-                                                                                    sourceLabel: 'M-26-14 Advisory',
-                                                                                    contextExcerpt: candidate.why_reuse || m2614ValidationRagContext.operator_brief || '',
-                                                                                    className: 'sm:justify-end',
-                                                                                })}
-                                                                            </div>
-                                                                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                                                                                {(reuseTier || knownGood) && (
-                                                                                    <span className={`rounded-full px-2 py-0.5 border ${getSplReuseTierClasses(reuseTier, knownGood)}`}>
-                                                                                        Reuse: {knownGood ? 'Known Good' : formatSplIntelligenceLabel(reuseTier, 'Candidate')}
-                                                                                    </span>
-                                                                                )}
-                                                                                {fitStatus && (
-                                                                                    <span className={`rounded-full px-2 py-0.5 border ${getSplEnvironmentFitClasses(fitStatus)}`}>
-                                                                                        Environment Fit: {formatSplIntelligenceLabel(fitStatus, 'Unknown')}
-                                                                                    </span>
-                                                                                )}
-                                                                                {validationStatus && (
-                                                                                    <span className={`rounded-full px-2 py-0.5 border ${getSplValidationClasses(validationStatus)}`}>
-                                                                                        Validation: {formatSplIntelligenceLabel(validationStatus, 'Unknown')}
-                                                                                    </span>
-                                                                                )}
-                                                                            </div>
-                                                                            <pre className={`mt-2 max-h-32 overflow-auto ${m2614CodeClass}`}>{query}</pre>
-                                                                        </SplCardFrame>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )}
-
-                                                {m2614ValidationLlmAnalysis && (
-                                                    <div data-testid="m2614-validation-advisory-panel" className={m2614CardClass}>
-                                                        <h4 className={`text-sm font-semibold mb-2 ${headingClass}`}>AI Review</h4>
-                                                        {renderIncognitoNote(m2614ValidationResult?.incognito, { testId: 'm2614-incognito-note', className: 'mb-2' })}
-                                                        {m2614ValidationLlmAnalysis.message && m2614ValidationLlmAnalysis.status !== 'ready' && (
-                                                            <p className={`mb-2 text-sm ${mutedTextClass}`}>{m2614ValidationLlmAnalysis.message}</p>
-                                                        )}
-                                                        {m2614ValidationLlmAnalysis.summary && (
-                                                            <p className={`text-sm leading-6 ${subtextClass}`}>{m2614ValidationLlmAnalysis.summary}</p>
-                                                        )}
-                                                        <dl className="mt-2 space-y-1.5">
-                                                            {renderLabeledLine('Why this matters here:', m2614ValidationLlmAnalysis.environment_relevance)}
-                                                        </dl>
-                                                        {Array.isArray(m2614ValidationLlmAnalysis.recommended_adjustments) && m2614ValidationLlmAnalysis.recommended_adjustments.length > 0 && (
-                                                            <div className="mt-3">
-                                                                <h5 className={`mb-2 text-xs font-semibold uppercase tracking-wider ${mutedTextClass}`}>Suggested changes</h5>
-                                                                {renderBulletList(m2614ValidationLlmAnalysis.recommended_adjustments.slice(0, 4), 'm2614-adjustment')}
-                                                            </div>
-                                                        )}
-                                                        <dl className="mt-3 space-y-1.5">
-                                                            {renderLabeledLine('Follow-up:', firstItem(m2614ValidationLlmAnalysis.suggested_follow_ups))}
-                                                            {renderLabeledLine('Missing evidence:', firstItem(m2614ValidationLlmAnalysis.evidence_gaps), mutedTextClass)}
-                                                            {renderLabeledLine('Confidence note:', firstItem(m2614ValidationLlmAnalysis.confidence_notes), mutedTextClass)}
-                                                        </dl>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </section>
-                                )}
-                            </>
-                        )}
-                    </>
                 );
             };
 
@@ -21302,6 +21511,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             {/* Main Content Area */}
                             <div className={workspaceMainClass} data-surface={fourActive ? fourPage : undefined}>
                                 {workspaceTab === 'investigate' && canRunLiveModules && (
+                                    <>
+                                    {capabilityList.filter(pluginIsActive).map(item => <section key={item.name}
+                                        className={'mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ' + panelClass}>
+                                        <div><h2 className={'font-semibold ' + headingClass}>{item.title}</h2>
+                                            <p className={'text-sm ' + subtextClass}>Check the evidence, verify a result in Splunk and hand off the investigation.</p></div>
+                                        <button type="button" data-testid="investigate-plugin" className={getCapabilityActionButtonClass(false,false)}
+                                            onClick={() => setWorkspaceTab('plugin:' + item.workspace.id)}>Open {item.workspace.label || item.title}</button>
+                                    </section>)}
                                     <Workbench draftSpace={draftSpace} onScope={fourActive ? setWorkScope : null} integrated={fourActive} startInModules={fourActive && moduleEntry} scopeKey={tabInvestigationKey} compareReports={compareReportsButton()}
                                         headerHeight={headerHeight} formatMissionDateTime={formatMissionDateTime} request={fetch} workspaceLabel={workspaceLabel} panel={panelClass}
                                         heading={headingClass} muted={mutedTextClass} button={secondaryButtonClass}
@@ -21312,6 +21529,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         }}
                                         openFreshness={capabilitiesData.capabilities?.index_freshness?.enabled
                                             ? index => {setReviewIndex(index); setWorkspaceTab('index-freshness');} : null} />
+                                    </>
                                 )}
                                 {workspaceTab === 'index-freshness' && (
                                     <IndexFreshness initialIndex={reviewIndex} request={fetch} storageScope={storageScope} workspaceLabel={workspaceLabel} dark={isDarkTheme}
@@ -21948,6 +22166,15 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                 {lifecycle === 'not_installed' && capability.install_method === 'pip' && (
                                                                     <p className={`mt-3 text-xs ${mutedTextClass}`}>Installing downloads extra Python packages, which can take a few minutes.</p>
                                                                 )}
+                                                                {capability.install_method === 'plugin' && (
+                                                                    <p className={`mt-3 text-sm ${subtextClass}`} data-testid="plugin-lifecycle">
+                                                                        {lifecycle === 'invalid_package' ? 'The installed package could not be verified. Remove it before reinstalling. Removal keeps your settings.'
+                                                                            : lifecycle === 'package_unavailable' ? 'The approved installation package is missing or could not be verified.'
+                                                                            : lifecycle === 'not_installed' ? 'Install the verified plugin package, then turn it on to add its workspace.'
+                                                                            : lifecycle === 'on' ? 'Turning this plugin off hides the workspace and stops new checks. You can then remove the package.'
+                                                                            : 'Turning this plugin on adds its workspace. Remove deletes the installed package and keeps its settings.'}
+                                                                    </p>
+                                                                )}
                                                                 {capability.name === 'splunk_dashboards' && renderDashboardCapabilityPanel(capability)}
 
                                                                 {canBuildDeeplink && (
@@ -22030,7 +22257,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                 )}
 
                                                                 <div className="mt-4">
-                                                                    {renderCapabilityLifecycleActions(capability)}
+                                                                    {renderCapabilityLifecycleActions(capability, pluginIsActive(capability) && (
+                                                                        <button type="button" data-testid="plugin-open" disabled={isBusy}
+                                                                            className={getCapabilityActionButtonClass(true, isBusy)}
+                                                                            onClick={() => setWorkspaceTab('plugin:' + capability.workspace.id)}>
+                                                                            Open {capability.workspace.label || capability.title}
+                                                                        </button>
+                                                                    ))}
                                                                 </div>
 
                                                                 {capability.installed && isCapabilityAdmin && (
@@ -22092,10 +22325,22 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     </div>
                                 )}
 
-                                {isM2614Tab && (
-                                    <div className="mb-6 space-y-6">
-                                        {renderM2614WorkspaceView()}
-                                    </div>
+                                {activePlugin && (
+                                    <EvidencePluginWorkspace
+                                        key={JSON.stringify([workspaceKey, storageScope, effectiveMcpName, connectionInfo.access_role,
+                                            currentAuthUser?.username, currentAuthUser?.role, historyAuthorized, workspaceTab,
+                                            activePlugin.plugin_sha256, activePlugin.config?.allow_bespoke_follow_up, summaryModelLabel,
+                                            headerMcpConnected, incognitoState?.active, incognitoUnavailable, switchingMCPProfile])}
+                                        capability={activePlugin} request={fetch} workspaceKey={workspaceKey}
+                                        openSearch={canUseSplunkDeeplinks ? openSplunkSearch : null}
+                                        webBase={deeplinkCapability?.resolved_web_base_url}
+                                        workspaceLabel={workspaceLabel || effectiveMcpName} dark={isDarkTheme}
+                                        readOnly={!historyAuthorized || authUnavailable} connected={headerMcpConnected && !switchingMCPProfile && !connectionInfo.synthetic_preview}
+                                        incognito={incognitoUnavailable ? null : incognitoState?.active} model={summaryModel && summaryModelLabel}
+                                        formatRun={formatMissionSessionSelectionLabel} renderIncognitoNote={renderIncognitoNote}
+                                        panelClass={panelClass} panelMutedClass={panelMutedClass} headingClass={headingClass}
+                                        subtextClass={subtextClass} buttonClass={getCapabilityActionButtonClass}
+                                    />
                                 )}
 
                                 {isArtifactsTab && (

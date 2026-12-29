@@ -4,6 +4,10 @@ P4.18 closed exploratory research. Starting with P5, test the working applicatio
 
 **Discovery 4.x is an upgrade from 3.x and is not fully reversible.** The [isolated rehearsal](QUALIFICATION_4_0.md#what-survived-the-version-switch) started with 3.9.0 and synthetic data. The 4.0 decision journal survived the rollback, but 3.9 could neither display nor edit its history. Take a [full backup](QUALIFICATION_4_0.md#preserve-the-runtime) before upgrading and a separate one before rolling back. Restoring the first backup omits all changes made since then. Preserve the newer runtime and its key so you can recover those changes.
 
+The [4.1 roadmap](OPTIONAL_CAPABILITIES_ARCHITECTURE.md#41-roadmap)
+keeps the Teaching Library, portable examples and additional MCP providers
+separate from the 4.0 release criteria.
+
 ## Run the live P6 application
 
 Use the project's Python 3.11+ environment and installed dependencies from the repository root. This development launcher is for one trusted local operator with an existing local-password Discovery installation. It uses loopback port **8004**. Keep stable Discovery on **8003**. Stop the synthetic preview before starting the live server on the same port.

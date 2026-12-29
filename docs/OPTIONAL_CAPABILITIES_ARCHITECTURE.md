@@ -1,5 +1,54 @@
 # Optional Capabilities Architecture
 
+## Discovery 4.0 development
+
+The [M-26-14 Evidence Advisor](M-26-14/README.md) now uses a pinned local plugin package. Its historical internal installer and scoring design below apply to earlier releases.
+
+## 4.1 roadmap
+
+### Teaching Library and additional MCP connections
+
+This is optional work after [4.0 qualification](DISCOVERY_4.md#acceptance-gates-for-rc1).
+Keep core Splunk investigations usable with every extra provider disabled.
+
+An administrator should be able to correct an interpretation in Chat, review
+what would change in **Capabilities → Teaching Library**, test it against unseen
+questions and approve a scoped revision. A correction in one conversation stays
+there until someone explicitly proposes a rule. Keep the previous approved
+revision available for comparison, withdrawal and rollback.
+
+1. **Start with replayable examples.** Extend the [MIT investigation examples](../examples/recipes/README.md)
+   with synthetic source records, questions, limitations and independently
+   calculated results. Include ambiguous terms, different shift calendars,
+   23- and 25-hour days, identical totals for different windows and missing data.
+   Withhold expected intent and audience from the agent. Score question
+   interpretation, rule behavior and returned evidence separately.
+2. **Try local teaching first.** Bind a reviewed interpretation to a local
+   measurement definition, authorized source, exact tool, caller policy, clock
+   and exceptions. Show conflicts before activation. Recheck access on each
+   use. A changed contract or binding requires revalidation. If a tool is
+   unavailable, explain the gap and offer a separate, explicit alternative.
+3. **Compare portable teaching against local setup.** A proposed package can
+   carry typed decisions, synthetic cases and evidence requirements. Exclude
+   executable content, credentials, private prompts, transcripts, environment
+   identifiers, raw searches from users, grants and approval state. Stage
+   imports disabled. Resolve local conflicts and retest before enabling.
+   Verify withdrawal and rollback across restart.
+4. **Qualify extra providers separately.** Review each unfamiliar MCP catalog,
+   its data boundary and required access before mapping individual capabilities.
+   Evaluate browser-mediated WebMCP separately from server connections.
+   Upgrade Intelligence remains an optional example using public VersionCompass
+   evidence. Require explicit source opt-in and keep private inventory local.
+   Missing dependencies or compatibility evidence remain unknown.
+
+Compare unmodified Discovery, a local teaching and a staged import on the same
+unseen questions across two environments, with OpenAI and Ollama scored
+separately. Require correct source, requested and returned scope, independent
+citations, no silent widening or false completion, and no new permissions.
+Measure setup, correction and revision time as well as calls and tokens per
+successful investigation. Proceed with portability only if it saves work
+without reducing accuracy or independent reproducibility.
+
 ## Intent
 
 This document explores an optional capabilities model for Splunk Discovery Tool that adds:
@@ -634,11 +683,11 @@ These shipped features were not part of the original proposal.
 
 ### Capability workspace tabs
 
-A capability can declare a workspace tab (`CapabilityWorkspace` in `src/capabilities/models.py`, with an `id`, `label`, and `description`). The UI adds that tab only while the capability is installed and turned on. The M-26-14 Readiness Advisor uses this to add an M-26-14 tab (id `m26-14`) with its readiness estimate, run comparison, and live checks. Running a live check (`POST /api/discovery/m26-14/validate`) requires the analyst or admin role when sign-in is on.
+A capability can declare a workspace tab (`CapabilityWorkspace` in `src/capabilities/models.py`, with an `id`, `label`, and `description`). The UI adds that tab only while the capability is installed and turned on. The M-26-14 Evidence Advisor contributes a declarative workspace for saved measurements, comparisons and confirmed live checks. Running a live check requires an analyst or admin role when sign-in is enabled.
 
 ### Remove (uninstall)
 
-Remove calls `POST /api/capabilities/{name}/uninstall`. The capability is turned off and marked not installed. Python packages stay in the environment, and settings and Knowledge Base data stay on disk, so installing again restores the previous state.
+Remove calls `POST /api/capabilities/{name}/uninstall`. For a plugin, the host revokes use and deletes its installed package while retaining the independent installer media and user settings. For built-in and pip capabilities, the host marks them uninstalled and retains Python packages and Knowledge Base data.
 
 ### Index freshness and the Reindex needed notice
 

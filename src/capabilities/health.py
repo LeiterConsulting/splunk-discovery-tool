@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import List, Tuple
 
 from capabilities.models import CapabilityConfig, CapabilityDefinition, CapabilityHealthReport
+from capabilities.plugin_store import PluginStore
 from capabilities.rag.indexer import ArtifactSourceIndexer
 from capabilities.tools import DeterministicExportProvider, SplunkDeepLinkProvider, VisualizationPreviewProvider
-from discovery.m26_14_advisor import build_capability_state_snapshot
 
 
 def _utc_now_iso() -> str:
@@ -20,6 +20,8 @@ class CapabilityHealthService:
 
     def __init__(self, config_manager=None):
         self.config_manager = config_manager
+        config_path = getattr(config_manager, "config_path", None)
+        self.plugin_store = PluginStore(config_path) if config_path is not None else None
 
     def check(
         self,
@@ -44,6 +46,25 @@ class CapabilityHealthService:
                 status="not_installed",
                 message="Capability is not installed.",
                 checked_at=checked_at,
+            )
+
+        if definition.install_method == "plugin":
+            if (
+                self.plugin_store is None or config.name != definition.name
+                or self.plugin_store.installed_manifest(config) is None
+            ):
+                return CapabilityHealthReport(
+                    name=definition.name,
+                    status="unavailable",
+                    message="The installed plugin is missing or failed verification. Remove and reinstall it.",
+                    checked_at=checked_at,
+                )
+            return CapabilityHealthReport(
+                name=definition.name,
+                status="ready" if config.enabled is True else "disabled",
+                message="Installed plugin verified and enabled." if config.enabled is True else "Installed plugin verified and disabled.",
+                checked_at=checked_at,
+                details={"plugin_verified": True, "version": config.version},
             )
 
         if config.restart_required:
@@ -80,9 +101,6 @@ class CapabilityHealthService:
 
         if definition.name == "splunk_deeplink_tools":
             return self._check_splunk_deeplink_tools(definition, config, checked_at, network_probe=network_probe)
-
-        if definition.name == "m26_14_advisor":
-            return self._check_m26_14_advisor(definition, config, checked_at)
 
         if definition.name == "visualization_tools":
             return self._check_visualization_tools(definition, config, checked_at)
@@ -301,44 +319,6 @@ class CapabilityHealthService:
             name=definition.name,
             status="ready",
             message="Visualization preview generation is ready.",
-            checked_at=checked_at,
-            details=summary,
-        )
-
-    def _check_m26_14_advisor(
-        self,
-        definition: CapabilityDefinition,
-        config: CapabilityConfig,
-        checked_at: str,
-    ) -> CapabilityHealthReport:
-        summary = build_capability_state_snapshot(config.config)
-        if self.config_manager is not None:
-            summary["active_mcp_config_name"] = str(
-                getattr(self.config_manager.get(), "active_mcp_config_name", "") or ""
-            ).strip() or None
-
-        if self._safe_positive_int(summary.get("validation_pack_count"), 0) <= 0:
-            return CapabilityHealthReport(
-                name=definition.name,
-                status="degraded",
-                message="M-26-14 advisor has no curated validation packs configured.",
-                checked_at=checked_at,
-                details=summary,
-            )
-
-        if not summary.get("has_discovery_blueprint"):
-            return CapabilityHealthReport(
-                name=definition.name,
-                status="degraded",
-                message="M-26-14 advisor is enabled, but no discovery blueprint is available yet.",
-                checked_at=checked_at,
-                details=summary,
-            )
-
-        return CapabilityHealthReport(
-            name=definition.name,
-            status="ready",
-            message="M-26-14 advisor is ready with discovery evidence and curated validation packs.",
             checked_at=checked_at,
             details=summary,
         )

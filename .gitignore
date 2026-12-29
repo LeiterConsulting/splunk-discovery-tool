@@ -103,3 +103,6 @@ docs/exec_ctrl
 .env
 .env.local
 .env.*.local
+
+# Optional runtime packages are local to the installation.
+/.discovery-plugins/

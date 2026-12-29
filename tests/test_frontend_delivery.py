@@ -154,35 +154,65 @@ class FrontendDeliveryTests(unittest.TestCase):
         self.assertIn("onClick={() => openRagCapabilitiesWorkspace({ libraryFilter: 'spl_library' })}", template_source)
         self.assertIn("'Refresh the Knowledge Base'", template_source)
 
-    def test_m26_14_workspace_wiring_is_declared(self):
-        template_source = (ROOT / "src" / "frontend_legacy_template.html").read_text(encoding="utf-8")
+    def test_evidence_workspace_is_driven_only_by_verified_plugin_metadata(self):
+        source = (SRC_DIR / "frontend_legacy_template.html").read_text(encoding="utf-8")
+        self.assertNotRegex(source, r"(?i)m[-_]?26[-_]?14|readiness_estimate|maturity_floor|priority_objectives")
+        self.assertIn("capability.install_method === 'plugin' && capability.installed && capability.enabled", source)
+        self.assertIn("capability.plugin_verified === true && !!capability.workspace?.id", source)
+        self.assertIn("setWorkspaceTab('plugin:' + workspaceId)", source)
+        self.assertIn("data-testid={`workspace-tab-${moduleTab.id}`}", source)
+        self.assertIn("capability={activePlugin} request={fetch} workspaceKey={workspaceKey}", source)
+        self.assertIn("invalid_package: [{ action: 'uninstall' }]", source)
+        self.assertIn("package_unavailable: []", source)
+        self.assertIn("Removed the installed package", source)
 
-        self.assertIn("const [m2614Profile, setM2614Profile] = useState({ has_data: false", template_source)
-        self.assertIn("const [m2614ValidationCatalog, setM2614ValidationCatalog] = useState({", template_source)
-        self.assertIn("const showM2614WorkspaceTab = !!(m2614AdvisorCapability?.installed && m2614AdvisorCapability?.enabled);", template_source)
-        self.assertIn("'m26-14': openM2614Workspace,", template_source)
-        self.assertIn("data-testid={`workspace-tab-${moduleTab.id}`}", template_source)
-        self.assertIn("const openM2614Workspace = () => {", template_source)
-        self.assertIn("const loadM2614Profile = async (timestamp = compareSelection.current || 'latest') => {", template_source)
-        self.assertIn("const loadM2614ValidationPacks = async () => {", template_source)
-        self.assertIn("const runM2614Validation = async () => {", template_source)
-        self.assertIn("/api/discovery/m26-14/profile?${params.toString()}", template_source)
-        self.assertIn("/api/discovery/m26-14/validation-packs", template_source)
-        self.assertIn("/api/discovery/m26-14/validate", template_source)
-        self.assertIn("data-testid=\"m2614-compare-current-select\"", template_source)
-        self.assertIn("data-testid=\"m2614-compare-baseline-select\"", template_source)
-        self.assertIn("data-testid=\"m2614-compare-submit\"", template_source)
-        self.assertIn("data-testid=\"m2614-compare-readiness-delta\"", template_source)
-        self.assertIn("data-testid=\"m2614-validation-pack-select\"", template_source)
-        self.assertIn("data-testid=\"m2614-run-validation-button\"", template_source)
-        self.assertIn("data-testid=\"m2614-validation-result\"", template_source)
-        self.assertIn("data-testid=\"m2614-validation-summary-headline\"", template_source)
-        self.assertIn("const m2614ValidationAdvisory = m2614ValidationResult?.advisory", template_source)
-        self.assertIn("data-testid=\"m2614-validation-grounding-panel\"", template_source)
-        self.assertIn("data-testid=\"m2614-validation-rag-panel\"", template_source)
-        self.assertIn("data-testid=\"m2614-validation-reusable-query-card\"", template_source)
-        self.assertIn("data-testid=\"m2614-validation-advisory-panel\"", template_source)
-        self.assertIn("renderM2614WorkspaceView()", template_source)
+    def test_evidence_workspace_only_submits_reviewed_scoped_checks(self):
+        source = (SRC_DIR / "frontend_legacy_template.html").read_text(encoding="utf-8")
+        workspace = source.split("function EvidencePluginWorkspace(", 1)[1].split("function WorkspaceApp()", 1)[0]
+        self.assertIn("encodeURIComponent(capability.workspace.id)", workspace)
+        self.assertIn("cache: 'no-store'", workspace)
+        self.assertIn("active.current?.abort()", workspace)
+        self.assertIn("data.plugin?.sha256 !== capability.plugin_sha256", workspace)
+        self.assertIn("result.scope?.scope_key !== workspaceKey", workspace)
+        self.assertIn("if (busy || !capacity || (recheck ? !replaying", workspace)
+        self.assertIn("block || badCadence || !confirmed", workspace)
+        self.assertIn("const [includeAI, setIncludeAI] = useState(false)", workspace)
+        self.assertIn("pack_id: pack.id, confirmed: true, include_ai: !recheck && aiAvailable && includeAI", workspace)
+        self.assertIn("...(!settings && { earliest:span, latest:'now'", workspace)
+        for bound in ("earliest_epoch", "latest_epoch"):
+            self.assertIn(f"replay_{bound}:newest.{bound}", workspace)
+            self.assertIn(f"result.time_range.{bound} !== newest.{bound}", workspace)
+        self.assertIn("incognito === false && !!workspaceKey", workspace)
+        self.assertIn("if (!canPersist || revision === null) return", workspace)
+        self.assertIn("const limit = unit === 'd' ? 30 : 720", workspace)
+        self.assertEqual(workspace.count("api('/validate'"), 1)
+        self.assertIn("onClick={() => validate()}", workspace)
+        self.assertIn("onClick={() => validate(true)}", workspace)
+        for disallowed in ("localStorage", "sessionStorage", "window.fetch", "dangerouslySetInnerHTML"):
+            self.assertNotIn(disallowed, workspace)
+        for field in (
+            "plugin-current-run", "plugin-baseline-run", "plugin-compare", "plugin-comparison",
+            "plugin-evidence-area", "plugin-validation-pack", "plugin-query", "plugin-window-value",
+            "plugin-window-unit", "plugin-confirm", "plugin-include-ai", "plugin-run-validation",
+            "plugin-validation-result", "plugin-validation-grounding", "plugin-bounds",
+            "plugin-validation-advisory", "plugin-validation-context", "plugin-incognito-note",
+        ):
+            self.assertIn(field, workspace)
+
+    def test_evidence_workspace_keeps_receipts_separate_from_findings(self):
+        source = (SRC_DIR / "frontend_legacy_template.html").read_text(encoding="utf-8")
+        workspace = source.split("function EvidencePluginWorkspace(", 1)[1].split("function WorkspaceApp()", 1)[0]
+        self.assertIn("receipt?.source === 'companion' && receipt.verified === true", workspace)
+        self.assertIn("receipt.kind === range?.kind", workspace)
+        self.assertIn("summary.complete === true ? 'Complete response'", workspace)
+        self.assertIn('verifiedReceipt ? <p data-testid="plugin-validation-receipt"', workspace)
+        self.assertIn("proof.pages.toLocaleString()", workspace)
+        self.assertIn("proof.total.toLocaleString()", workspace)
+        self.assertIn("Splunk job DONE", workspace)
+        self.assertIn('summary.complete !== true && <p data-testid="plugin-validation-fallback"', workspace)
+        details = workspace.split("Inspect the search and aggregate evidence", 1)[1].split("</details>", 1)[0]
+        self.assertIn("verifiedReceipt && <p>Companion request ID", details)
+        self.assertIn("{receipt.request_id}", details)
 
     def test_header_llm_status_is_config_driven_without_credential_load_toast(self):
         template_source = (ROOT / "src" / "frontend_legacy_template.html").read_text(encoding="utf-8")
@@ -530,7 +560,7 @@ class FrontendDeliveryTests(unittest.TestCase):
         self.assertIn("const workspaceShellClass = showWorkspaceRail", template_source)
         self.assertIn("const discoveryWorkspaceSplitClass = 'grid grid-cols-1 gap-6 lg:grid-cols-3';", template_source)
         self.assertIn("order-2 min-w-0 lg:order-1 lg:col-span-2", template_source)
-        self.assertIn("<div className=\"order-1 min-w-0 lg:order-2 lg:col-span-1\" hidden={fourActive && discoveryHasFocusedReport && !archiveOpen}>", template_source)
+        self.assertIn("<div className=\"order-1 min-w-0 lg:order-2 lg:col-span-1\" hidden={fourActive && !archiveOpen && !readerGroup}>", template_source)
         self.assertIn("const workspaceRailClass = showWorkspaceRail", template_source)
         self.assertIn("const workspaceRailListClass = showWorkspaceRail", template_source)
         self.assertIn("const renderReportViewerPanel = () => {", template_source)

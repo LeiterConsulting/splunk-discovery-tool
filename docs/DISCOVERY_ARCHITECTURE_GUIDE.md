@@ -55,7 +55,7 @@ The UI has five core tabs, followed by any tabs that enabled capabilities add:
 4. **Knowledge Base**: library health and the coverage scorecard, downloaded Splunk documentation, managed knowledge assets, the SPL Library, and context previews
 5. **Capabilities**: install, turn on or off, test, configure, and remove optional capabilities
 
-A capability adds a tab by declaring a `CapabilityWorkspace` (the M-26-14 Readiness Advisor adds the M-26-14 tab).
+A capability adds a tab by declaring a `CapabilityWorkspace` (the [M-26-14 Evidence Advisor](M-26-14/README.md) contributes a workspace while installed, verified and enabled).
 
 ## Chat with Splunk (Developer Notes)
 

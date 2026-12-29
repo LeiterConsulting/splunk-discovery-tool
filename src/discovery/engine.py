@@ -20,6 +20,7 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 import aiohttp
 
 from mcp_tool_args import adapt_tool_arguments
+from mcp_receipt import rows_confirmed
 from discovery import alerts, companion_objects
 from discovery.environment_profile import detect_deployment_type, normalize_installed_app_rows
 from discovery.local_analyzer import (
@@ -609,7 +610,9 @@ class DiscoveryEngine:
                 mapping["results"] = results
         if merge_single and isinstance(results, list) and len(results) == 1 and isinstance(results[0], dict):
             for key, value in results[0].items():
-                mapping.setdefault(key, value)
+                # A data field named "complete" cannot attest to the search that returned it.
+                if key != "complete":
+                    mapping.setdefault(key, value)
         return mapping
 
     def _parse_content_items(self, content: List[Any]) -> Dict[str, Any]:
@@ -648,6 +651,8 @@ class DiscoveryEngine:
         if len(parsed) == 1:
             single = parsed[0]
             if isinstance(single, dict):
+                if "complete" in single:
+                    single["complete"] = rows_confirmed(single.get("results"), single)
                 normalized = self._normalize_mapping(single)
             elif isinstance(single, list):
                 normalized = self._normalize_mapping({"results": single})
@@ -671,6 +676,8 @@ class DiscoveryEngine:
                         rows.append(part)
             normalized = self._normalize_mapping({**extra, "results": rows})
 
+        if len(parsed) > 1 and "complete" in normalized:
+            normalized["complete"] = False
         if unparsed:
             normalized["unparsed_parts"] = len(unparsed)
         return normalized
@@ -707,13 +714,24 @@ class DiscoveryEngine:
             status_code = safe_int(structured.get("status_code", structured.get("statusCode")), 0)
             if status_code >= 400:
                 raise MCPToolError(f"MCP tool error (status {status_code}): {self._describe_error(structured)}")
-            return self._normalize_mapping(dict(structured))
+            data = dict(structured)
+            if "complete" in data or "complete" in result_obj:
+                data["complete"] = (rows_confirmed(data.get("results"), data, result_obj)
+                                    and not (isinstance(content, list) and len(content) > 1))
+            return self._normalize_mapping(data)
 
         if isinstance(result_obj.get("results"), list):
-            return self._normalize_mapping({"results": result_obj["results"]})
+            data = {"results": result_obj["results"]}
+            if "complete" in result_obj:
+                data["complete"] = rows_confirmed(data["results"], result_obj)
+            return self._normalize_mapping(data)
 
         if isinstance(content, list) and content:
-            return self._parse_content_items(content)
+            data = self._parse_content_items(content)
+            # An outer warning or partial response overrides a positive inner receipt.
+            if "complete" in data:
+                data["complete"] = len(content) == 1 and rows_confirmed(data.get("results"), data, result_obj)
+            return data
 
         if result_obj:
             return result_obj
@@ -854,6 +872,12 @@ class DiscoveryEngine:
             "label": self._step_label(outcome.name),
             "tool": tool,
             "rows": len(outcome.rows),
+            "rows_confirmed": (
+                outcome.status == "ok" and not outcome.truncated
+                and isinstance(outcome.response, dict)
+                and rows_confirmed(outcome.response.get("results"), outcome.response)
+                and len(outcome.response["results"]) == len(outcome.rows)
+            ),
             "row_limit": outcome.row_limit,
             "truncated": bool(outcome.truncated),
             "error": outcome.error,

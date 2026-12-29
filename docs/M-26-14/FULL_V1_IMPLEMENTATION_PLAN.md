@@ -1,5 +1,7 @@
 # M-26-14 Full V1 Implementation Plan
 
+> Historical prototype. For the 4.0 plugin, see the [Evidence Advisor guide](README.md).
+
 ## Status
 
 This document records the current implementation direction for the Splunk Discovery Tool M-26-14 advisor workspace.

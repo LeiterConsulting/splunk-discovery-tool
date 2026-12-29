@@ -1,0 +1,530 @@
+{
+  "id": "m26_14_advisor",
+  "api_version": 1,
+  "version": "1.2.1",
+  "companion_evidence": "1",
+  "title": "M-26-14 Evidence Advisor",
+  "framework": "OMB M-26-14",
+  "description": "Review saved collection evidence, compare reports and run scoped Splunk checks. These observations cannot certify compliance.",
+  "default_config": {
+    "allow_bespoke_follow_up": true
+  },
+  "areas": [
+    {
+      "id": "inventory_visibility",
+      "title": "Inventory visibility",
+      "claim": "How many indexes and hosts did this report list?",
+      "rules": [
+        {
+          "surface": "indexes",
+          "label": "Indexes listed"
+        },
+        {
+          "surface": "hosts",
+          "label": "Host names listed"
+        }
+      ],
+      "limitations": [
+        "The collector sees only the inventory available to its account. Host names can be shared or reused."
+      ],
+      "next_check": "Compare the visible hosts with the expected asset inventory for the same scope."
+    },
+    {
+      "id": "collection_coverage",
+      "title": "Collection coverage",
+      "claim": "How many sources and source types did the collector list?",
+      "rules": [
+        {
+          "surface": "sources",
+          "label": "Sources listed"
+        },
+        {
+          "surface": "sourcetypes",
+          "label": "Source types listed"
+        }
+      ],
+      "limitations": [
+        "Inventory counts alone cannot establish whether network telemetry was present or contained the expected fields."
+      ],
+      "next_check": "Check network events for a defined interval and compare the matched source types with the expected feeds."
+    },
+    {
+      "id": "collection_operations",
+      "title": "Collection operations",
+      "claim": "How many saved searches did this report list?",
+      "rules": [
+        {
+          "surface": "saved_searches",
+          "label": "Saved searches listed"
+        }
+      ],
+      "limitations": [
+        "A saved search can be an ordinary report. Its presence cannot establish monitoring, firing history or response."
+      ],
+      "next_check": "Review the enabled candidates, their execution history and the corresponding audit events."
+    },
+    {
+      "id": "data_retention",
+      "title": "Data retention",
+      "claim": "Can a known historical event be retrieved from the expected storage tier?",
+      "rules": [],
+      "limitations": [
+        "The saved inventory provides no retrieval test. Even a configured retention period cannot establish recovery."
+      ],
+      "next_check": "Check the settings, then verify a known old event and its retrieval time through an approved recovery exercise."
+    },
+    {
+      "id": "log_management",
+      "title": "Log management",
+      "claim": "How many checked event indexes had events during the saved activity window?",
+      "rules": [
+        {
+          "surface": "checked_indexes",
+          "label": "Event indexes checked"
+        },
+        {
+          "surface": "active_indexes",
+          "label": "Checked indexes with events"
+        }
+      ],
+      "limitations": [
+        "This measurement covers only the checked event indexes. It cannot establish per-host freshness or clock accuracy."
+      ],
+      "next_check": "Check the newest event time and verify any silent feeds against expected arrival schedules."
+    }
+  ],
+  "packs": [
+    {
+      "id": "retention_and_searchability",
+      "title": "Retention settings",
+      "control_area": "data_retention",
+      "kind": "settings",
+      "description": "Which freeze intervals are configured on the visible local indexes?",
+      "query": "| rest /services/data/indexes splunk_server=local strict=true count=5000 | eval seconds=tonumber(frozenTimePeriodInSecs) | eval seconds=if(seconds>=0 AND floor(seconds)=seconds,seconds,null()) | stats count AS inspected_count count(seconds) AS match_count min(seconds) AS min_seconds max(seconds) AS max_seconds | eval checked_count=match_count, observed_at_epoch=now()",
+      "input_limit": 5000,
+      "count_label": "Indexes with a readable freeze interval",
+      "range": {
+        "min": "min_seconds",
+        "max": "max_seconds",
+        "label": "Configured freeze interval in seconds"
+      },
+      "expected_evidence": [
+        "Minimum and maximum configured frozenTimePeriodInSecs across the readable settings."
+      ],
+      "limitations": [
+        "Size limits, tiering and archival can change the effective retention period. Settings cannot prove historical searchability, retrieval or recovery."
+      ],
+      "next_check": "Test access to a known historical event and verify the archive recovery procedure separately.",
+      "investigation": {
+        "question": "Can the team retrieve a known event near the required retention boundary for each storage tier?",
+        "owner": "Splunk storage administrator",
+        "requirements": [
+          "The approved retention period and retrieval target for each index and tier.",
+          "Per-index freeze settings, size limits and archive records for the period under review.",
+          "A dated source record and a timed retrieval or approved recovery test."
+        ],
+        "remediation": [
+          "If data aged out early, identify which time or size limit took effect and review capacity with the storage owner.",
+          "If recovery failed, correct the archive path, access or recovery procedure under change control."
+        ],
+        "verify": [
+          "Choose a known record from the source system near the retention boundary. Locate that exact record in the expected tier.",
+          "For archived data, review an approved restore test. Compare record identity and elapsed retrieval time with the target."
+        ],
+        "resolution": "Record the index, tier, age and elapsed time for each successful sample. Leave untested tiers open."
+      },
+      "verification": {
+        "query": "| rest /services/data/indexes splunk_server=local strict=true count=5000 | eval seconds=tonumber(frozenTimePeriodInSecs) | eval seconds=if(seconds>=0 AND floor(seconds)=seconds,seconds,null()) | eval interval=coalesce(seconds,-1) | stats count AS entries BY interval | eval readable=if(interval>=0,interval,null()) | stats sum(entries) AS inspected_count sum(eval(if(interval>=0,entries,0))) AS checked_count min(readable) AS min_seconds max(readable) AS max_seconds count(readable) AS distinct_intervals | eval inspected_count=coalesce(inspected_count,0), checked_count=coalesce(checked_count,0), match_count=checked_count | eval observed_at_epoch=now()",
+        "measure": "Group indexes by their configured freeze interval. Compare the readable total and both extremes.",
+        "limitations": "Different settings can be intentional. This snapshot cannot establish actual retention or recovery.",
+        "columns": [
+          {
+            "field": "distinct_intervals",
+            "label": "Different freeze intervals",
+            "type": "count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "audit_and_admin_activity",
+      "title": "Audit and administrative activity",
+      "control_area": "collection_operations",
+      "kind": "events",
+      "description": "Were authentication or configuration actions recorded in the visible Splunk audit log?",
+      "query": "search index=_audit (action=login* OR action=logout* OR action=authentication* OR action=edit_* OR action=create_* OR action=delete_* OR action=update_* OR action=enable_* OR action=disable_*) | stats count AS match_count max(_time) AS newest_event_epoch | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch earliest_epoch latest_epoch observed_at_epoch",
+      "freshness_seconds": 86400,
+      "count_label": "Matching audit events",
+      "expected_evidence": [
+        "Combined count and newest event time for the selected action names."
+      ],
+      "limitations": [
+        "A match can be authentication alone. This check cannot establish administrative change coverage or activity outside Splunk."
+      ],
+      "next_check": "Compare each expected action class with known changes during the same interval.",
+      "investigation": {
+        "question": "Can a reviewer trace both sign-ins and administrative changes to individual audit records?",
+        "owner": "Splunk audit administrator",
+        "requirements": [
+          "Expected action types and the systems responsible for recording each one.",
+          "A sign-in record and a completed administrative change from the same interval.",
+          "Audit records identifying the actor, action, time, outcome and affected object where applicable."
+        ],
+        "remediation": [
+          "For a missing action, check audit visibility, collection and action naming with the platform owner.",
+          "If the event exists outside the filter, document the alternate action name and correct the reporting scope."
+        ],
+        "verify": [
+          "Select a sign-in from the identity log and a completed change from the change register.",
+          "Match each separately to Splunk audit details in UTC. Check that the change affected the expected object."
+        ],
+        "resolution": "Link an independent record to each sampled action and outcome. A sign-in alone leaves change coverage open."
+      },
+      "verification": {
+        "query": "search index=_audit (action=login* OR action=logout* OR action=authentication* OR action=edit_* OR action=create_* OR action=delete_* OR action=update_* OR action=enable_* OR action=disable_*) | eval change=if(isnotnull(mvfind(action,\"(?i)^(edit_|create_|delete_|update_|enable_|disable_)\")),1,0) | stats count(eval(change=1)) AS change_events count(eval(change=0)) AS other_events max(_time) AS newest_event_epoch | eval match_count=change_events+other_events | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch change_events other_events earliest_epoch latest_epoch observed_at_epoch",
+        "measure": "Rebuild the total by separating configuration actions from the other matching audit events.",
+        "limitations": "A change action may have failed. Match it to a known approved change before concluding audit coverage is adequate.",
+        "columns": [
+          {
+            "field": "change_events",
+            "label": "Configuration actions",
+            "type": "count",
+            "part": true
+          },
+          {
+            "field": "other_events",
+            "label": "Other matching actions",
+            "type": "count",
+            "part": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "network_visibility_coverage",
+      "title": "Network telemetry",
+      "control_area": "collection_coverage",
+      "kind": "events",
+      "description": "Were events with network-related source type names visible in the selected window?",
+      "query": "search index=* | where match(lower(sourcetype),\"(^|[^a-z0-9])(netflow|zeek|suricata|firewall|proxy|pan:traffic|stream:http|stream:tcp|ids|ips)([^a-z0-9]|$)\") | stats count AS match_count max(_time) AS newest_event_epoch | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch earliest_epoch latest_epoch observed_at_epoch",
+      "freshness_seconds": 86400,
+      "count_label": "Events with a matching source type",
+      "expected_evidence": [
+        "Count and newest event time for visible events matching the source type expression."
+      ],
+      "limitations": [
+        "The name filter can miss custom feeds and include unrelated events. A match cannot establish network coverage, flow semantics or field completeness."
+      ],
+      "next_check": "Check the expected feeds and inspect source, destination, port and protocol fields on an authorized sample.",
+      "investigation": {
+        "question": "Which expected network feeds delivered usable records during this interval?",
+        "owner": "Network telemetry owner",
+        "requirements": [
+          "A feed inventory with expected senders, reporting intervals and destination indexes.",
+          "Sender-side delivery records and a corresponding Splunk sample for each feed under review.",
+          "Field values for source, destination, protocol and ports where the feed supplies them."
+        ],
+        "remediation": [
+          "If the sender recorded delivery but Splunk has no match, check routing, index visibility and custom source type names.",
+          "If records arrived with missing fields, review parsing and field mappings with the feed owner."
+        ],
+        "verify": [
+          "Start with a known sender record. Check its destination index and time directly, including any custom source type.",
+          "Compare the original record with the extracted fields. Distinguish a quiet sender from a missing delivery."
+        ],
+        "resolution": "Document delivery and usable fields per sampled feed. Keep untested feeds and unexplained mismatches visible."
+      },
+      "verification": {
+        "query": "search index=* | where match(lower(sourcetype),\"(^|[^a-z0-9])(netflow|zeek|suricata|firewall|proxy|pan:traffic|stream:http|stream:tcp|ids|ips)([^a-z0-9]|$)\") | eval endpoints=if(isnotnull(coalesce(src,src_ip)) AND isnotnull(coalesce(dest,dest_ip)),1,0) | stats count(eval(endpoints=1)) AS with_endpoints count(eval(endpoints=0)) AS without_endpoints dc(sourcetype) AS source_types max(_time) AS newest_event_epoch | eval match_count=with_endpoints+without_endpoints | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch with_endpoints without_endpoints source_types earliest_epoch latest_epoch observed_at_epoch",
+        "measure": "Check which matching events have both source and destination fields.",
+        "limitations": "Only src or src_ip and dest or dest_ip are tested for presence. Custom fields and feeds can fall outside this filter.",
+        "columns": [
+          {
+            "field": "with_endpoints",
+            "label": "Both endpoints present",
+            "type": "count",
+            "part": true
+          },
+          {
+            "field": "without_endpoints",
+            "label": "Missing an endpoint",
+            "type": "count",
+            "part": true
+          },
+          {
+            "field": "source_types",
+            "label": "Matching source types",
+            "type": "count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "privileged_change_monitoring",
+      "title": "Privileged change candidates",
+      "control_area": "collection_operations",
+      "kind": "events",
+      "description": "Did visible audit changes mention roles, capabilities, permissions, sharing or ownership?",
+      "query": "search index=_audit (action=edit_* OR action=create_* OR action=grant_* OR action=remove_* OR action=delete_* OR action=revoke_*) | where match(lower(action.\" \".coalesce(info,\"\").\" \".coalesce(object,\"\")),\"role|capab|permission|sharing|owner\") | stats count AS match_count max(_time) AS newest_event_epoch | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch earliest_epoch latest_epoch observed_at_epoch",
+      "freshness_seconds": 86400,
+      "count_label": "Privilege-related audit candidates",
+      "expected_evidence": [
+        "Count and newest timestamp of Splunk audit changes that match the terms."
+      ],
+      "limitations": [
+        "Text matches can be incidental. A quiet interval can be legitimate. External identity systems are outside this check."
+      ],
+      "next_check": "Reconcile a known authorized role change with its audit event and the identity provider record.",
+      "investigation": {
+        "question": "Can a reviewer reconcile a privilege change with its approval, audit trail and resulting access?",
+        "owner": "Identity and access administrator",
+        "requirements": [
+          "An approved change identifying the actor, target, permission and effective time.",
+          "A matching audit event with the operation and outcome.",
+          "Independent access history showing the entitlement before and after the change."
+        ],
+        "remediation": [
+          "If a known change lacks an audit event, review collection at the system that applied the change.",
+          "Refer unexplained differences to the access owner for review before changing permissions."
+        ],
+        "verify": [
+          "Select a completed grant or revocation from the approval register. Confirm the actual operation in the audit record.",
+          "Compare the resulting access with identity provider history or a dated role export. Exclude incidental keyword matches."
+        ],
+        "resolution": "The sampled approval, actor, target, operation and resulting entitlement agree. Keep any missing link open."
+      },
+      "verification": {
+        "query": "search index=_audit (action=edit_* OR action=create_* OR action=grant_* OR action=remove_* OR action=delete_* OR action=revoke_*) | where match(lower(action.\" \".coalesce(info,\"\").\" \".coalesce(object,\"\")),\"role|capab|permission|sharing|owner\") | eval attributed=if(isnotnull(user) AND isnotnull(object),1,0) | stats count(eval(attributed=1)) AS with_actor_object count(eval(attributed=0)) AS missing_actor_or_object max(_time) AS newest_event_epoch | eval match_count=with_actor_object+missing_actor_or_object | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch with_actor_object missing_actor_or_object earliest_epoch latest_epoch observed_at_epoch",
+        "measure": "Separate candidates with a recorded user and object from those missing either field.",
+        "limitations": "A populated field may contain a placeholder. Matching text alone cannot confirm a privilege change or its approval.",
+        "columns": [
+          {
+            "field": "with_actor_object",
+            "label": "Both user and object present",
+            "type": "count",
+            "part": true
+          },
+          {
+            "field": "missing_actor_or_object",
+            "label": "Missing user or object",
+            "type": "count",
+            "part": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "infrastructure_change_visibility",
+      "title": "Host activity",
+      "control_area": "inventory_visibility",
+      "kind": "events",
+      "description": "How many distinct host names appeared in visible events in this window?",
+      "query": "search index=* host=* | stats max(_time) AS host_latest BY host | stats count AS match_count max(host_latest) AS newest_event_epoch | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch earliest_epoch latest_epoch observed_at_epoch",
+      "freshness_seconds": 86400,
+      "count_label": "Distinct host names with events",
+      "expected_evidence": [
+        "A count of reporting host names and the newest event time across those hosts."
+      ],
+      "limitations": [
+        "A single active host can account for the newest event. This search cannot identify newly added, changed or retired assets."
+      ],
+      "next_check": "Compare the expected asset roster with reporting host names over equivalent windows.",
+      "investigation": {
+        "question": "Did the assets expected to report in this interval each send an event?",
+        "owner": "Asset inventory and collection team",
+        "requirements": [
+          "A dated asset roster with stable identifiers, host aliases and expected reporting intervals.",
+          "Per-host last event times and an inventory of shared or reused names.",
+          "Commissioning, maintenance and retirement records for any exceptions."
+        ],
+        "remediation": [
+          "Resolve duplicate host names and aliases against stable asset identifiers before counting missing assets.",
+          "For a confirmed silent asset, review its collection path with the owner and correct the affected input or routing."
+        ],
+        "verify": [
+          "Start with the independent roster. Compare individual assets with reporting hosts over a window that covers each expected interval.",
+          "For discrepancies, check sender records and dated lifecycle changes. Equal totals can hide different assets."
+        ],
+        "resolution": "Each in-scope asset has dated delivery evidence or a documented exception. Silence alone cannot establish retirement."
+      },
+      "verification": {
+        "query": "search index=* host=* | stats dc(host) AS match_count count AS event_count max(_time) AS newest_event_epoch | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch event_count earliest_epoch latest_epoch observed_at_epoch",
+        "measure": "Count distinct host names directly and compare the event volume separately.",
+        "limitations": "A host name can represent several assets or one of several aliases. Silent assets need a separate roster comparison.",
+        "columns": [
+          {
+            "field": "event_count",
+            "label": "Events across these hosts",
+            "type": "count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "alert_and_detection_posture",
+      "title": "Enabled alert candidates",
+      "control_area": "collection_operations",
+      "kind": "settings",
+      "description": "How many visible saved searches have enabled alert-like settings?",
+      "query": "| rest /servicesNS/-/-/saved/searches splunk_server=local strict=true count=5000 | eval disabled_flag=lower(trim(tostring(disabled))), tracking=lower(trim(tostring('alert.track'))), kind=lower(trim(alert_type)) | eval checked=if(in(disabled_flag,\"1\",\"true\") OR (in(disabled_flag,\"0\",\"false\") AND len(kind)>0 AND in(tracking,\"0\",\"false\",\"1\",\"true\") AND isnotnull(alert_threshold)),1,0) | stats count AS inspected_count count(eval(checked=1)) AS checked_count count(eval(checked=1 AND in(disabled_flag,\"0\",\"false\") AND (kind!=\"always\" OR in(tracking,\"1\",\"true\") OR len(trim(tostring(alert_threshold)))>0))) AS match_count | eval observed_at_epoch=now()",
+      "input_limit": 5000,
+      "count_label": "Enabled alert candidates",
+      "expected_evidence": [
+        "Count of enabled searches matching the declared alert settings filter."
+      ],
+      "limitations": [
+        "Enabled searches need a readable alert type, tracking flag and threshold field. A zero threshold counts as configured.",
+        "The filter can include scheduled reports or miss alert definitions. Configuration cannot establish firing history, detection quality or successful delivery."
+      ],
+      "next_check": "Review the candidate definitions, recent executions, triggered actions and delivery records.",
+      "investigation": {
+        "question": "Did an expected alert run, meet its trigger condition and reach its intended destination?",
+        "owner": "Alert operations owner",
+        "requirements": [
+          "An expected alert identified by app, owner and name, with its schedule, trigger and destination.",
+          "Execution history with the result, trigger decision and any suppression reason.",
+          "A receiving system record for an occurrence that should have generated an action."
+        ],
+        "remediation": [
+          "If a run was missed, review its schedule, owner access and scheduler history.",
+          "For a missing delivery, check the trigger, suppression and action logs before correcting the affected integration."
+        ],
+        "verify": [
+          "Choose a known triggering case from the operations log or an approved test. Trace it to the exact alert execution.",
+          "Match the action time and reference to a receiver acknowledgement. Check that a scheduled report was not counted as an alert."
+        ],
+        "resolution": "Link the triggering case, execution and receiver acknowledgement. A quiet run leaves delivery untested."
+      },
+      "verification": {
+        "query": "| rest /servicesNS/-/-/saved/searches splunk_server=local strict=true count=5000 | eval disabled_flag=lower(trim(tostring(disabled))), tracking=lower(trim(tostring('alert.track'))), kind=lower(trim(alert_type)) | eval checked=if(in(disabled_flag,\"1\",\"true\") OR (in(disabled_flag,\"0\",\"false\") AND len(kind)>0 AND in(tracking,\"0\",\"false\",\"1\",\"true\") AND isnotnull(alert_threshold)),1,0) | eval candidate=if(checked=1 AND in(disabled_flag,\"0\",\"false\") AND (kind!=\"always\" OR in(tracking,\"1\",\"true\") OR len(trim(tostring(alert_threshold)))>0),1,0) | eval tracked=if(candidate=1 AND in(tracking,\"1\",\"true\"),1,0) | stats count AS inspected_count sum(checked) AS checked_count count(eval(tracked=1)) AS tracking_on count(eval(candidate=1 AND tracked=0)) AS tracking_off | eval checked_count=coalesce(checked_count,0), match_count=tracking_on+tracking_off | eval observed_at_epoch=now()",
+        "measure": "Count alert candidates by tracking setting. Check their combined total against the original count.",
+        "limitations": "Tracking is a setting. Verify executions and successful delivery separately, even when tracking is enabled.",
+        "columns": [
+          {
+            "field": "tracking_on",
+            "label": "Tracking on",
+            "type": "count",
+            "part": true
+          },
+          {
+            "field": "tracking_off",
+            "label": "Tracking off",
+            "type": "count",
+            "part": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ioc_and_anomaly_signals",
+      "title": "Indicator and anomaly candidates",
+      "control_area": "collection_operations",
+      "kind": "settings",
+      "description": "Do enabled saved search titles or definitions contain hunting or anomaly terms?",
+      "query": "| rest /servicesNS/-/-/saved/searches splunk_server=local strict=true count=5000 | eval disabled_flag=lower(trim(tostring(disabled))) | eval checked=if(in(disabled_flag,\"1\",\"true\") OR (in(disabled_flag,\"0\",\"false\") AND len(trim('search'))>0 AND len(trim(title))>0),1,0) | stats count AS inspected_count count(eval(checked=1)) AS checked_count count(eval(checked=1 AND in(disabled_flag,\"0\",\"false\") AND match(lower(title.\" \".'search'),\"ioc|indicator of compromise|anomal|outlier|threat|hunt\"))) AS match_count | eval observed_at_epoch=now()",
+      "input_limit": 5000,
+      "count_label": "Enabled searches matching the terms",
+      "expected_evidence": [
+        "Count of matching definitions without exposing saved SPL, search titles or owners."
+      ],
+      "limitations": [
+        "Term matches can miss relevant searches or include unrelated text. They cannot establish deployed detection logic or effectiveness."
+      ],
+      "next_check": "Review the candidate logic and check its behavior against known examples.",
+      "investigation": {
+        "question": "Can a reviewer demonstrate that a required detection distinguishes a known example from ordinary activity?",
+        "owner": "Detection engineering lead",
+        "requirements": [
+          "An approved detection use case with expected behavior and a versioned search definition.",
+          "Evidence that required data, fields and reference lists were available for that version.",
+          "Reviewed positive and negative examples with expected and observed outcomes."
+        ],
+        "remediation": [
+          "If only the name matches, map the use case to the actual detection logic and record any missing coverage.",
+          "For a failed example, review input coverage, reference data and rule conditions before proposing a change."
+        ],
+        "verify": [
+          "Select examples independently from an approved test set. Compare the deployed rule version with the reviewed definition.",
+          "Review results from an isolated test for both examples. Check searches with alternate names before concluding a rule is absent."
+        ],
+        "resolution": "Record the rule version and both expected outcomes alongside the test results. Limit conclusions to those cases."
+      },
+      "verification": {
+        "query": "| rest /servicesNS/-/-/saved/searches splunk_server=local strict=true count=5000 | eval disabled_flag=lower(trim(tostring(disabled))) | eval checked=if(in(disabled_flag,\"1\",\"true\") OR (in(disabled_flag,\"0\",\"false\") AND len(trim('search'))>0 AND len(trim(title))>0),1,0) | eval candidate=if(checked=1 AND in(disabled_flag,\"0\",\"false\") AND match(lower(title.\" \".'search'),\"ioc|indicator of compromise|anomal|outlier|threat|hunt\"),1,0) | eval in_logic=if(candidate=1 AND match(lower('search'),\"ioc|indicator of compromise|anomal|outlier|threat|hunt\"),1,0) | stats count AS inspected_count sum(checked) AS checked_count count(eval(in_logic=1)) AS body_matches count(eval(candidate=1 AND in_logic=0)) AS other_matches | eval checked_count=coalesce(checked_count,0), match_count=body_matches+other_matches | eval observed_at_epoch=now()",
+        "measure": "Separate matches in the search text from those that depend on title text.",
+        "limitations": "A term in the SPL may appear in a comment. Neither count proves the search detects a known example.",
+        "columns": [
+          {
+            "field": "body_matches",
+            "label": "Terms in search text",
+            "type": "count",
+            "part": true
+          },
+          {
+            "field": "other_matches",
+            "label": "Other matches involving the title",
+            "type": "count",
+            "part": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "timestamp_freshness_sanity",
+      "title": "Event timestamp freshness",
+      "control_area": "log_management",
+      "kind": "events",
+      "description": "How old is the newest event across the visible event indexes in the selected window?",
+      "query": "search index=* | stats count AS match_count max(_time) AS newest_event_epoch | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch earliest_epoch latest_epoch observed_at_epoch",
+      "freshness_seconds": 86400,
+      "count_label": "Visible events",
+      "expected_evidence": [
+        "The largest event timestamp and its age relative to the end of the search window."
+      ],
+      "limitations": [
+        "The newest event can hide silent hosts. Event timestamps alone cannot prove ingestion latency or clock synchronization."
+      ],
+      "next_check": "Compare per-host event time, indexing time and expected arrival intervals with a trusted clock.",
+      "investigation": {
+        "question": "Which feeds met their expected delivery interval, and where did any delay occur?",
+        "owner": "Data ingestion owner",
+        "requirements": [
+          "An expected cadence and acceptable delay for each feed under review.",
+          "A source timestamp, Splunk event time and indexing time for the same record, normalized to UTC.",
+          "Sender clock and delivery records covering the interval, including quiet periods and backfills."
+        ],
+        "remediation": [
+          "If source and event times disagree, review the source clock, time zone and timestamp extraction.",
+          "If indexing was late, trace the delay through sender and collection queues before adjusting the affected path."
+        ],
+        "verify": [
+          "Choose records from each sender log and compare their timestamps with Splunk event and indexing times.",
+          "Recheck the original window after the expected delivery interval. Identify late arrivals separately from newly generated events."
+        ],
+        "resolution": "Document timing and delay against each feed's target. Keep silent or unmeasured feeds open even if another feed is current."
+      },
+      "verification": {
+        "query": "search index=* | stats count AS events max(_time) AS last_event max(_indextime) AS last_indexed BY index | stats sum(events) AS match_count max(last_event) AS newest_event_epoch min(last_event) AS oldest_index_latest_epoch max(last_indexed) AS latest_index_epoch count AS reporting_indexes | eval match_count=coalesce(match_count,0) | addinfo | rename info_min_time AS earliest_epoch info_max_time AS latest_epoch info_search_time AS observed_at_epoch | table match_count newest_event_epoch reporting_indexes oldest_index_latest_epoch latest_index_epoch earliest_epoch latest_epoch observed_at_epoch",
+        "measure": "Rebuild the event total by index. Check how far the least current reporting index trails the newest event.",
+        "limitations": "A silent index is absent. The event and indexing maxima may come from different records, so subtracting them cannot establish lag.",
+        "columns": [
+          {
+            "field": "reporting_indexes",
+            "label": "Reporting indexes",
+            "type": "count"
+          },
+          {
+            "field": "oldest_index_latest_epoch",
+            "label": "Least recent of the latest events per index",
+            "type": "time"
+          },
+          {
+            "field": "latest_index_epoch",
+            "label": "Latest indexing time",
+            "type": "time"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -165,7 +165,7 @@ class RecordingModel:
             return json.dumps({"root_cause": f"{host} stopped forwarding to {index}.", "remediation_steps": [
                 {"number": 1, "action": f"Restart the forwarder on {host}", "spl": spl, "explanation": "Resumes data",
                  "risk": "low"}], "estimated_time": "1 hour", "success_probability": "high"})
-        if "M-26-14 advisor" in sent:
+        if "grounded evidence guidance" in sent:
             return json.dumps({"summary": f"Retention evidence covers {phrase}.", "environment_relevance": index,
                                "recommended_adjustments": [f"Extend retention for {index}"],
                                "suggested_follow_ups": [f"Recheck {host}"], "evidence_gaps": [], "confidence_notes": []})
@@ -468,14 +468,19 @@ class IncognitoLeakSuite(unittest.TestCase):
         self.assertTrue(web_app.capability_manager.install_capability("m26_14_advisor").ok)
         self.assertTrue(web_app.capability_manager.enable_capability("m26_14_advisor").ok)
 
-        async def splunk(_call, _config):
-            rows = [{"index": "contoso_prod", "host": "web-01.contoso.local", "retention_days": 30,
-                     "retention_status": "below_floor"}]
-            return {"result": {"structuredContent": {"status_code": 200, "results": rows}}}
+        async def splunk(_call, _config, **options):
+            rows = [{"inspected_count": 1, "checked_count": 1, "match_count": 1, "min_seconds": 60,
+                     "max_seconds": 60, "observed_at_epoch": 1800000000}]
+            return {"result": {"structuredContent": {"complete": True, "status_code": 200, "results": rows}}}
 
-        with mock.patch.object(web_app, "execute_mcp_tool_call", splunk):
-            response = self.http.post("/api/discovery/m26-14/validate", json={
-                "pack_id": "retention_and_searchability", "timestamp": "latest", "earliest": "-14d", "latest": "now",
+        context = {"status": "ready", "operator_brief": "Check index=contoso_prod host=web-01.contoso.local"}
+        with mock.patch.object(web_app, "execute_mcp_tool_call", splunk), mock.patch.object(
+            web_app, "_build_plugin_rag_context_payload", return_value=context
+        ):
+            response = self.http.post("/api/discovery/m26-14/validate", headers={
+                "X-Discovery-Workspace": self.scope["scope_key"],
+            }, json={
+                "pack_id": "retention_and_searchability", "timestamp": "latest", "confirmed": True, "include_ai": True,
             })
         self.assertEqual(response.status_code, 200, response.text)
         analysis = response.json()["advisory"]["llm_analysis"]

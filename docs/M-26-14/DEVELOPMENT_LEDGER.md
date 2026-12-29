@@ -1,5 +1,7 @@
 # M-26-14 Development Ledger
 
+> Historical prototype. For the 4.0 plugin, see the [Evidence Advisor guide](README.md).
+
 ## Purpose
 
 This ledger tracks the planned M-26-14 implementation phases, their current development status, and a dated log of what has been completed so far.

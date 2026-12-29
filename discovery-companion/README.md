@@ -1,5 +1,21 @@
 # Discovery Companion for Splunk
 
+## Development build for Discovery 4
+
+**Companion 0.5.0, build 18** adds one optional [Evidence Advisor](../docs/M-26-14/README.md) tool. It ships disabled. The five Index Freshness registrations and the object dependency registration are independent. Published 3.x downloads below still refer to the earlier app.
+
+1. From this checkout run `python discovery-companion/package_lab.py build/companion`. Verify the files against the resulting `SHA256SUMS`. The packager checks the approved plugin digest before including the five fixed event searches and the identities of all eight checks. Rebuilding Companion requires the reviewed package source.
+2. Install or upgrade the archive in Splunk Web, keeping existing local configuration. Check the operator status and verify the local management TLS transport before enabling event checks. Preserve the existing pilot, dependencies and role assignments.
+3. Register only the definition from `discovery_companion_lab-0.5.0-evidence.json` in MCP Server. Confirm its schema and endpoint, then enable that tool. The standard setup commands for Index Freshness leave this registration alone. A check must return `evidence_disabled` while the evidence allowlist is empty.
+4. In the app's `local/discovery_companion_lab.conf`, set `allowed_users` under a separate `[evidence]` stanza to the approved comma-separated Splunk usernames. Wildcards provide no access. Verify through a TLS-checked connection with both `splunk_get_user_info` and `discovery_companion_lab_run_evidence_check`. The authenticated user needs the native search capability and permissions for the data being reviewed.
+5. To revoke this capability, clear that allowlist and disable its MCP registration. Removing a Discovery plugin deletes the local installation. It leaves shared Splunk configuration under the Splunk administrator's control.
+
+The new POST endpoint is `/services/discovery_companion_lab/v1/evidence`. It accepts six strings only. They are `schema_version` (1), `request_id` (32 lowercase hex characters), `check_id`, `query_sha256`, `earliest_epoch` and `latest_epoch`. Current settings use two literal zeros. Event searches require a positive bounded window of at most 30 days ending no later than dispatch. A request cannot provide SPL, a principal, a REST path or an existing job ID.
+
+The receipt echoes the six inputs and binds the principal, kind, aggregate and proof. Event jobs have a 12-second budget. A successful response requires a matching owner, ID, native search, dispatch parameters, window, final job and one non-preview aggregate. Settings use a local REST projection in pages of 200 with a 5,000-record ceiling. Two passes must agree on the ordered identities, totals and fields used by the check. The response exposes counts and extrema only. A changed or incomplete inventory cannot produce a completion receipt. Repeated scans establish agreement at observation time, not transactional isolation.
+
+## Published 3.x versions
+
 [Discovery 3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0) includes **Companion 0.4.6, build 17**, unchanged from Discovery 3.5.0. Use the setup commands from the matching checkout. The [live gateway comparison](../docs/PUBLICATION_REVIEW_3_5.md#native-comparison) used a single approved caller per lab.
 
 This optional app provides [dependency evidence](#optional-dependency-evidence) and five separately managed MCP tools with an administrator status page for [Index Freshness](../docs/INDEX_FRESHNESS.md). It supports one search head with local event indexes. The Splunk app ID remains `discovery_companion_lab` so existing registrations, local settings and the duplicate-submission ledger survive upgrades. The supported search scope is local. Distributed searches, search head clusters and Splunk Cloud are outside this verification.

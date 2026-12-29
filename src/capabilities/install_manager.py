@@ -9,16 +9,17 @@ from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
+from threading import RLock
 from typing import Any, Dict, Optional
 
 from capabilities.health import CapabilityHealthService
 from capabilities.models import CapabilityActionResult, CapabilityConfig, CapabilityDefinition
+from capabilities.plugin_store import PLUGIN_CATALOG, PluginError, PluginStore, package_available
 from capabilities.rag.chromadb_provider import ChromaRAGProvider
 from capabilities.rag.lightweight import LightweightRAGProvider
 from capabilities.registry import CapabilityRegistry
 from capabilities.tools import DeterministicExportProvider, SplunkDeepLinkProvider, VisualizationPreviewProvider
 from capabilities.tools.dashboards import normalize_web_base
-from discovery.m26_14_advisor import build_capability_state_snapshot
 
 # (minimum, maximum) seconds for the dashboard capability's timing settings.
 DASHBOARD_TIMING_LIMITS = {
@@ -81,6 +82,9 @@ class CapabilityManager:
         self.health_service = health_service or CapabilityHealthService(config_manager=self.config_manager)
         if getattr(self.health_service, "config_manager", None) is None:
             self.health_service.config_manager = self.config_manager
+        self.plugin_store = PluginStore(config_manager.config_path)
+        self.health_service.plugin_store = self.plugin_store
+        self._plugin_lock = RLock()
         self._bootstrap_known_capabilities(at_startup=True)
 
     def refresh(self) -> None:
@@ -102,8 +106,21 @@ class CapabilityManager:
                 continue
 
             if config.install_method != definition.install_method:
+                if definition.install_method == "plugin":
+                    # An older bundled capability was never an approved plugin installation.
+                    self._mark_not_installed(config)
+                    config.runtime_state = {}
+                    config.last_tested_at = None
                 config.install_method = definition.install_method
                 changed = True
+
+            if definition.install_method == "plugin" and config.enabled:
+                report = self.health_service.check(definition, config)
+                if report.status != "ready":
+                    config.enabled = False
+                    config.health_status = report.status
+                    config.health_message = report.message
+                    changed = True
 
             merged_config = dict(definition.default_config)
             merged_config.update(config.config or {})
@@ -154,7 +171,16 @@ class CapabilityManager:
         if definition is None:
             raise KeyError(name)
         config = self._get_or_create_config(definition)
-        if definition.name == "rag_chromadb" and self._uses_discovery_workspace(discovery_dir):
+        if definition.install_method == "plugin":
+            # Cached health must never keep a workspace visible after its file disappears.
+            report = self.health_service.check(definition, config)
+            config = replace(
+                config, enabled=report.status == "ready",
+                health_status=report.status, health_message=report.message,
+                last_tested_at=report.checked_at if config.installed else None,
+                last_error=report.message if report.status == "unavailable" else None,
+            )
+        elif definition.name == "rag_chromadb" and self._uses_discovery_workspace(discovery_dir):
             # A shared health record describes the global index. Compute the workspace
             # message from the same storage as the counts, without persisting it globally.
             scoped = self._get_rag_provider(definition, config, discovery_dir)
@@ -191,8 +217,12 @@ class CapabilityManager:
         definition = self.registry.get_definition(name)
         if definition is None:
             return CapabilityActionResult(False, name, "install", "Unknown capability.")
-        config = self._get_or_create_config(definition)
+        if definition.install_method == "plugin":
+            if strategy is not None:
+                return self._result(name, "install", False, "Plugins install only from the reviewed local package.")
+            return self._plugin_action(definition, "install")
 
+        config = self._get_or_create_config(definition)
         if strategy not in self._supported_install_strategies:
             return CapabilityActionResult(
                 ok=False,
@@ -229,6 +259,8 @@ class CapabilityManager:
         definition = self.registry.get_definition(name)
         if definition is None:
             return CapabilityActionResult(False, name, "enable", "Unknown capability.")
+        if definition.install_method == "plugin":
+            return self._plugin_action(definition, "enable")
         config = self._get_or_create_config(definition)
 
         if not config.installed:
@@ -254,6 +286,8 @@ class CapabilityManager:
         definition = self.registry.get_definition(name)
         if definition is None:
             return CapabilityActionResult(False, name, "disable", "Unknown capability.")
+        if definition.install_method == "plugin":
+            return self._plugin_action(definition, "disable")
         config = self._get_or_create_config(definition)
 
         config.enabled = False
@@ -265,12 +299,14 @@ class CapabilityManager:
     def uninstall_capability(self, name: str) -> CapabilityActionResult:
         """Turn a capability off and mark it not installed.
 
-        Python packages stay in the environment, and user settings and indexed
-        knowledge stay on disk so a later install picks up where it left off.
+        Local plugin files are removed. Python dependencies, settings and
+        indexed knowledge are retained.
         """
         definition = self.registry.get_definition(name)
         if definition is None:
             return CapabilityActionResult(False, name, "uninstall", "Unknown capability.")
+        if definition.install_method == "plugin":
+            return self._plugin_action(definition, "uninstall")
         config = self._get_or_create_config(definition)
 
         if not config.installed and not config.enabled:
@@ -290,6 +326,73 @@ class CapabilityManager:
         config.last_error = None
         config.health_status = "not_installed"
         config.health_message = "Capability is not installed."
+
+    def load_plugin(self, name: str) -> Optional[Dict[str, Any]]:
+        """Return a fresh verified manifest only for an active plugin."""
+        definition = self.registry.get_definition(name)
+        if definition is None or definition.install_method != "plugin" or not definition.runtime_available:
+            return None
+        with self._plugin_lock:
+            config = self.config_manager.get_capability(name)
+            if config is None or config.name != name or config.enabled is not True or config.restart_required:
+                return None
+            return self.plugin_store.installed_manifest(config)
+
+    def _save_plugin(self, definition: CapabilityDefinition, config: CapabilityConfig) -> None:
+        # Publish to the in-memory configuration only after the encrypted write succeeds.
+        report = self.health_service.check(definition, config)
+        if config.enabled and report.status != "ready":
+            raise PluginError(report.message)
+        config.health_status = report.status
+        config.health_message = report.message
+        config.last_tested_at = report.checked_at if config.installed else None
+        config.last_error = report.message if report.status == "unavailable" else None
+        current = self.config_manager.get()
+        candidate = replace(current, capabilities={**current.capabilities, definition.name: config})
+        if not self.config_manager.save(candidate):
+            raise PluginError("Could not save the plugin state.")
+
+    def _plugin_action(self, definition: CapabilityDefinition, action: str) -> CapabilityActionResult:
+        name = definition.name
+        with self._plugin_lock:
+            config = replace(self._get_or_create_config(definition))
+            try:
+                if action == "install":
+                    if config.installed:
+                        if self.plugin_store.installed_manifest(config) is None:
+                            raise PluginError("Installed plugin failed verification. Remove and reinstall it.")
+                        return self._result(name, action, True, "Plugin is already installed.")
+                    manifest = self.plugin_store.install(name)
+                    config = replace(
+                        config, installed=True, enabled=False, install_method="plugin",
+                        version=manifest["version"], installed_at=_utc_now_iso(), restart_required=False,
+                        runtime_state={"sha256": PLUGIN_CATALOG[name].sha256},
+                        config={**manifest.get("default_config", {}), **config.config},
+                    )
+                    try:
+                        self._save_plugin(definition, config)
+                    except PluginError:
+                        self.plugin_store.remove(name)
+                        raise
+                    message = "Plugin installed and verified. Enable it to open the workspace."
+                elif action == "uninstall":
+                    # Revoke access durably before deleting the package. A failed unlink is retryable.
+                    if config.enabled:
+                        self._save_plugin(definition, replace(config, enabled=False))
+                    self.plugin_store.remove(name, recorded=config.installed)
+                    self._mark_not_installed(config)
+                    config.runtime_state = {}
+                    self._save_plugin(definition, config)
+                    message = "Installed plugin removed. Saved settings were kept."
+                else:
+                    if action == "enable" and not config.installed:
+                        raise PluginError("Install the plugin before enabling it.")
+                    config.enabled = action == "enable"
+                    self._save_plugin(definition, config)
+                    message = "Plugin enabled." if config.enabled else "Plugin disabled."
+            except PluginError as exc:
+                return self._result(name, action, False, str(exc))
+            return self._result(name, action, True, message)
 
     def test_capability(self, name: str, action: str = "test") -> CapabilityActionResult:
         definition = self.registry.get_definition(name)
@@ -321,6 +424,20 @@ class CapabilityManager:
         definition = self.registry.get_definition(name)
         if definition is None:
             return CapabilityActionResult(False, name, "update-config", "Unknown capability.")
+        if definition.install_method == "plugin":
+            with self._plugin_lock:
+                config = self._get_or_create_config(definition)
+                manifest = self.plugin_store.installed_manifest(config)
+                if manifest is None:
+                    return self._result(name, "update-config", False, "Install a verified plugin to change its settings.")
+                defaults = manifest.get("default_config", {})
+                if any(key not in defaults or type(value) is not type(defaults[key]) for key, value in updates.items()):
+                    return self._result(name, "update-config", False, "Unknown plugin setting or invalid value type.")
+                try:
+                    self._save_plugin(definition, replace(config, config={**config.config, **updates}))
+                except PluginError as exc:
+                    return self._result(name, "update-config", False, str(exc))
+                return self._result(name, "update-config", True, "Plugin settings saved.")
         config = self._get_or_create_config(definition)
         if definition.name == "splunk_dashboards" and "splunk_web_urls" in (updates or {}):
             problem = self._splunk_web_urls_problem(updates.get("splunk_web_urls"))
@@ -1448,12 +1565,18 @@ class CapabilityManager:
         ]
 
     def _extra_capability_state(self, definition: CapabilityDefinition, config: CapabilityConfig, discovery_dir: Optional[Path] = None) -> Dict[str, Any]:
-        if definition.name == "m26_14_advisor":
-            summary = build_capability_state_snapshot(config.config)
-            summary["enabled_validation_pack_ids"] = list(
-                config.config.get("default_validation_pack_ids", []) or []
-            )
-            return summary
+        if definition.install_method == "plugin":
+            release = PLUGIN_CATALOG.get(definition.name)
+            verified = config.installed and config.health_status in {"ready", "disabled"}
+            available = package_available(definition.name)
+            return {
+                "plugin_version": release.version if release else None,
+                "plugin_sha256": release.sha256 if verified and release else None,
+                "plugin_verified": verified,
+                "package_available": available,
+                "runtime_available": verified if config.installed else available,
+                "workspace": definition.workspace.to_dict() if config.enabled and definition.workspace else None,
+            }
         if definition.name == "rag_chromadb":
             provider = self._get_rag_provider(definition, config, discovery_dir)
             asset_summary = provider.get_knowledge_asset_summary()
@@ -1537,6 +1660,8 @@ class CapabilityManager:
         network_probe: bool = False,
     ):
         report = self.health_service.check(definition, config, network_probe=network_probe)
+        if definition.install_method == "plugin" and report.status == "unavailable":
+            config.enabled = False
         self._update_runtime_state_from_health(definition, config, report)
         config.last_tested_at = report.checked_at
         config.health_status = report.status
