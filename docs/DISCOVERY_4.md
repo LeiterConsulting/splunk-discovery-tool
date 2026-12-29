@@ -8,6 +8,19 @@ The [4.1 roadmap](OPTIONAL_CAPABILITIES_ARCHITECTURE.md#41-roadmap)
 keeps the Teaching Library, portable examples and additional MCP providers
 separate from the 4.0 release criteria.
 
+## 4.0 feature freeze
+
+**4.0.0-p7 is a local qualification build.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. [Final P7](QUALIFICATION_4_0.md#final-p7-build) must close before starting RC1.
+
+## Startup and recovery
+
+Use the installer in the intended runtime folder. The standard launcher and both Python entry points open the 4.0 briefing at `/?ui=4`. New installations use `127.0.0.1` and prefer port 8003. A busy port is left alone. Check the printed URL for the actual port. A still-starting process can have a PID before it has a listener. Check the log and run installer status again before trying another start.
+
+- **Local use.** A new installation starts with sign-in off. Anyone who can reach the listener has access. Enable sign-in and complete administrator setup locally. The dedicated 8004 launcher below always requires local sign-in.
+- **Network use.** Old wildcard settings default to loopback. A saved specific non-loopback IP with sign-in enabled still requires a ready administrator or configured OIDC. Use `DISCOVERY_BIND_HOST=127.0.0.1` for local setup or a specific numeric bind IP for an intentional network launch. Complete all active local administrators' initial password changes or configure the OIDC issuer, client and secret first. Use your protected network and TLS termination for shared access. Stop and restart the standard launcher on loopback to switch or disable sign-in. This override leaves saved settings intact.
+- **Unexpected empty workspace or recovery error.** Stop and check the working directory and permissions. Preserve the private folder. Do not generate a replacement key, initialize over the installation or copy settings alone. The loader checks the encrypted pair and the structure of the account database. It cannot establish that an arbitrary intact database belongs to that backup. Verify the whole [stopped backup](QUALIFICATION_4_0.md#preserve-the-runtime) and restore it into a separate directory with the matching code. Recheck the sign-in, connection assignments, reports, Knowledge Base, decisions and Advisor worksheets before use.
+- **Changed settings on disk.** A stale writer can be refused. Save unsent edits separately, verify the correct installation and reopen the latest settings before reapplying changes. Run only one writer per runtime.
+
 ## Run the live P6 application
 
 Use the project's Python 3.11+ environment and installed dependencies from the repository root. This development launcher is for one trusted local operator with an existing local-password Discovery installation. It uses loopback port **8004**. Keep stable Discovery on **8003**. Stop the synthetic preview before starting the live server on the same port.

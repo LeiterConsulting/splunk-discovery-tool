@@ -1,5 +1,14 @@
 # Discovery 4.0 qualification
 
+## Final P7 build
+
+**29 December 2026 · 4.0.0-p7 · feature freeze.** Use the [startup and recovery guide](DISCOVERY_4.md#startup-and-recovery). Keep 3.9.0 on its own installation. This is the baseline for new qualification. Earlier exercises below describe specific revisions and do not certify this build.
+
+1. Record the full commit and tree from a clean checkout, runtime fingerprint, static manifest hash, platform and dependency versions. Verify the committed assets before rebuilding, then check the rebuilt files and working tree for differences. Match startup identity and served assets on the dedicated 8004 listener. Keep the local receipt outside version control.
+2. Exercise installation and refusal of a partial restore, then the stopped 3.9 upgrade, downgrade on a copy, re-upgrade and both backup restores. Compare assignments, scoped reports, retrieval, decision history, installed plugin identity and encrypted worksheets. A legacy bundled Advisor alone cannot authorize a plugin install.
+3. On that revision, close the [remaining evidence and platform checks](#outstanding-evidence-in-priority-order). Require 36 defensible decisions with 96 supporting citations in at most 134 distinct reads without reviewer correction or a disclosed read target. Count incoming challenges separately. Verify scope and coverage, both lab connections, both providers, native results and handoff recovery.
+4. Attach the parity register and accessibility results. Run hosted Windows and Linux validation at the same commit. Record any intervening fixes and the affected reruns. Reserve archive checks and candidate packaging for P8. **Keep RC1 on hold.**
+
 ## Initial P7 analyst exercise
 
 **Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.
@@ -236,7 +245,7 @@ The first rehearsal used a Markdown placeholder. The strengthened check uses run
 
 For a real installation, use a maintenance window. Allow collection and indexing to finish and stop writes before copying. Record the exact program revision, dependency environment, runtime location, profile assignments, representative report names and hashes, and matching library assets and SPL windows. Keep each backup private and outside the checkout.
 
-- Copy the matching `.config.key`, `config.encrypted`, `security.db` and sidecars, the entire `output/` tree including hidden folders, and any external storage, CA or referenced files. Keep permissions restrictive. Verify the inventory and hashes before startup. Missing keys or an unexpected empty workspace are reasons to stop and check the runtime location before saving or reindexing.
+- Copy the matching `.config.key`, `config.encrypted`, `security.db` and sidecars, `.discovery-plugins/` when installed, the entire `output/` tree including `.decisions/` and `.plugin-cases/`, and any external storage, CA or referenced files. Keep permissions restrictive. Verify the inventory and hashes before startup. Missing keys or an unexpected empty workspace are reasons to stop and check the runtime location before saving or reindexing.
 - After verifying the pre-upgrade backup, upgrade the code and dependencies while preserving the runtime and paths. Verify sign-in, profiles, scoped reports, retrieval, windows and private histories. Before rolling back, take a second complete stopped backup, including the 4.0 journal and its installation key. Test the earlier code and dependencies only on a separate copy of the newer data. Verify which records the older version can read.
 - If you need to restore the pre-upgrade state, use the matching 3.x code, dependencies and backup in a **separate** stopped runtime. Verify it before use. Overwriting the newer runtime with that backup would lose later edits. Retain the newer runtime and backup so you can reopen decisions in 4.x and reconcile changes. The 8004 initializer skips histories and does not synchronize the two installations. Keep the installation on 8003 separate.
 

@@ -8,6 +8,8 @@
 
 > **Upgrading from 3.x to 4.x is not fully reversible.** Back up the entire stopped 3.x installation and its data before upgrading. Keep a separate copy of your 4.x work before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits everything saved since that backup. See the [upgrade and recovery guide](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
+**Local review build 4.0.0-p7** · The 4.0 feature set is frozen for [final qualification](docs/DISCOVERY_4.md). The installers in this checkout open the new briefing. Use the stable downloads below for 3.9.0.
+
 **Current release [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)** (December 20, 2026) shows [what the agent can do on this Splunk connection](docs/INVESTIGATE.md#what-can-this-connection-do). Ask in Chat, check which tasks need additional access, or compare two saved MCP profiles as an administrator.
 
 [Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/splunk-discovery-tool-3.9.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/SHA256SUMS)
@@ -71,11 +73,11 @@ chmod +x install.sh
 ./install.sh
 ```
 
-After startup, open the URL printed in the console (typically **http://localhost:8003**).
+Open the URL printed by the installer. A new installation starts on loopback at `http://127.0.0.1:8003/?ui=4` if the port is free. See [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) before moving an existing installation or enabling network access.
 
 ### Upgrading
 
-Pull the new code in the install folder, then restart with the installer so the server runs the new code and updates its Python packages:
+Before changing a 3.x installation, verify a full stopped backup of its data and keys. Use a separate folder for P7. For updates within an installation, restart with the installer so it runs the new code and updates its Python packages.
 
 ```bash
 git pull
@@ -91,7 +93,7 @@ Settings, keys and `output/` stay in the install folder. Back up the encrypted p
 
 ## ⚙️ First-Time Configuration
 
-1. Open the startup URL shown in the console (default `http://localhost:8003`). Choose **Set Up Connections** on the welcome screen or open **Settings**. A configured MCP connection skips the introduction. To revisit it, choose **Settings → Appearance → Show Welcome Screen**.
+1. Open the startup URL shown in the console (default `http://127.0.0.1:8003/?ui=4`). Choose **Set Up Connections** on the welcome screen or open **Settings**. A configured MCP connection skips the introduction. To revisit it, choose **Settings → Appearance → Show Welcome Screen**.
 2. On **Settings > Connections**:
    - **Add MCP Server**: the MCP URL (for example `https://<splunk-host>:8089/services/mcp`), token, SSL verification, and an optional CA bundle file. Select **Test Connection**, then save
    - **Add AI Model**: provider, API key, endpoint URL (when required), and model. Select **Fetch Models** for a ranked list with a recommendation, then **Test Connection & Auto-Configure**, then save
@@ -285,7 +287,7 @@ The SPL Library keeps reusable SPL in the managed context workspace so operators
 
 ## 🔐 Security
 
-- Sign-in is off after install, and anyone who can reach the app can use it until an admin turns it on
+- New 4.0 installations start on loopback with sign-in off. Enable sign-in before shared use. Follow [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) for network access.
 - Optional local username/password sign-in with a password reset on first login
 - OIDC sign-in with provider metadata, claim mapping, and local-user linking support
 - Per-user MCP assignment plus admin-managed connection, user, and token controls
@@ -378,7 +380,7 @@ See [GitHub Actions](.github/workflows/repo-validation.yml) for the Ubuntu and W
 | `--stop` / `-Stop` | Stop service |
 | `--restart` / `-Restart` | Restart service |
 | `--status` / `-Status` | Show status |
-| `--uninstall` / `-Uninstall` | Uninstall |
+| `--uninstall` / `-Uninstall` | Remove the environment and logs. Private runtime data stays in place. |
 | `--help` / `-Help` | Show help |
 
 ## 🐛 Troubleshooting
