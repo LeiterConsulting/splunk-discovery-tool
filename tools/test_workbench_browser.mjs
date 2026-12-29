@@ -126,14 +126,18 @@ try {
             {kind:'analytics',data:{analytics_id:'recent_index_activity',data:{recent_event_counts:{auth:352,large:12}}}},
         ]
     };
+    // A report without the installation key is an incomplete restore.
+    // Wait for first-run initialization before writing the synthetic fixture.
+    const deadline = Date.now() + 45000;
+    while (true) {
+        if (server.exitCode !== null) throw Error('Discovery exited before startup');
+        if (await fetch(url + '/connection-info').then(r => r.ok).catch(() => false)) break;
+        if (Date.now() > deadline) throw Error('Discovery did not finish first-run setup');
+        await delay(250);
+    }
     await mkdir(path.join(temp,'output'),{recursive:true});
     const reportPath = path.join(temp,'output','v2_intelligence_blueprint_20261217_131500.json');
     await writeFile(reportPath,JSON.stringify(sample));
-    for(let n=0;n<100;++n) {
-        if(server.exitCode!==null) throw Error('Discovery exited before startup');
-        if(await fetch(url+'/connection-info').then(r=>r.ok).catch(()=>false)) break;
-        await delay(250);
-    }
     browser = await chromium.launch({headless:true});
     page = await browser.newPage({viewport:{width:1380,height:960}});
     page.setDefaultTimeout(10000);
