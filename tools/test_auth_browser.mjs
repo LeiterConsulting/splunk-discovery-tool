@@ -214,6 +214,8 @@ async function bootstrapSecurityConfig(tempDir, securityUpdate) {
         `root = Path(${JSON.stringify(tempDir)})`,
         `payload = json.loads(${JSON.stringify(payloadJson)})`,
         'manager = ConfigManager(str(root / "config.encrypted"))',
+        'from security_manager import SecurityManager',
+        'SecurityManager()',
         'manager.update_security(**payload)',
     ].join('\n');
 

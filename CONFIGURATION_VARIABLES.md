@@ -145,7 +145,7 @@ Behavior notes:
 ```python
 class ServerConfig:
     port: int = 8003
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     cors_origins: list = ["*"]         # Set in __post_init__ when not configured
     trusted_hosts: list = ["*"]        # Set in __post_init__ when not configured
     debug_mode: bool = False           # Debug logging to the popup window
@@ -296,7 +296,7 @@ max_message_length: int = 10000        # Maximum characters in user message
 mcp_default_url = "https://splunk:8089/services/mcp"
 
 # Web Application (ServerConfig defaults)
-web_app_host = "0.0.0.0"
+web_app_host = "127.0.0.1"
 web_app_port = 8003
 
 # API Routes

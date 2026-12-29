@@ -5,6 +5,12 @@ A modern web-based interface providing real-time progress tracking,
 animated progress indicators, and comprehensive report management.
 """
 
+# Both supported script entry points use the same preflight, port selection and bind policy.
+if __name__ == "__main__":
+    from main import main
+    main()
+    raise SystemExit
+
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,7 +31,6 @@ import secrets
 import signal
 import time
 import sys
-import socket
 import ssl
 import subprocess
 import threading
@@ -34,7 +39,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, List, Dict, Any, Literal, Optional, Tuple
-import uvicorn
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -231,6 +235,7 @@ except Exception:
 
 # Initialize encrypted config manager
 config_manager = ConfigManager("config.encrypted")
+SecurityManager.check_existing_database("security.db", required=config_manager.get().security.auth_enabled)
 capability_registry = CapabilityRegistry()
 capability_manager = CapabilityManager(config_manager, registry=capability_registry)
 security_manager = SecurityManager("security.db")
@@ -13085,6 +13090,12 @@ async def get_config(request: Request):
 async def update_config(request: Request, config_update: ConfigUpdate):
     """Update configuration"""
     require_admin_user(request)
+    # Use the active listener, even if the same request also changes the saved host.
+    if getattr(app.state, "fixed_sign_in", False) and config_update.security:
+        security = config_update.security.model_dump(exclude_unset=True)
+        if (security.get("auth_enabled") is False or
+                security.get("auth_provider", get_auth_provider()) != get_auth_provider()):
+            raise HTTPException(status_code=400, detail="This launcher requires sign-in. Use the standard local launcher on loopback to change sign-in mode.")
     try:
         # Update MCP settings
         if config_update.mcp_profile is not None:
@@ -23595,6 +23606,8 @@ async def get_llm_health():
 @app.get("/")
 async def serve_frontend(request: Request):
     """Serve the frontend HTML."""
+    if getattr(app.state, "default_four", False) and not request.url.query:
+        return RedirectResponse("/?ui=4")
     if is_auth_enabled():
         def auth_screen(page: str, status_code: int = 200) -> HTMLResponse:
             return HTMLResponse(
@@ -23620,143 +23633,3 @@ async def serve_frontend(request: Request):
     if FRONTEND_INDEX_PATH.exists():
         return FileResponse(FRONTEND_INDEX_PATH)
     return HTMLResponse(content=get_frontend_html())
-
-
-if __name__ == "__main__":
-    import sys
-    import io
-
-    def _is_port_available(port: int, host: str = "0.0.0.0") -> bool:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind((host, port))
-            return True
-        except OSError:
-            return False
-        finally:
-            try:
-                sock.close()
-            except Exception:
-                pass
-
-    def _find_listener_pid_windows(port: int) -> Optional[int]:
-        try:
-            result = subprocess.run(
-                ["netstat", "-ano", "-p", "tcp"],
-                capture_output=True,
-                text=True,
-                check=False
-            )
-            if result.returncode != 0:
-                return None
-
-            for line in result.stdout.splitlines():
-                normalized = " ".join(line.split())
-                if not normalized:
-                    continue
-                if f":{port}" not in normalized:
-                    continue
-                if "LISTENING" not in normalized.upper():
-                    continue
-
-                parts = normalized.split(" ")
-                if len(parts) < 5:
-                    continue
-
-                try:
-                    return int(parts[-1])
-                except ValueError:
-                    continue
-        except Exception:
-            return None
-        return None
-
-    def _get_process_commandline_windows(pid: int) -> str:
-        try:
-            ps_command = (
-                f"$p = Get-CimInstance Win32_Process -Filter \"ProcessId = {pid}\"; "
-                f"if ($p) {{ $p.CommandLine }}"
-            )
-            result = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", ps_command],
-                capture_output=True,
-                text=True,
-                check=False
-            )
-            if result.returncode != 0:
-                return ""
-            return (result.stdout or "").strip()
-        except Exception:
-            return ""
-
-    def _is_safe_tool_owned_process(pid: int, workspace_root: str) -> bool:
-        if pid <= 0:
-            return False
-        try:
-            if pid == os.getpid():
-                return False
-        except Exception:
-            pass
-
-        cmdline = _get_process_commandline_windows(pid).lower().replace("\\", "/")
-        if not cmdline:
-            return False
-
-        workspace_norm = workspace_root.lower().replace("\\", "/")
-        return ("web_app.py" in cmdline) and (workspace_norm in cmdline)
-
-    def _try_reclaim_preferred_port_windows(port: int, workspace_root: str) -> bool:
-        listener_pid = _find_listener_pid_windows(port)
-        if listener_pid is None:
-            return False
-
-        if not _is_safe_tool_owned_process(listener_pid, workspace_root):
-            return False
-
-        try:
-            os.kill(listener_pid, 9)
-            time.sleep(0.35)
-            return _is_port_available(port)
-        except Exception:
-            return False
-
-    def _resolve_startup_port(preferred_port: int = 8003, max_scan_ports: int = 20) -> int:
-        workspace_root = str(Path(__file__).resolve().parent.parent)
-
-        if _is_port_available(preferred_port):
-            return preferred_port
-
-        if sys.platform == "win32":
-            reclaimed = _try_reclaim_preferred_port_windows(preferred_port, workspace_root)
-            if reclaimed and _is_port_available(preferred_port):
-                return preferred_port
-
-        for candidate in range(preferred_port + 1, preferred_port + max_scan_ports + 1):
-            if _is_port_available(candidate):
-                return candidate
-
-        raise RuntimeError(
-            f"No open TCP port found in range {preferred_port}-{preferred_port + max_scan_ports}. "
-            f"Please free a port and retry."
-        )
-    
-    # Fix encoding issues on Windows
-    if sys.platform == 'win32':
-        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-
-    startup_port = _resolve_startup_port(preferred_port=8003)
-    if startup_port != 8003:
-        print(f"Preferred port 8003 unavailable; using fallback port {startup_port}.")
-    
-    print("Starting the Splunk Discovery Tool web interface")
-    print(f"Access the interface at: http://localhost:{startup_port}")
-    print(f"WebSocket endpoint: ws://localhost:{startup_port}/ws")
-    
-    uvicorn.run(
-        app, 
-        host="0.0.0.0", 
-        port=startup_port,
-        log_level="info",
-        reload=False  # Set to True for development
-    )

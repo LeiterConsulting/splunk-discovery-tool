@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Upgrading to 4.x
-- **The upgrade from 3.x is not fully reversible.** Back up the complete stopped 3.x installation before upgrading. Keep a separate 4.x backup, including the data and key, before any rollback. In the 3.9.0 rehearsal the decision journal survived, but 3.9 could neither display nor edit 4.x decisions. A pre-upgrade restore excludes later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
-
 ### Planned
 - Iterative summarization with quality checks.
+
+## [4.0.0-p7] - Local review
+
+- Freeze the 4.0 features for qualification. The 3.9.0 release remains current.
+- Open the revised briefing by default in the supported launchers. Keep missing window bounds visible on narrow screens.
+- Default to loopback. Stop startup on an unreadable or incomplete configuration. Preserve the private runtime on uninstall.
+- Retain verified Evidence Advisor installations and worksheet identities across a 3.9 rollback and re-upgrade.
+
+### Upgrading to 4.x
+- **The upgrade from 3.x is not fully reversible.** Back up the complete stopped 3.x installation before upgrading. Keep a separate 4.x backup, including the data and key, before any rollback. In the 3.9.0 rehearsal the decision journal survived, but 3.9 could neither display nor edit 4.x decisions. A pre-upgrade restore excludes later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
 ## [3.9.0] - 2026-12-20
 
@@ -845,6 +852,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
+[4.0.0-p7]: docs/QUALIFICATION_4_0.md
 [3.9.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0
 [3.8.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.8.0
 [3.7.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0

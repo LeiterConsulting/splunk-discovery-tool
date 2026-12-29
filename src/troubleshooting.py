@@ -1100,12 +1100,12 @@ def check_config_files(stage: Stage, config_manager: Any) -> None:
     key_path = Path(config_manager.key_path).resolve()
     if not key_path.exists():
         stage.add("key_file", "The encryption key file is missing", FAIL, str(key_path),
-                  "Restart the app from its install folder; it creates a key on start.")
+                  "Stop and restore the matching key and configuration from the same private backup.")
     elif _owned_by_root_not_me(key_path):
         stage.add("key_file", "The encryption key file is owned by root", WARN, str(key_path),
                   f'It was probably created with sudo. Run: sudo chown "$(whoami)" "{key_path}"')
     if not config_path.exists():
-        stage.add("config_file", "No settings file yet", INFO, f"The first save creates {config_path}.")
+        stage.add("config_file", "Settings file missing", FAIL, f"Check the runtime folder before restoring {config_path}.")
         return
     try:
         encrypted = config_path.read_bytes()
@@ -1124,10 +1124,10 @@ def check_config_files(stage: Stage, config_manager: Any) -> None:
             FAIL,
             (
                 f"{config_path.name} and {key_path.name} don't belong together (for example, one was copied from another "
-                "computer). The app is running on default settings." + backup_note
+                "computer). Stop and check the selected runtime folder." + backup_note
             ),
             f"Copy both {config_path.name} and {key_path.name} from the same computer into {config_path.parent}, "
-            "or keep the defaults and save your settings again.",
+            "using a separate stopped copy of the full backup.",
         )
         return
     if _owned_by_root_not_me(config_path):

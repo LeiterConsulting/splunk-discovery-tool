@@ -148,6 +148,9 @@ if __name__ == "__main__":
     if args.port == 8003:
         parser.error("Port 8003 is reserved for Discovery 3.x.")
     with tempfile.TemporaryDirectory(prefix="discovery-four-") as directory, chdir(directory):
+        sys.path.insert(0, str(ROOT / "src"))
+        from config_manager import ConfigManager
+        ConfigManager()  # Initialize the empty runtime before adding synthetic evidence.
         seed()
         store = Path(directory) if args.ephemeral else Path.home() / ".local/share/discovery-four-preview" / str(args.port)
         serve(args.port, store)

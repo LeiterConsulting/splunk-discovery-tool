@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Universal Installer for Splunk Discovery Tool
 # Supports Windows (Git Bash/WSL), macOS, and Linux
-# Version: 3.9.0
+# Version: 4.0.0-p7
 
 set -e
 
@@ -13,7 +13,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Version and metadata
-VERSION="3.9.0"
+VERSION="4.0.0-p7"
 APP_NAME="Splunk Discovery Tool"
 APP_SHORT="Splunk Discovery Tool"
 LAUNCH_DIR="$(pwd)"
@@ -130,7 +130,7 @@ ${BLUE}EXAMPLES:${NC}
 
 ${BLUE}SERVICE INFO:${NC}
     Default Port: 8003
-    Web Interface: http://localhost:8003
+    Web Interface: http://127.0.0.1:8003/?ui=4
     Settings: Click gear icon in web UI
 
 ${BLUE}SUPPORT:${NC}
@@ -264,13 +264,35 @@ check_frontend_bundle_sync() {
     fi
 }
 
-# Port the running app reported in its log (it moves to the next free port when 8003 is busy)
-running_port() {
-    local port=""
-    if [[ -f "$LOG_FILE" ]]; then
-        port=$(grep -Eo 'Web Interface: http://localhost:[0-9]+' "$LOG_FILE" 2>/dev/null | tail -1 | grep -Eo '[0-9]+$' || true)
+# Report the listener and browser URL separately, including wildcard and IPv6 binds.
+running_url() {
+    # 3.9 indented the banner. Git Bash may also see Windows line endings.
+    sed -nE 's|^[[:space:]]*Web Interface: (http://[^[:space:]]+)[[:space:]]*$|\1|p' "$LOG_FILE" 2>/dev/null | tail -1 || true
+}
+
+listener_ready() {
+    grep -q 'Uvicorn running on ' "$LOG_FILE" 2>/dev/null && [[ -n "$(running_url)" ]]
+}
+
+require_listener() {
+    if ! listener_ready; then
+        print_msg "$RED" "Startup is unconfirmed. The process exists, but its log does not show a ready web interface."
+        print_msg "$BLUE" "Check $LOG_FILE and run ./install.sh --status again."
+        return 1
     fi
+}
+
+running_port() {
+    local port
+    port=$(running_url | sed -nE 's/.*:([0-9]+)(\/.*)?$/\1/p')
     echo "${port:-$DEFAULT_PORT}"
+}
+
+show_listener() {
+    local address
+    address=$(grep '^Listen address: ' "$LOG_FILE" 2>/dev/null | tail -1 || true)
+    [[ -z "$address" ]] || print_msg "$BLUE" "$address"
+    print_msg "$BLUE" "📡 Web interface: $(running_url)"
 }
 
 # Prints the first code file changed after the running service started (empty when none)
@@ -365,7 +387,9 @@ warn_about_settings_elsewhere() {
     fi
     if [[ -f "$LAUNCH_DIR/config.encrypted" ]] && [[ ! -f "$INSTALL_DIR/config.encrypted" ]]; then
         print_msg "$YELLOW" "⚠ Found saved settings in $LAUNCH_DIR, but the app now always runs from $INSTALL_DIR."
-        print_msg "$YELLOW" "  To keep them, stop the app and move config.encrypted, .config.key and security.db into $INSTALL_DIR."
+        print_msg "$YELLOW" "  This creates a separate installation. To recover existing work, back up the entire stopped installation."
+        print_msg "$YELLOW" "  Include config.encrypted, .config.key, security.db and sidecars, all of output/ and .discovery-plugins/."
+        print_msg "$YELLOW" "  Verify the backup and restore to a separate empty folder. Keep both installations intact."
     fi
 }
 
@@ -375,8 +399,9 @@ start_service() {
     if [[ -f "$PID_FILE" ]]; then
         PID=$(cat "$PID_FILE")
         if ps -p "$PID" > /dev/null 2>&1; then
+            require_listener || return 1
             print_msg "$YELLOW" "⚠ Service already running (PID: $PID)"
-            print_msg "$BLUE" "📡 Web interface: http://localhost:$(running_port)"
+            show_listener
             warn_if_running_old_code
             report_other_copies "$PID" "$(running_port)"
             return 0
@@ -397,33 +422,34 @@ start_service() {
     check_frontend_bundle_sync
     
     # main() has already changed to the install folder: settings, keys and output are stored relative to it
+    # Clear any prior readiness message before the background process is scheduled.
+    : > "$LOG_FILE"
     PYTHONUNBUFFERED=1 nohup python "$INSTALL_DIR/src/main.py" > "$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
     
     # A configured non-default port is normal. Only the app knows if it had to fall back.
-    local started_port=""
     for _ in {1..40}; do
         if ! ps -p "$(cat "$PID_FILE")" > /dev/null 2>&1; then
             break
         fi
-        started_port=$(grep -Eo 'Web Interface: http://localhost:[0-9]+' "$LOG_FILE" 2>/dev/null | tail -1 | grep -Eo '[0-9]+$' || true)
-        if [[ -n "$started_port" ]]; then
+        if listener_ready; then
             break
         fi
         sleep 0.5
     done
     
-    # Verify it started
+    # Do not announce a listener until the socket has actually opened.
     if ps -p "$(cat "$PID_FILE")" > /dev/null 2>&1; then
+        require_listener || return 1
         print_msg "$GREEN" "✓ Service started successfully"
         local fallback
         fallback=$(grep -Eo 'Preferred port [0-9]+ unavailable; using fallback port [0-9]+' "$LOG_FILE" | tail -1 || true)
         if [[ -n "$fallback" ]]; then
             print_msg "$YELLOW" "⚠ $fallback"
         fi
-        print_msg "$BLUE" "📡 Web interface: http://localhost:${started_port:-$DEFAULT_PORT}"
+        show_listener
         print_msg "$BLUE" "📋 Logs: tail -f $LOG_FILE"
-        report_other_copies "$(cat "$PID_FILE")" "${started_port:-$DEFAULT_PORT}"
+        report_other_copies "$(cat "$PID_FILE")" "$(running_port)"
     else
         print_msg "$RED" "✗ Failed to start service. Last lines of $LOG_FILE:"
         tail -n 20 "$LOG_FILE" 2>/dev/null || true
@@ -477,8 +503,9 @@ check_status() {
     
     PID=$(cat "$PID_FILE")
     if ps -p "$PID" > /dev/null 2>&1; then
+        require_listener || return 1
         print_msg "$GREEN" "✓ Service running (PID: $PID)"
-        print_msg "$BLUE" "📡 Web interface: http://localhost:$(running_port)"
+        show_listener
         warn_if_running_old_code
         report_other_copies "$PID" "$(running_port)"
         return 0
@@ -519,8 +546,7 @@ uninstall() {
     # Remove logs
     rm -f "$LOG_FILE"
     
-    # Remove encrypted config
-    rm -f "$INSTALL_DIR/config.encrypted"
+    print_msg "$BLUE" "Private settings, keys, accounts, plugins and reports remain in place."
     
     print_msg "$GREEN" "✓ Uninstall complete"
     print_msg "$BLUE" "Source code remains in: $INSTALL_DIR"

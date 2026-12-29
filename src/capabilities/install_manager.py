@@ -91,6 +91,23 @@ class CapabilityManager:
         """Re-apply registry defaults after the underlying config reloads."""
         self._bootstrap_known_capabilities()
 
+    def _verified_rollback_plugin(self, definition: CapabilityDefinition, config: CapabilityConfig) -> bool:
+        # 3.9 rewrites the advisor's method to internal but retains the encrypted
+        # install record. Its original timestamp also identifies private worksheets.
+        if (
+            definition.name != "m26_14_advisor" or config.name != definition.name
+            or config.install_method != "internal" or type(config.enabled) is not bool
+            or config.restart_required is not False or not isinstance(config.installed_at, str)
+            or not isinstance(config.runtime_state, dict) or set(config.runtime_state) != {"sha256"}
+        ):
+            return False
+        try:
+            installed_at = datetime.fromisoformat(config.installed_at)
+        except ValueError:
+            return False
+        candidate = replace(config, install_method="plugin")
+        return installed_at.tzinfo == timezone.utc and self.plugin_store.installed_manifest(candidate) is not None
+
     def _bootstrap_known_capabilities(self, at_startup: bool = False) -> None:
         changed = False
         for definition in self.registry.list_definitions():
@@ -106,7 +123,7 @@ class CapabilityManager:
                 continue
 
             if config.install_method != definition.install_method:
-                if definition.install_method == "plugin":
+                if definition.install_method == "plugin" and not self._verified_rollback_plugin(definition, config):
                     # An older bundled capability was never an approved plugin installation.
                     self._mark_not_installed(config)
                     config.runtime_state = {}

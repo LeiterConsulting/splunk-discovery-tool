@@ -17,7 +17,7 @@ if str(SRC_DIR) not in sys.path:
 
 
 from capabilities import CapabilityManager
-from config_manager import MASKED_SECRET, ConfigManager, MCPCredential
+from config_manager import MASKED_SECRET, ConfigManager, ConfigRecoveryError, MCPCredential
 from security_manager import SecurityManager
 import main as app_main
 import web_app
@@ -141,16 +141,17 @@ class ConfigManagerProfileTests(unittest.TestCase):
         leftovers = [path.name for path in self.temp_path.iterdir() if path.name.endswith(".tmp")]
         self.assertEqual(leftovers, [])
 
-    def test_unreadable_config_is_preserved_before_defaults_are_saved(self):
+    def test_unreadable_config_stops_startup_and_cannot_be_replaced_by_a_stale_save(self):
         config_path = self.temp_path / "config.encrypted"
         config_path.write_bytes(b"not-a-fernet-token")
 
-        manager = ConfigManager(str(config_path))
-        self.assertTrue(manager.save_mcp_config("prod", "https://prod.example.com/mcp", "token"))
-
-        backups = list(self.temp_path.glob("config.encrypted.corrupted-*"))
-        self.assertEqual(len(backups), 1)
-        self.assertEqual(backups[0].read_bytes(), b"not-a-fernet-token")
+        with self.assertRaises(ConfigRecoveryError):
+            self._reload()
+        with self.assertRaises(ConfigRecoveryError):
+            self.manager.load()
+        self.assertFalse(self.manager.save_mcp_config("prod", "https://prod.example.com/mcp", "token"))
+        self.assertEqual(config_path.read_bytes(), b"not-a-fernet-token")
+        self.assertEqual({path.name for path in self.temp_path.iterdir()}, {"config.encrypted", ".config.key"})
 
 
 class SettingsProfileApiTests(unittest.TestCase):

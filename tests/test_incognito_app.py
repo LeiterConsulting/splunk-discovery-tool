@@ -94,6 +94,7 @@ class IncognitoAppCase(unittest.TestCase):
         original_cwd = Path.cwd()
         os.chdir(self.temp_path)
         self.addCleanup(os.chdir, original_cwd)
+        ConfigManager()
         output = Path("output")
         output.mkdir()
         (output / "v2_intelligence_blueprint_20260101_000000.json").write_text(json.dumps(BLUEPRINT), encoding="utf-8")

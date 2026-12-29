@@ -1,7 +1,3 @@
-"""The Splunk Discovery Tool release version.
+"""Application build identity. The download badge follows the latest published release."""
 
-The installers, the README badge, and the latest CHANGELOG release carry the same
-number; tests/test_version_consistency.py fails when they drift apart.
-"""
-
-APP_VERSION = "3.9.0"
+APP_VERSION = "4.0.0-p7"

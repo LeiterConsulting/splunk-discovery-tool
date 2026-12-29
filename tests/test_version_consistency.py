@@ -24,7 +24,7 @@ def _first_match(pattern: str, text: str) -> str:
 
 class VersionConsistencyTests(unittest.TestCase):
     def test_version_is_semantic(self):
-        self.assertRegex(APP_VERSION, r"^\d+\.\d+\.\d+$")
+        self.assertRegex(APP_VERSION, r"^\d+\.\d+\.\d+(?:-p[1-9]\d*)?$")
 
     def test_installers_match(self):
         self.assertEqual(_first_match(r'^VERSION="([^"]+)"', _read("install.sh")), APP_VERSION)
@@ -32,15 +32,17 @@ class VersionConsistencyTests(unittest.TestCase):
 
     def test_readme_badge_matches(self):
         badge = _first_match(r"img\.shields\.io/badge/version-([0-9][^-]*(?:--[a-z]+)?)-", _read("README.md"))
-        self.assertEqual(badge, APP_VERSION)
+        release = _first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-", _read("CHANGELOG.md"))
+        self.assertEqual(badge, release)
+        self.assertIn(f"releases/tag/v{release}", _read("README.md"))
 
     def test_latest_changelog_release_matches(self):
         changelog = _read("CHANGELOG.md")
-        self.assertEqual(_first_match(r"^## \[(\d+\.\d+\.\d+)\]", changelog), APP_VERSION)
+        self.assertEqual(_first_match(r"^## \[(\d+\.\d+\.\d+(?:-p[1-9]\d*)?)\]", changelog), APP_VERSION)
         if f"## [{APP_VERSION}] - Local review" in changelog:
             self.assertIn(f"Local review build {APP_VERSION}", _read("README.md"))
-            self.assertIn(f"[{APP_VERSION}]: docs/INVESTIGATE.md", changelog)
-            self.assertTrue((ROOT / "docs/INVESTIGATE.md").is_file())
+            self.assertIn(f"[{APP_VERSION}]: docs/QUALIFICATION_4_0.md", changelog)
+            self.assertTrue((ROOT / "docs/QUALIFICATION_4_0.md").is_file())
         released = _first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", changelog)
         self.assertTrue(released)
         if released != APP_VERSION:

@@ -25,6 +25,10 @@ PROFILES = ("north", "south")
 OLD = {"seed", "rollback", "restore"}
 EXTENDED = {"extend", "rollback", "reopen", "recover"}
 JOURNAL = "output/.decisions/reviews.sqlite3"
+ADVISOR = "m26_14_advisor"
+PLUGIN = f".discovery-plugins/{ADVISOR}.json"
+WORKSHEETS = "output/.plugin-cases"
+CASES_API = "/api/discovery/m26-14/cases"
 
 
 def git(folder, *args):
@@ -88,6 +92,64 @@ def accounts(app, phase):
         "north": ("analyst", "north"), "south": ("analyst", "south"), "operator": ("admin", None)}
     return [{k: u[k] for k in ("id", "username", "role", "mcp_config_name", "is_enabled",
                               "require_password_reset")} for u in users]
+
+
+def advisor(app, phase):
+    """Exercise the shared capability ID across the bundled and separately installed versions."""
+    manager = app.capability_manager
+    if phase == "seed":
+        assert manager.install_capability(ADVISOR).ok
+        assert manager.enable_capability(ADVISOR).ok
+    if phase == "extend":
+        assert manager.install_capability(ADVISOR).ok
+        assert manager.update_capability_config(ADVISOR, {"allow_bespoke_follow_up": False}).ok
+        assert manager.enable_capability(ADVISOR).ok
+    cap = app.config_manager.get_capability(ADVISOR)
+    assert cap.install_method == ("internal" if phase in OLD else "plugin")
+    if phase not in EXTENDED:
+        assert not Path(PLUGIN).exists() and not Path(WORKSHEETS).exists()
+        if phase in OLD:
+            assert cap.installed and cap.enabled and cap.version == "bundled"
+        else:
+            # A bundled 3.9 capability does not grant permission to install the 4.0 plugin.
+            assert not cap.installed and not cap.enabled and manager.load_plugin(ADVISOR) is None
+        return None
+
+    # 3.9 rewrites the install method. The original installation time binds the private worksheets.
+    assert cap.installed and cap.enabled and cap.installed_at
+    assert cap.config["allow_bespoke_follow_up"] is False
+    digest = hashlib.sha256(Path(PLUGIN).read_bytes()).hexdigest()
+    assert cap.runtime_state["sha256"] == digest
+    if phase != "rollback":
+        assert manager.load_plugin(ADVISOR)["version"] == cap.version
+    return {"id": ADVISOR, "version": cap.version, "sha256": digest, "installed_at": cap.installed_at}
+
+
+def worksheet(client, name, scope, phase, plugin):
+    """Save once through the signed-in route and read the exact revision on both recovery paths."""
+    headers = {"X-Discovery-Workspace": scope}
+    end = 1796173200
+    count = 8 if name == "north" else 11
+    primary = dict(match_count=count, observed_at_epoch=end + 3, earliest_epoch=end - 3600,
+                   latest_epoch=end, newest_event_epoch=end - 90)
+    native = dict(primary, with_endpoints=count - 1, without_endpoints=1, source_types=2, observed_at_epoch=end + 60)
+    reading = dict(checked_at="2026-12-02T01:02:00Z", timestamp="20261202_010101", request_id="",
+                   earliest_epoch=end - 3600, latest_epoch=end, cadence_minutes=5, status="observed",
+                   complete=True, comparison="match", primary=primary, native=native)
+    records = [dict(state="Supported", reference=f"{name}-record-{i}") for i in range(3)]
+    cases = {"network_visibility_coverage": dict(owner=f"{name} team", rationale=f"Reviewed {name} sample",
+                                                 closed=True, records=records, readings=[reading])}
+    if phase == "extend":
+        first = client.get(CASES_API, headers=headers).raise_for_status().json()
+        assert first["cases"] == {}
+        saved = client.put(CASES_API, headers=headers, json={"revision": first["revision"], "cases": cases})
+        saved.raise_for_status()
+    current = client.get(CASES_API, headers=headers).raise_for_status().json()
+    assert current["scope_key"] == scope and current["cases"] == cases
+    assert current["plugin"] == {key: plugin[key] for key in ("id", "version", "sha256")}
+    if phase == "extend":
+        assert current == saved.json() and current["revision"] != first["revision"]
+    return current
 
 
 def write_evidence(app, name, directory, workspace, provider, generation):
@@ -185,7 +247,7 @@ def exercise(code, home, phase, revision, result):
     if phase in OLD:
         assert APP_VERSION == "3.9.0"
     assert ("workbench.decisions" in sys.modules) == (phase not in OLD)
-    snapshot = {"users": accounts(app, phase)}
+    snapshot = {"users": accounts(app, phase), "advisor": advisor(app, phase)}
     config = app.config_manager
     for name in PROFILES:
         with TestClient(app.app) as client:
@@ -206,12 +268,26 @@ def exercise(code, home, phase, revision, result):
                 assert client.get("/api/chat/goals").raise_for_status().json()["goals"] == []
             else:
                 snapshot[name].update(check_history(app, client, name, workspace, directory, phase))
+            if phase in ("extend", "reopen", "recover"):
+                snapshot[name]["worksheet"] = worksheet(client, name, workspace["scope_key"], phase, snapshot["advisor"])
     assert snapshot["north"]["scope"] != snapshot["south"]["scope"]
+    if phase == "extend":
+        # Confirm that both signed-in records are actually encrypted in this disposable runtime.
+        cipher = config.derived_fernet("plugin-investigations-v1")
+        expected = {snapshot[name]["worksheet"]["revision"]: snapshot[name]["worksheet"]["cases"] for name in PROFILES}
+        assert len(expected) == len(PROFILES)
+        for path in Path(WORKSHEETS).glob("*.enc"):
+            stored = json.loads(cipher.decrypt(path.read_bytes()))
+            assert stored["partition"] == path.stem
+            assert stored["cases"] == expected.pop(stored["revision"])
+        assert not expected
     result.write_text(json.dumps(snapshot), encoding="utf-8")
 
 
 def compare(before, after, phase):
     assert before["users"] == after["users"]
+    if phase in ("rollback", "reopen", "recover"):
+        assert before["advisor"] == after["advisor"], phase
     for name in PROFILES:
         old, new = before[name], after[name]
         assert old["scope"] == new["scope"]
@@ -224,6 +300,7 @@ def compare(before, after, phase):
             assert old["asset_metadata"] == new["asset_metadata"]
         if phase in ("reopen", "recover"):
             assert old["decisions"] == new["decisions"]
+            assert old["worksheet"] == new["worksheet"], (phase, name)
 
 
 def run(root, head):
@@ -268,8 +345,13 @@ def run(root, head):
             backups[phase] = manifest(home)
             assert manifest(backup) == backups[phase]
             assert {".config.key", "config.encrypted", "security.db"} <= backups[phase].keys()
-        if phase == "rollback":
-            assert manifest(home)[JOURNAL] == backups["extend"][JOURNAL]
+        if phase in ("rollback", "reopen", "recover"):
+            stopped = manifest(home)
+            if phase == "rollback":
+                assert stopped[JOURNAL] == backups["extend"][JOURNAL]
+            for prefix in (".discovery-plugins/", WORKSHEETS + "/"):
+                expected = {k: v for k, v in backups["extend"].items() if k.startswith(prefix)}
+                assert expected and expected == {k: v for k, v in stopped.items() if k.startswith(prefix)}, (phase, prefix)
         print(f"PASS {phase} {revision[:12]}", flush=True)
     for name, hashes in backups.items():
         assert manifest(root / f"backup-{name}") == hashes

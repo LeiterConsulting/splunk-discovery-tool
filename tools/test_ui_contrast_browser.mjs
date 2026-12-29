@@ -3,7 +3,7 @@
 // renders smaller than 12px, when visible text breaks the plain-language rules below, or when a
 // button sits inside a label. It also checks that choosing a theme in Settings applies and persists it.
 // Set UI_CONTRAST_OUT to keep screenshots and a JSON report; UI_CONTRAST_THEMES limits the themes.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -589,6 +589,8 @@ async function main() {
     const port = await freePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const workDir = await mkdtemp(path.join(os.tmpdir(), 'sdt-ui-contrast-'));
+    // A first run must precede any saved evidence in the disposable runtime.
+    execFileSync(resolvePython(), ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); from config_manager import ConfigManager; ConfigManager()', srcDir], {cwd: workDir});
     await seedOutput(path.join(workDir, 'output'));
     if (outDir) {
         await rm(outDir, { recursive: true, force: true });

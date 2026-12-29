@@ -4,7 +4,7 @@ import hashlib
 import json
 import secrets
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -198,6 +198,33 @@ def _row_to_external_identity(row: Optional[sqlite3.Row]) -> Optional[Dict[str, 
 
 class SecurityManager:
     """Persist local auth users and sessions in a dedicated SQLite store."""
+
+    @staticmethod
+    def check_existing_database(db_path: str, *, required: bool) -> None:
+        """Don't create a fresh administrator store over a partial restore."""
+        from config_manager import ConfigRecoveryError
+
+        file = Path(db_path).absolute()
+        try:
+            if not required and not file.exists() and not file.is_symlink() and not any(
+                Path(str(file) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")
+            ):
+                return
+            with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as db:
+                if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    raise ConfigRecoveryError("The existing security database failed its integrity check.")
+                db.execute("SELECT id, username, role, is_enabled FROM users LIMIT 1")
+        except (OSError, sqlite3.Error):
+            raise ConfigRecoveryError("The security database is missing or unreadable.") from None
+
+    def network_admin_ready(self) -> bool:
+        """Bootstrap accounts must finish setup on loopback before network use."""
+        admins = [user for user in self.list_users() if user["is_enabled"] and user["role"] == "admin"]
+        return bool(admins) and all(
+            not user["require_password_reset"]
+            and not self.verify_user_password(user["id"], BOOTSTRAP_ADMIN_PASSWORD)
+            for user in admins
+        )
 
     def __init__(self, db_path: str = "security.db"):
         self.db_path = Path(db_path)

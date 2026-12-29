@@ -14,7 +14,7 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def installer(action, env):
+def installer(action, env, *, expect_failure=False):
     if os.name == "nt":
         command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", "install.ps1", "-" + action]
     else:
@@ -22,30 +22,40 @@ def installer(action, env):
     result = subprocess.run(command, env=env, timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = result.stdout.decode("utf-8", errors="replace")
     print(output, flush=True)
-    result.check_returncode()
+    if expect_failure:
+        if result.returncode == 0:
+            raise RuntimeError("Installer reported success for an incomplete runtime")
+    else:
+        result.check_returncode()
     return output
 
 
 def check():
     from app_version import APP_VERSION
     from config_manager import ConfigManager
+    from security_manager import SecurityManager
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     config = ConfigManager()
-    if not config.update_server(host="127.0.0.1", port=port) or not config.update_security(auth_enabled=True):
+    if config.get().server.host != "127.0.0.1" or not config.update_server(port=port):
+        raise RuntimeError("Fresh installations must start on loopback")
+    SecurityManager()
+    if not config.update_security(auth_enabled=True):
         raise RuntimeError("Could not configure the temporary installation")
 
     env = os.environ.copy()
     env.pop("VIRTUAL_ENV", None)
     env.pop("PYTHONPATH", None)
+    env.pop("DISCOVERY_BIND_HOST", None)
     env["PYTHONUTF8"] = "1"
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     pid = Path(".dt4sms.pid")
     try:
         output = installer("Start", env)
-        if f"http://localhost:{port}" not in output or "Port 8003 is in use" in output or "using fallback port" in output:
+        url = f"http://127.0.0.1:{port}/?ui=4"
+        if url not in output or url not in installer("Status", env) or "using fallback port" in output:
             raise RuntimeError("Installer misreported the explicitly configured loopback port")
         manifest = json.loads(Path(".install_manifest.json").read_text(encoding="utf-8-sig"))
         if manifest["version"] != APP_VERSION or not pid.is_file():
@@ -53,7 +63,8 @@ def check():
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=2) as client:
             for _ in range(60):
                 try:
-                    if client.get("/").status_code == 200:
+                    landing = client.get("/", follow_redirects=True)
+                    if landing.status_code == 200 and str(landing.url) == url:
                         break
                 except httpx.TransportError:
                     pass
@@ -75,7 +86,25 @@ def check():
         sock.settimeout(2)
         if pid.exists() or sock.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError("Installer left a PID file or listener behind")
-    print(f"Discovery {APP_VERSION} passed install, authenticated access boundary, static files and shutdown")
+    # A mismatched restore must stop before replacing data or announcing readiness.
+    key = Path(".config.key")
+    key.rename(".saved-key")
+    settings = Path("config.encrypted").read_bytes()
+    try:
+        failure = installer("Start", env, expect_failure=True)
+        if (pid.exists() or key.exists() or settings != Path("config.encrypted").read_bytes()
+                or "configuration recovery required" not in failure):
+            raise RuntimeError("Incomplete restore was not safely refused")
+        Path(".saved-key").rename(key)
+        if url not in installer("Start", env):
+            raise RuntimeError("Restored installation did not return on the configured address")
+        with httpx.Client(trust_env=False, timeout=5) as client:
+            if client.get(f"http://127.0.0.1:{port}/api/discovery/sessions").status_code != 401:
+                raise RuntimeError("Sign-in was lost on recovery")
+    finally:
+        if pid.is_file():
+            installer("Stop", env)
+    print(f"Discovery {APP_VERSION} passed install, sign-in, static files, shutdown and stopped recovery")
 
 
 def main():

@@ -213,6 +213,7 @@ class ChatDataIndexerTests(unittest.TestCase):
     def test_chat_data_is_not_indexed_as_discovery_artifacts(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             (output_dir / "chat_data" / "goals").mkdir(parents=True)
             (output_dir / "chat_data" / "goals" / "local.json").write_text(json.dumps({"marker": "saved-goal-marker"}), encoding="utf-8")

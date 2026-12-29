@@ -7,9 +7,7 @@ import base64
 import copy
 import json
 import os
-import shutil
 import tempfile
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, Any, Optional, Tuple
 from cryptography.fernet import Fernet
@@ -22,6 +20,53 @@ from capabilities.models import CapabilityConfig
 
 
 MASKED_SECRET = "***"
+
+
+class ConfigRecoveryError(RuntimeError):
+    """Safe to show at startup, even when the underlying failure contains private data."""
+
+    def __init__(self, reason: str):
+        super().__init__(
+            f"Discovery configuration recovery required. {reason} "
+            "Stop Discovery and check the runtime folder and file permissions. "
+            "Preserve the entire folder. If recovery is needed, restore the matching "
+            "config.encrypted, .config.key, security.db, .discovery-plugins/ and output/ from one stopped "
+            "backup into a separate folder. Do not regenerate the key."
+        )
+
+
+def _present(path: Path) -> bool:
+    """A dangling link is still an entry. Only absence is safe for first use."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _has_runtime_data(config_path: Path) -> bool:
+    """Look for an incomplete installation without opening its private stores."""
+    root = config_path.parent
+    markers = {
+        "security.db", "security.db-wal", "security.db-shm", "security.db-journal",
+        ".discovery-4-live", ".discovery-plugins",
+    }
+    if any(entry.name in markers or entry.name.startswith(config_path.name + ".corrupted-")
+           for entry in root.iterdir()):
+        return True
+    output = root / "output"
+    if not _present(output):
+        return False
+    stores = {
+        ".decisions", ".plugin-cases", "workbench", "index_freshness", "incognito",
+        "chat_data", "chat_memory", "knowledge_library", "rag", "environment_memory",
+        "scopes", "discovery_sessions.json", "runtime_jobs", "runtime_state.json",
+    }
+    reports = (
+        "v2_intelligence_blueprint_", "v2_insights_brief_", "v2_ai_summary_",
+        "v2_operator_runbook_", "v2_developer_handoff_", "discovery_export_", "discovery_report_",
+    )
+    return any(entry.name in stores or entry.name.startswith(reports) for entry in output.iterdir())
 
 
 def is_unset_secret(value: Any) -> bool:
@@ -101,7 +146,7 @@ class LLMConfig:
 class ServerConfig:
     """Web server configuration"""
     port: int = 8003
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     cors_origins: list = None
     trusted_hosts: list = None
     debug_mode: bool = False  # Enable debug logging to popup window
@@ -188,37 +233,47 @@ class ConfigManager:
     """Manages encrypted configuration storage"""
     
     def __init__(self, config_path: str = "config.encrypted"):
-        self.config_path = Path(config_path)
-        self.key_path = Path(".config.key")
+        self.config_path = Path(config_path).absolute()
+        self.key_path = self.config_path.with_name(".config.key")
         self._key = None
         self._config = None
         self.last_save_error: Optional[str] = None
-        
-        # Initialize encryption key
-        self._init_key()
-        
-        # Load or create default config
-        if self.config_path.exists():
+
+        try:
+            has_config, has_key = _present(self.config_path), _present(self.key_path)
+            if has_config != has_key:
+                missing = ".config.key" if has_config else "config.encrypted"
+                raise ConfigRecoveryError(f"{missing} is missing.")
+            if not has_config:
+                if _has_runtime_data(self.config_path):
+                    raise ConfigRecoveryError("Existing Discovery data has no configuration or key.")
+                self._create_pair()
             self._config = self.load()
-        else:
-            self._config = self._create_default_config()
-            self.save(self._config)
-    
-    def _init_key(self):
-        """Initialize or load encryption key"""
-        if self.key_path.exists():
-            with open(self.key_path, 'rb') as f:
-                self._key = f.read()
-        else:
-            self._key = Fernet.generate_key()
-            with open(self.key_path, 'wb') as f:
-                f.write(self._key)
-            # Secure the key file (Unix only)
-            try:
-                if os.name != 'nt':  # Not Windows
-                    os.chmod(self.key_path, 0o600)
-            except Exception as chmod_error:
-                print(f"Warning: Could not set file permissions: {chmod_error}")
+        except OSError:
+            raise ConfigRecoveryError("Could not inspect or initialize the runtime folder.") from None
+
+    def _create_pair(self) -> None:
+        """Create both private files exclusively. An interrupted first run cannot reset a key."""
+        self._key = Fernet.generate_key()
+        encrypted = self._encrypt(self._config_to_dict(self._create_default_config()))
+        for path, data in ((self.key_path, self._key), (self.config_path, encrypted)):
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+
+    def _read_config_bytes(self) -> bytes:
+        try:
+            if not self.key_path.is_file() or not self.config_path.is_file():
+                raise ConfigRecoveryError("The configuration or its key is missing or invalid.")
+            key = self.key_path.read_bytes()
+            if self._key is not None and self._key != key:
+                raise ConfigRecoveryError("The installation key changed while Discovery was running.")
+            self._key = key
+            return self.config_path.read_bytes()
+        except OSError:
+            raise ConfigRecoveryError("Could not read the configuration or its key.") from None
     
     def derived_fernet(self, purpose: str) -> Fernet:
         """A separate key for one feature's encrypted files, derived from the configuration key."""
@@ -248,12 +303,29 @@ class ConfigManager:
     
     def load(self) -> AppConfig:
         """Load and decrypt configuration"""
+        encrypted_data = self._read_config_bytes()
         try:
-            with open(self.config_path, 'rb') as f:
-                encrypted_data = f.read()
-            
             config_dict = self._decrypt(encrypted_data)
-            
+            # Legacy settings may omit security and other later sections. Never
+            # turn a malformed section into defaults or a string into an auth flag.
+            if not isinstance(config_dict, dict) or not isinstance(config_dict.get("server"), dict):
+                raise ValueError
+            for section in ("mcp", "llm", "security"):
+                if section in config_dict and not isinstance(config_dict[section], dict):
+                    raise ValueError
+            security_data = config_dict.get("security", {})
+            modern = str(config_dict.get("version", "")).startswith(("3.", "4."))
+            if (modern or "security" in config_dict) and "auth_enabled" not in security_data:
+                raise ValueError
+            for flag in ("auth_enabled", "external_api_enabled", "external_mcp_enabled",
+                         "require_password_reset_on_first_login"):
+                if flag in security_data and not isinstance(security_data[flag], bool):
+                    raise ValueError
+            if security_data.get("auth_provider", "local_password") not in ("local_password", "oidc"):
+                raise ValueError
+            if not isinstance(security_data.get("oidc", {}), dict):
+                raise ValueError
+
             # Reconstruct AppConfig from dict
             mcp = MCPConfig(**_known_fields(MCPConfig, config_dict.get('mcp', {})))
             llm = LLMConfig(**_known_fields(LLMConfig, config_dict.get('llm', {})))
@@ -281,7 +353,7 @@ class ConfigManager:
                 for name, capability_data in saved_capabilities_dict.items()
             }
             
-            return AppConfig(
+            config = AppConfig(
                 mcp=mcp,
                 llm=llm,
                 server=server,
@@ -294,23 +366,11 @@ class ConfigManager:
                 active_mcp_config_name=config_dict.get('active_mcp_config_name'),
                 version=config_dict.get('version', '1.0.0')
             )
-        except Exception as e:
-            print(f"Error loading config: {e}")
-            self._preserve_unreadable_config()
-            return self._create_default_config()
-
-    def _preserve_unreadable_config(self) -> None:
-        """Keep a copy of a config that cannot be decrypted so the next save does not destroy it."""
-        try:
-            if not self.config_path.exists():
-                return
-            stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
-            backup_path = self.config_path.with_name(f"{self.config_path.name}.corrupted-{stamp}")
-            if not backup_path.exists():
-                shutil.copy2(self.config_path, backup_path)
-                print(f"Unreadable config preserved at {backup_path} (check that {self.key_path} matches it)")
-        except Exception as backup_error:
-            print(f"Warning: Could not preserve unreadable config: {backup_error}")
+        except Exception:
+            raise ConfigRecoveryError("The configuration is invalid or does not match its key.") from None
+        self._loaded_bytes = encrypted_data
+        self._config = config
+        return config
 
     def _write_config_bytes(self, data: bytes) -> None:
         target = self.config_path
@@ -321,13 +381,12 @@ class ConfigManager:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
-            try:
-                os.replace(temp_name, target)
-                return
-            except OSError:
-                # Windows can refuse the rename while another process holds the file open.
-                with open(target, "wb") as handle:
-                    handle.write(data)
+            # Refuse a stale save after a failed reload or an external change.
+            # A failed atomic rename must never fall back to truncating the original.
+            if self._read_config_bytes() != self._loaded_bytes:
+                raise ConfigRecoveryError("The configuration changed while Discovery was running.")
+            os.replace(temp_name, target)
+            self._loaded_bytes = data
         finally:
             if os.path.exists(temp_name):
                 try:
@@ -357,6 +416,8 @@ class ConfigManager:
         The encrypted result goes to a temporary file next to the config file, is read back
         and decrypted, then removed. Raises whatever a real save would raise.
         """
+        if self._read_config_bytes() != self._loaded_bytes:
+            raise ConfigRecoveryError("The configuration changed while Discovery was running.")
         candidate = copy.deepcopy(self._config)
         if apply is not None:
             apply(candidate)
@@ -396,6 +457,9 @@ class ConfigManager:
             self._config = config
             self.last_save_error = None
             return True
+        except ConfigRecoveryError as exc:
+            self.last_save_error = str(exc)
+            return False
         except Exception as e:
             self.last_save_error = f"{type(e).__name__}: {e} (config file: {self.config_path.resolve()})"
             print(f"Error saving config: {e}")
@@ -409,38 +473,42 @@ class ConfigManager:
     
     def update_mcp(self, **kwargs) -> bool:
         """Update MCP configuration"""
+        candidate = copy.deepcopy(self._config)
         for key, value in kwargs.items():
             if key == 'token':
                 if str(value or '').strip() == MASKED_SECRET:
                     continue
                 value = clean_secret(value)
-            if hasattr(self._config.mcp, key):
-                setattr(self._config.mcp, key, value)
-        return self.save(self._config)
+            if hasattr(candidate.mcp, key):
+                setattr(candidate.mcp, key, value)
+        return self.save(candidate)
     
     def update_llm(self, **kwargs) -> bool:
         """Update LLM configuration"""
+        candidate = copy.deepcopy(self._config)
         for key, value in kwargs.items():
             if key == 'api_key':
                 if str(value or '').strip() == MASKED_SECRET:
                     continue
                 value = clean_secret(value)
-            if hasattr(self._config.llm, key):
-                setattr(self._config.llm, key, value)
-        return self.save(self._config)
+            if hasattr(candidate.llm, key):
+                setattr(candidate.llm, key, value)
+        return self.save(candidate)
     
     def update_server(self, **kwargs) -> bool:
         """Update server configuration"""
+        candidate = copy.deepcopy(self._config)
         for key, value in kwargs.items():
-            if hasattr(self._config.server, key):
-                setattr(self._config.server, key, value)
-        return self.save(self._config)
+            if hasattr(candidate.server, key):
+                setattr(candidate.server, key, value)
+        return self.save(candidate)
 
     def update_security(self, **kwargs) -> bool:
         """Update install-wide security configuration."""
+        candidate = copy.deepcopy(self._config)
         for key, value in kwargs.items():
             if key == 'oidc':
-                current_oidc = self._config.security.oidc if isinstance(self._config.security.oidc, OIDCConfig) else OIDCConfig()
+                current_oidc = candidate.security.oidc if isinstance(candidate.security.oidc, OIDCConfig) else OIDCConfig()
                 merged_oidc = asdict(current_oidc)
                 incoming_oidc = asdict(value) if isinstance(value, OIDCConfig) else dict(value or {}) if isinstance(value, dict) else {}
                 allowed_fields = set(OIDCConfig.__dataclass_fields__.keys())
@@ -450,18 +518,19 @@ class ConfigManager:
                     if oidc_key == 'client_secret' and str(oidc_value or '').strip() in {'', '***'}:
                         continue
                     merged_oidc[oidc_key] = oidc_value
-                self._config.security.oidc = OIDCConfig(**merged_oidc)
+                candidate.security.oidc = OIDCConfig(**merged_oidc)
                 continue
-            if hasattr(self._config.security, key):
-                setattr(self._config.security, key, value)
-        return self.save(self._config)
+            if hasattr(candidate.security, key):
+                setattr(candidate.security, key, value)
+        return self.save(candidate)
 
     def update_library(self, **kwargs) -> bool:
         """Update knowledge library settings."""
+        candidate = copy.deepcopy(self._config)
         for key, value in kwargs.items():
-            if hasattr(self._config.library, key):
-                setattr(self._config.library, key, value)
-        return self.save(self._config)
+            if hasattr(candidate.library, key):
+                setattr(candidate.library, key, value)
+        return self.save(candidate)
 
     def get_capability(self, name: str) -> Optional[CapabilityConfig]:
         """Get a saved capability state by name."""
@@ -523,10 +592,11 @@ class ConfigManager:
             request_timeout=int(request_timeout or 0),
             reasoning_effort=str(reasoning_effort or ""),
         )
-        self._config.saved_credentials[name] = credential
+        candidate = copy.deepcopy(self._config)
+        candidate.saved_credentials[name] = credential
         if activate:
-            self._apply_llm_credential(name, credential)
-        return self.save(self._config)
+            self._apply_llm_credential(candidate, name, credential)
+        return self.save(candidate)
 
     def resolve_llm_api_key(self, name: Optional[str], provider: Any, endpoint_url: Any) -> str:
         return self.resolve_llm_api_key_with_source(name, provider, endpoint_url)[0]
@@ -545,18 +615,19 @@ class ConfigManager:
             return active.api_key, "active"
         return "", ""
 
-    def _apply_llm_credential(self, name: str, credential: LLMCredential) -> None:
-        self._config.llm.provider = credential.provider
-        self._config.llm.api_key = "" if is_unset_secret(credential.api_key) else credential.api_key
-        self._config.llm.model = credential.model
-        self._config.llm.endpoint_url = credential.endpoint_url
-        self._config.llm.max_tokens = credential.max_tokens
-        self._config.llm.temperature = credential.temperature
-        self._config.llm.auto_tune = credential.auto_tune
-        self._config.llm.context_window = credential.context_window
-        self._config.llm.request_timeout = credential.request_timeout
-        self._config.llm.reasoning_effort = credential.reasoning_effort
-        self._config.active_credential_name = name
+    @staticmethod
+    def _apply_llm_credential(config: AppConfig, name: str, credential: LLMCredential) -> None:
+        config.llm.provider = credential.provider
+        config.llm.api_key = "" if is_unset_secret(credential.api_key) else credential.api_key
+        config.llm.model = credential.model
+        config.llm.endpoint_url = credential.endpoint_url
+        config.llm.max_tokens = credential.max_tokens
+        config.llm.temperature = credential.temperature
+        config.llm.auto_tune = credential.auto_tune
+        config.llm.context_window = credential.context_window
+        config.llm.request_timeout = credential.request_timeout
+        config.llm.reasoning_effort = credential.reasoning_effort
+        config.active_credential_name = name
     
     def get_credential(self, name: str) -> Optional[LLMCredential]:
         """Get a saved credential by name"""
@@ -569,19 +640,21 @@ class ConfigManager:
     def delete_credential(self, name: str) -> bool:
         """Delete a saved credential"""
         if name in self._config.saved_credentials:
-            del self._config.saved_credentials[name]
+            candidate = copy.deepcopy(self._config)
+            del candidate.saved_credentials[name]
             # Clear active credential if it's the one being deleted
-            if self._config.active_credential_name == name:
-                self._config.active_credential_name = None
-            return self.save(self._config)
+            if candidate.active_credential_name == name:
+                candidate.active_credential_name = None
+            return self.save(candidate)
         return False
     
     def load_credential(self, name: str) -> bool:
         """Load a saved credential into active LLM config"""
         credential = self.get_credential(name)
         if credential:
-            self._apply_llm_credential(name, credential)
-            return self.save(self._config)
+            candidate = copy.deepcopy(self._config)
+            self._apply_llm_credential(candidate, name, credential)
+            return self.save(candidate)
         return False
     
     def export_safe(self) -> Dict[str, Any]:
@@ -750,11 +823,12 @@ class ConfigManager:
     def delete_mcp_config(self, name: str) -> bool:
         """Delete a saved MCP configuration"""
         if name in self._config.saved_mcp_configs:
-            del self._config.saved_mcp_configs[name]
+            candidate = copy.deepcopy(self._config)
+            del candidate.saved_mcp_configs[name]
             # Clear active config if it's the one being deleted
-            if self._config.active_mcp_config_name == name:
-                self._config.active_mcp_config_name = None
-            return self.save(self._config)
+            if candidate.active_mcp_config_name == name:
+                candidate.active_mcp_config_name = None
+            return self.save(candidate)
         return False
     
     def load_mcp_config(self, name: str) -> bool:

@@ -879,6 +879,7 @@ class LibraryIndexerTests(unittest.TestCase):
     def test_library_sources_are_not_indexed_as_discovery_artifacts(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             (output_dir / "knowledge_library" / "sources").mkdir(parents=True)
             (output_dir / "knowledge_library" / "sources" / "help_docs.json").write_text(json.dumps({"marker": "library-source-marker"}), encoding="utf-8")

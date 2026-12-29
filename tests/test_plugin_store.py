@@ -120,6 +120,73 @@ class PluginLifecycleTests(unittest.TestCase):
         self.assertFalse(installed.state["config"]["allow_bespoke_follow_up"])
         self.assertEqual(installed.state["config"]["live_validation_limit"], 2)
 
+    def test_reupgrade_preserves_verified_installation_and_enablement_without_media(self):
+        self.activate()
+        self.assertTrue(self.manager.update_capability_config(NAME, {"allow_bespoke_follow_up": False}).ok)
+        original = self.manager.config_manager.get_capability(NAME)
+        with patch.object(plugin_store, "DISTRIBUTION_ROOT", self.root / "no-media"):
+            for enabled in (True, False):
+                with self.subTest(enabled=enabled):
+                    if not enabled:
+                        self.assertTrue(self.manager.disable_capability(NAME).ok)
+                    # 3.9 also merges its own bundled defaults into saved options.
+                    rolled_back = replace(
+                        self.manager.config_manager.get_capability(NAME), install_method="internal",
+                        config={"live_validation_limit": 6, **original.config},
+                    )
+                    self.assertTrue(self.manager.config_manager.save_capability(rolled_back))
+                    self.manager = self.restart()
+                    state = self.manager.get_capability_state(NAME)
+                    self.assertTrue(state["plugin_verified"])
+                    self.assertEqual(state["enabled"], enabled)
+                    self.assertEqual(state["installed_at"], original.installed_at)
+                    self.assertEqual(state["version"], original.version)
+                    self.assertEqual(state["runtime_state"], original.runtime_state)
+                    self.assertEqual(state["config"], rolled_back.config)
+                    saved = self.restart()
+                    self.assertEqual(saved.config_manager.get_capability(NAME).install_method, "plugin")
+                    self.assertEqual(saved.load_plugin(NAME) is not None, enabled)
+
+    def test_reupgrade_requires_complete_record_and_installed_bytes(self):
+        self.activate()
+        vault = self.manager.config_manager
+        record = replace(vault.get_capability(NAME), install_method="internal")
+        for changes in (
+            {"installed": False}, {"enabled": "yes"}, {"version": "bundled"}, {"install_method": "pip"},
+            {"installed_at": None}, {"installed_at": "invalid"}, {"installed_at": "2026-01-01"},
+            {"restart_required": True}, {"runtime_state": {}}, {"runtime_state": {"sha256": "wrong"}},
+            {"runtime_state": {**record.runtime_state, "historical": True}},
+        ):
+            with self.subTest(changes=changes):
+                # Restart can persist the rejected record as uninstalled.
+                # Start each case with a fresh view of the vault.
+                self.assertTrue(ConfigManager(self.path).save_capability(replace(record, **changes)))
+                manager = self.restart()
+                self.assertFalse(manager.get_capability_state(NAME)["installed"])
+                self.assertIsNone(manager.load_plugin(NAME))
+                self.assertEqual(self.runtime.read_bytes(), SOURCE.read_bytes())
+        for damage in ("modified", "missing"):
+            with self.subTest(damage=damage):
+                self.assertTrue(ConfigManager(self.path).save_capability(record))
+                if damage == "modified":
+                    self.runtime.write_bytes(SOURCE.read_bytes() + b" ")
+                else:
+                    self.runtime.unlink()
+                manager = self.restart()
+                self.assertIsNone(manager.load_plugin(NAME))
+                self.assertFalse(manager.get_capability_state(NAME)["plugin_verified"])
+                self.assertEqual(self.runtime.exists(), damage == "modified")
+
+    def test_reupgrade_does_not_reinstall_removed_plugin(self):
+        self.activate()
+        self.assertTrue(self.manager.uninstall_capability(NAME).ok)
+        vault = self.manager.config_manager
+        self.assertTrue(vault.save_capability(replace(vault.get_capability(NAME), install_method="internal")))
+        manager = self.restart()
+        self.assertFalse(manager.get_capability_state(NAME)["installed"])
+        self.assertIsNone(manager.load_plugin(NAME))
+        self.assertFalse(self.runtime.exists())
+
     def test_host_and_installed_runtime_work_without_install_media(self):
         self.activate()
         with patch.object(plugin_store, "DISTRIBUTION_ROOT", self.root / "no-media"):

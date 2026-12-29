@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -220,6 +220,8 @@ async function main() {
     const appPort = await findFreePort();
     const tempDir = await mkdtemp(path.join(os.tmpdir(), 'dt4sms-environment-memory-'));
     const baseUrl = `http://127.0.0.1:${appPort}/`;
+    // A first run must precede any saved evidence in the disposable runtime.
+    execFileSync(pythonCommand, ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); from config_manager import ConfigManager; ConfigManager()', srcDir], {cwd: tempDir});
     await seedDiscoveryRuns(path.join(tempDir, 'output'));
     const serverHandle = startServer(pythonCommand, appPort, tempDir);
     let browser = null;

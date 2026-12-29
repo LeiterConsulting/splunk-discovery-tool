@@ -103,11 +103,16 @@ jobs:
       - name: Install frontend build dependencies
         run: npm ci
 
+      - name: Check the committed bundle before regenerating it
+        run: python tools/check_frontend_sync.py
+
       - name: Build frontend bundle
         run: npm run build:frontend
 
       - name: Check frontend bundle sync
-        run: python tools/check_frontend_sync.py
+        run: |
+          python tools/check_frontend_sync.py
+          git diff --exit-code --stat -- src/static
 
       - name: Install Playwright browser dependencies
         if: runner.os == 'Linux'

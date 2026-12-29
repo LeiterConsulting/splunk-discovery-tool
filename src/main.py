@@ -1,22 +1,13 @@
-"""
-Splunk Discovery Tool
-Main application entry point
-"""
+"""Discovery's shared startup path for installers and direct launches."""
+
+import os
+from ipaddress import ip_address
+import socket
 
 import uvicorn
-import sys
-import os
-import socket
-import subprocess
-import time
-from pathlib import Path
-from typing import Optional
-
-# Add src to path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app_version import APP_VERSION
-from web_app import app, config_manager
+from config_manager import ConfigRecoveryError
 
 
 def _has_local_listener(port: int) -> bool:
@@ -31,153 +22,80 @@ def _has_local_listener(port: int) -> bool:
     return False
 
 
-def _is_port_available(port: int, host: str = "0.0.0.0") -> bool:
-    # macOS lets an SO_REUSEADDR bind on 0.0.0.0 succeed while another server listens on
-    # 127.0.0.1, which leaves two instances answering on one port.
+def _is_port_available(port: int, host: str = "127.0.0.1") -> bool:
+    # macOS can otherwise accept a wildcard bind over a running loopback listener.
     if _has_local_listener(port):
         return False
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
     try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind((host, port))
-        return True
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.bind((host, port))
+            return True
     except OSError:
         return False
-    finally:
-        try:
-            sock.close()
-        except Exception:
-            pass
 
 
-def _find_listener_pid_windows(port: int) -> Optional[int]:
-    try:
-        result = subprocess.run(
-            ["netstat", "-ano", "-p", "tcp"],
-            capture_output=True,
-            text=True,
-            check=False
-        )
-        if result.returncode != 0:
-            return None
-
-        for line in result.stdout.splitlines():
-            normalized = " ".join(line.split())
-            if not normalized:
-                continue
-            if f":{port}" not in normalized:
-                continue
-            if "LISTENING" not in normalized.upper():
-                continue
-
-            parts = normalized.split(" ")
-            if len(parts) < 5:
-                continue
-
-            try:
-                return int(parts[-1])
-            except ValueError:
-                continue
-    except Exception:
-        return None
-    return None
-
-
-def _get_process_commandline_windows(pid: int) -> str:
-    try:
-        ps_command = (
-            f"$p = Get-CimInstance Win32_Process -Filter \"ProcessId = {pid}\"; "
-            f"if ($p) {{ $p.CommandLine }}"
-        )
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps_command],
-            capture_output=True,
-            text=True,
-            check=False
-        )
-        if result.returncode != 0:
-            return ""
-        return (result.stdout or "").strip()
-    except Exception:
-        return ""
-
-
-def _is_safe_tool_owned_process(pid: int, workspace_root: str) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        if pid == os.getpid():
-            return False
-    except Exception:
-        pass
-
-    cmdline = _get_process_commandline_windows(pid).lower().replace("\\", "/")
-    if not cmdline:
-        return False
-
-    workspace_norm = workspace_root.lower().replace("\\", "/")
-    is_tool_process = ("main.py" in cmdline) or ("web_app.py" in cmdline)
-    return is_tool_process and (workspace_norm in cmdline)
-
-
-def _try_reclaim_preferred_port_windows(port: int, workspace_root: str) -> bool:
-    listener_pid = _find_listener_pid_windows(port)
-    if listener_pid is None:
-        return False
-
-    if not _is_safe_tool_owned_process(listener_pid, workspace_root):
-        return False
-
-    try:
-        os.kill(listener_pid, 9)
-        time.sleep(0.35)
-        return _is_port_available(port)
-    except Exception:
-        return False
-
-
-def _resolve_startup_port(preferred_port: int, max_scan_ports: int = 20) -> int:
-    workspace_root = str(Path(__file__).resolve().parent.parent)
-
-    if _is_port_available(preferred_port):
-        return preferred_port
-
-    if sys.platform == "win32":
-        reclaimed = _try_reclaim_preferred_port_windows(preferred_port, workspace_root)
-        if reclaimed and _is_port_available(preferred_port):
-            return preferred_port
-
-    for candidate in range(preferred_port + 1, preferred_port + max_scan_ports + 1):
-        if _is_port_available(candidate):
+def _resolve_startup_port(preferred_port: int, max_scan_ports: int = 20, *, host: str = "127.0.0.1") -> int:
+    if type(preferred_port) is not int or not 1 <= preferred_port <= 65535:
+        raise ValueError("Choose a Discovery port between 1 and 65535.")
+    last = min(65535, preferred_port + max_scan_ports)
+    for candidate in range(preferred_port, last + 1):
+        if _is_port_available(candidate, host):
             return candidate
+    raise ValueError(f"Cannot bind Discovery to {host} on ports {preferred_port} through {last}.")
 
-    raise RuntimeError(
-        f"No open TCP port found in range {preferred_port}-{preferred_port + max_scan_ports}. "
-        f"Please free a port and retry."
-    )
+
+def _bind_host(config, accounts, override=None):
+    """A 3.x wildcard was the default, so it cannot establish operator intent."""
+    host = override if override is not None else config.server.host
+    if host == "localhost":
+        host = "127.0.0.1"
+    try:
+        address = ip_address(host)
+    except ValueError:
+        raise ValueError("Use a numeric Discovery bind address or localhost.") from None
+    if address.is_loopback:
+        return str(address)
+    security = config.security
+    if override is None and (address.is_unspecified or security.auth_enabled is not True):
+        print("Using loopback for the legacy bind setting. Enable sign-in and set DISCOVERY_BIND_HOST for network access.")
+        return "127.0.0.1"
+    if security.auth_enabled is not True:
+        raise ValueError("Network access requires sign-in. Complete setup on loopback first.")
+    if security.auth_provider == "local_password":
+        if not accounts.network_admin_ready():
+            raise ValueError("Complete local administrator setup and change the initial password on loopback first.")
+    elif security.auth_provider == "oidc":
+        oidc = security.oidc
+        if not all(value and value.strip() for value in (oidc.issuer_url, oidc.client_id, oidc.client_secret)):
+            raise ValueError("Complete OIDC setup on loopback before enabling network access.")
+    else:
+        raise ValueError("Configure a supported sign-in provider on loopback first.")
+    return str(address)
+
 
 def main():
-    """Main entry point"""
-    config = config_manager.get()
-    startup_port = _resolve_startup_port(int(config.server.port))
-    if startup_port != int(config.server.port):
-        print(f" Preferred port {config.server.port} unavailable; using fallback port {startup_port}")
-    
-    print("=" * 60)
-    print(" Splunk Discovery Tool")
-    print(f" Version: {APP_VERSION}")
-    print("=" * 60)
-    print(f" Web Interface: http://localhost:{startup_port}")
-    print(f" Settings: Click gear icon in web interface")
-    print("=" * 60)
-    
-    # Start server
-    uvicorn.run(
-        app,
-        host=config.server.host,
-        port=startup_port,
-        log_level="info"
-    )
+    try:
+        from web_app import app, config_manager, security_manager
+
+        config = config_manager.get()
+        host = _bind_host(config, security_manager, os.environ.get("DISCOVERY_BIND_HOST"))
+        port = _resolve_startup_port(config.server.port, host=host)
+    except (ConfigRecoveryError, ValueError) as error:
+        raise SystemExit(str(error)) from None
+
+    address = ip_address(host)
+    app.state.fixed_sign_in = not address.is_loopback
+    app.state.default_four = True
+    if port != config.server.port:
+        print(f"Preferred port {config.server.port} unavailable; using fallback port {port}")
+    display = ("127.0.0.1" if address.version == 4 else "::1") if address.is_unspecified else host
+    url_host = f"[{display}]" if ":" in display else display
+    print(f"Splunk Discovery Tool {APP_VERSION}")
+    print(f"Listen address: {host} port {port}")
+    print(f"Web Interface: http://{url_host}:{port}/?ui=4", flush=True)
+    uvicorn.run(app, host=host, port=port, log_level="info")
+
 
 if __name__ == "__main__":
     main()

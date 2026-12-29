@@ -1,6 +1,6 @@
 # Universal Installer for Splunk Discovery Tool
 # PowerShell version for Windows
-# Version: 3.9.0
+# Version: 4.0.0-p7
 
 param(
     [Parameter(Position=0)]
@@ -68,7 +68,7 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
 }
 
 # Version and metadata
-$VERSION = "3.9.0"
+$VERSION = "4.0.0-p7"
 $APP_NAME = "Splunk Discovery Tool"
 $APP_SHORT = "Splunk Discovery Tool"
 $INSTALL_DIR = $PSScriptRoot
@@ -159,7 +159,7 @@ function Show-Help {
     Write-Host ""
     Write-ColorMsg $ColorBlue "SERVICE INFO:"
     Write-Host "    Default Port: 8003"
-    Write-Host "    Web Interface: http://localhost:8003"
+    Write-Host "    Web Interface: http://127.0.0.1:8003/?ui=4"
     Write-Host "    Settings: Click gear icon in web UI"
     Write-Host ""
     Write-ColorMsg $ColorBlue "SUPPORT:"
@@ -284,15 +284,36 @@ function Test-FrontendBundleSync {
     }
 }
 
-# Port the running app reported in its log (it moves to the next free port when 8003 is busy)
-function Get-RunningPort {
-    if (Test-Path $LOG_FILE) {
-        $match = Select-String -Path $LOG_FILE -Pattern 'Web Interface: http://localhost:(\d+)' -ErrorAction SilentlyContinue | Select-Object -Last 1
-        if ($match) {
-            return $match.Matches[0].Groups[1].Value
-        }
+function Get-RunningUrl {
+    if (Test-Path -LiteralPath $LOG_FILE) {
+        # 3.9 indented the startup banner.
+        $line = Select-String -LiteralPath $LOG_FILE -Pattern '^\s*Web Interface: (http://\S+)\s*$' -ErrorAction SilentlyContinue | Select-Object -Last 1
+        if ($line) { return $line.Matches[0].Groups[1].Value }
     }
+}
+
+function Test-ListenerReady {
+    return (Get-RunningUrl) -and (Select-String -LiteralPath $ERR_LOG_FILE -SimpleMatch 'Uvicorn running on ' -Quiet -ErrorAction SilentlyContinue)
+}
+
+function Assert-ListenerReady {
+    if (-not (Test-ListenerReady)) {
+        Write-ColorMsg $ColorRed "Startup is unconfirmed. The process exists, but its logs do not show a ready web interface."
+        Write-ColorMsg $ColorBlue "Check $ERR_LOG_FILE and $LOG_FILE and run .\install.ps1 -Status again."
+        exit 1
+    }
+}
+
+function Get-RunningPort {
+    $url = Get-RunningUrl
+    if ($url) { return ([uri]$url).Port }
     return $DEFAULT_PORT
+}
+
+function Show-Listener {
+    $address = Select-String -LiteralPath $LOG_FILE -Pattern '^Listen address: ' -ErrorAction SilentlyContinue | Select-Object -Last 1
+    if ($address) { Write-ColorMsg $ColorBlue $address.Line }
+    Write-ColorMsg $ColorBlue "📡 Web interface: $(Get-RunningUrl)"
 }
 
 # First code file changed after the running service started, or $null
@@ -370,14 +391,22 @@ function Start-DT4SMSService {
     if (Test-Path $PID_FILE) {
         $processId = Get-Content $PID_FILE
         if ($processId -and (Get-Process -Id $processId -ErrorAction SilentlyContinue)) {
+            Assert-ListenerReady
             Write-ColorMsg $ColorYellow "⚠ Service already running (PID: $processId)"
-            Write-ColorMsg $ColorBlue "📡 Web interface: http://localhost:$(Get-RunningPort)"
+            Show-Listener
             Write-StaleCodeWarning
             Write-OtherCopies -OwnProcessId ([string]$processId).Trim() -OwnPort (Get-RunningPort)
             return
         }
     }
     
+    if ((Test-Path -LiteralPath (Join-Path $PWD.Path "config.encrypted") -PathType Leaf) -and
+        -not (Test-Path -LiteralPath (Join-Path $INSTALL_DIR "config.encrypted"))) {
+        Write-ColorMsg $ColorYellow "⚠ Found saved settings in $PWD, but the app now always runs from $INSTALL_DIR."
+        Write-ColorMsg $ColorYellow "  This creates a separate installation. To recover existing work, back up the entire stopped installation."
+        Write-ColorMsg $ColorYellow "  Include config.encrypted, .config.key, security.db and sidecars, all of output/ and .discovery-plugins/."
+        Write-ColorMsg $ColorYellow "  Verify the backup and restore to a separate empty folder. Keep both installations intact."
+    }
     Write-ColorMsg $ColorBlue "🚀 Starting $APP_SHORT..."
     
     # Resolve virtual environment python executable
@@ -422,14 +451,11 @@ function Start-DT4SMSService {
     $process.Id | Out-File -FilePath $PID_FILE -Encoding UTF8
     
     # A configured non-default port is normal. Only the app knows if it had to fall back.
-    $startedPort = $null
     for ($i = 0; $i -lt 40; $i++) {
         if (-not (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) {
             break
         }
-        $match = Select-String -Path $LOG_FILE -Pattern 'Web Interface: http://localhost:(\d+)' -ErrorAction SilentlyContinue | Select-Object -Last 1
-        if ($match) {
-            $startedPort = $match.Matches[0].Groups[1].Value
+        if (Test-ListenerReady) {
             break
         }
         Start-Sleep -Milliseconds 500
@@ -437,19 +463,19 @@ function Start-DT4SMSService {
     
     # Verify it started
     if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) {
+        Assert-ListenerReady
         Write-ColorMsg $ColorGreen "✓ Service started successfully"
         $fallback = Select-String -Path $LOG_FILE -Pattern 'Preferred port [0-9]+ unavailable; using fallback port [0-9]+' -ErrorAction SilentlyContinue | Select-Object -Last 1
         if ($fallback) {
             Write-ColorMsg $ColorYellow "⚠ $($fallback.Matches[0].Value)"
         }
-        if (-not $startedPort) {
-            $startedPort = $DEFAULT_PORT
-        }
-        Write-ColorMsg $ColorBlue "📡 Web interface: http://localhost:$startedPort"
+        Show-Listener
         Write-ColorMsg $ColorBlue "📋 Logs: Get-Content $LOG_FILE -Wait"
         Write-ColorMsg $ColorBlue "📋 Errors: Get-Content $ERR_LOG_FILE -Wait"
-        Write-OtherCopies -OwnProcessId ([string]$process.Id) -OwnPort $startedPort
+        Write-OtherCopies -OwnProcessId ([string]$process.Id) -OwnPort (Get-RunningPort)
     } else {
+        Remove-Item $PID_FILE -Force -ErrorAction SilentlyContinue
+        Get-Content $ERR_LOG_FILE -Tail 8 -ErrorAction SilentlyContinue
         Write-ColorMsg $ColorRed "✗ Failed to start service. Check logs: $LOG_FILE"
         Write-ColorMsg $ColorBlue "📋 Error log: $ERR_LOG_FILE"
         exit 1
@@ -490,8 +516,9 @@ function Get-ServiceStatus {
     
     $processId = Get-Content $PID_FILE
     if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
+        Assert-ListenerReady
         Write-ColorMsg $ColorGreen "✓ Service running (PID: $processId)"
-        Write-ColorMsg $ColorBlue "📡 Web interface: http://localhost:$(Get-RunningPort)"
+        Show-Listener
         Write-StaleCodeWarning
         Write-OtherCopies -OwnProcessId ([string]$processId).Trim() -OwnPort (Get-RunningPort)
         return $true
@@ -531,8 +558,7 @@ function Uninstall-Application {
     Remove-Item $LOG_FILE -Force -ErrorAction SilentlyContinue
     Remove-Item $ERR_LOG_FILE -Force -ErrorAction SilentlyContinue
     
-    # Remove encrypted config
-    Remove-Item (Join-Path $INSTALL_DIR "config.encrypted") -Force -ErrorAction SilentlyContinue
+    Write-ColorMsg $ColorBlue "Private settings, keys, accounts, plugins and reports remain in place."
     
     Write-ColorMsg $ColorGreen "✓ Uninstall complete"
     Write-ColorMsg $ColorBlue "Source code remains in: $INSTALL_DIR"
@@ -561,7 +587,7 @@ if ($Help) {
     }
     Start-DT4SMSService
 } elseif ($Status) {
-    Get-ServiceStatus
+    if (-not (Get-ServiceStatus)) { exit 1 }
 } elseif ($Uninstall) {
     Uninstall-Application
 } else {

@@ -116,7 +116,10 @@ def serve(home):
         if not web_app.is_auth_enabled() or web_app.get_auth_provider() != "local_password":
             raise ValueError("This launcher requires local sign-in.")
         web_app.AUTH_SESSION_COOKIE_NAME = "dt4sms_four_session"
+        web_app.app.state.fixed_sign_in = True
         web_app.app.add_middleware(SameOrigin)
+        state = web_app.SERVER_STARTUP_STATE
+        print(f"Discovery startup commit={state['commit']} fingerprint={state['fingerprint']}", flush=True)
         print("Discovery 4 · live · http://127.0.0.1:8004/?ui=4", flush=True)
         uvicorn.run(web_app.app, host="127.0.0.1", port=PORT, access_log=False, log_level="warning")
 

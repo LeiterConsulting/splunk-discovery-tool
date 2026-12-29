@@ -619,6 +619,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             (output_dir / "v2_insights_brief_test.md").write_text(
@@ -694,6 +695,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             (output_dir / "v2_intelligence_blueprint_test.json").write_text(
@@ -763,6 +765,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             (output_dir / "v2_operator_runbook_test.md").write_text(
@@ -872,6 +875,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             (output_dir / "v2_operator_runbook_test.md").write_text(
@@ -916,6 +920,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -970,6 +975,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1103,6 +1109,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1217,6 +1224,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1312,6 +1320,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1362,6 +1371,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1493,6 +1503,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1599,6 +1610,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1661,6 +1673,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1708,6 +1721,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1766,6 +1780,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -1811,6 +1826,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             original_cwd = Path.cwd()
@@ -2269,6 +2285,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
     def test_export_provider_builds_bundle_and_manifest(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             timestamp = "20260419_154500"
@@ -2353,6 +2370,7 @@ class CapabilityFrameworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             temp_path = Path(temp_dir)
             config_path = temp_path / "config.encrypted"
+            ConfigManager(temp_path / "config.encrypted")
             output_dir = temp_path / "output"
             output_dir.mkdir(parents=True, exist_ok=True)
             timestamp = "20260419_160000"
