@@ -4797,7 +4797,7 @@
           }
         }
       }
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-chart" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", date(source.timestamp)), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, scope.percent), /* @__PURE__ */ React.createElement("span", null, number(scope.count), " of ", number(scope.num))), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-chart" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " ", /* @__PURE__ */ React.createElement("time", null, date(source.timestamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, scope.percent), /* @__PURE__ */ React.createElement("span", null, number(scope.count), " of ", number(scope.num))), /* @__PURE__ */ React.createElement(
         "div",
         {
           className: "d4-cells",

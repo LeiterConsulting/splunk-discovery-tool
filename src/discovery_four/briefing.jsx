@@ -30,7 +30,7 @@ function ActivityGrid({rows, selected, inspect, source, i, scope}) {
         }
     }
     return <div className="d4-chart">
-        <div className="d4-label">{when[i]} · {date(source.timestamp)}</div>
+        <div className="d4-label">{when[i]} <time>{date(source.timestamp)}</time></div>
         <div className="d4-spread"><strong>{scope.percent}</strong><span>{number(scope.count)} of {number(scope.num)}</span></div>
         <div className="d4-cells" role="group" aria-label={when[i]+' indexes. Use arrows to explore and Enter to inspect.'}
             onKeyDown={navigate} style={{'--cols':cols}}>

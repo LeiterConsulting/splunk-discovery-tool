@@ -605,6 +605,18 @@ try {
     }
     await page.setViewportSize({width:390,height:844});
     await view();
+    // Keep paired dates legible and the evidence limitation visible on narrow screens.
+    for(const width of [320,375,390,430,768,1024,1440]) {
+        await page.setViewportSize({width,height:900});
+        const dates=page.locator('.d4-chart time');
+        assert.deepEqual(await dates.allTextContents(),['2026-10-03','2026-10-24']);
+        assert.deepEqual(await dates.evaluateAll(list=>list.map(t=>t.getClientRects().length)),[1,1]);
+        const bounds=page.locator('.d4-case small');
+        assert(await bounds.isVisible());
+        assert.match(await bounds.innerText(),/missing bounds/);
+        assert(await page.locator('#d4-main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'horizontal overflow at '+width);
+    }
+    await page.setViewportSize({width:390,height:844});
     const mobileNav=async name=>{
         await click('Navigation');
         await nav(name);

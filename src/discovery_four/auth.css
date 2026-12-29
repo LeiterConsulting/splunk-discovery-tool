@@ -1,23 +1,23 @@
 /* Standalone sign-in, reset and identity-provider pages load before React. */
 :root {
-    color-scheme:light; --paper:#f5f8f5; --card:#fff; --ink:#102f35; --muted:#476269;
-    --line:#b8cfca; --green:#006b57; --error:#9c2436;
+    color-scheme:light; --paper:#f6f7f9; --card:#fff; --ink:#192534; --muted:#536174;
+    --line:#a2adbc; --green:#08664f; --error:#9c2436;
 }
 :root[data-appearance=dark] {
-    color-scheme:dark; --paper:#102025; --card:#162e32; --ink:#e8f7f4; --muted:#afc6c7;
-    --line:#46666a; --green:#8deac7; --error:#ffbbbe;
+    color-scheme:dark; --paper:#11161e; --card:#1a222e; --ink:#edf1f6; --muted:#b6c0ce;
+    --line:#647488; --green:#83d6b1; --error:#ffbbbe;
 }
 :root[data-appearance=neo] {
-    color-scheme:dark; --paper:#040d09; --card:#0a1a11; --ink:#e1ffeb; --muted:#a1d8b1;
-    --line:#396e4c; --green:#78f4a6; --error:#ffbbbe;
+    color-scheme:dark; --paper:#0b1112; --card:#121d1c; --ink:#ebf6ef; --muted:#acc6ba;
+    --line:#557568; --green:#86e9b0; --error:#ffbbbe;
 }
 * {box-sizing:border-box}
 body {
     background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
     min-height:100dvh;margin:0;padding:16px;display:grid;place-items:center
 }
-.panel {width:min(456px,100%);min-width:0;background:var(--card);border:1px solid var(--line);border-radius:19px;
-    padding:clamp(22px,6vw,38px);box-shadow:0 10px 38px #001e230a;overflow-wrap:anywhere}
+.panel {width:min(456px,100%);min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:clamp(22px,6vw,38px);box-shadow:0 10px 38px #101a2b0a;overflow-wrap:anywhere}
 .panel:before {
     content:"Discovery  4.0";display:block;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2234%22%20height%3D%2234%22%20viewBox%3D%22-17%20-17%2034%2034%22%20fill%3D%22none%22%20stroke%3D%22%23159977%22%20stroke-width%3D%222.7%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(27.7)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(55.4)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(83.1)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(110.8)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(138.5)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(166.2)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(193.8)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(221.5)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(249.2)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(276.9)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(304.6)%22%2F%3E%3Cpath%20d%3D%22M5.7%204L15%200%22%20transform%3D%22rotate(332.3)%22%2F%3E%3C%2Fsvg%3E") no-repeat left center;
     padding-left:42px;line-height:36px;color:var(--ink);font-size:21px;font-weight:700;letter-spacing:-.04em;margin-bottom:32px;
@@ -27,9 +27,9 @@ h1 {font:normal 36px/1.08 Georgia,serif;letter-spacing:-.04em;margin:12px 0}
 p,.hint {color:var(--muted)}
 label {color:var(--ink);font-size:14px}
 input,.issuer {background:var(--paper);color:var(--ink);border-color:var(--line);font-size:16px}
-button,.button {display:block;text-align:center;background:#006b57;color:white;border-radius:10px;font-size:15px}
+button,.button {display:block;text-align:center;background:#08664f;color:white;border-radius:10px;font-size:15px}
 .button {display:flex}
-button:hover,.button:hover {background:#005646}
+button:hover,.button:hover {background:#075340}
 a {color:var(--green)}
 :focus-visible {outline:3px solid var(--green);outline-offset:3px}
 .error {color:var(--error)}
