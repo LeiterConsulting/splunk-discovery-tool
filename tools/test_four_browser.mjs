@@ -91,7 +91,9 @@ try {
         const data=await response.json();
         for(const stamp of [stamps[0],older]) {
             for(const name of [additional(stamp),extra(stamp)]) data.reports.push({
-                name,session_timestamp:stamp,type:'txt',artifact_kind:'report',size:128,size_bytes:128
+                name,session_timestamp:stamp,type:'txt',artifact_kind:'report',size:128,size_bytes:128,
+                observation:{kind:'observation',source_scope:'Lab west',...(name===additional(stamp)?
+                    {start:'2026-10-03T09:01:00Z'}:{time_utc:'07:50'})}
             });
         }
         await route.fulfill({response,json:data});
@@ -450,11 +452,20 @@ try {
             page.on('request',countSource);
             await button('3 files',baseline).click();
             await progress(baseline,original).filter({hasText:'1 of 2 opened'}).waitFor();
+            const clock=scope=>scope.locator('input[type="datetime-local"]');
+            await baseline.getByText('Optional corroboration',{exact:false}).waitFor();
+            await clock(baseline).fill('2026-10-03T09:00');
+            const observed=baseline.locator('[data-file="'+otherFile+'"]').getByTestId('source-stamp');
+            await observed.filter({hasText:'After cutoff'}).waitFor();
+            assert.match(await observed.innerText(),/Lab west.*09:01:00 UTC/);
+            assert.deepEqual(reads,[]);
             await baseline.getByText(/More sources for other claims/).click();
             await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
+            await baseline.getByTestId('source-stamp').filter({hasText:'07:50 UTC · date unavailable'}).waitFor();
             await baseline.locator('[data-file="'+original+'"]').click();
             await title.waitFor();
             await sourceButton(extra(stamps[0])).waitFor();
+            assert.equal(await clock(rail).inputValue(),'2026-10-03T09:00');
             await click('All saved runs');
             await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
             await button('All files',baseline).click();
@@ -466,6 +477,7 @@ try {
             assert.deepEqual(reads,[original,original]);
             await button('3 files',run(older)).click();
             await button('All files',run(older)).waitFor();
+            assert.equal(await clock(run(older)).inputValue(),'');
             assert.equal(await run(older).locator('details').evaluate(el=>el.open),false);
 
             // A failed member stays visibly unresolved, with no retries or unrelated reads.

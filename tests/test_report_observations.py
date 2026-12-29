@@ -1,0 +1,150 @@
+"""Report list provenance is explicit, scoped and tied to an unchanged file."""
+
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import chdir
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+import web_app
+from report_observations import make_observation, verified_observation, workspace_label
+
+
+STAMP = "20261220_011608"
+NAME = f"v2_insights_brief_{STAMP}.md"
+START = "2026-12-20T01:00:00Z"
+END = "2026-12-20T01:05:00Z"
+SOURCE = "Lab .210 · P4.13 · admin-profile-210"
+SCOPE = "mcp-host:" + "a" * 64
+
+
+class ReportObservations(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(chdir(self.enterContext(tempfile.TemporaryDirectory())))
+        self.enterContext(patch.object(web_app, "_build_discovery_scope_metadata", return_value={"scope_key": SCOPE}))
+        self.manifest = Path("output/discovery_sessions.json")
+
+    def report(self, scope=SCOPE):
+        path = web_app._discovery_scope_output_dir(scope) / NAME
+        path.write_text("source", encoding="utf-8")
+        return path
+
+    def listing(self):
+        return asyncio.run(web_app.list_reports(None))
+
+    def test_validated_utc_instant_window_clock_and_scope_only(self):
+        path = self.report()
+        for fields, expected in (
+            ({"start": "2026-12-19T20:00:00-05:00"}, {"start": START}),
+            ({"start": START, "end": END}, {"start": START, "end": END}),
+            ({"time_utc": "00:04"}, {"time_utc": "00:04"}),
+            ({}, {}),
+        ):
+            with self.subTest(fields=fields):
+                record = make_observation(path, scope_key=SCOPE, source_scope=SOURCE, **fields)
+                public = verified_observation(json.loads(json.dumps(record)), scope_key=SCOPE,
+                                              name=NAME, file_stat=path.stat())
+                self.assertEqual(public, {"kind": "observation", "source_scope": SOURCE,
+                                          "start": None, "end": None, **expected})
+
+    def test_invalid_inputs_and_tampered_manifest_are_not_observations(self):
+        path = self.report()
+        fields = {"scope_key": SCOPE, "source_scope": SOURCE}
+        record = make_observation(path, **fields)
+        for bad in (
+            {"start": "2026-12-20T01:00:00"}, {"start": "2026-02-30T00:00Z"},
+            {"start": "2026-12-19T23:00:00+00:60"}, {"end": END}, {"start": END, "end": START},
+            {"start": START, "time_utc": "01:00"}, {"time_utc": "24:00"}, {"time_utc": "9:30"},
+            {"kind": "creation"}, {"kind": "collection", "start": START}, {"kind": ["unknown"]},
+            {"source_scope": "https://remote.invalid"}, {"source_scope": "one\ntwo"},
+            {"source_scope": "/private/path"}, {"source_scope": "secret: value"},
+            {"source_scope": SCOPE}, {"source_scope": "x" * 130},
+        ):
+            with self.subTest(fields=bad):
+                with self.assertRaises(ValueError):
+                    make_observation(path, **{**fields, **bad})
+                self.assertIsNone(verified_observation({**record, **bad}, scope_key=SCOPE,
+                                                       name=NAME, file_stat=path.stat()))
+
+    def test_private_workspace_identifiers_are_not_display_labels(self):
+        for label in (SCOPE, "Unknown · __no_mcp__", "mcp-host:other", "../folder", "https://remote.invalid",
+                      "password: sample", "", None):
+            self.assertEqual(workspace_label({"scope_label": label}, SCOPE), "Current workspace")
+        self.assertEqual(workspace_label({"scope_label": SCOPE, "active_mcp_config_name": "Hazel"}, SCOPE), "Hazel")
+
+    def test_listing_uses_only_manifest_and_stats_and_excludes_foreign_or_later_sources(self):
+        path = self.report()
+        other = "mcp-host:" + "b" * 64
+        foreign = self.report(other)
+        own = make_observation(path, scope_key=SCOPE, source_scope="Tamarind · training", time_utc="23:40")
+        hidden = make_observation(foreign, scope_key=other, source_scope="Other profile", start=START)
+        web_app.save_discovery_sessions([
+            {"timestamp": STAMP, "scope_key": SCOPE, "scope_label": "Hazel",
+             "report_paths": [NAME], "report_observations": {NAME: own}},
+            {"timestamp": STAMP, "scope_key": other, "scope_label": "Other profile",
+             "report_paths": [NAME], "report_observations": {NAME: hidden}},
+        ])
+        later = path.with_name(f"v2_ai_summary_{STAMP}.json")
+        later.write_text("{}", encoding="utf-8")
+        with patch("builtins.open", wraps=open) as opened, \
+                patch.object(Path, "open", side_effect=AssertionError("Unexpected body read")), \
+                patch.object(web_app, "save_discovery_sessions") as save:
+            result = self.listing()
+        opened.assert_called_once_with(self.manifest, "r", encoding="utf-8")
+        save.assert_not_called()
+        self.assertNotIn("Other profile", json.dumps(result))
+        self.assertNotIn("report_observations", json.dumps(result))
+        self.assertNotIn("revision", json.dumps(result))
+        reports = {r["name"]: r for r in result["reports"]}
+        self.assertEqual(reports[NAME]["observation"]["time_utc"], "23:40")
+        self.assertEqual(reports[NAME]["workspace_label"], "Hazel")
+        self.assertNotIn("observation", reports[later.name])
+        self.assertNotIn("report_observations", json.dumps(asyncio.run(web_app.get_discovery_sessions(None))))
+        self.assertNotIn("report_observations", json.dumps(asyncio.run(web_app.get_discovery_session(STAMP, None))))
+
+    def test_same_stat_with_wrong_scope_or_filename_and_same_size_replacement(self):
+        path = self.report()
+        record = make_observation(path, scope_key=SCOPE, source_scope=SOURCE, start=START)
+        info = path.stat()
+        self.assertIsNone(verified_observation(record, scope_key="other", name=NAME, file_stat=info))
+        self.assertIsNone(verified_observation(record, scope_key=SCOPE, name="other.md", file_stat=info))
+        replacement = path.with_name("new.md")
+        replacement.write_text("change", encoding="utf-8")
+        os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
+        replacement.replace(path)
+        self.assertIsNone(verified_observation(record, scope_key=SCOPE, name=NAME, file_stat=path.stat()))
+
+    def test_only_original_run_files_have_a_collection_window(self):
+        path = self.report()
+        with patch.object(web_app, "load_environment_record"):
+            web_app.register_discovery_session(
+                timestamp=STAMP, overview=None, report_paths=[NAME], mcp_capabilities={},
+                classifications={}, recommendations=[], suggested_use_cases=[], discovery_step_count=1,
+                discovery_scope={"scope_key": SCOPE, "scope_label": "Hazel"}, collection_window=(START, END),
+            )
+        self.assertEqual(self.listing()["reports"][0]["observation"],
+                         {"kind": "collection", "start": START, "end": END, "source_scope": "Hazel"})
+        read = asyncio.run(web_app.get_report(NAME, None))
+        self.assertEqual(read["observation"], self.listing()["reports"][0]["observation"])
+        self.assertNotIn("revision", read["observation"])
+        path.write_text("updated", encoding="utf-8")
+        changed = asyncio.run(web_app.get_report(NAME, None))
+        self.assertNotIn("observation", changed)
+        self.assertEqual(changed["content"], "updated")
+        self.assertNotIn("observation", self.listing()["reports"][0])
+
+    def test_empty_and_reconstructed_legacy_catalog_never_write_or_infer_observation(self):
+        self.assertEqual(self.listing(), {"reports": [], "sessions": []})
+        self.assertFalse(self.manifest.parent.exists())
+        self.report(web_app.DISCOVERY_SCOPE_GLOBAL)
+        with patch.object(web_app, "_build_discovery_scope_metadata", return_value={"scope_key": web_app.DISCOVERY_SCOPE_GLOBAL}):
+            report = self.listing()["reports"][0]
+        self.assertNotIn("observation", report)
+        self.assertEqual(report["workspace_label"], "Global")
+        self.assertFalse(self.manifest.exists())

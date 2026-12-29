@@ -25,12 +25,22 @@ function QuestionCheck({question,opened}) {
     </div>
 }
 
-function RecordCheck({files,opened,current}) {
+function SourceStamp({file,cutoff}) {
+    if(!file) return null
+    const {scope,time,warning}=readerProvenance(file,cutoff)
+    return <span className="d4-source-stamp" data-testid="source-stamp">
+        <bdi>{scope}</bdi> · {time}
+        {warning&&<b> · {warning}</b>}
+    </span>
+}
+
+function RecordCheck({files,opened,current,cutoff}) {
     const {questions}=readerQuestions(files)
     const q=questions.find(q=>q.files.some(f=>f.name===current))
     return <div className="d4-record-check" data-testid="record-check">
+        <SourceStamp file={files.find(f=>f.name===current)} cutoff={cutoff}/>
         {q ? <><strong>{q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
-            <>Additional source · Compare the actual caller, object and time with the claim you are checking.</>}
+            <>Corroboration · Which claim does this confirm or contradict? Compare the caller, object and time.</>}
     </div>
 }
 
@@ -49,7 +59,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const {questions,more}=readerQuestions(files)
     // The finder and reader rail mount separately. Only the current run shares list choices.
     const choices=view.sourceList?.stamp===stamp?view.sourceList:null
-    const {all=false,expanded=false}=choices||{}
+    const {all=false,expanded=false,cutoff=''}=choices||{}
     const choose=patch=>update(v=>({...v,sourceList:{
         ...(v.sourceList?.stamp===stamp?v.sourceList:{stamp}),...patch
     }}))
@@ -65,6 +75,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const paired=original&&summary&&[original,summary]
     const seen=r=>opened?.get(readerRevision(r))
     const inspected=files.filter(seen).length
+    const additional=new Set(more)
     const rows=list=><div className="d4-products">{list.map(r=>{
         const status=seen(r)
         const active=current===r.name
@@ -72,6 +83,8 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             data-file={r.name} title={r.name} aria-current={active?'true':undefined}
             onClick={()=>open(r.name)}>
             <strong>{display(r.name)}</strong>
+            <SourceStamp file={r} cutoff={cutoff}/>
+            {additional.has(r)&&<span className="d4-file-purpose">{readerPurpose(r)}</span>}
             {(all||filter)&&<span className="d4-source-name">{r.name}</span>}
             <span className="d4-file-meta">{r.name.split('.').pop().toUpperCase()}
                 {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}
@@ -83,9 +96,18 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <small role="status">{inspected} of {files.length} opened</small>
             <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
         </div>
+        {files.some(f=>f.observation?.start)&&<label className="d4-reader-cutoff">
+            Compare with cutoff (UTC)
+            <input type="datetime-local" value={cutoff} onChange={e=>choose({cutoff:e.target.value})}/>
+            {cutoff&&<small>Only dated records are compared. All files remain available.</small>}
+        </label>}
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
-            <small>Suggestions use filenames only. Choose the questions that matter to your decision. Opening a file records inspection only.</small>
+            <div className="d4-evidence-route">
+                <strong>Decision evidence</strong>
+                <small>Check the facts your decision depends on. A documented gap and a way to resolve it can justify a hold.</small>
+                <small>Suggestions use filenames. Opening a file records inspection only.</small>
+            </div>
             {review && paired && readerBundle(paired) &&
                 <button type="button" className="d4-pair-action" onClick={()=>review({files:paired,
                     title:'Does the summary match the findings?',hint:'Compare claims with measurements from the same run. Check units, definitions and coverage.'})}>
@@ -105,8 +127,10 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                 const open=e.currentTarget.open
                 if(open!==expanded) choose({expanded:open})
             }}>
-                <summary>More sources for other claims · {more.length}</summary>
-                <small>Check a separate claim, another scope or a conflicting account.</small>
+                <summary>More sources for other claims · {more.length}
+                    <small>Optional corroboration · Check a specific contradiction or missing fact that could change your decision.</small>
+                </summary>
+                <small>Suggested uses are based on filenames. Check the record before citing it.</small>
                 {rows(more)}
             </details>}
         </>}
@@ -150,7 +174,7 @@ function ReaderGaps({gaps,file}) {
 
 // A group is an explicit request for each named source. Keep failed reads
 // visible alongside successes. No automatic retry, saved bodies or inferred verdict.
-function QuestionReview({question,display,open,back}) {
+function QuestionReview({question,display,open,back,cutoff}) {
     const heading=useRef(null)
     const checked=new Map()
     question.results.forEach((item,i)=>{
@@ -171,6 +195,7 @@ function QuestionReview({question,display,open,back}) {
                     </button>
                 </div>
                 <small>{file.name}</small>
+                <SourceStamp file={file} cutoff={cutoff}/>
                 {!item ? <p role="status">Opening source…</p> : item.failed ?
                     <p className="d4-reader-gaps" role="alert">Source unavailable. Check the file and access before relying on this comparison. <bdi className="d4-limit-file">{file.name}</bdi></p> :
                     <>

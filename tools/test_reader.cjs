@@ -1,6 +1,40 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose}=require('../src/discovery_four/reader.js')
+
+test('only dated source observations permit a cutoff comparison',()=>{
+    const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
+        get content(){throw Error('No speculative read')}}
+    const cutoff='2026-12-15T10:00'
+    const stamp=changes=>readerProvenance({name:file.name,observation:{
+        source_scope:'Team B',kind:'observation',...changes
+    }},cutoff)
+    assert.deepEqual(readerProvenance(file,cutoff),{
+        scope:'Library · Team A',time:'Observation time unavailable',warning:''})
+    assert.deepEqual(stamp({time_utc:'11:00'}),{
+        scope:'Team B',time:'11:00 UTC · date unavailable',warning:''})
+    const start=cutoff+':00.000000Z'
+    assert.equal(stamp({start}).warning,'At cutoff')
+    assert.equal(stamp({start:'2026-12-15T10:00:01+00:00'}).warning,'After cutoff')
+    assert.equal(stamp({start:'2026-12-15T09:59:59Z'}).warning,'Earlier than cutoff')
+    const span=stamp({kind:'collection',start:'2026-12-14T23:12:00Z',end:'2026-12-15T10:03:00Z'})
+    assert.equal(span.warning,'Spans cutoff')
+    assert.equal(span.time,'Collection window · 2026-12-14 23:12:00 – 2026-12-15 10:03:00 UTC')
+    for(const bad of [{start:'2026-02-31T10:00:00Z'},{start:'2026-12-15T10:00:00'},{start,time_utc:'11:00'},
+        {start,end:'2026-12-15T09:00:00Z'},{kind:'collection',start},{time_utc:'24:00'}]) {
+        assert.equal(stamp(bad).time,'Observation time unavailable')
+        assert.equal(stamp(bad).warning,'')
+    }
+    assert.notEqual(readerRevision(file),readerRevision({name:file.name,workspace_label:'Team A',modified:file.modified,observation:{start}}))
+})
+
+test('suggested uses rely only on filenames',()=>{
+    const purpose=name=>readerPurpose({name,get content(){throw Error('No body reads')}})
+    assert.match(purpose('training_search.txt'),/Example/)
+    assert.match(purpose('dependency_inventory.txt'),/References/)
+    assert.match(purpose('service_desk_task.txt'),/Intent/)
+    assert.match(purpose('report.txt'),/Context/)
+})
 
 test('question checks count only matching revisions and keep inspection separate from a conclusion',()=>{
     const files=['search_definition.txt','panel_definition.txt','other.txt'].map(name=>({

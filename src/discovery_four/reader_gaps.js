@@ -14,25 +14,51 @@ function readerGaps(reportContent) {
         if(/(?:^|[.·]\s+)(?:(?:The )?(?:(?:old|saved|requested|original) )?(?:path|lookup|request) returned )?HTTP 404(?: Not Found)?(?=[.\s]*$|\. | to )/im.test(body))
             add('Location unresolved','The file reports a 404. That response cannot prove deletion.',
                 'Check the exact app, owner, object ID and caller at the requested time.')
-        const timeout=/(?:^|[.·]\s+)(?:The )?(?:Effective read|Read|(?:Definition )?request|Page \d+)(?: for (?![^.!?\r\n]{0,200}\b(?:not|never)\b)[^.!?\r\n]{1,200})? timed out(?=[.\s]*$|\. )/im
-        const interrupted=/(?:^|[.·]\s+)(?:Timeout before page \d+|Pages? \d+(?: and \d+)? never returned|Cursor expired)(?=[.\s]*$|\. )/im
-        const stop=interrupted.exec(body)
-        if(stop||timeout.test(body)) {
+        // Only these fixed subjects can identify which part of the read timed out.
+        const timedOut=subject=>new RegExp(String.raw`(?:^|[.·]\s+)(?:The )?(?:${subject.source})(?: for (?![^.!?\r\n]{0,200}\b(?:not|never)\b)[^.!?\r\n]{1,200})? timed out(?=[.\s]*$|\. )`,'im').test(body)
+        const stop=/(?:^|[.·]\s+)(?:Timeout before page \d+|Pages? \d+(?: and \d+)? never returned|Cursor expired)(?=[.\s]*$|\. )/im.exec(body)
+        if(stop||timedOut(/Page \d+/)) {
             const reason=/cursor/i.test(stop?.[0])?'The cursor expired.':
-                /never returned/i.test(stop?.[0])?'One or more pages did not return.':'The read timed out.'
-            add('Read interrupted',reason+' That read cannot establish absence.',
-                'Check the original read and any continuation for the same caller and snapshot.')
+                /never returned/i.test(stop?.[0])?'One or more pages did not return.':'Pagination timed out.'
+            add('Read interrupted',reason+' Any pages already returned remain usable. Missing pages leave the result incomplete.',
+                'Check the remaining pages for the same caller and snapshot before relying on totals or absence.')
         }
-        if(/(?:^|[.·]\s+)(?:Read unavailable|No historical readback|No usable definition|View names only|Inspection · view_shell)(?=[.\s]*$|\. | \()/im.test(body))
-            add('Evidence unavailable','The file describes a read or definition limit.',
-                'Find the original record and definition for the requested time.')
+        else if(timedOut(/Effective read|Read|Request/))
+            add('Read interrupted','The read timed out. That read cannot establish absence.',
+                'Check the original read for the same caller and snapshot.')
+        if(timedOut(/Definition (?:read|request)/))
+            add('Definition read timed out','Any returned metadata remains usable. The definition and its references are unverified.',
+                'Check the definition for the same object, caller and version.')
+        if(/(?:^|[.·]\s+)No (?:historical|earlier|prior|(?:[01]?\d|2[0-3]):[0-5]\d) definition(?: was retained)?(?=[.\s]*$|\. )/im.test(body))
+            add('Historical definition unavailable','A current definition cannot establish what the object contained at the requested time.',
+                'Check for an archived definition for that object and time.')
+        if(/(?:^|[.·]\s+)No historical version link(?: to \S{1,200})?(?=[.\s]*$|\. )/im.test(body))
+            add('Historical version link missing','The record does not connect the requested time to a specific version.',
+                'Find a version history entry that links the object and time to the exact version.')
+        if(/(?:^|[.·]\s+)No historical readback(?=[.\s]*$|\. )/im.test(body))
+            add('Historical readback missing','The file lacks a readback for the requested time. A later read cannot confirm the earlier state.',
+                'Look for a readback from the original time and scope.')
+        const views=/(?:^|[.·]\s+)(?:View names only|Only view names were returned|Inspection · view_shell)(?=[.\s]*$|\. | \()/im.test(body)
+        const metadata=/(?:^|[.·]\s+)(?:(?:Metadata|Permissions|Metadata and permissions) only|Only (?:metadata was|permissions were|metadata and permissions were) (?:released|returned|disclosed))(?=[.\s]*$|\. )/im.test(body)
+        if(views)
+            add('View definitions unavailable','View names or shells identify views. They cannot establish the searches or dependencies inside them.',
+                'Check the underlying view definitions for the same app and caller.')
+        if(metadata)
+            add('Metadata or permissions only','The disclosed fields remain usable. They cannot establish the contents of the definitions.',
+                'Check whether the caller can read the definitions for these objects.')
+        if(!views&&!metadata&&/(?:^|[.·]\s+)(?:No usable definition|No current definitions were disclosed)(?=[.\s]*$|\. | \()/im.test(body))
+            add('Definition unavailable','The file lacks a usable definition. Its contents and references remain unverified.',
+                'Find the original definition for the requested object and time.')
+        if(/(?:^|[.·]\s+)Read unavailable(?=[.\s]*$|\. | \()/im.test(body))
+            add('Evidence unavailable','The unavailable read leaves the requested state unverified.',
+                'Check the original read and its scope.')
         if(/(?:^|[.·]\s+)(?:Ambiguous scope|Scope(?: is|:)? ambiguous|Scope mismatch)(?=[.\s]*$|\. |: )/im.test(body))
             add('Scope unresolved','The file flags an ambiguous or mismatched scope.',
                 'Compare the requested installation, caller and app with the returned scope.')
         if(/^[-*] (?:24h ingest volume: Unavailable|Event activity is unverified|Metric activity could not be verified)\b/im.test(body))
             add('Measurement unavailable','The brief flags an unverified measurement.',
                 'Check the collection status, units and search times in the original report.')
-        return gaps
+        return gaps.slice(0,6)
     }
     if(reportContent?.type!=='json'||!record(body)) return gaps
 
@@ -43,19 +69,19 @@ function readerGaps(reportContent) {
     const skipped=steps.filter(s=>s?.status==='skipped').length
     const counts=(a,n,b,m)=>[n&&`${a} · ${n}.`,m&&`${b} · ${m}.`].filter(Boolean).join(' ')
     if(failed||skipped) add('Collection steps incomplete',
-        counts('Failed',failed,'Skipped',skipped)+' These steps cannot confirm an empty result.',
+        counts('Failed',failed,'Skipped',skipped)+' Any completed steps remain usable. Incomplete steps cannot confirm an empty result.',
         'Review Discovery step status and check the affected tools and access.')
     const metrics=body.discovery_metrics
     if(steps.some(s=>s?.truncated===true)||values(metrics?.truncated).includes(true)||values(body.overview?.truncated).includes(true))
-        add('Results truncated','At least one collection reached a limit. Other rows may exist.',
+        add('Results truncated','At least one collection reached a limit. Returned rows remain usable, but other rows may exist.',
             'Check the flagged steps and their row limits before using totals.')
 
     const graph=body.object_dependencies
     const sources=values(graph?.sources)
     const sourceIssues=sources.filter(s=>['limited','inconsistent','unavailable','unverified'].includes(s?.status))
     if(graph?.limited===true||sourceIssues.length)
-        add('Dependency coverage limited',graph?.limited===true?'The dependency inventory records an inspection limit.':
-            `Sources with an incomplete or unverified response · ${sourceIssues.length}.`,
+        add('Dependency coverage limited',(graph?.limited===true?'The dependency inventory records an inspection limit.':
+            `Sources with an incomplete or unverified response · ${sourceIssues.length}.`)+' Observed references remain usable within the inspected scope.',
             'Compare the source inventories and check caller access before ruling out consumers.')
     const objects=Array.isArray(graph?.objects)?graph.objects:[]
     const incomplete=objects.filter(o=>['views','macros','saved_searches','alerts','data_models'].includes(o?.kind) &&

@@ -32,6 +32,15 @@
 .d4-source-questions .d4-file-meta{font-size:12px}
 .d4-source-questions .d4-file-meta b{color:var(--amber)}
 .d4-source-name{font-size:12px;overflow-wrap:anywhere}
+.d4-source-stamp,.d4-file-purpose{display:block;font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.d4-source-stamp bdi{color:var(--ink);font-weight:550}
+.d4-source-stamp b{color:var(--amber);font-weight:650}
+.d4-source-questions .d4-file-purpose{font-size:12px;color:var(--green)}
+.d4-record-check .d4-source-stamp{margin-bottom:6px}
+.d4-source-questions .d4-evidence-route{background:var(--tint);padding:10px 12px;border-radius:9px;margin:10px 0}
+.d4-evidence-route small,.d4-source-questions summary small{margin-top:4px;font-weight:400}
+.d4-reader-cutoff{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-weight:550;color:var(--ink);font-size:13px;margin:10px 0}
+.d4-reader-cutoff input{max-width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);padding:6px}
 .d4-source-rail .d4-source-toggle{display:none}
 .d4-app .d4-source-questions button:focus-visible,.d4-app .d4-source-questions summary:focus-visible {outline:2px solid var(--green);outline-offset:1px}
 .d4-app .d4-source-questions .d4-products button:hover{border-color:var(--green)}

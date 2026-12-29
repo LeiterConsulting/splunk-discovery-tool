@@ -35,6 +35,8 @@ test('uses the final step outcome and deduplicates mirrored truncation flags',()
     const gaps=json(input)
     assert.deepEqual(titles(gaps),['Collection steps incomplete','Results truncated'])
     assert.match(gaps[0].detail,/Failed · 1\. Skipped · 1\./)
+    assert.match(gaps[0].detail,/completed steps remain usable/)
+    assert.match(gaps[1].detail,/Returned rows remain usable/)
     assert.doesNotMatch(JSON.stringify(gaps),/PRIVATE/)
     assert.equal(JSON.stringify(input),before)
     assert.deepEqual(json({discovery_step_status:{indexes:input.discovery_step_status.indexes}}),[])
@@ -50,6 +52,7 @@ test('records inspection and app or binding gaps independently from source limit
         ],
     }})
     assert.deepEqual(titles(gaps),['Dependency coverage limited','Definitions need review'])
+    assert.match(gaps[0].detail,/Observed references remain usable within the inspected scope/)
     assert.match(gaps[1].detail,/inspection · 1.*binding · 2.*overlap/)
     assert.doesNotMatch(JSON.stringify(gaps),/PRIVATE/)
     assert.deepEqual(titles(json({object_dependencies:{limited:true}})),['Dependency coverage limited'])
@@ -87,7 +90,7 @@ test('recognizes explicit read outcomes, not general advice or negative statemen
         ['Saved path returned HTTP 404 to the caller.','Location unresolved'],
         ['Lookup · HTTP 404.','Location unresolved'],
         ['Page 1 of 9. Timeout before page 2.','Read interrupted'],
-        ['The definition request timed out.','Read interrupted'],
+        ['The definition request timed out.','Definition read timed out'],
         ['Effective read for an older app version timed out. No record saved.','Read interrupted'],
         ['Cursor expired.','Read interrupted'],
         ['Pages 2 and 3 never returned.','Read interrupted'],
@@ -102,6 +105,54 @@ test('recognizes explicit read outcomes, not general advice or negative statemen
     for(const line of ['No timeout before page 2.','Read did not time out.','No HTTP 403.','Never returned HTTP 404.',
         'No path returned HTTP 404.','Read for this field never timed out.',
         'If the scope is ambiguous, check the caller.','Scope mismatch resolved.','No rows returned.',
-        'Timeout threshold: 30 seconds.','Read unavailable documentation before starting.'])
+        'Timeout threshold: 30 seconds.','Read unavailable documentation before starting.',
+        'Definition read for that app did not time out.','No historical readback required.',
+        'No historical version link was needed.','No 25:99 definition was retained.',
+        'View names only appear on the first page.','Only metadata was requested.'])
         assert.deepEqual(text(line),[],line)
+})
+
+test('distinguishes missing historical evidence without projecting names, versions or times',()=>{
+    const gaps=text('No 09:34 definition was retained. No historical version link to PRIVATE-123. No historical readback.')
+    assert.deepEqual(titles(gaps),['Historical definition unavailable','Historical version link missing','Historical readback missing'])
+    assert.match(gaps[0].detail,/current definition cannot/i)
+    assert.match(gaps[1].next,/exact version/)
+    assert.match(gaps[2].next,/original time and scope/)
+    assert.doesNotMatch(JSON.stringify(gaps),/PRIVATE|09:34/)
+    assert.deepEqual(text('No historical definition was retained.'),[gaps[0]])
+    assert.deepEqual(text('No historical version link.'),[gaps[1]])
+})
+
+test('preserves the observed fields while separating shells, metadata and unknown reads',()=>{
+    const views=text('Inspection · view_shell (no usable definition).')
+    assert.deepEqual(titles(views),['View definitions unavailable'])
+    assert.deepEqual(text('View names only. No usable definition.'),views)
+    assert.match(views[0].detail,/identify views.*dependencies/)
+    const metadata=text('Only metadata was released. No current definitions were disclosed.')
+    assert.deepEqual(titles(metadata),['Metadata or permissions only'])
+    assert.deepEqual(text('Permissions only.'),metadata)
+    assert.match(metadata[0].detail,/disclosed fields remain usable/)
+    assert.deepEqual(titles(text('No usable definition.')),['Definition unavailable'])
+    assert.doesNotMatch(JSON.stringify(text('Read unavailable.')),/definition|metadata|view|historical/i)
+})
+
+test('retains delivered pages without inferring an empty remainder or a missing definition',()=>{
+    for(const line of ['Page 1 of 9. Timeout before page 2.','Page 2 for PRIVATE timed out.',
+        'Cursor expired.','Pages 2 and 3 never returned.']) {
+        const gaps=text(line)
+        assert.deepEqual(titles(gaps),['Read interrupted'])
+        assert.match(gaps[0].detail,/pages already returned remain usable.*incomplete/)
+        assert.doesNotMatch(JSON.stringify(gaps),/PRIVATE/)
+    }
+    const mixed=text('Read timed out. Definition read for PRIVATE timed out. Cursor expired.')
+    assert.deepEqual(titles(mixed),['Read interrupted','Definition read timed out'])
+    assert.match(mixed[1].detail,/metadata remains usable.*unverified/)
+    assert.doesNotMatch(JSON.stringify(mixed),/PRIVATE/)
+})
+
+test('caps distinct text limits even when several independent reads failed',()=>{
+    const gaps=text('HTTP 403. HTTP 404. Cursor expired. Cursor expired. Definition request timed out. '+
+        'No historical readback. No prior definition was retained. No historical version link. Scope ambiguous.')
+    assert.equal(gaps.length,6)
+    assert.equal(new Set(titles(gaps)).size,6)
 })

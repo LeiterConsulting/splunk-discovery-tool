@@ -154,6 +154,7 @@ from chat_goals import clean_id as clean_goal_id
 from chat_goals import clean_text as clean_goal_text
 from chat_goals import pending_turns as pending_goal_turns
 import chat_reports
+import report_observations
 import chat_handoff
 import chat_search
 import spl_cards
@@ -8048,9 +8049,7 @@ def build_scope_redirect_follow_on_actions() -> List[Dict[str, str]]:
 
 
 def _discovery_session_manifest_path() -> Path:
-    output_dir = Path("output")
-    output_dir.mkdir(exist_ok=True)
-    return output_dir / "discovery_sessions.json"
+    return Path("output") / "discovery_sessions.json"
 
 
 def request_discovery_dir(request: Optional[Request], runtime_config: Any = None) -> Path:
@@ -8320,7 +8319,7 @@ def _discovery_scope_output_dir(scope_key: Optional[str] = None, *, create: bool
 
 
 def _summary_infographic_dir(scope_key: Optional[str] = None) -> Path:
-    return _discovery_scope_output_dir(scope_key) / SUMMARY_INFOGRAPHIC_DIRNAME
+    return _discovery_scope_output_dir(scope_key, create=False) / SUMMARY_INFOGRAPHIC_DIRNAME
 
 
 def _get_discovery_session_scope_key(session: Optional[Dict[str, Any]]) -> str:
@@ -8375,13 +8374,14 @@ def _extract_session_timestamp_from_artifact_name(filename: str) -> Optional[str
     return None
 
 
-def _build_artifact_metadata(file_path: Path) -> Dict[str, Any]:
-    modified_iso = datetime.fromtimestamp(file_path.stat().st_mtime).isoformat()
-    size_bytes = file_path.stat().st_size
+def _build_artifact_metadata(file_path: Path, *, session: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    info = file_path.lstat()
+    modified_iso = datetime.fromtimestamp(info.st_mtime).isoformat()
+    size_bytes = info.st_size
     artifact_name = file_path.name
     artifact_suffix = file_path.suffix[1:].lower() if file_path.suffix else "unknown"
     artifact_kind = "infographic" if artifact_name.startswith(SUMMARY_INFOGRAPHIC_PREFIX) else "report"
-    return {
+    metadata = {
         "name": artifact_name,
         "path": str(file_path),
         "size": size_bytes,
@@ -8392,20 +8392,31 @@ def _build_artifact_metadata(file_path: Path) -> Dict[str, Any]:
         "artifact_kind": artifact_kind,
         "session_timestamp": _extract_session_timestamp_from_artifact_name(artifact_name),
     }
+    if session is not None:
+        scope_key = _get_discovery_session_scope_key(session)
+        metadata["workspace_label"] = report_observations.workspace_label(session, scope_key)
+        records = session.get("report_observations")
+        if isinstance(records, dict):
+            observation = report_observations.verified_observation(
+                records.get(artifact_name), scope_key=scope_key, name=artifact_name, file_stat=info,
+            )
+            if observation:
+                metadata["observation"] = observation
+    return metadata
 
 
 def _iter_catalog_artifact_paths(scope_key: Optional[str] = None) -> List[Path]:
     output_dir = _discovery_scope_output_dir(scope_key, create=False)
     artifact_paths: List[Path] = []
     if output_dir.exists():
-        artifact_paths.extend(path for path in output_dir.glob("v2_*") if path.is_file())
+        artifact_paths.extend(path for path in output_dir.glob("v2_*") if not path.is_symlink() and path.is_file())
 
     infographic_dir = _summary_infographic_dir(scope_key)
     if infographic_dir.exists():
         artifact_paths.extend(
             path
             for path in infographic_dir.glob(f"{SUMMARY_INFOGRAPHIC_PREFIX}*")
-            if path.is_file()
+            if not path.is_symlink() and path.is_file()
             and path.suffix.lower() in IMAGE_ARTIFACT_EXTENSIONS
             and _extract_session_timestamp_from_artifact_name(path.name)
         )
@@ -8417,12 +8428,10 @@ def _resolve_output_artifact_path(filename: str, scope_key: Optional[str] = None
     safe_filename = sanitize_filename(filename)
     output_dir = Path("output").resolve()
     scoped_output_dir = _discovery_scope_output_dir(scope_key, create=False)
-    candidate_paths = [
-        (scoped_output_dir / safe_filename).resolve(),
-        (_summary_infographic_dir(scope_key) / safe_filename).resolve(),
-    ]
-    for candidate in candidate_paths:
-        if not candidate.is_relative_to(output_dir):
+    for folder in (scoped_output_dir, _summary_infographic_dir(scope_key)):
+        candidate = output_dir / folder.relative_to("output") / safe_filename
+        # A link into another workspace must never inherit this session's source identity.
+        if not candidate.is_relative_to(output_dir) or candidate.is_symlink() or candidate.resolve() != candidate:
             continue
         if candidate.exists() and candidate.is_file():
             return candidate
@@ -8662,8 +8671,8 @@ def _augment_sessions_with_catalog_artifacts(sessions: List[Dict[str, Any]]) -> 
     return sessions[:100], changed
 
 
-def load_discovery_sessions(scope_key: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Load persisted discovery session catalog."""
+def load_discovery_sessions(scope_key: Optional[str] = None, *, read_only: bool = False) -> List[Dict[str, Any]]:
+    """Load the catalog. Read-only listings may discover artifacts but never persist repairs."""
     manifest_path = _discovery_session_manifest_path()
     if not manifest_path.exists():
         # Backfill from existing report files for legacy runs
@@ -8693,7 +8702,7 @@ def load_discovery_sessions(scope_key: Optional[str] = None) -> List[Dict[str, A
         reconstructed, changed = _augment_sessions_with_catalog_artifacts(
             sorted(sessions_by_timestamp.values(), key=lambda x: x.get("timestamp", ""), reverse=True)
         )
-        if reconstructed:
+        if reconstructed and not read_only:
             save_discovery_sessions(reconstructed)
         return _filter_discovery_sessions_by_scope(reconstructed, scope_key)
 
@@ -8702,13 +8711,22 @@ def load_discovery_sessions(scope_key: Optional[str] = None) -> List[Dict[str, A
             data = json.load(f)
         if isinstance(data, list):
             augmented_sessions, changed = _augment_sessions_with_catalog_artifacts(data)
-            if changed:
+            if changed and not read_only:
                 save_discovery_sessions(augmented_sessions)
             return _filter_discovery_sessions_by_scope(augmented_sessions, scope_key)
     except Exception:
         pass
 
     return []
+
+
+def _public_discovery_session(session: Dict[str, Any]) -> Dict[str, Any]:
+    """Stat revisions and unverified source metadata belong only in the private catalog."""
+    return {key: value for key, value in session.items() if key != "report_observations"}
+
+
+def _public_discovery_sessions(scope_key: Optional[str]) -> List[Dict[str, Any]]:
+    return [_public_discovery_session(record) for record in load_discovery_sessions(scope_key=scope_key)]
 
 
 def save_discovery_sessions(sessions: List[Dict[str, Any]]) -> None:
@@ -8733,6 +8751,7 @@ def register_discovery_session(
     readiness_score: Optional[int] = None,
     discovery_scope: Optional[Dict[str, Any]] = None,
     discovery_quality: Optional[Dict[str, Any]] = None,
+    collection_window: Optional[Tuple[str, str]] = None,
 ) -> Dict[str, Any]:
     """Register a discovery session in manifest for retrieval and UI history."""
     sessions = load_discovery_sessions()
@@ -8772,6 +8791,25 @@ def register_discovery_session(
         }
     }
 
+    # Bind only files explicitly emitted by this run. Later summaries, infographics
+    # and legacy catalog repairs cannot inherit collection times from their names.
+    if collection_window:
+        records = {}
+        for name in report_paths:
+            if Path(name).name != name or _extract_session_timestamp_from_artifact_name(name) != timestamp:
+                continue
+            try:
+                path = _resolve_output_artifact_path(name, scope_key)
+                records[name] = report_observations.make_observation(
+                    path, scope_key=scope_key, kind="collection",
+                    source_scope=report_observations.workspace_label(session_record, scope_key),
+                    start=collection_window[0], end=collection_window[1],
+                )
+            except (HTTPException, OSError, ValueError):
+                continue  # A missing report or invalid clock must not prevent registration.
+        if records:
+            session_record["report_observations"] = records
+
     # Replace if same timestamp exists
     sessions = [
         s for s in sessions
@@ -8799,12 +8837,15 @@ def _require_accessible_discovery_session(
     return session
 
 
-def _build_accessible_report_metadata(scope_key: Optional[str] = None) -> List[Dict[str, Any]]:
-    sessions = load_discovery_sessions(scope_key=scope_key)
+def _build_accessible_report_metadata(
+    scope_key: Optional[str] = None, *, sessions: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    if sessions is None:
+        sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
     reports: List[Dict[str, Any]] = []
     seen_names = set()
 
-    for session in sessions:
+    for session in _filter_discovery_sessions_by_scope(sessions, scope_key):
         session_scope_key = _get_discovery_session_scope_key(session)
         for report_name in session.get("report_paths", []):
             safe_report_name = Path(str(report_name or "")).name
@@ -8812,24 +8853,28 @@ def _build_accessible_report_metadata(scope_key: Optional[str] = None) -> List[D
                 continue
             try:
                 report_path = _resolve_output_artifact_path(safe_report_name, session_scope_key)
-            except HTTPException:
+                reports.append(_build_artifact_metadata(report_path, session=session))
+            except (HTTPException, OSError):
                 continue
-            reports.append(_build_artifact_metadata(report_path))
             seen_names.add(safe_report_name)
 
     reports.sort(key=lambda item: str(item.get("modified") or ""), reverse=True)
     return reports
 
 
-def _resolve_accessible_output_artifact_path(filename: str, scope_key: Optional[str] = None) -> Path:
+def _resolve_registered_report(filename: str, scope_key: Optional[str]) -> Tuple[Path, Dict[str, Any]]:
     safe_filename = sanitize_filename(filename)
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
     for session in sessions:
         report_paths = session.get("report_paths", []) if isinstance(session.get("report_paths", []), list) else []
         if safe_filename not in report_paths:
             continue
-        return _resolve_output_artifact_path(safe_filename, _get_discovery_session_scope_key(session))
+        return _resolve_output_artifact_path(safe_filename, _get_discovery_session_scope_key(session)), session
     raise HTTPException(status_code=404, detail="Report not found")
+
+
+def _resolve_accessible_output_artifact_path(filename: str, scope_key: Optional[str] = None) -> Path:
+    return _resolve_registered_report(filename, scope_key)[0]
 
 
 def _safe_int(value: Any) -> int:
@@ -9959,7 +10004,7 @@ def build_discovery_compare_payload(
     scope_key: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build compare payload across two discovery sessions."""
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = _public_discovery_sessions(scope_key)
     if len(sessions) < 2:
         return {
             "has_data": False,
@@ -10367,7 +10412,7 @@ def build_session_runbook_payload(
     scope_key: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build one-click operational runbook payload for a selected persona and session."""
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = _public_discovery_sessions(scope_key)
     if not sessions:
         return {
             "has_data": False,
@@ -10511,7 +10556,7 @@ def build_session_runbook_payload(
 
 def build_discovery_dashboard_payload(scope_key: Optional[str] = None) -> Dict[str, Any]:
     """Build dashboard payload from persisted discovery sessions with simple trend analysis."""
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = _public_discovery_sessions(scope_key)
     latest = sessions[0] if sessions else None
     previous = sessions[1] if len(sessions) > 1 else None
 
@@ -11439,7 +11484,10 @@ async def run_discovery(
                 discovery_engine,
                 output_root=_discovery_scope_output_dir(normalized_scope_key),
             )
+            # This bounds the Discovery run, not the event ranges queried by individual steps.
+            run_start = datetime.now(timezone.utc).isoformat()
             v2_result = await v2_pipeline.run(display, progress)
+            run_end = datetime.now(timezone.utc).isoformat()
 
             overview = v2_result.get("overview")
             classifications = v2_result.get("classifications", {})
@@ -11494,6 +11542,7 @@ async def run_discovery(
                 readiness_score=readiness_score,
                 discovery_scope=resolved_scope_info,
                 discovery_quality=discovery_quality,
+                collection_window=(run_start, run_end),
             )
 
             indexing_warning = await _refresh_discovery_knowledge_base(
@@ -11540,7 +11589,7 @@ async def run_discovery(
                 "classifications": classifications,
                 "recommendations": recommendations,
                 "suggested_use_cases": suggested_use_cases,
-                "session": session_record,
+                "session": _public_discovery_session(session_record),
                 "readiness_score": readiness_score,
                 "score_basis": artifact_payload.get("score_basis", {}),
                 "llm_status": llm_status,
@@ -11559,6 +11608,7 @@ async def run_discovery(
         display.phase("🔍 Phase 1: Quick Architecture Overview")
         display.info("🔄 Getting initial environment overview...")
         
+        run_start = datetime.now(timezone.utc).isoformat()
         overview = await discovery_engine.get_quick_overview()
         progress.set_total_steps(overview.estimated_discovery_steps)
         
@@ -11936,6 +11986,7 @@ async def run_discovery(
         
         display.success(f"✅ Generated {len(report_paths)} report files")
 
+        run_end = datetime.now(timezone.utc).isoformat()
         discovery_results = discovery_engine.get_all_results()
         session_record = register_discovery_session(
             timestamp=timestamp,
@@ -11952,6 +12003,7 @@ async def run_discovery(
             personas=persona_playbooks,
             readiness_score=readiness_score,
             discovery_scope=resolved_scope_info,
+            collection_window=(run_start, run_end),
         )
         indexing_warning = await _refresh_discovery_knowledge_base(
             scope_key=normalized_scope_key,
@@ -11997,7 +12049,7 @@ async def run_discovery(
             "classifications": classifications,
             "recommendations": recommendations,
             "suggested_use_cases": suggested_use_cases,
-            "session": session_record,
+            "session": _public_discovery_session(session_record),
             "readiness_score": readiness_score,
             "persona_playbooks": persona_playbooks,
             "mcp_capabilities": {
@@ -12077,11 +12129,11 @@ async def run_discovery(
 async def list_reports(request: Request):
     """Get the list of available discovery reports."""
     scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
-    sessions = load_discovery_sessions(scope_key=scope_key)
-    reports = _build_accessible_report_metadata(scope_key)
+    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
+    reports = _build_accessible_report_metadata(scope_key, sessions=sessions)
     return {
         "reports": reports,
-        "sessions": sessions
+        "sessions": [_public_discovery_session(session) for session in sessions]
     }
 
 
@@ -12089,9 +12141,9 @@ async def list_reports(request: Request):
 async def get_discovery_sessions(request: Request):
     """Return persisted discovery sessions for history UI and retrieval."""
     scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
     return {
-        "sessions": sessions,
+        "sessions": [_public_discovery_session(session) for session in sessions],
         "count": len(sessions)
     }
 
@@ -12100,7 +12152,7 @@ async def get_discovery_sessions(request: Request):
 async def get_discovery_session(timestamp: str, request: Request):
     """Return a specific discovery session and resolved report metadata."""
     scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
     session = _require_accessible_discovery_session(timestamp, scope_key=scope_key, sessions=sessions)
     session_scope_key = _get_discovery_session_scope_key(session)
 
@@ -12120,7 +12172,7 @@ async def get_discovery_session(timestamp: str, request: Request):
         })
 
     return {
-        "session": session,
+        "session": _public_discovery_session(session),
         "files": files
     }
 
@@ -12609,7 +12661,7 @@ async def get_discovery_results(request: Request):
     Discovery results summary endpoint for latest session.
     """
     scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
-    sessions = load_discovery_sessions(scope_key=scope_key)
+    sessions = _public_discovery_sessions(scope_key)
     latest = sessions[0] if sessions else None
     return {
         "message": "Discovery sessions are persisted and available via /api/discovery/sessions.",
@@ -12624,12 +12676,26 @@ async def get_report(filename: str, request: Request):
     """Get a specific report file with security validation."""
     try:
         scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
-        file_path = _resolve_accessible_output_artifact_path(filename, scope_key)
-        
+        file_path, session = _resolve_registered_report(filename, scope_key)
+
+        def observation_fields(stream):
+            # The catalog may have changed since the list was rendered. Bind
+            # displayed timing to the descriptor actually read, not a later path lookup.
+            records = session.get("report_observations")
+            if not isinstance(records, dict):
+                return {}
+            receipt = report_observations.verified_observation(
+                records.get(file_path.name), scope_key=_get_discovery_session_scope_key(session),
+                name=file_path.name, file_stat=os.fstat(stream.fileno()),
+            )
+            return {"observation": receipt} if receipt else {}
+
         if file_path.suffix.lower() == ".json":
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = json.load(f)
+                fields = observation_fields(f)
             return {
+                **fields,
                 **({"evidence_brief": evidence_brief(content)} if re.fullmatch(
                     r"v2_intelligence_blueprint_\d{8}_\d{6}\.json", file_path.name
                 ) and isinstance(content, dict) else {}),
@@ -12639,15 +12705,21 @@ async def get_report(filename: str, request: Request):
             }
         if file_path.suffix.lower() in IMAGE_ARTIFACT_EXTENSIONS:
             image_format = 'jpeg' if file_path.suffix.lower() == '.jpg' else file_path.suffix[1:].lower()
+            with file_path.open("rb") as f:
+                encoded = base64.b64encode(f.read()).decode('ascii')
+                fields = observation_fields(f)
             return {
+                **fields,
                 "type": "image",
                 "mime_type": f"image/{image_format}",
-                "content_base64": base64.b64encode(file_path.read_bytes()).decode('ascii'),
+                "content_base64": encoded,
             }
         else:
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = f.read()
+                fields = observation_fields(f)
             return {
+                **fields,
                 "content": content,
                 "type": "text",
                 "spl_queries": extract_spl_queries_from_text(content),

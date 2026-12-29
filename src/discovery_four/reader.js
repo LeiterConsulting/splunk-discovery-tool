@@ -50,7 +50,50 @@ function readerBundle(files) {
     })
 }
 function readerRevision(file) {
-    return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size])
+    const o=file.observation
+    return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size,
+        file.workspace_label,o?.kind,o?.source_scope,o?.start,o?.end,o?.time_utc])
+}
+// The catalog checks file revision and workspace. Neither session ID nor
+// modification time tells us when an observation took place.
+function readerProvenance(file,cutoff='') {
+    const raw=file.observation
+    const label=value=>typeof value==='string'&&value.trim()&&value.length<=160&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():''
+    const unknown={scope:label(file.workspace_label)?'Library · '+label(file.workspace_label):'Scope unavailable',
+        time:'Observation time unavailable',warning:''}
+    if(!label(raw?.source_scope)||!['observation','collection'].includes(raw.kind)) return unknown
+    const scope=label(raw.source_scope)
+    if(raw.kind==='observation'&&!raw.start&&!raw.end) {
+        if(!raw.time_utc) return {...unknown,scope}
+        if(typeof raw.time_utc==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.time_utc))
+            return {scope,time:raw.time_utc+' UTC · date unavailable',warning:''}
+        return unknown
+    }
+    function utc(s) {
+        if(typeof s!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|\+00:00)$/.test(s)) return null
+        const t=Date.parse(s)
+        return Number.isFinite(t)&&new Date(t).toISOString().slice(0,19)===s.slice(0,19)?t:null
+    }
+    const start=utc(raw.start),end=raw.end==null&&raw.kind==='observation'?start:utc(raw.end)
+    if(start===null||end===null||end<start||raw.time_utc) return unknown
+    const limit=utc(cutoff+':00Z')
+    const stamp=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')
+    const from=stamp(start),to=stamp(end)
+    const range=start===end?from:from+' – '+(from.slice(0,10)===to.slice(0,10)?to.slice(11):to)
+    const warning=limit===null?'':start>limit?'After cutoff':end>limit?'Spans cutoff':end<limit?'Earlier than cutoff':'At cutoff'
+    return {scope,time:(raw.kind==='collection'?'Collection window · ':'Observed · ')+range+' UTC',warning}
+}
+// Suggest what a separate check could answer without opening the source.
+function readerPurpose(file) {
+    const words=readerWords(file)
+    if(/\b(training|example|mirror|preview)\b/.test(words)) return 'Example or preview · compare scope first'
+    if(/\b(dependency|dependencies)\b/.test(words)) return 'References · verify filters in the definitions'
+    if(/\b(request|bookmark|endpoint|path|view read)\b/.test(words)) return 'Access or location · check the caller'
+    if(/\b(archive|prior|previous|earlier|history|baseline)\b/.test(words)) return 'History · check effective time'
+    if(/\b(calendar|task|plan)\b/.test(words)) return 'Intent · check completion separately'
+    if(/\b(inventory|catalog)\b/.test(words)) return 'Visibility · check coverage'
+    if(/\b(panel|definition|pipeline|search)\b/.test(words)) return 'Logic · check the exact binding'
+    return 'Context · check relevance to your claim'
 }
 // An inspection is the extent of our knowledge. Do not turn a directory match
 // or the absence of a detected limit into a verdict about the user's claim.
@@ -62,10 +105,10 @@ function readerCheck(question,opened) {
     let next
     if(history && !history.prior.length) next='Find the original baseline before claiming a change.'
     else if(history?.unopened.length) next='The earlier record still needs inspection.'
-    else if(!inspected.length) next='Start here if this question affects your decision.'
-    else if(inspected.length<files.length) next='Check the remaining sources for missing links in this claim.'
-    else if(limited.length) next='Cite only what was returned. If a limit matters, name the check that would resolve it.'
-    else next='If the records support the claim at the requested time and scope, cite them. Seek another source for a specific gap or conflict.'
+    else if(!inspected.length) next=''
+    else if(inspected.length<files.length) next='Check for missing links in this claim before drawing a conclusion.'
+    else if(limited.length) next='Cite the usable facts. If a limit matters, name the missing evidence and the check that would resolve it.'
+    else next='If the records support the claim at the requested time and scope, cite them. Check another source if it could change the decision.'
     return {count:inspected.length,total:files.length,limited:limited.length,next}
 }
 // Within a dated directory, names can suggest a baseline but cannot prove a pairing.
@@ -91,4 +134,4 @@ function readerPairBaseline(pair,reports,opened) {
     if(file && opened?.has(readerRevision(file))) return null
     return {stamp,file}
 }
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose}

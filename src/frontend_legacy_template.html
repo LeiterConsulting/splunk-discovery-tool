@@ -17983,7 +17983,8 @@
                     }
                     if (fourActive) {
                         const record=readerCatalog.current.find(r=>r.name===filename);
-                        if(!record || (sourceRevision.current && sourceRevision.current!==DiscoveryFour.readerRevision(record)))
+                        if(!record || (sourceRevision.current && sourceRevision.current!==DiscoveryFour.readerRevision(record))
+                            || (record.observation && DiscoveryFour.readerRevision(record)!==DiscoveryFour.readerRevision({...record,observation:result.observation})))
                             throw new Error('The catalog changed.');
                         sourceRevision.current=DiscoveryFour.readerRevision(record);
                     }
@@ -20678,6 +20679,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
             };
             const readerGroups = React.useMemo(()=>fourActive ? groupReportsBySession(reports) : [],[fourActive,reports]);
             const readerGroup = libraryOnly && readerFile && readerGroups.find(g=>g.reports.some(r=>r.name===readerFile));
+            const readerCutoff = readerGroup && libraryView.sourceList?.stamp===readerGroup.timestamp ? libraryView.sourceList.cutoff : '';
             const openReaderSource = file=>openArtifactInWorkspace(file,[],true);
             const readQuestion = async question => {
                 const {files}=question;
@@ -20702,6 +20704,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         const response=await fetch('/reports/'+encodeURIComponent(file.name),{signal,cache:'no-store'});
                         if(!response.ok) throw new Error();
                         const body=await response.json();
+                        if(file.observation && DiscoveryFour.readerRevision(file)!==DiscoveryFour.readerRevision({...file,observation:body.observation}))
+                            throw new Error('The source observation changed.');
                         if(body.error || (body.type!=='json' && !(body.type==='text' && typeof body.content==='string')))
                             throw new Error();
                         item={body,gaps:DiscoveryFour.readerGaps(body)};
@@ -20828,7 +20832,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             <DiscoveryFour.HistoryNotice files={readerGroup.reports} opened={openedSources}
                                 display={getReportDisplayName} open={openReaderSource} current={selectedReport}/>}
                         {fourActive && readerGroup && <DiscoveryFour.RecordCheck files={readerGroup.reports}
-                            opened={openedSources} current={selectedReport}/>}
+                            opened={openedSources} current={selectedReport} cutoff={readerCutoff}/>}
                         {fourActive && <DiscoveryFour.ReaderGaps gaps={readerLimits} file={selectedReport}/>}
                         {offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) &&
                             <div className="px-6 py-3 text-sm" data-testid="report-dashboard-opportunity">
@@ -22457,7 +22461,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 >
                                                     {readerGroup && readerQuestion ?
                                                         <DiscoveryFour.QuestionReview question={readerQuestion} display={getReportDisplayName}
-                                                            open={openReaderSource} back={showSavedRuns}/> :
+                                                            open={openReaderSource} back={showSavedRuns} cutoff={readerCutoff}/> :
                                                     readerGroup && (openingArtifact || readerFailure) ?
                                                         <section className="d4-card d4-section" aria-label="Source status">
                                                             <button type="button" className="d4-link" onClick={showSavedRuns}>All saved runs</button>
