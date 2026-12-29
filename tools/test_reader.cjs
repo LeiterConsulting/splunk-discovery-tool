@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -368,4 +368,84 @@ test('an inspected match stays identifiable without proposing another read',()=>
     assert.equal(check.lead.seen,true)
     assert.equal(opened.size,1)
     assert.equal(readerClaimCheck({text:'Unrelated fact'},files,opened,'').lead,undefined)
+})
+
+const reviewCutoff='2026-12-15T10:00'
+const reviewFile={name:'A12_registry.txt',observation:{
+    kind:'observation',start:reviewCutoff+':00Z',source_scope:'East · on call'}}
+const otherFile={name:'B07_bookmark.txt'}
+function reviewCase({file=reviewFile,mark='',gaps=0,claim='Does the cobalt bookmark work?'}={}) {
+    const opened=readerRemember(new Map(),readerRevision(file),
+        {type:'text',content:'The cobalt bookmark does NOT work.'},gaps)
+    const sources=readerReferences([file,otherFile],opened,[{q:{files:[file]},assessment:{value:mark}}])
+    const result=readerClaimCheck({text:claim,name:otherFile.name},[otherFile],opened,reviewCutoff,sources)
+    const handoff=readerInquiry([],[otherFile],opened,{next:claim},reviewCutoff,sources)
+    assert.deepEqual(result.review,handoff.review)
+    assert.deepEqual(result.lead,handoff.lead)
+    return result
+}
+
+test('both claim surfaces show contrary text before another filename and preserve the manual choice',()=>{
+    const {lead,review,selected}=reviewCase()
+    assert.equal(lead,undefined)
+    assert.equal(selected,otherFile)
+    assert.equal(review.defer,true)
+    assert.equal(review.matches[0].line,'The cobalt bookmark does NOT work.')
+    assert.equal(review.matches[0].ref,'A12')
+    assert.equal(review.matches[0].scope,'East · on call')
+    assert.equal(review.matches[0].warning,'At cutoff')
+})
+
+test('limited, partial, disputed and mistimed hits keep the optional next check',()=>{
+    for(const change of [{mark:'gap'},{mark:'disputed'},{gaps:1},{claim:'Does the cobalt bookmark work remotely?'},
+        {file:{name:'A13_training.txt',observation:reviewFile.observation}},
+        {file:{name:'A15.txt',workspace_label:'East'}},
+        ...['09:59','10:01'].map(t=>({file:{...reviewFile,observation:{...reviewFile.observation,start:'2026-12-15T'+t+':00Z'}}}))]){
+        const {lead,review}=reviewCase(change)
+        assert.equal(lead.file,otherFile)
+        assert.equal(review.matches.length,1)
+        assert.equal(review.defer,false)
+    }
+    assert.equal(reviewCase({claim:'What bookmark?'}).review.matches.length,0)
+})
+
+test('old revisions and other runs cannot supply excerpts, even for an exact identifier',()=>{
+    const key=readerRevision(reviewFile)
+    const opened=readerRemember(new Map(),key,{type:'text',content:'index=alpha_prod v2.5 detected'},0)
+    const match=(files,query)=>readerOpenedCheck(query,readerReferences(files,opened,[]),opened,reviewCutoff)
+    for(const files of [[otherFile],[{...reviewFile,modified:13}],[{...reviewFile,workspace_label:'West'}]])
+        assert.equal(match(files,'index=alpha_prod v2.5').matches.length,0)
+    assert.equal(match([reviewFile],'index=alpha_prod v2.5').defer,true)
+    assert.equal(match([reviewFile],'index=alpha_prod').defer,false)
+    assert.equal(match([reviewFile],'index=alpha v2.6').matches.length,0)
+})
+
+test('never combine separate lines to claim a full match or repeat every candidate',()=>{
+    let opened=new Map()
+    const files=['A','B','C'].map(id=>({...reviewFile,name:id+'02.txt'}))
+    for(const f of files) opened=readerRemember(opened,readerRevision(f),{type:'text',content:'blue server\nport 9022'},0)
+    const result=readerOpenedCheck('blue server port 9022',readerReferences(files,opened,[]),opened,reviewCutoff)
+    assert.equal(result.matches.length,2)
+    assert.equal(result.defer,false)
+})
+
+test('only displayed brief text and displayed grouped summaries enter the excerpt cache',()=>{
+    const json={type:'json',evidence_brief:[{text:'Visible brief'}],content:{ai_summary:'Summary',private:'Hidden'}}
+    const lines=(body,grouped)=>readerRemember(new Map(),'a',body,0,grouped).get('a').lines
+    assert.deepEqual(lines(json,false),['Visible brief'])
+    assert.deepEqual(lines(json,true),['Visible brief','Summary'])
+    assert.deepEqual(lines({...json,content:[]},false),[])
+    assert.deepEqual(lines({...json,content:{}},false),[])
+    assert.deepEqual(lines({type:'image',content:'hidden'},true),[])
+})
+
+test('cache evicts excerpts without dropping inspected status, omits oversized and truncated lines',()=>{
+    let cache=new Map()
+    for(let n=0;n<33;n++) cache=readerRemember(cache,n,{type:'text',content:'line\n'.repeat(100)},1)
+    assert.deepEqual(cache.get(0),{gaps:1})
+    assert.equal(cache.get(1).lines.length,64)
+    const content='x'.repeat(8188)+'\npartial quote\n'
+    const current=readerRemember(cache,1,{type:'text',content},0)
+    assert.deepEqual(current.get(1),{gaps:0,lines:[]})
+    assert.equal(cache.get(1).lines.length,64)
 })

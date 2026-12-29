@@ -155,13 +155,87 @@ function readerPurpose(file) {
     return readerCheckKind(file)?.hint||'Context · which open question could this resolve?'
 }
 
-function readerInquiry(items,more,opened,draft,cutoff) {
+// Keep only complete, short lines of displayed text in this tab. Never
+// traverse arbitrary JSON fields or retain whole response objects.
+function readerRemember(previous,revision,body,gaps,grouped=false) {
+    const lines=[]
+    let remaining=8192
+    function add(text) {
+        if(typeof text!=='string'||!remaining) return
+        const prefix=text.slice(0,remaining)
+        remaining-=prefix.length
+        const parts=prefix.split(/\r?\n/)
+        if(prefix.length<text.length) parts.pop()
+        for(const part of parts) {
+            const line=part.trim().replace(/\s+/g,' ')
+            if(line && line.length<=360) lines.push(line)
+            if(lines.length>=64) {remaining=0;break}
+        }
+    }
+    if(body?.type==='text') add(body.content)
+    if(body?.type==='json') {
+        const showsBrief=grouped||(body.content && typeof body.content==='object' &&
+            !Array.isArray(body.content) && Object.keys(body.content).length>0)
+        if(showsBrief&&Array.isArray(body.evidence_brief)) {
+            for(const row of body.evidence_brief.slice(0,64)) add(row?.text)
+        }
+        if(grouped) add(body.content?.ai_summary)
+    }
+    const result=new Map(previous)
+    result.delete(revision)
+    result.set(revision,{gaps,lines})
+    // Evict only text. Keep inspection status, gaps and references intact.
+    let copies=0
+    for(const [key,entry] of [...result].reverse()) {
+        if(entry.lines?.length&&++copies>32) result.set(key,{gaps:entry.gaps})
+    }
+    return result
+}
+
+const readerNoise=new Set(('a an the and or for at on in from with to by of it that this these their there here which who what how when why where was were does did do have has had is are be been could would should can will as any only same check confirm verify show shows record records exact evidence whether').split(' '))
+function readerTerms(text) {
+    // Preserve Splunk identifiers, field values, versions and clock times.
+    const tokens=text.toLowerCase().match(/[\p{L}\p{N}_]+(?:[.:=-][\p{L}\p{N}_]+)*/gu)||[]
+    return new Set(tokens.filter(t=>!readerNoise.has(t)).map(t=>t.replace(/^(grant|filter|panel|bookmark|permission|page|link|view)s$/,'$1')))
+}
+
+function readerOpenedCheck(ask,sources,opened,cutoff) {
+    const terms=readerTerms(ask.slice(0,800))
+    const matches=[]
+    if(!terms.size||!sources||!opened) return {matches,defer:false}
+    for(const source of sources.values()) {
+        const {file,revision,gaps,mark}=source
+        const {time,scope,warning}=readerProvenance(file,cutoff)
+        const limited=gaps>0||mark==='gap'||mark==='disputed'||time.includes('unavailable')||
+            (!!cutoff&&warning!=='At cutoff')||/\b(preview|training|example|mirror)\b/.test(readerWords(file))
+        let best
+        for(const line of opened.get(revision)?.lines||[]) {
+            const words=readerTerms(line)
+            const hits=[...terms].filter(t=>words.has(t))
+            const specific=hits.some(t=>/[\p{L}_].*\d|=|^\d+[.:]\d+/u.test(t))
+            if(hits.length<2&&!specific) continue
+            const strong=!limited&&hits.length>=2&&hits.length===terms.size&&ask.length<=800
+            const score=hits.length*4+Number(specific)*2+Number(!limited)
+            if(!best||score>best.score) best={...source,line,score,strong,scope,time,warning}
+        }
+        if(best) matches.push(best)
+    }
+    matches.sort((a,b)=>Number(b.strong)-Number(a.strong)||b.score-a.score)
+    // A word match can surface contrary evidence. Never resolve a claim,
+    // change a mark, merge passages or imply completeness.
+    return {matches:matches.slice(0,2),defer:!!matches[0]?.strong}
+}
+
+function readerInquiry(items,more,opened,draft,cutoff,sources) {
     const initial=items.length>0 && items.every(item=>item.assessment) && !draft.finding?.trim()
     const unresolved=items.filter(({assessment})=>['gap','disputed'].includes(assessment?.value))
         .map(({q})=>q)
     const ask=(draft.next||'').replace(/\[[^\[\]]*\]/g,' ').trim().toLowerCase()
     const result={initial,unresolved,checking:!!ask}
     if(!ask&&!unresolved.length) return result
+    result.review=readerOpenedCheck(ask||unresolved[0].title||'',sources,opened,cutoff)
+    if(!ask) result.review.defer=false
+    if(result.review.defer) return result
     // Match only the analyst's stated check, or their explicitly marked
     // question if there is no check. Never infer a gap from a limit alone.
     const candidates=[]
@@ -181,14 +255,14 @@ function readerInquiry(items,more,opened,draft,cutoff) {
     return result
 }
 
-// One private question per additional read. Hints use the catalog alone.
-function readerClaimCheck(intent,more,opened,cutoff) {
+// One private question per additional read. A match never changes the selection.
+function readerClaimCheck(intent,more,opened,cutoff,sources) {
     const text=intent.text||''
     const claim=/[\p{L}\p{N}]/u.test(text)
     const mode=claim?'claim':intent.context?'context':'ask'
-    const {lead}=claim?readerInquiry([],more,opened,{next:text},cutoff):{}
+    const {lead,review}=claim?readerInquiry([],more,opened,{next:text},cutoff,sources):{}
     const selected=more.find(file=>file.name===intent.name&&!opened?.has(readerRevision(file)))
-    return {text,mode,lead,selected}
+    return {text,mode,lead,selected,review}
 }
 
 const readerDecisions={
@@ -331,4 +405,4 @@ function readerHandoff(draft,sources,cutoff) {
     return {changed,errors:[...errors],records,roles,pins,signature,text}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

@@ -17917,6 +17917,14 @@
             };
             const readerLimits = React.useMemo(()=>fourActive && reportContent ?
                 DiscoveryFour.readerGaps(reportContent) : [],[fourActive,reportContent]);
+            React.useLayoutEffect(()=>{
+                if(!fourActive) return;
+                const current=new Set(reports.map(DiscoveryFour.readerRevision));
+                setOpenedSources(old=>{
+                    if([...old.keys()].every(key=>current.has(key))) return old;
+                    return new Map([...old].filter(([key])=>current.has(key)));
+                });
+            },[fourActive,reports]);
             const readerCatalog = useRef(reports);
             readerCatalog.current = reports;
             const sourceRevision = useRef(null);
@@ -17962,7 +17970,13 @@
             useEffect(()=>{
                 if(!fourActive || !libraryOnly || !discoveryHasFocusedReport || !sourceRevision.current) return;
                 const revision=sourceRevision.current;
-                setOpenedSources(old=>new Map(old).set(revision,{gaps:readerLimits.length}));
+                const record=readerCatalog.current.find(file=>file.name===selectedReport);
+                if(!record || DiscoveryFour.readerRevision(record)!==revision) return;
+                // Only the visible text, never Markdown link targets or hidden sections.
+                const visible=isMarkdownReportName(selectedReport) ?
+                    {type:'text',content:discoveryReportViewerRef.current?.querySelector('[data-testid="report-viewer-markdown"]')?.innerText} :
+                    reportContent;
+                setOpenedSources(old=>DiscoveryFour.readerRemember(old,revision,visible,readerLimits.length));
                 if(!reportPath.length) {
                     const viewer=discoveryReportViewerRef.current;
                     viewer?.querySelector('[data-testid="report-viewer-title"]')?.focus({preventScroll:true});
@@ -20735,8 +20749,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     results=results.concat(item);
                     setReaderQuestion({...question,results});
                     if(item.failed) forgetSource(DiscoveryFour.readerRevision(file));
-                    else setOpenedSources(old=>new Map(old).set(
-                        DiscoveryFour.readerRevision(file),{gaps:item.gaps.length}));
+                    else setOpenedSources(old=>DiscoveryFour.readerRemember(old,
+                        DiscoveryFour.readerRevision(file),item.body,item.gaps.length,true));
                 }
             };
             const runFinder = side => <DiscoveryFour.ReportFinder stamps={chatReportOptions} view={libraryView}

@@ -102,17 +102,35 @@ function ClaimAssessment({question,assessment,mark}) {
     </label>
 }
 
+function OpenedCheck({review}) {
+    if(!review?.matches.length) return null
+    return <div className="d4-opened-check" data-testid="opened-check" data-defer={String(review.defer)}>
+        <strong>Check what you already opened</strong>
+        {review.matches.map(({ref,file,line,scope,time,warning,gaps,mark})=>
+            <div key={ref} data-testid="opened-match" data-name={file.name} data-ref={ref}>
+                <strong>[{ref}] {file.name}</strong>
+                <blockquote dir="auto">{line}</blockquote>
+                <span>{scope} · {time}{warning&&' · '+warning}</span>
+                {gaps>0&&<span>Limits reported · {gaps}</span>}
+                {['gap','disputed'].includes(mark)&&<span>{mark==='gap'?'Marked as a gap':'Marked disputed'}</span>}
+            </div>)}
+        <span>Matching words can also contradict a claim. Check the source, timing and limits.</span>
+    </div>
+}
+
 function ClaimPrompt({check,change,input,display,read,unread}) {
-    const {text,mode,lead,selected}=check
+    const {text,mode,lead,selected,review}=check
     const ready=mode!=='ask'
     const hint=!unread?'All additional records have been opened. You can revisit them directly.':
         mode==='context'?'Choose one record for context. Check its scope before citing it.':
         mode==='ask'?'Name a fact that could change the action or challenge the explanation. If the evidence already answers it, review your finding.':
+        review?.defer?'Can you cite the passage above? Open another record only for a remaining gap.':
         !lead?'No clear filename match. Choose a record only if it can test this claim.':
         lead.seen?'Already opened · '+lead.file.name+'. Check what it established before opening more.':
         'Possible match by filename · '+lead.file.name+'. Verify the scope and time.'
     return <div className="d4-claim-prompt" data-testid="claim-prompt" data-mode={mode} data-name={selected?.name||''}>
         <h4>{unread?'Which claim is still unresolved?':'Additional records'}</h4>
+        <OpenedCheck review={review}/>
         <p aria-live="polite">{hint}</p>
         {unread&&<>
             {selected&&<bdi>{display(selected.name)}</bdi>}
@@ -168,7 +186,8 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const [intent,change]=useState({})
     const canCheck=stamp!=='other'&&more.length>0
     const scope=canCheck?JSON.stringify([stamp,cutoff,files.map(f=>[readerRevision(f),!!seen(f)])]):''
-    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff)
+    const sources=readerReferences(files,opened,items)
+    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff,sources)
     const prepare=patch=>change({...patch,scope})
     useEffect(()=>{change({})},[scope])
     const read=r=>{
@@ -206,7 +225,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
         </div>
         <CutoffControl {...{files,deadline,choose}}/>
-        {stamp!=='other'&&<ReaderHandoff {...{files,opened,items,more,cutoff,stamp,view,update,open,pending}}/>}
+        {stamp!=='other'&&<ReaderHandoff {...{sources,opened,items,more,cutoff,stamp,view,update,open,pending}}/>}
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
             <DecisionProgress counts={counts}/>

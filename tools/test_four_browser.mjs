@@ -827,8 +827,13 @@ async function checkConflictingDates(browser) {
     }));
     const guided='20261225_100000';
     const records=['panel_definition','saved_search','archive_policy','bookmark','UI_search'].map(kind=>({
-        ...rows[0],name:kind+'_'+guided+'.txt',session_timestamp:guided,
+        ...rows[1],name:kind+'_'+guided+'.txt',session_timestamp:guided,
     }));
+    const [panel,search,archive,bookmark,ui]=records.map(file=>file.name);
+    const migration='D870 records a failed migration from Copper to Cedar in the archive.';
+    const relay='T541 logged a cobalt relay interruption on Thursday.';
+    const bookmarkBody='Synthetic source · '+bookmark+'\n'+relay;
+    const bodies=new Map([[rows[6].name,history],[panel,migration],[bookmark,bookmarkBody]]);
     const reads=[];
     let catalogReads=0;
     await page.route('**/*',async route=>{
@@ -850,7 +855,7 @@ async function checkConflictingDates(browser) {
             const file=rows.find(f=>f.name===name)||records.find(f=>f.name===name);
             if(!file) return route.fulfill({status:404,json:{}});
             return route.fulfill({json:{type:'text',observation:file.observation,
-                content:name===rows[6].name?history:'Synthetic source · '+name}});
+                content:bodies.get(name)??'Synthetic source · '+name}});
         }
         return route.continue();
     });
@@ -1018,12 +1023,12 @@ async function checkConflictingDates(browser) {
 
     // Suggested questions are complete before optional corroboration or any verdict.
     const offset=reads.length;
-    const [panel,search,archive,bookmark]=records.map(file=>file.name);
     await button(run(guided),'5 files').click();
     const initial=draft.getByTestId('initial-finding');
     assert.equal(await initial.count(),0);
     await run(guided).getByTestId('read-question').click();
     await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
+    await together.getByText(migration,{exact:true}).waitFor();
     await initial.waitFor();
     assert.equal(await rail.getByTestId('claim-assessment').inputValue(),'');
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
@@ -1053,12 +1058,45 @@ async function checkConflictingDates(browser) {
     assert.equal(authored.trim(),statement+' '+panelId);
     const followups=rail.getByTestId('reader-followups');
     const readBookmark=followups.locator('[data-testid="followup-read"][data-name="'+bookmark+'"]');
-    assert.equal(await readBookmark.count(),0);
-    await next.fill('Verify the exact bound search and panel filters.');
-    assert.equal(await followups.getByTestId('followup-read').count(),0);
-    await next.fill('Which object has the same title?');
     const lookup=followups.getByTestId('followup-read');
-    assert.equal(await lookup.getAttribute('data-name'),records[4].name);
+    const questionText='Could the archive recover the original panel snapshot?';
+    const migrationQuestion='Did D870 record a failed migration from Copper to Cedar in the archive?';
+    const relayQuestion='Did T541 log a cobalt relay interruption on Thursday?';
+    const openedMatch=async(scope,name,ref,quote)=>{
+        const match=scope.getByTestId('opened-check').getByTestId('opened-match');
+        await match.waitFor();
+        assert.equal(await match.count(),1);
+        assert.equal(await match.getAttribute('data-name'),name);
+        assert.equal(await match.getAttribute('data-ref'),ref.slice(1,-1));
+        assert.equal(await match.locator('blockquote').innerText(),quote);
+        assert.equal(await scope.getByTestId('followup-read').count(),0);
+        const text=await scope.innerText();
+        for(const unseen of [archive,bookmark,ui].filter(f=>!reads.includes(f)))
+            assert(!text.includes(unseen),unseen);
+    };
+    const requests=[];
+    page.on('request',req=>requests.push(req.url()));
+    assert.equal(await readBookmark.count(),0);
+    // A literal hit in a grouped read takes precedence over the archive filename.
+    await next.fill(questionText);
+    assert.equal(await lookup.getAttribute('data-name'),archive);
+    await next.fill(migrationQuestion);
+    await openedMatch(followups,panel,panelId,migration);
+    assert.equal(await next.inputValue(),migrationQuestion);
+    assert.equal(await finding.inputValue(),authored);
+    assert.equal(await rail.getByTestId('claim-assessment').inputValue(),'');
+    // An opened source in a different run and an unread extra are both out of scope.
+    for(const query of [history,relayQuestion]) {
+        await next.fill(query);
+        assert.equal(await followups.getByTestId('opened-match').count(),0);
+        const text=await followups.innerText();
+        for(const hidden of [rows[6].name,history,bookmark,relay]) assert(!text.includes(hidden),hidden);
+    }
+    assert.deepEqual(requests,[]);
+    await next.fill('Verify the exact bound search and panel filters.');
+    assert.equal(await lookup.count(),0);
+    await next.fill('Which object has the same title?');
+    assert.equal(await lookup.getAttribute('data-name'),ui);
     await next.fill(check);
     await readBookmark.waitFor();
     await rail.getByText(/More sources for other claims/).click();
@@ -1123,7 +1161,7 @@ async function checkConflictingDates(browser) {
 
     // An explicit new read invalidates review, but does not alter the analyst's draft or scope.
     await readBookmark.click();
-    await page.getByText('Synthetic source · '+bookmark,{exact:true}).waitFor();
+    await page.getByText(bookmarkBody,{exact:true}).waitFor();
     await rail.getByText('3 of 5 opened').waitFor();
     assert.equal(await readBookmark.count(),0);
     const preserved=async()=>{
@@ -1159,9 +1197,27 @@ async function checkConflictingDates(browser) {
         assert.equal(await prompt.getAttribute('data-mode'),'ask');
         assert.equal(await prompt.getByTestId('claim-open').count(),0);
     };
-    const questionText='Could the archive recover the original panel snapshot?';
     const approvedText=await preview.textContent();
     await resetPrompt();
+    const afterOpen=requests.length;
+    await input.fill(migrationQuestion);
+    await openedMatch(prompt,panel,panelId,migration);
+    assert.equal(await rail.locator('[data-check="match"]').count(),0);
+    for(const extra of [archive,bookmark,ui]) {
+        await extraRow(rail,extra).waitFor();
+        assert(await extraRow(rail,extra).isEnabled());
+    }
+    // The same question can locate a line only after an explicit single-file read.
+    const [bookmarkId]=references(await chip(bookmark).innerText());
+    await input.fill(relayQuestion);
+    await openedMatch(prompt,bookmark,bookmarkId,relay);
+    assert.equal(await preview.textContent(),approvedText);
+    assert.equal(await next.inputValue(),resolution);
+    assert(!(await notes.innerText()).includes(bookmark));
+    await prompt.getByTestId('claim-clear').click();
+    await resetPrompt();
+    assert.equal(await prompt.getByTestId('opened-match').count(),0);
+    assert.equal(requests.length,afterOpen);
     await askAbout(rail,archive);
     assert.equal(await input.getAttribute('maxlength'),'400');
     await input.fill('  \n ');
@@ -1202,9 +1258,9 @@ async function checkConflictingDates(browser) {
     // Reopening an inspected extra skips the question. All files still guards
     // an unread extra in the finder, including after clearing a one-use choice.
     await extraRow(rail,bookmark).click();
-    await page.getByText('Synthetic source · '+bookmark,{exact:true}).waitFor();
+    await page.getByText(bookmarkBody,{exact:true}).waitFor();
     await button(page,'All saved runs').click();
-    const directory=run(guided),ui=records[4].name;
+    const directory=run(guided);
     await button(directory,'All files').click();
     await askAbout(directory,ui);
     await prompt.getByTestId('claim-context').click();

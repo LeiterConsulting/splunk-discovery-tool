@@ -16,7 +16,7 @@ separate from the 4.0 release criteria.
 
 An optional UTC cutoff on a new discovery sets the time the briefing is about. It is saved with that run and leaves collection unchanged. API clients can pass a zoned ISO 8601 minute in the `briefing_cutoff` query parameter on `POST /start-discovery`. The Report Library uses a consistent saved deadline automatically. You can also set a comparison time locally, clear it, or return to the saved deadline with **Use briefing cutoff**. Check the original record for effective dates. A later observation can include earlier history. A clock without a date cannot establish a comparison.
 
-In the evidence reader, distinguish inspection from support. Check the scope, caller, time and limits before marking a question **Supported**, **Evidence gap** or **Disputed**. These are your working assessments in the current view. Changing the cutoff or run clears them. The saved decision journal remains separate. Use the optional source hints to investigate a specific contradiction or an alternative that might fill a gap. The hints come from filenames and never open the records. Cite the underlying facts and leave the next shift a resolving check for each material uncertainty.
+In the evidence reader, distinguish inspection from support. Check the scope, caller, time and limits before marking a question **Supported**, **Evidence gap** or **Disputed**. These are your working assessments in the current view. Changing the cutoff or run clears them. The saved decision journal remains separate. Use the optional source hints to investigate a specific contradiction or an alternative that might fill a gap. The reader checks text from opened records first. An optional filename hint never opens a record. Cite the underlying facts and leave the next shift a resolving check for each material uncertainty.
 
 ### Prepare a shift handoff
 
@@ -28,7 +28,11 @@ Use **Next check** to name one unresolved fact that could change your decision. 
 
 #### Check a claim before opening another record
 
-In a dated run, **More sources for other claims** and **All files** show the same question before you open an additional record. Name the fact you still need to verify. Discovery uses the filenames to suggest a possible match and points out an already opened match. Verify the observation time and scope yourself.
+In a dated run, **More sources for other claims** and **All files** show the same question before you open an additional record. Name the fact you still need to verify. Discovery checks your words against passages from records you opened in this run. **Next check** uses the same comparison. Check the quotation, reference, observation time, scope and limits. A matching passage can contradict the claim. Only you can decide what it establishes.
+
+The reader shows up to two matches. When a single passage matches all the significant terms and passes the timing and limit checks, the reader holds back the filename suggestion. For a partial match or a record marked disputed or incomplete, you can still see a possible filename if one fits. You can always choose another source. Nothing is fetched, assessed or cited automatically.
+
+Matching runs in this tab. It uses short lines from text, rendered Markdown, JSON evidence briefs and summaries displayed in grouped reads. It keeps up to 64 lines of at most 360 characters from the first 8,192 characters of each of 32 recent records. A change of record revision invalidates its excerpts. An absent match says nothing about whether the evidence exists. Check the full record for context, other wording or longer passages.
 
 For example, a missing dashboard and a broken bookmark are different claims. If the inventory already proves the dashboard moved, decide whether the next shift also needs proof of what happened at the old link.
 

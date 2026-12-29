@@ -37,6 +37,12 @@ Repeat the blind handoff exercise with the same cases, deadlines and scoring rul
 
 Count explicit claims, context choices and already identified follow-ups separately. Distinguish the number of additional files read before the first draft from those read later. Preserve all grouped and uncited reads in the total. Review whether naming a claim made it more defensible and whether each finding stands without supporting detail. Do not infer the usefulness of a record solely from the route or the presence of a citation.
 
+### Checking evidence already opened
+
+Keep the brief, analyst roles, evidence, cutoff and scoring unchanged. Reproduce the visible excerpt, ID, scope, timing and limits on both claim surfaces. Trace every quotation to the same revision in an earlier successful read in that case. Verify that typing, matching and reviewing excerpts add no source requests. Verify a complete match can defer a competing filename while the analyst can still choose the file. Exercise contrary text, partial matches, stale evidence, missing dates, limits, disputed records, different runs and reassignment.
+
+Count when analysts actually encounter matches and when the reader defers a suggestion. Count all subsequent source reads as usual and report transport repeats separately. Check the first finding against the evidence available at the time, then evaluate the final decision and each cited fact separately. A change in reads alone cannot establish that an excerpt resolved a claim.
+
 ## Initial P7 analyst exercise
 
 **Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.

@@ -1605,6 +1605,13 @@
 .d4-app .d4-products .d4-claim-prompt button{padding:6px 10px;font-size:13px;font-weight:600;border-color:var(--line)}
 .d4-app .d4-products .d4-claim-prompt button[aria-pressed=true],.d4-app .d4-products .d4-claim-prompt button[data-testid=claim-open],.d4-app .d4-source-questions .d4-products button[data-check]{border-color:var(--green);background:var(--tint);color:var(--green)}
 
+.d4-opened-check{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere;margin-block:4px;font-size:14px;line-height:1.45}
+.d4-opened-check>div{background:var(--paper);padding:10px 12px;border:1px solid var(--line);border-inline-start:3px solid var(--green);border-radius:7px}
+.d4-app .d4-opened-check>div>strong{display:block;color:var(--green);font-size:13px;unicode-bidi:isolate}
+.d4-opened-check blockquote{color:var(--ink);margin:6px 0;font-size:14px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.d4-app .d4-opened-check span{display:block;font-size:13px;line-height:1.45;color:var(--muted)}
+.d4-app .d4-opened-check span+span{color:var(--amber)}
+
     </style>
 </head>
 <body class="bg-gray-50">

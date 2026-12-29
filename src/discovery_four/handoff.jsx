@@ -1,10 +1,11 @@
 function ReaderFollowups({inquiry,cutoff,open,stale}) {
-    const {lead,unresolved,checking}=inquiry
+    const {lead,unresolved,checking,review}=inquiry
     return <div className="d4-followups" data-testid="reader-followups">
         {stale&&<strong role="status">Evidence changed. Check your finding and review again.</strong>}
         {unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b> {q.hint}</div>)}
-        {lead?<div>
-            <strong>{checking?'Your next check':'Possible check'} · {lead.seen?'already opened':'filename match'}</strong>
+        <OpenedCheck review={review}/>
+        {review?.defer?<small>If this settles the claim, cite the record in your finding. For a gap, refine Next check or use More sources.</small>:lead?<div>
+            <strong>{review?.matches.length?'If a gap remains':checking?'Your next check':'Possible check'} · {lead.seen?'already opened':'filename match'}</strong>
             <p>{lead.hint}</p>
             {lead.seen?<small><bdi>{lead.file.name}</bdi> · Cite what it establishes or describe what is still unknown.</small>:
                 <button type="button" data-testid="followup-read" data-name={lead.file.name}
@@ -46,17 +47,16 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
 
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
-function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pending}) {
+function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending}) {
     const fields={finding:useRef(null),detail:useRef(null),next:useRef(null)}
     const section=useRef(null)
     const [target,setTarget]=useState('finding')
     const focus=name=>fields[name].current?.focus()
     const draft=view.handoffs?.[stamp]||{}
     const {expanded=false,decision='',finding='',detail='',next=''}=draft
-    const sources=readerReferences(files,opened,items)
     const {text,records,roles,errors,signature,changed,pins}=readerHandoff(draft,sources,cutoff)
     const ready=!!text&&draft.reviewed===signature
-    const inquiry=readerInquiry(items,more,opened,draft,cutoff)
+    const inquiry=readerInquiry(items,more,opened,draft,cutoff,sources)
     const stale=!!draft.reviewed&&!ready
     const prompt=inquiry.initial&&!pending&&!changed
     const showChecks=!changed&&(stale||inquiry.checking||inquiry.unresolved.length>0||!!finding.trim())
