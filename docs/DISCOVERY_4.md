@@ -26,6 +26,16 @@ Once the records grouped under the suggested questions have opened, **Draft init
 
 Use **Next check** to name one unresolved fact that could change your decision. For example, if the registry still lists an object, ask whether the original bookmark worked for that caller. Discovery can suggest a matching filename for that check or a question you marked **Evidence gap** or **Disputed**. Your explicit check takes priority. Check the displayed scope and observation time, then decide whether to open the file. A match is only a lead. You can still use **All files** or **More sources**. If no record can resolve the question, identify the missing evidence for the next shift.
 
+#### Check a claim before opening another record
+
+In a dated run, **More sources for other claims** and **All files** show the same question before you open an additional record. Name the fact you still need to verify. Discovery uses the filenames to suggest a possible match and points out an already opened match. Verify the observation time and scope yourself.
+
+For example, a missing dashboard and a broken bookmark are different claims. If the inventory already proves the dashboard moved, decide whether the next shift also needs proof of what happened at the old link.
+
+- Type the question and choose a record. If you click an unread additional record first, Discovery selects it and focuses the question without fetching anything. Enter your question and choose **Open selected record** or pick a different record.
+- Use **Browse one for context** to inspect background material without a claim. Choose the record explicitly. **Clear** cancels the choice.
+- Opening a suggested question group, revisiting an inspected file or following an existing **Next check** stays direct. A local question lasts for one read and clears when the cutoff, sources or run change. It never becomes part of the handoff.
+
 Opening a new record preserves the wording of the draft and requires a fresh review. Decide whether to cite it, revise the finding or retain the original conclusion. Suggestions and previews do not fetch evidence or insert claims.
 
 Use **Review handoff** to check which records support each part of the handoff. Discovery groups the citations you entered. It leaves their importance and the decision to you.

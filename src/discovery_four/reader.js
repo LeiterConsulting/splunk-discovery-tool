@@ -181,6 +181,16 @@ function readerInquiry(items,more,opened,draft,cutoff) {
     return result
 }
 
+// One private question per additional read. Hints use the catalog alone.
+function readerClaimCheck(intent,more,opened,cutoff) {
+    const text=intent.text||''
+    const claim=/[\p{L}\p{N}]/u.test(text)
+    const mode=claim?'claim':intent.context?'context':'ask'
+    const {lead}=claim?readerInquiry([],more,opened,{next:text},cutoff):{}
+    const selected=more.find(file=>file.name===intent.name&&!opened?.has(readerRevision(file)))
+    return {text,mode,lead,selected}
+}
+
 const readerDecisions={
     pages:'If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.',
     identity:'Once identity and lifecycle settle reuse, compare another object only if substitution is an option.',
@@ -321,4 +331,4 @@ function readerHandoff(draft,sources,cutoff) {
     return {changed,errors:[...errors],records,roles,pins,signature,text}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck}

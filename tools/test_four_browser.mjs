@@ -1137,7 +1137,46 @@ async function checkConflictingDates(browser) {
     assert.equal(await field('reconfirm').count(),0);
     assert.deepEqual(await offered(),[panel,search,bookmark].sort());
     await reviewed();
+
+    // An extra row identifies the candidate. Neither this nor the analyst's
+    // private question may read a source, change a citation or invalidate review.
+    const prompt=page.getByTestId('claim-prompt');
+    const input=prompt.getByTestId('claim-input');
+    const extraRow=(scope,name)=>scope.locator('.d4-products [data-file="'+name+'"]');
+    const resetPrompt=async()=>{
+        await prompt.waitFor();
+        assert.equal(await prompt.getAttribute('data-mode'),'ask');
+        assert(!await prompt.getAttribute('data-name'));
+        assert.equal(await input.inputValue(),'');
+        assert.equal(await prompt.getByTestId('claim-open').count(),0);
+    };
+    const askAbout=async(scope,name)=>{
+        const row=extraRow(scope,name);
+        assert.equal(await scope.getByTestId('claim-prompt').or(row).first().getAttribute('data-testid'),'claim-prompt');
+        await row.click();
+        await prompt.locator('textarea[data-testid="claim-input"]:focus').waitFor();
+        assert.equal(await prompt.getAttribute('data-name'),name);
+        assert.equal(await prompt.getAttribute('data-mode'),'ask');
+        assert.equal(await prompt.getByTestId('claim-open').count(),0);
+    };
+    const questionText='Could the archive recover the original panel snapshot?';
+    const approvedText=await preview.textContent();
+    await resetPrompt();
+    await askAbout(rail,archive);
+    assert.equal(await input.getAttribute('maxlength'),'400');
+    await input.fill('  \n ');
+    await askAbout(rail,archive);
+    const privateText='pending-claim-7d3094';
+    const sent=[];
+    page.on('request',req=>{if((req.url()+' '+(req.postData()||'')).includes(privateText)) sent.push(true)});
+    await input.fill(questionText+' '+privateText);
+    assert.equal(await prompt.getAttribute('data-mode'),'claim');
+    assert.equal(await page.evaluate(s=>JSON.stringify([localStorage,sessionStorage]).includes(s),privateText),false);
+    await prompt.getByTestId('claim-open').waitFor();
+    assert.equal(await preview.textContent(),approvedText);
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
     await clock(rail).fill('');
+    await resetPrompt();
     await preserved();
     assert(await review.isDisabled());
     await field('reconfirm').click();
@@ -1145,6 +1184,60 @@ async function checkConflictingDates(browser) {
     await reviewed();
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
+
+    // The same row must ask again after the cutoff changed. Only the explicit
+    // open uses the choice, and the draft's own Next check remains independent.
+    await askAbout(rail,archive);
+    await input.fill(questionText);
+    await prompt.locator('p').filter({hasText:archive}).waitFor();
+    assert.equal(await preview.textContent(),approvedText);
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
+    await prompt.getByTestId('claim-open').click();
+    await page.getByText('Synthetic source · '+archive,{exact:true}).waitFor();
+    await rail.getByText('4 of 5 opened').waitFor();
+    await resetPrompt();
+    await preserved();
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive]);
+
+    // Reopening an inspected extra skips the question. All files still guards
+    // an unread extra in the finder, including after clearing a one-use choice.
+    await extraRow(rail,bookmark).click();
+    await page.getByText('Synthetic source · '+bookmark,{exact:true}).waitFor();
+    await button(page,'All saved runs').click();
+    const directory=run(guided),ui=records[4].name;
+    await button(directory,'All files').click();
+    await askAbout(directory,ui);
+    await prompt.getByTestId('claim-context').click();
+    assert.equal(await prompt.getAttribute('data-mode'),'context');
+    await prompt.getByTestId('claim-clear').click();
+    await resetPrompt();
+    await prompt.getByTestId('claim-context').click();
+    await button(run(conflict),'2 files').click();
+    await button(directory,'5 files').click();
+    await button(directory,'All files').click();
+    await resetPrompt();
+    await askAbout(directory,ui);
+    await prompt.getByTestId('claim-context').click();
+    await preserved();
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark]);
+    await extraRow(directory,ui).click();
+    await page.getByText('Synthetic source · '+ui,{exact:true}).waitFor();
+    await rail.getByText('5 of 5 opened').waitFor();
+    await prompt.filter({hasText:'All additional records have been opened'}).waitFor();
+    assert.equal(await prompt.getAttribute('data-mode'),'ask');
+    assert.equal(await input.count(),0);
+    await preserved();
+    // Returning to a run restores the briefing cutoff. The draft was
+    // reviewed with a cleared deadline, so explicitly recheck its scope.
+    assert.equal(await clock(rail).inputValue(),'2026-12-21T16:00');
+    assert(await review.isDisabled());
+    await field('reconfirm').click();
+    await reviewed();
+    assert.deepEqual(sent,[]);
+    assert.equal(await preview.textContent(),approvedText);
+    for(const name of [archive,ui]) assert(!(await notes.innerText()).includes(name));
+    assert.equal(catalogReads,initialCatalogReads);
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark,ui]);
     await page.close();
     console.log('Conflicting UTC dates, cited reader handoffs, cutoff resets and claim-guided reads passed');
 }

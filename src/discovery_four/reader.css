@@ -110,3 +110,14 @@
 .d4-checkpoint-row>div{display:flex;flex-wrap:wrap;gap:4px}
 .d4-checkpoint-row span{background:var(--tint);color:var(--green);font-weight:600;font-size:13px;border-radius:5px;padding:2px 5px;overflow-wrap:anywhere}
 .d4-checkpoint-row .d4-checkpoint-risk{background:var(--cream);color:var(--amber)}
+
+.d4-claim-prompt{grid-column:1/-1;min-width:0;display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-inline-start:3px solid var(--accent);background:var(--card);border-radius:9px}
+.d4-claim-prompt h4,.d4-claim-prompt p{margin:0;line-height:1.4}
+.d4-claim-prompt h4{font-weight:650;font-size:15px}
+.d4-claim-prompt p,.d4-claim-prompt bdi{font-size:14px;overflow-wrap:anywhere}
+.d4-claim-prompt bdi{font-weight:600;color:var(--green)}
+.d4-claim-prompt textarea{padding:8px 10px;font:inherit;font-size:14px;resize:vertical;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:7px;min-width:0;width:100%;scroll-margin-block:110px}
+.d4-claim-prompt textarea:focus{outline:2px solid var(--green);outline-offset:1px}
+.d4-claim-prompt>div{display:flex;flex-wrap:wrap;gap:6px 10px}
+.d4-app .d4-products .d4-claim-prompt button{padding:6px 10px;font-size:13px;font-weight:600;border-color:var(--line)}
+.d4-app .d4-products .d4-claim-prompt button[aria-pressed=true],.d4-app .d4-products .d4-claim-prompt button[data-testid=claim-open],.d4-app .d4-source-questions .d4-products button[data-check]{border-color:var(--green);background:var(--tint);color:var(--green)}

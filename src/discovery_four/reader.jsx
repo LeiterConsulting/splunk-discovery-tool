@@ -102,6 +102,36 @@ function ClaimAssessment({question,assessment,mark}) {
     </label>
 }
 
+function ClaimPrompt({check,change,input,display,read,unread}) {
+    const {text,mode,lead,selected}=check
+    const ready=mode!=='ask'
+    const hint=!unread?'All additional records have been opened. You can revisit them directly.':
+        mode==='context'?'Choose one record for context. Check its scope before citing it.':
+        mode==='ask'?'Name a fact that could change the action or challenge the explanation. If the evidence already answers it, review your finding.':
+        !lead?'No clear filename match. Choose a record only if it can test this claim.':
+        lead.seen?'Already opened · '+lead.file.name+'. Check what it established before opening more.':
+        'Possible match by filename · '+lead.file.name+'. Verify the scope and time.'
+    return <div className="d4-claim-prompt" data-testid="claim-prompt" data-mode={mode} data-name={selected?.name||''}>
+        <h4>{unread?'Which claim is still unresolved?':'Additional records'}</h4>
+        <p aria-live="polite">{hint}</p>
+        {unread&&<>
+            {selected&&<bdi>{display(selected.name)}</bdi>}
+            <textarea data-testid="claim-input" rows={2} maxLength={400} ref={input}
+                autoComplete="off" spellCheck={false} aria-label="Unresolved claim for the next record"
+                placeholder="What would this record confirm or rule out?"
+                value={text} onChange={e=>change({name:selected?.name,text:e.target.value})}/>
+            <div>
+                {ready&&selected&&<button type="button" data-testid="claim-open"
+                    onClick={()=>read(selected)}>Open selected record</button>}
+                <button type="button" data-testid="claim-context" aria-pressed={mode==='context'}
+                    onClick={()=>change({name:selected?.name,context:true})}>Browse one for context</button>
+                {(selected||text||ready)&&<button type="button" data-testid="claim-clear" onClick={()=>change({})}>Clear</button>}
+            </div>
+            <small>Private to this view · Clears after one read. Your handoff stays separate.</small>
+        </>}
+    </div>
+}
+
 function SourceQuestions({files,open,display,opened,current,pending,review,filter='',stamp,view,update}) {
     const {questions,more}=readerQuestions(files)
     // The finder and reader rail mount separately. Only the current run shares list choices.
@@ -132,13 +162,36 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const seen=r=>opened?.get(readerRevision(r))
     const inspected=files.filter(seen).length
     const additional=new Set(more)
-    const rows=list=><div className="d4-products">{list.map(r=>{
+    // A pending question never enters a draft, request, URL or shared store.
+    // Discard a prepared choice if evidence changes beneath it.
+    const input=useRef(null)
+    const [intent,change]=useState({})
+    const canCheck=stamp!=='other'&&more.length>0
+    const scope=canCheck?JSON.stringify([stamp,cutoff,files.map(f=>[readerRevision(f),!!seen(f)])]):''
+    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff)
+    const prepare=patch=>change({...patch,scope})
+    useEffect(()=>{change({})},[scope])
+    const read=r=>{
+        if(canCheck&&additional.has(r)&&!seen(r)&&check.mode==='ask'){
+            prepare({name:r.name})
+            input.current?.focus()
+            return
+        }
+        change({})
+        open(r.name)
+    }
+    const rows=list=><div className="d4-products">
+        {canCheck&&(list===more||all)&&<ClaimPrompt check={check} change={prepare}
+            unread={more.some(r=>!seen(r))} {...{input,display,read}}/>}
+        {list.map(r=>{
         const status=seen(r)
         const active=current===r.name
         return <button key={r.name} type="button" data-testid="discovery-report-row"
             data-file={r.name} title={r.name} aria-current={active?'true':undefined}
-            onClick={()=>open(r.name)}>
+            data-check={check.selected===r?'selected':check.lead?.file===r?'match':undefined}
+            onClick={()=>read(r)}>
             <strong>{display(r.name)}</strong>
+            {check.lead?.file===r&&<small>Filename match · {status?'already opened':'check the scope'}</small>}
             <SourceStamp file={r} cutoff={cutoff}/>
             {additional.has(r)&&<span className="d4-file-purpose">{readerPurpose(r)}</span>}
             {(all||filter)&&<span className="d4-source-name">{r.name}</span>}
@@ -179,9 +232,8 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                 if(open!==expanded) choose({expanded:open})
             }}>
                 <summary>More sources for other claims · {more.length}
-                    <small>Optional corroboration · Which missing fact could change your action?</small>
+                    <small>Optional corroboration · Test a claim or browse for context</small>
                 </summary>
-                <small>Choose a check for that fact. Skip side claims you do not need to make. Hints use filenames only.</small>
                 {rows(more)}
             </details>}
         </>}

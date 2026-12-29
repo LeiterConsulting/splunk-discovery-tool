@@ -254,11 +254,19 @@ async function run(origin) {
     const marker = randomUUID();
     await handoff.getByTestId('handoff-toggle').click();
     await handoff.getByTestId('handoff-decision').selectOption('Use');
-    await handoff.getByTestId('handoff-finding').fill(marker);
-    await handoff.getByTestId('handoff-cite').click();
-    await handoff.getByTestId('handoff-detail').fill('Supporting '+marker);
-    await handoff.getByTestId('handoff-cite').click();
+    for (const [field,text] of [['finding',marker],['detail','Supporting '+marker]]) {
+        const input=handoff.getByTestId('handoff-'+field);
+        await input.fill(text);
+        await handoff.getByTestId('handoff-cite').click();
+        // The editor returns focus on the next animation frame. Finish that
+        // interaction before moving the insertion cursor to another field.
+        await handoff.locator('[data-testid="handoff-'+field+'"]:focus').waitFor();
+        assert.match(await input.inputValue(),/\[[A-Z]+\d+\]/);
+    }
     await handoff.getByTestId('handoff-review').click();
+    const errors=handoff.getByTestId('handoff-errors');
+    if(await errors.count()) throw Error('Unexpected handoff validation: '+await errors.innerText());
+    assert.equal(await handoff.getByTestId('handoff-reconfirm').count(),0,'unexpected handoff scope change');
     await handoff.getByTestId('checkpoint-detail').waitFor();
     await handoff.getByTestId('handoff-text').filter({hasText:marker}).waitFor();
     for(const page of pages) {

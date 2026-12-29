@@ -3980,6 +3980,14 @@
       if (lead) result.lead = { ...lead, seen: !!(opened == null ? void 0 : opened.has(readerRevision(lead.file))) };
       return result;
     }
+    function readerClaimCheck(intent, more, opened, cutoff) {
+      const text = intent.text || "";
+      const claim = /[\p{L}\p{N}]/u.test(text);
+      const mode = claim ? "claim" : intent.context ? "context" : "ask";
+      const { lead } = claim ? readerInquiry([], more, opened, { next: text }, cutoff) : {};
+      const selected = more.find((file) => file.name === intent.name && !(opened == null ? void 0 : opened.has(readerRevision(file))));
+      return { text, mode, lead, selected };
+    }
     const readerDecisions = {
       pages: "If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.",
       identity: "Once identity and lifecycle settle reuse, compare another object only if substitution is an option.",
@@ -6006,6 +6014,43 @@
         /* @__PURE__ */ React.createElement("option", { value: "disputed" }, "Disputed")
       ));
     }
+    function ClaimPrompt({ check, change, input, display, read, unread }) {
+      const { text, mode, lead, selected } = check;
+      const ready = mode !== "ask";
+      const hint = !unread ? "All additional records have been opened. You can revisit them directly." : mode === "context" ? "Choose one record for context. Check its scope before citing it." : mode === "ask" ? "Name a fact that could change the action or challenge the explanation. If the evidence already answers it, review your finding." : !lead ? "No clear filename match. Choose a record only if it can test this claim." : lead.seen ? "Already opened · " + lead.file.name + ". Check what it established before opening more." : "Possible match by filename · " + lead.file.name + ". Verify the scope and time.";
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-claim-prompt", "data-testid": "claim-prompt", "data-mode": mode, "data-name": (selected == null ? void 0 : selected.name) || "" }, /* @__PURE__ */ React.createElement("h4", null, unread ? "Which claim is still unresolved?" : "Additional records"), /* @__PURE__ */ React.createElement("p", { "aria-live": "polite" }, hint), unread && /* @__PURE__ */ React.createElement(React.Fragment, null, selected && /* @__PURE__ */ React.createElement("bdi", null, display(selected.name)), /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "claim-input",
+          rows: 2,
+          maxLength: 400,
+          ref: input,
+          autoComplete: "off",
+          spellCheck: false,
+          "aria-label": "Unresolved claim for the next record",
+          placeholder: "What would this record confirm or rule out?",
+          value: text,
+          onChange: (e) => change({ name: selected == null ? void 0 : selected.name, text: e.target.value })
+        }
+      ), /* @__PURE__ */ React.createElement("div", null, ready && selected && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "claim-open",
+          onClick: () => read(selected)
+        },
+        "Open selected record"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          "data-testid": "claim-context",
+          "aria-pressed": mode === "context",
+          onClick: () => change({ name: selected == null ? void 0 : selected.name, context: true })
+        },
+        "Browse one for context"
+      ), (selected || text || ready) && /* @__PURE__ */ React.createElement("button", { type: "button", "data-testid": "claim-clear", onClick: () => change({}) }, "Clear")), /* @__PURE__ */ React.createElement("small", null, "Private to this view · Clears after one read. Your handoff stays separate.")));
+    }
     function SourceQuestions({ files, open, display, opened, current, pending, review, filter = "", stamp, view, update }) {
       var _a;
       const { questions, more } = readerQuestions(files);
@@ -6040,7 +6085,35 @@
       const seen = (r) => opened == null ? void 0 : opened.get(readerRevision(r));
       const inspected = files.filter(seen).length;
       const additional = new Set(more);
-      const rows = (list) => /* @__PURE__ */ React.createElement("div", { className: "d4-products" }, list.map((r) => {
+      const input = useRef2(null);
+      const [intent, change] = useState2({});
+      const canCheck = stamp !== "other" && more.length > 0;
+      const scope = canCheck ? JSON.stringify([stamp, cutoff, files.map((f) => [readerRevision(f), !!seen(f)])]) : "";
+      const check = readerClaimCheck(intent.scope === scope ? intent : {}, more, opened, cutoff);
+      const prepare = (patch) => change({ ...patch, scope });
+      useEffect2(() => {
+        change({});
+      }, [scope]);
+      const read = (r) => {
+        var _a2;
+        if (canCheck && additional.has(r) && !seen(r) && check.mode === "ask") {
+          prepare({ name: r.name });
+          (_a2 = input.current) == null ? void 0 : _a2.focus();
+          return;
+        }
+        change({});
+        open(r.name);
+      };
+      const rows = (list) => /* @__PURE__ */ React.createElement("div", { className: "d4-products" }, canCheck && (list === more || all) && /* @__PURE__ */ React.createElement(
+        ClaimPrompt,
+        {
+          check,
+          change: prepare,
+          unread: more.some((r) => !seen(r)),
+          ...{ input, display, read }
+        }
+      ), list.map((r) => {
+        var _a2, _b;
         const status = seen(r);
         const active = current === r.name;
         return /* @__PURE__ */ React.createElement(
@@ -6052,9 +6125,11 @@
             "data-file": r.name,
             title: r.name,
             "aria-current": active ? "true" : void 0,
-            onClick: () => open(r.name)
+            "data-check": check.selected === r ? "selected" : ((_a2 = check.lead) == null ? void 0 : _a2.file) === r ? "match" : void 0,
+            onClick: () => read(r)
           },
           /* @__PURE__ */ React.createElement("strong", null, display(r.name)),
+          ((_b = check.lead) == null ? void 0 : _b.file) === r && /* @__PURE__ */ React.createElement("small", null, "Filename match · ", status ? "already opened" : "check the scope"),
           /* @__PURE__ */ React.createElement(SourceStamp, { file: r, cutoff }),
           additional.has(r) && /* @__PURE__ */ React.createElement("span", { className: "d4-file-purpose" }, readerPurpose(r)),
           (all || filter) && /* @__PURE__ */ React.createElement("span", { className: "d4-source-name" }, r.name),
@@ -6088,7 +6163,7 @@
       ))), more.length > 0 && /* @__PURE__ */ React.createElement("details", { open: expanded, onToggle: (e) => {
         const open2 = e.currentTarget.open;
         if (open2 !== expanded) choose({ expanded: open2 });
-      } }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length, /* @__PURE__ */ React.createElement("small", null, "Optional corroboration · Which missing fact could change your action?")), /* @__PURE__ */ React.createElement("small", null, "Choose a check for that fact. Skip side claims you do not need to make. Hints use filenames only."), rows(more))));
+      } }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length, /* @__PURE__ */ React.createElement("small", null, "Optional corroboration · Test a claim or browse for context")), rows(more))));
     }
     function SourceRail({ group, opened, display, open, current, pending, review, view, update }) {
       var _a, _b, _c;

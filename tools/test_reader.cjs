@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -340,4 +340,32 @@ test('a revision to a supporting record invalidates the checkpoint independently
     assert.ok(before.text)
     assert.equal(after.changed,true)
     assert.equal(after.text,'')
+})
+
+test('additional evidence starts with a specific question or an explicit context choice',()=>{
+    const files=[{name:'bookmark_1.txt'},{name:'archive_policy.txt'}]
+    const check=patch=>readerClaimCheck({name:files[0].name,...patch},files,new Map(),'')
+    for(const text of ['', '  ', '???']) {
+        const pending=check({text})
+        assert.equal(pending.mode,'ask')
+        assert.equal(pending.selected,files[0])
+        assert.equal(pending.lead,undefined)
+    }
+    assert.equal(check({context:true}).mode,'context')
+    assert.equal(check({text:'¿Qué cambió?'}).mode,'claim')
+    const explicit=check({text:'Can the archive recover that snapshot?'})
+    assert.equal(explicit.mode,'claim')
+    assert.equal(explicit.lead.file,files[1])
+    assert.equal(explicit.selected,files[0]) // A hint cannot override a selection.
+})
+
+test('an inspected match stays identifiable without proposing another read',()=>{
+    const files=[{name:'bookmark_1.txt'},{name:'bookmark_2.txt'}]
+    const opened=new Map([[readerRevision(files[0]),{gaps:1}]])
+    const check=readerClaimCheck({name:files[0].name,text:'Was the bookmark broken?'},files,opened,'')
+    assert.equal(check.selected,undefined)
+    assert.equal(check.lead.file,files[0])
+    assert.equal(check.lead.seen,true)
+    assert.equal(opened.size,1)
+    assert.equal(readerClaimCheck({text:'Unrelated fact'},files,opened,'').lead,undefined)
 })

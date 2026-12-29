@@ -31,6 +31,12 @@ Keep the existing cases, read accounting and scoring criteria. Use a fresh analy
 
 Count each distinct record once per case across all roles, including uncited reads. Report overlap separately. Grade the full handoff, then ask whether the finding alone explains the action and challenges the preliminary explanation. A record outside the required set can still be essential to a claim. Assess that from the content rather than its field or the scorer’s key.
 
+### Before opening additional evidence
+
+Repeat the blind handoff exercise with the same cases, deadlines and scoring rules. Mirror the visible question, filename suggestion and context choice in the text adapter. Do not supply an example claim or preselect a route. Verify that selecting an unprepared additional row, entering a question, browsing mode and clearing the question each cause zero reads. Check the directory, source rail, all-files view, scope changes, previously inspected files and existing follow-ups.
+
+Count explicit claims, context choices and already identified follow-ups separately. Distinguish the number of additional files read before the first draft from those read later. Preserve all grouped and uncited reads in the total. Review whether naming a claim made it more defensible and whether each finding stands without supporting detail. Do not infer the usefulness of a record solely from the route or the presence of a citation.
+
 ## Initial P7 analyst exercise
 
 **Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.
