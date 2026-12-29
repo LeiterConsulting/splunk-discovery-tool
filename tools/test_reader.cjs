@@ -1,6 +1,38 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck}=require('../src/discovery_four/reader.js')
+
+test('question checks count only matching revisions and keep inspection separate from a conclusion',()=>{
+    const files=['search_definition.txt','panel_definition.txt','other.txt'].map(name=>({
+        name,modified:1,get content(){throw Error('Never fetch while listing')}
+    }))
+    const q=readerQuestions(files).questions[0]
+    const opened=new Map([[readerRevision(files[2]),{gaps:1}]])
+    assert.equal(readerCheck(q,opened).count,0)
+    opened.set(readerRevision(files[0]),{gaps:2})
+    const partial=readerCheck(q,opened)
+    assert.equal(partial.count,1)
+    assert.equal(partial.limited,1)
+    assert.equal(partial.total,2)
+    assert.match(partial.next,/missing links/)
+    opened.set(readerRevision(files[1]),{gaps:0})
+    assert.match(readerCheck(q,opened).next,/limit matters/)
+    opened.set(readerRevision(files[0]),{gaps:0})
+    assert.match(readerCheck(q,opened).next,/If the records support/)
+    files[0].modified=2
+    assert.equal(readerCheck(q,opened).count,1)
+})
+
+test('comparison checks distinguish a missing baseline from an unopened or limited one',()=>{
+    const files=[{name:'inventory_delta.txt'}]
+    const opened=new Map([[readerRevision(files[0]),{gaps:0}]])
+    const check=()=>readerCheck(readerQuestions(files).questions[0],opened)
+    assert.match(check().next,/original baseline/)
+    files.push({name:'earlier_snapshot.csv'})
+    assert.match(check().next,/earlier record/)
+    opened.set(readerRevision(files[1]),{gaps:1})
+    assert.match(check().next,/limit matters/)
+})
 
 test('a comparison does not stand in for an unopened historical file',()=>{
     const history={name:'Previous-inventory.csv',modified_at:'old',size:700}

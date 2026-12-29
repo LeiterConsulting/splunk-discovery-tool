@@ -82,6 +82,20 @@ try {
     const see=async text=>await page.getByText(text,{exact:false}).filter({visible:true}).first().waitFor();
     const click=async name=>button(name).click();
     const view=async()=>{await page.goto(url+'/?ui=4');await see('Are we losing data?')};
+    // Give two older runs a second measurement and an unrelated extra in this browser only.
+    const older='20251003_090000';
+    const additional=stamp=>'v2_detailed_discovery_'+stamp+'.txt';
+    const extra=stamp=>'training_notes_'+stamp+'.txt';
+    await page.route(url+'/reports',async route=>{
+        const response=await route.fetch();
+        const data=await response.json();
+        for(const stamp of [stamps[0],older]) {
+            for(const name of [additional(stamp),extra(stamp)]) data.reports.push({
+                name,session_timestamp:stamp,type:'txt',artifact_kind:'report',size:128,size_bytes:128
+            });
+        }
+        await route.fulfill({response,json:data});
+    });
     await view();
     if(process.env.FOUR_SCREENSHOT) await page.screenshot({path:process.env.FOUR_SCREENSHOT});
     assert.equal(await page.locator('.d4-cells button').count(),231);
@@ -361,12 +375,19 @@ try {
             const interpretation='v2_ai_summary_20261024_090000.json';
             const endpoint=url+'/reports/'+interpretation;
             const title=page.getByTestId('report-viewer-title');
+            const progress=(scope,file)=>scope.locator('.d4-question').filter({
+                has:page.locator('[data-file="'+file+'"]')
+            }).getByTestId('question-check');
             await rail.getByText('1 of 2 opened').waitFor();
+            await progress(rail,findings).filter({hasText:'1 of 1 opened'}).waitFor();
+            await progress(rail,interpretation).filter({hasText:'0 of 1 opened'}).waitFor();
             await page.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
+            await page.getByTestId('reader-gaps').getByText(findings,{exact:true}).first().waitFor();
             await button('All files',rail).click();
             await page.route(endpoint,r=>r.fulfill({status:404,json:{detail:'private server message'}}),{times:1});
             await sourceButton(interpretation).click();
             await button('Retry source').waitFor();
+            await page.getByRole('alert').filter({hasText:'No conclusion can be drawn'}).waitFor();
             assert.equal(await title.count(),0);
             assert.equal(await page.getByText('private server message').count(),0);
             await rail.getByText('1 of 2 opened').waitFor();
@@ -385,8 +406,10 @@ try {
             await rail.getByText('1 of 2 opened').waitFor();
             assert.equal(await sourceButton(findings).getAttribute('aria-current'),'true');
             await button('Group by question',rail).click();
+            await progress(rail,interpretation).filter({hasText:'0 of 1 opened'}).waitFor();
             await sourceButton(interpretation).click();
             await rail.getByText('2 of 2 opened').waitFor();
+            await progress(rail,interpretation).filter({hasText:'1 of 1 opened'}).waitFor();
             assert.equal(await sourceButton(interpretation).getAttribute('aria-current'),'true');
             await page.goBack();
             await title.filter({hasText:'Full findings'}).waitFor();
@@ -397,18 +420,68 @@ try {
             const group=page.getByRole('region',{name:'Read together'});
             await page.route(endpoint,r=>r.fulfill({status:403,json:{detail:'private server message'}}),{times:1});
             await together.click();
-            await group.getByRole('alert').waitFor();
+            await group.getByRole('alert').getByText(interpretation,{exact:true}).waitFor();
+            // An earlier successful open cannot fill in a failure on this comparison.
+            await group.getByTestId('question-check').filter({hasText:'1 of 2 opened'}).waitFor();
             assert.equal(await group.getByTestId('question-record').count(),2);
             assert.equal(await group.getByText('private server message').count(),0);
             await group.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
+            await group.locator('[data-file="'+findings+'"]').getByTestId('reader-gaps').getByText(findings,{exact:true}).first().waitFor();
             await button('Retry separately',group).click();
             await title.filter({hasText:'AI summary'}).waitFor();
             await together.click();
             await group.getByText(/Synthetic example · 15 of 169/).first().waitFor();
+            await group.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
             assert.equal(await group.getByRole('alert').count(),0);
             await click('All saved runs');
             await page.locator('.d4-archive .d4-finder').waitFor();
             assert.equal(await page.getByTestId('discovery-status-card').count(),0);
+
+            // List choices follow the current run between the library and the rail.
+            // Opening a regular file must preserve an explicitly expanded extras list.
+            const run=stamp=>page.locator('.d4-finder [data-run="'+stamp+'"]');
+            const baseline=run(stamps[0]);
+            const original='v2_intelligence_blueprint_'+stamps[0]+'.json';
+            const otherFile=additional(stamps[0]);
+            const reads=[];
+            const countSource=request=>{
+                if(request.url().startsWith(url+'/reports/')) reads.push(request.url().slice((url+'/reports/').length));
+            };
+            page.on('request',countSource);
+            await button('3 files',baseline).click();
+            await progress(baseline,original).filter({hasText:'1 of 2 opened'}).waitFor();
+            await baseline.getByText(/More sources for other claims/).click();
+            await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
+            await baseline.locator('[data-file="'+original+'"]').click();
+            await title.waitFor();
+            await sourceButton(extra(stamps[0])).waitFor();
+            await click('All saved runs');
+            await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
+            await button('All files',baseline).click();
+            await baseline.locator('[data-file="'+original+'"]').click();
+            await title.waitFor();
+            await button('Group by question',rail).waitFor();
+            await click('All saved runs');
+            await button('Group by question',baseline).waitFor();
+            assert.deepEqual(reads,[original,original]);
+            await button('3 files',run(older)).click();
+            await button('All files',run(older)).waitFor();
+            assert.equal(await run(older).locator('details').evaluate(el=>el.open),false);
+
+            // A failed member stays visibly unresolved, with no retries or unrelated reads.
+            await button('3 files',baseline).click();
+            await page.route(url+'/reports/'+otherFile,r=>r.fulfill({status:403,json:{}}),{times:1});
+            await baseline.getByText(/More sources for other claims/).click();
+            await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
+            await baseline.getByTestId('read-question').click();
+            await group.locator('[data-file="'+otherFile+'"]').getByRole('alert').filter({hasText:'Source unavailable'}).waitFor();
+            await progress(rail,original).filter({hasText:'1 of 2 opened'}).waitFor();
+            await click('All saved runs');
+            await progress(baseline,original).filter({hasText:'1 of 2 opened'}).waitFor();
+            await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
+            await page.unroute(url+'/reports');
+            page.off('request',countSource);
+            assert.deepEqual(reads,[original,original,original,otherFile]);
         }
         if(action==='SPL Library') {
             await page.getByTestId('context-library-filter-spl_library').waitFor();

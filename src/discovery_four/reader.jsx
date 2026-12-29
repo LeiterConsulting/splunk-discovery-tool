@@ -16,6 +16,24 @@ function HistoryNotice({files,opened,display,open,current}) {
     </div>
 }
 
+function QuestionCheck({question,opened}) {
+    const {count,total,limited,next}=readerCheck(question,opened)
+    return <div className="d4-question-check" data-testid="question-check">
+        <strong>{count} of {total} opened{limited>0&&<span> · {limited} with limits</span>}</strong>
+        <div>{question.hint}</div>
+        {next}
+    </div>
+}
+
+function RecordCheck({files,opened,current}) {
+    const {questions}=readerQuestions(files)
+    const q=questions.find(q=>q.files.some(f=>f.name===current))
+    return <div className="d4-record-check" data-testid="record-check">
+        {q ? <><strong>{q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
+            <>Additional source · Compare the actual caller, object and time with the claim you are checking.</>}
+    </div>
+}
+
 function PairNotice({pair,reports,opened,open}) {
     const baseline=readerPairBaseline(pair,reports,opened)
     if(!baseline) return null
@@ -27,13 +45,21 @@ function PairNotice({pair,reports,opened,open}) {
     </div>
 }
 
-function SourceQuestions({files,open,display,opened,current,pending,review,filter=''}) {
+function SourceQuestions({files,open,display,opened,current,pending,review,filter='',stamp,view,update}) {
     const {questions,more}=readerQuestions(files)
-    const [all,showAll]=useState(false)
-    const [expanded,expand]=useState(false)
+    // The finder and reader rail mount separately. Only the current run shares list choices.
+    const choices=view.sourceList?.stamp===stamp?view.sourceList:null
+    const {all=false,expanded=false}=choices||{}
+    const choose=patch=>update(v=>({...v,sourceList:{
+        ...(v.sourceList?.stamp===stamp?v.sourceList:{stamp}),...patch
+    }}))
     const matchingExtra=!!filter && more.some(r=>r.name.toLowerCase().includes(filter))
     const extraSelected=more.some(r=>r.name===(pending||current))
-    useEffect(()=>{if(extraSelected||matchingExtra) expand(true)},[extraSelected,matchingExtra])
+    useEffect(()=>{
+        if(extraSelected||matchingExtra) {
+            if(!expanded) choose({expanded:true})
+        } else if(view.sourceList&&!choices) choose({expanded:false})
+    },[stamp,extraSelected,matchingExtra])
     const original=files.find(r=>/^v2_intelligence_blueprint_/.test(r.name))
     const summary=files.find(r=>/^v2_ai_summary_/.test(r.name))
     const paired=original&&summary&&[original,summary]
@@ -55,11 +81,11 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     return <section className="d4-source-questions" data-testid="source-questions" aria-label="Evidence sources">
         <div className="d4-spread">
             <small role="status">{inspected} of {files.length} opened</small>
-            <button type="button" className="d4-link" onClick={()=>showAll(!all)}>{all?'Group by question':'All files'}</button>
+            <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
         </div>
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
-            <small>Start with the question you need to answer. Check scope and time in the records. Suggestions use filenames only.</small>
+            <small>Suggestions use filenames only. Choose the questions that matter to your decision. Opening a file records inspection only.</small>
             {review && paired && readerBundle(paired) &&
                 <button type="button" className="d4-pair-action" onClick={()=>review({files:paired,
                     title:'Does the summary match the findings?',hint:'Compare claims with measurements from the same run. Check units, definitions and coverage.'})}>
@@ -67,7 +93,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                 </button>}
             {questions.map(q=><section className="d4-question" key={q.id}>
                 <h4>{q.title}</h4>
-                <small>{q.hint}</small>
+                <QuestionCheck question={q} opened={opened}/>
                 {review && readerBundle(q.files) &&
                     <button type="button" data-testid="read-question" className="d4-pair-action"
                         aria-label={'Read '+q.files.length+' sources together · '+q.title} onClick={()=>review(q)}>
@@ -75,7 +101,10 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                     </button>}
                 {rows(q.files)}
             </section>)}
-            {more.length>0&&<details open={expanded} onToggle={e=>expand(e.currentTarget.open)}>
+            {more.length>0&&<details open={expanded} onToggle={e=>{
+                const open=e.currentTarget.open
+                if(open!==expanded) choose({expanded:open})
+            }}>
                 <summary>More sources for other claims · {more.length}</summary>
                 <small>Check a separate claim, another scope or a conflicting account.</small>
                 {rows(more)}
@@ -84,7 +113,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     </section>
 }
 
-function SourceRail({group,opened,display,open,current,pending,review}) {
+function SourceRail({group,opened,display,open,current,pending,review,view,update}) {
     const ref=useRef(null)
     const [expanded,expand]=useState(false)
     useEffect(()=>{
@@ -104,16 +133,17 @@ function SourceRail({group,opened,display,open,current,pending,review}) {
         <div className={expanded?'':'d4-source-compact'}>
             <div className="d4-label"><I n="book" size={15}/> Evidence reader</div>
             <h3>{group.timestamp==='other'?'Undated files · verify each run':label(group.timestamp)}</h3>
-            <SourceQuestions {...{opened,display,current,pending}} review={group.timestamp==='other'?null:
+            <SourceQuestions stamp={group.timestamp} {...{opened,display,current,pending,view,update}} review={group.timestamp==='other'?null:
                 q=>{expand(false);review(q)}} open={file=>{expand(false);open(file)}} files={group.reports}/>
         </div>
     </aside>
 }
 
-function ReaderGaps({gaps}) {
+function ReaderGaps({gaps,file}) {
     if(!gaps.length) return null
     return <section className="d4-reader-gaps" data-testid="reader-gaps" aria-label="Evidence limits">
         <h3><I n="flag" size={16}/> Limits in this file</h3>
+        <bdi className="d4-limit-file">{file}</bdi>
         {gaps.map(g=><div key={g.title}><strong>{g.title}</strong> · {g.detail} <span>{g.next}</span></div>)}
     </section>
 }
@@ -122,11 +152,15 @@ function ReaderGaps({gaps}) {
 // visible alongside successes. No automatic retry, saved bodies or inferred verdict.
 function QuestionReview({question,display,open,back}) {
     const heading=useRef(null)
+    const checked=new Map()
+    question.results.forEach((item,i)=>{
+        if(!item.failed) checked.set(readerRevision(question.files[i]),{gaps:item.gaps.length})
+    })
     useEffect(()=>{heading.current?.focus()},[question.title])
     return <section aria-label="Read together" className="d4-together d4-card d4-section">
         <button type="button" className="d4-link" onClick={back}><I n="left" size={16}/> All saved runs</button>
         <h2 ref={heading} tabIndex={-1}>{question.title}</h2>
-        <p>{question.hint}</p>
+        <QuestionCheck question={question} opened={checked}/>
         {question.files.map((file,i)=>{
             const item=question.results[i]
             return <article data-testid="question-record" data-file={file.name} key={file.name}>
@@ -138,16 +172,15 @@ function QuestionReview({question,display,open,back}) {
                 </div>
                 <small>{file.name}</small>
                 {!item ? <p role="status">Opening source…</p> : item.failed ?
-                    <p className="d4-reader-gaps" role="alert">Source unavailable. Check the file and access before relying on this comparison.</p> :
+                    <p className="d4-reader-gaps" role="alert">Source unavailable. Check the file and access before relying on this comparison. <bdi className="d4-limit-file">{file.name}</bdi></p> :
                     <>
-                        <ReaderGaps gaps={item.gaps}/>
+                        <ReaderGaps gaps={item.gaps} file={file.name}/>
                         {item.body.type==='json'?
                             <QuestionJson body={item.body}/>:
                             <pre>{item.body.content}</pre>}
                     </>}
             </article>
         })}
-        <p>Check the caller and time on each record. If a claim is still open or sources disagree, inspect another source or name the missing check.</p>
     </section>
 }
 

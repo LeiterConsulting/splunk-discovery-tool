@@ -17891,6 +17891,12 @@
             const [readerFile,setReaderFile] = useState('');
             const [readerFailure,setReaderFailure] = useState('');
             const [openedSources,setOpenedSources] = useState(new Map());
+            const forgetSource = revision => setOpenedSources(previous=>{
+                if(!previous.has(revision)) return previous;
+                const next=new Map(previous);
+                next.delete(revision);
+                return next;
+            });
             const readerLimits = React.useMemo(()=>fourActive && reportContent ?
                 DiscoveryFour.readerGaps(reportContent) : [],[fourActive,reportContent]);
             const readerCatalog = useRef(reports);
@@ -17986,6 +17992,7 @@
                 } catch (error) {
                     if (sequence !== reportRequest.current) return;
                     if(fourActive) {
+                        forgetSource(sourceRevision.current);
                         setReaderFailure('Cannot open this source. Check the active connection and access, or refresh the library. No conclusion can be drawn from this read.');
                         return;
                     }
@@ -20704,7 +20711,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     if(signal.aborted) return;
                     results=results.concat(item);
                     setReaderQuestion({...question,results});
-                    if(!item.failed) setOpenedSources(old=>new Map(old).set(
+                    if(item.failed) forgetSource(DiscoveryFour.readerRevision(file));
+                    else setOpenedSources(old=>new Map(old).set(
                         DiscoveryFour.readerRevision(file),{gaps:item.gaps.length}));
                 }
             };
@@ -20819,7 +20827,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         {fourActive && readerGroup && readerGroup.timestamp!=='other' &&
                             <DiscoveryFour.HistoryNotice files={readerGroup.reports} opened={openedSources}
                                 display={getReportDisplayName} open={openReaderSource} current={selectedReport}/>}
-                        {fourActive && <DiscoveryFour.ReaderGaps gaps={readerLimits}/>}
+                        {fourActive && readerGroup && <DiscoveryFour.RecordCheck files={readerGroup.reports}
+                            opened={openedSources} current={selectedReport}/>}
+                        {fourActive && <DiscoveryFour.ReaderGaps gaps={readerLimits} file={selectedReport}/>}
                         {offerDashboard && !reportDashboardEntry && reportOpportunity(reportContent) &&
                             <div className="px-6 py-3 text-sm" data-testid="report-dashboard-opportunity">
                                 <p>This report includes a grouped search. Inspect its output before choosing the final measures.</p>
@@ -22463,6 +22473,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 <div className="order-1 min-w-0 lg:order-2 lg:col-span-1" hidden={fourActive && !archiveOpen && !readerGroup}>
                                                     {readerGroup && !archiveOpen ?
                                                         <DiscoveryFour.SourceRail key={readerGroup.timestamp} group={readerGroup} opened={openedSources}
+                                                            view={libraryView} update={updateLibraryView}
                                                             display={getReportDisplayName} open={openReaderSource} review={readQuestion}
                                                             pending={openingArtifact?readerFile:''} current={selectedReport}/> :
                                                         fourActive ? (discoveryHasFocusedReport && archiveOpen && runFinder(true)) : renderDiscoveryReportLibraryPanel()}

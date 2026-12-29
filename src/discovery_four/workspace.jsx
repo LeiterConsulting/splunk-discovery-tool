@@ -393,7 +393,8 @@ function ReportFinder({stamps,groups,open,ask,busy,summary,tailor,compare,view,u
                             {reports.length} {reports.length===1?'file':'files'} <I n={visible?'up':'down'}/></Action>
                     </div>
                 </div>
-                {visible&&<SourceQuestions files={reports} review={stamp==='other'?null:review} filter={query} {...{display,open,opened}}/>}
+                {visible&&<SourceQuestions files={reports} review={stamp==='other'?null:review} filter={query}
+                    {...{stamp,view,update,display,open,opened}}/>}
             </article>
         })}
         {!runs.length&&<p>No saved discovery matches this filter.</p>}

@@ -12,6 +12,14 @@
 .d4-source-questions .d4-link {font-size:13px}
 .d4-question,.d4-source-questions details{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 .d4-question h4{font-weight:650;font-size:15px;line-height:1.35;margin:0 0 4px}
+.d4-question-check {font-size:13px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.d4-app .d4-question-check strong {font-size:13px;color:var(--ink);font-weight:600}
+.d4-question-check strong span{color:var(--amber)}
+.d4-question-check div {color:var(--ink);margin:4px 0}
+.d4-together>.d4-question-check,.d4-record-check {background:var(--paper);padding:12px 16px;border-radius:10px;font-size:14px}
+.d4-record-check {margin:12px 18px;color:var(--ink)}
+.d4-record-check .d4-question-check {margin-top:4px;font-size:14px}
+.d4-limit-file {display:block;font-size:13px;overflow-wrap:anywhere;color:var(--ink);font-weight:600}
 .d4-source-questions summary{cursor:pointer;color:var(--green);font-weight:600;font-size:14px}
 .d4-source-questions details[open] summary{margin-bottom:5px}
 .d4-app .d4-source-questions .d4-products {display:grid;gap:6px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}

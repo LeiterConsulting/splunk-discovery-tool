@@ -3,17 +3,17 @@
 const readerTopics = [
     ['observations', 'What did Discovery measure?', 'Check the recorded scope, collection limits and original fields.',
         /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/],
-    ['pages', 'Did collection reach the last page?', 'Match the run and cursor before combining pages. A gap leaves missing rows unresolved.',
+    ['pages', 'Did collection reach the last page?', 'Match the run and cursor. Distinguish pages returned from pages requested. Look for a final receipt.',
         /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt)\b/],
-    ['inventory', 'What changed in the inventory?', 'Compare the same caller and scope. A missing entry alone cannot prove removal.',
+    ['inventory', 'What changed in the inventory?', 'Match caller, scope and coverage across both snapshots. A missing entry alone cannot prove removal.',
         /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/],
-    ['identity', 'Which object was active?', 'Follow the original ID through the cutoff. Titles can be reused.',
+    ['identity', 'Which object was active?', 'Match the original ID and effective time through the cutoff. A title can be reused.',
         /\b(object history|object lifecycle|audit history|current identity|custodian response|object registry|registry record|lifecycle history)\b/],
     ['access', 'What could the caller see?', 'Check the principal, grant and effective time. Limited visibility leaves content unverified.',
         /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/],
     ['location', 'What happened at the original path?', 'A path response and file history answer different questions. Neither establishes a replacement.',
         /\b(view read|file history|path history|file audit|view response|endpoint response)\b/],
-    ['definition', 'What does the calculation include?', 'Match the panel to its bound search, version and time. Check filters in both layers.',
+    ['definition', 'What does the calculation include?', 'Follow the panel binding to the effective search version. Verify the data source and filters in both layers.',
         /\b(panel|search definition|saved search|dashboard definition|linked search|spl definition|search pipeline)\b/],
     ['context', 'How was it interpreted?', 'Check each interpretation against the source findings.',
         /\b(ai summary|executive summary|insights brief|summary infographic|data classification)\b/],
@@ -52,6 +52,22 @@ function readerBundle(files) {
 function readerRevision(file) {
     return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size])
 }
+// An inspection is the extent of our knowledge. Do not turn a directory match
+// or the absence of a detected limit into a verdict about the user's claim.
+function readerCheck(question,opened) {
+    const files=question.files
+    const inspected=files.filter(f=>opened?.has(readerRevision(f)))
+    const limited=inspected.filter(f=>opened.get(readerRevision(f))?.gaps>0)
+    const history=question.id==='inventory'?readerHistory(files,opened):null
+    let next
+    if(history && !history.prior.length) next='Find the original baseline before claiming a change.'
+    else if(history?.unopened.length) next='The earlier record still needs inspection.'
+    else if(!inspected.length) next='Start here if this question affects your decision.'
+    else if(inspected.length<files.length) next='Check the remaining sources for missing links in this claim.'
+    else if(limited.length) next='Cite only what was returned. If a limit matters, name the check that would resolve it.'
+    else next='If the records support the claim at the requested time and scope, cite them. Seek another source for a specific gap or conflict.'
+    return {count:inspected.length,total:files.length,limited:limited.length,next}
+}
 // Within a dated directory, names can suggest a baseline but cannot prove a pairing.
 // A comparison referring to a previous report is not itself the earlier report.
 function readerHistory(files,opened) {
@@ -75,4 +91,4 @@ function readerPairBaseline(pair,reports,opened) {
     if(file && opened?.has(readerRevision(file))) return null
     return {stamp,file}
 }
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck}
