@@ -18,14 +18,43 @@ function ReaderFollowups({inquiry,cutoff,open,stale}) {
     </div>
 }
 
+function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
+    const rows=[
+        ['decision','Decision-critical evidence','finding','Use these records to justify the action and test the explanation.'],
+        ['detail','Supporting detail','detail',roles.detail.size?'Would the decision stand without this context?':'Optional. Leave out context that adds nothing to the handoff.'],
+        ['next','Next check','next','Open another record if it could resolve a specific claim or change the decision.']
+    ]
+    return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
+        <strong>Evidence review</strong>
+        <p>Could a colleague defend the action and challenge the explanation using the finding alone?</p>
+        {rows.map(([role,title,field,hint])=><div className="d4-checkpoint-row" key={role} data-testid={'checkpoint-'+role}>
+            <b>{title}</b>
+            <button type="button" className="d4-link" data-testid={'checkpoint-edit-'+role}
+                aria-label={'Edit '+title.toLowerCase()} onClick={()=>focus(field)}>Edit</button>
+            {!!roles[role].size&&<div>{[...roles[role]].map(id=>{
+                const {file,gaps,mark}=sources.get(id)
+                const {warning}=readerProvenance(file,cutoff)
+                const risk=[mark==='gap'&&'Gap',mark==='disputed'&&'Disputed',gaps>0&&'Limits',
+                    cutoff&&(!warning?'Date unavailable':['After cutoff','Spans cutoff'].includes(warning)&&warning)]
+                    .filter(Boolean).join(' · ')
+                return <span className={risk?'d4-checkpoint-risk':''} key={id}>[{id}]{risk?' '+risk:''}</span>
+            })}</div>}
+            <small>{hint}</small>
+        </div>)}
+    </section>
+}
+
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
 function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pending}) {
-    const editor=useRef(null)
+    const fields={finding:useRef(null),detail:useRef(null),next:useRef(null)}
+    const section=useRef(null)
+    const [target,setTarget]=useState('finding')
+    const focus=name=>fields[name].current?.focus()
     const draft=view.handoffs?.[stamp]||{}
-    const {expanded=false,decision='',finding='',next=''}=draft
+    const {expanded=false,decision='',finding='',detail='',next=''}=draft
     const sources=readerReferences(files,opened,items)
-    const {text,records,errors,signature,changed,pins}=readerHandoff(draft,sources,cutoff)
+    const {text,records,roles,errors,signature,changed,pins}=readerHandoff(draft,sources,cutoff)
     const ready=!!text&&draft.reviewed===signature
     const inquiry=readerInquiry(items,more,opened,draft,cutoff)
     const stale=!!draft.reviewed&&!ready
@@ -34,18 +63,18 @@ function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pe
     const save=patch=>update(v=>({...v,handoffs:{...v.handoffs,[stamp]:{...v.handoffs?.[stamp],...patch}}}))
     const start=()=>{
         save({expanded:true})
-        requestAnimationFrame(()=>editor.current?.focus())
+        requestAnimationFrame(()=>focus('finding'))
     }
     const edit=patch=>{
         const {pins}=readerHandoff({...draft,...patch},sources,cutoff)
         save({...patch,bindings:pins,cutoff:draft.cutoff??cutoff,attempted:false,reviewed:null})
     }
     const cite=ref=>{
-        const input=editor.current
+        const input=fields[target].current
         const {selectionStart:start,selectionEnd:end}=input
-        const left=finding.slice(0,start),right=finding.slice(end)
+        const left=input.value.slice(0,start),right=input.value.slice(end)
         const prefix=left+(/\S$/.test(left)?' ':'')+'['+ref+']'
-        edit({finding:prefix+right})
+        edit({[target]:prefix+right})
         requestAnimationFrame(()=>{
             if(input.isConnected) {
                 input.focus()
@@ -63,7 +92,7 @@ function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pe
         <button type="button" data-testid="handoff-toggle" aria-expanded={expanded}
             onClick={()=>save({expanded:!expanded})}>
             <span>Shift handoff</span>
-            <small>{changed||stale?'Review changes':ready?'Reviewed':finding||decision||next?'Draft':'Start a draft'}</small>
+            <small>{changed||stale?'Review changes':ready?'Reviewed':finding||detail||decision||next?'Draft':'Start a draft'}</small>
             <I n={expanded?'up':'down'} size={15}/>
         </button>
         {prompt&&<div className="d4-first-finding" data-testid="initial-finding">
@@ -81,12 +110,22 @@ function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pe
                     {['Use','Exclude','Hold'].map(d=><option key={d}>{d}</option>)}
                 </select>
             </label>
-            <label>Finding and evidence
-                <textarea data-testid="handoff-finding" rows={5} ref={editor} value={finding}
+            <label>Finding · decision-critical evidence
+                <textarea data-testid="handoff-finding" rows={5} ref={fields.finding} value={finding}
                     placeholder="Explain the action. Challenge the preliminary explanation and cite each claim."
-                    onChange={e=>edit({finding:e.target.value})}/>
+                    onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
             </label>
-            <small>{sources.size?'Insert a reference at the cursor or type its ID in brackets.':'Open a record to cite it here.'}</small>
+            <label>Supporting detail · optional
+                <textarea data-testid="handoff-detail" rows={2} ref={fields.detail} value={detail}
+                    placeholder="Add only useful context. Cite its source separately."
+                    onFocus={()=>setTarget('detail')} onChange={e=>edit({detail:e.target.value})}/>
+            </label>
+            <label>Next check {decision==='Hold'?'· required':'· optional'}
+                <textarea data-testid="handoff-next" rows={2} ref={fields.next} value={next}
+                    placeholder="Which fact could change your decision? Name the check or missing evidence."
+                    onFocus={()=>setTarget('next')} onChange={e=>edit({next:e.target.value})}/>
+            </label>
+            <small>{sources.size?'Insert a reference into '+({finding:'Finding',detail:'Supporting detail',next:'Next check'})[target]+' or type an ID in brackets.':'Open a record to cite it here.'}</small>
             {!!sources.size&&<div className="d4-handoff-chips">
                 {[...sources.values()].map(({ref,file})=>
                     <button type="button" key={ref} data-testid="handoff-cite" data-name={file.name}
@@ -94,23 +133,22 @@ function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pe
                         [{ref}] <span>{file.name}</span>
                     </button>)}
             </div>}
-            <label>Next check {decision==='Hold'?'· required':'· optional'}
-                <textarea data-testid="handoff-next" rows={2} value={next}
-                    placeholder="Which fact could change your decision? Name the check or missing evidence."
-                    onChange={e=>edit({next:e.target.value})}/>
-            </label>
-            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
             {changed&&<div className="d4-handoff-alert" role="alert">
                 Evidence or cutoff changed. Check the references below and revise the finding if needed.
                 <button type="button" data-testid="handoff-reconfirm" disabled={errors.length>0} className="d4-link" onClick={confirmScope}>
                     I checked the updated scope</button>
             </div>}
             <button type="button" data-testid="handoff-review" className="d4-pair-action" disabled={changed}
-                onClick={()=>save({attempted:true,bindings:pins,reviewed:text?signature:null})}>Review handoff</button>
+                onClick={()=>{
+                    save({attempted:true,bindings:pins,reviewed:text?signature:null})
+                    if(text) requestAnimationFrame(()=>section.current?.focus())
+                }}>Review handoff</button>
             {(draft.attempted||changed)&&!!errors.length&&
                 <div data-testid="handoff-errors" role="alert" className="d4-handoff-alert">
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
+            {ready&&<EvidenceCheckpoint {...{section,roles,sources,cutoff,focus}}/>}
+            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>
                 <pre data-testid="handoff-text">{text}</pre>

@@ -25,6 +25,12 @@ Use a fresh cohort and the same task instructions. Show the actual reader prompt
 
 Compare the first submitted draft of each case to the last successful record read, the first optional read outside suggested questions and the time the last suggested source was delivered. Count optional and uncited sources even if a draft omits them. Distinguish a rendered prompt, a submitted draft and a sealed preview. Verify the final preview against the latest evidence. Keep unsuccessful attempts and later checks separate from the sealed run. Review the decision, factual support and resolving checks independently.
 
+### Evidence review checkpoint
+
+Keep the existing cases, read accounting and scoring criteria. Use a fresh analyst for each seat and disclose no scoring thresholds. Capture each reviewed preview and check the finding, optional supporting detail and next check independently against the browser’s citation rows. Check that edits, new reads and scope changes invalidate the review and that the checkpoint issues no automatic reads.
+
+Count each distinct record once per case across all roles, including uncited reads. Report overlap separately. Grade the full handoff, then ask whether the finding alone explains the action and challenges the preliminary explanation. A record outside the required set can still be essential to a claim. Assess that from the content rather than its field or the scorer’s key.
+
 ## Initial P7 analyst exercise
 
 **Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.

@@ -4061,12 +4061,13 @@
       return sources;
     }
     function readerHandoff(draft, sources, cutoff) {
-      const { decision = "", finding = "", next = "", bindings = {} } = draft;
+      const { decision = "", finding = "", detail = "", next = "", bindings = {} } = draft;
       const errors = /* @__PURE__ */ new Set(), cited = /* @__PURE__ */ new Map(), pins = {};
       const moved = draft.cutoff != null && draft.cutoff !== cutoff;
       let changed = !!draft.invalidated || moved;
       if (!["Use", "Exclude", "Hold"].includes(decision)) errors.add("Choose an action.");
-      const parse = (text2) => {
+      const roles = { decision: /* @__PURE__ */ new Set(), detail: /* @__PURE__ */ new Set(), next: /* @__PURE__ */ new Set() };
+      const parse = (text2, role) => {
         const plain = text2.replace(/\[([^\[\]]*)\]/g, (_, list) => {
           for (const token of list.split(",")) {
             const id = token.trim().toUpperCase();
@@ -4089,25 +4090,29 @@
             if (old && old.revision !== pin.revision) changed = true;
             pins[id] = old || pin;
             cited.set(id, source);
+            roles[role].add(id);
           }
           return "";
         });
         if (/[\[\]]/.test(plain)) errors.add("Check the brackets around each citation.");
         return /[\p{L}\p{N}]/u.test(plain);
       };
-      if (!parse(finding)) errors.add("Explain what the evidence establishes in your own words.");
-      if (!cited.size) errors.add("Cite at least one opened record in the finding.");
-      if (!parse(next) && decision === "Hold") errors.add("Name the check that would resolve the hold.");
+      if (!parse(finding, "decision")) errors.add("Explain what the evidence establishes in your own words.");
+      if (!roles.decision.size) errors.add("Cite at least one opened record in the finding.");
+      if (detail.trim() && (!parse(detail, "detail") || !roles.detail.size))
+        errors.add("Explain the supporting detail and cite its opened record, or leave it out.");
+      if (!parse(next, "next") && decision === "Hold") errors.add("Name the check that would resolve the hold.");
       const records = [...cited.values()];
       const signature = JSON.stringify([
         cutoff,
         decision,
         finding,
+        detail,
         next,
         [...sources.values()].map((s) => [s.ref, s.revision, s.gaps, s.mark]).sort(([a], [b]) => a.localeCompare(b))
       ]);
-      const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (next.trim() ? "\nNext check — " + next.trim() : "");
-      return { changed, errors: [...errors], records, pins, signature, text };
+      const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (detail.trim() ? "\nSupporting detail — " + detail.trim() : "") + (next.trim() ? "\nNext check — " + next.trim() : "");
+      return { changed, errors: [...errors], records, roles, pins, signature, text };
     }
     function readerGaps(reportContent) {
       var _a, _b, _c, _d;
@@ -5781,13 +5786,47 @@
         /* @__PURE__ */ React.createElement(SourceStamp, { file: lead.file, cutoff })
       )) : checking || unresolved.length ? /* @__PURE__ */ React.createElement("small", null, "No clear filename match. Name the evidence you still need. All files remain available.") : /* @__PURE__ */ React.createElement("small", null, "If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding."));
     }
+    function EvidenceCheckpoint({ section, roles, sources, cutoff, focus }) {
+      const rows = [
+        ["decision", "Decision-critical evidence", "finding", "Use these records to justify the action and test the explanation."],
+        ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
+        ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
+      ];
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: "d4-link",
+          "data-testid": "checkpoint-edit-" + role,
+          "aria-label": "Edit " + title.toLowerCase(),
+          onClick: () => focus(field)
+        },
+        "Edit"
+      ), !!roles[role].size && /* @__PURE__ */ React.createElement("div", null, [...roles[role]].map((id) => {
+        const { file, gaps, mark } = sources.get(id);
+        const { warning } = readerProvenance(file, cutoff);
+        const risk = [
+          mark === "gap" && "Gap",
+          mark === "disputed" && "Disputed",
+          gaps > 0 && "Limits",
+          cutoff && (!warning ? "Date unavailable" : ["After cutoff", "Spans cutoff"].includes(warning) && warning)
+        ].filter(Boolean).join(" · ");
+        return /* @__PURE__ */ React.createElement("span", { className: risk ? "d4-checkpoint-risk" : "", key: id }, "[", id, "]", risk ? " " + risk : "");
+      })), /* @__PURE__ */ React.createElement("small", null, hint))));
+    }
     function ReaderHandoff({ files, opened, items, more, cutoff, stamp, view, update, open, pending }) {
       var _a;
-      const editor = useRef2(null);
+      const fields = { finding: useRef2(null), detail: useRef2(null), next: useRef2(null) };
+      const section = useRef2(null);
+      const [target, setTarget] = useState2("finding");
+      const focus = (name) => {
+        var _a2;
+        return (_a2 = fields[name].current) == null ? void 0 : _a2.focus();
+      };
       const draft = ((_a = view.handoffs) == null ? void 0 : _a[stamp]) || {};
-      const { expanded = false, decision = "", finding = "", next = "" } = draft;
+      const { expanded = false, decision = "", finding = "", detail = "", next = "" } = draft;
       const sources = readerReferences(files, opened, items);
-      const { text, records, errors, signature, changed, pins } = readerHandoff(draft, sources, cutoff);
+      const { text, records, roles, errors, signature, changed, pins } = readerHandoff(draft, sources, cutoff);
       const ready = !!text && draft.reviewed === signature;
       const inquiry = readerInquiry(items, more, opened, draft, cutoff);
       const stale = !!draft.reviewed && !ready;
@@ -5799,10 +5838,7 @@
       });
       const start = () => {
         save({ expanded: true });
-        requestAnimationFrame(() => {
-          var _a2;
-          return (_a2 = editor.current) == null ? void 0 : _a2.focus();
-        });
+        requestAnimationFrame(() => focus("finding"));
       };
       const edit = (patch) => {
         var _a2;
@@ -5810,11 +5846,11 @@
         save({ ...patch, bindings: pins2, cutoff: (_a2 = draft.cutoff) != null ? _a2 : cutoff, attempted: false, reviewed: null });
       };
       const cite = (ref) => {
-        const input = editor.current;
+        const input = fields[target].current;
         const { selectionStart: start2, selectionEnd: end } = input;
-        const left = finding.slice(0, start2), right = finding.slice(end);
+        const left = input.value.slice(0, start2), right = input.value.slice(end);
         const prefix = left + (/\S$/.test(left) ? " " : "") + "[" + ref + "]";
-        edit({ finding: prefix + right });
+        edit({ [target]: prefix + right });
         requestAnimationFrame(() => {
           if (input.isConnected) {
             input.focus();
@@ -5837,7 +5873,7 @@
           onClick: () => save({ expanded: !expanded })
         },
         /* @__PURE__ */ React.createElement("span", null, "Shift handoff"),
-        /* @__PURE__ */ React.createElement("small", null, changed || stale ? "Review changes" : ready ? "Reviewed" : finding || decision || next ? "Draft" : "Start a draft"),
+        /* @__PURE__ */ React.createElement("small", null, changed || stale ? "Review changes" : ready ? "Reviewed" : finding || detail || decision || next ? "Draft" : "Start a draft"),
         /* @__PURE__ */ React.createElement(I, { n: expanded ? "up" : "down", size: 15 })
       ), prompt && /* @__PURE__ */ React.createElement("div", { className: "d4-first-finding", "data-testid": "initial-finding" }, /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Suggested records opened"), /* @__PURE__ */ React.createElement("p", null, "Before opening more, draft an initial finding. Cite what supports the action and challenge the explanation. What unresolved fact could change it?"), /* @__PURE__ */ React.createElement(
         "button",
@@ -5848,17 +5884,40 @@
           onClick: start
         },
         "Draft initial finding"
-      ), /* @__PURE__ */ React.createElement("small", null, "Use Next check to find a source for that fact. You can revise the draft.")), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding and evidence", /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("small", null, "Use Next check to find a source for that fact. You can revise the draft.")), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement(
         "textarea",
         {
           "data-testid": "handoff-finding",
           rows: 5,
-          ref: editor,
+          ref: fields.finding,
           value: finding,
           placeholder: "Explain the action. Challenge the preliminary explanation and cite each claim.",
+          onFocus: () => setTarget("finding"),
           onChange: (e) => edit({ finding: e.target.value })
         }
-      )), /* @__PURE__ */ React.createElement("small", null, sources.size ? "Insert a reference at the cursor or type its ID in brackets." : "Open a record to cite it here."), !!sources.size && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-chips" }, [...sources.values()].map(({ ref, file }) => /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement("label", null, "Supporting detail · optional", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "handoff-detail",
+          rows: 2,
+          ref: fields.detail,
+          value: detail,
+          placeholder: "Add only useful context. Cite its source separately.",
+          onFocus: () => setTarget("detail"),
+          onChange: (e) => edit({ detail: e.target.value })
+        }
+      )), /* @__PURE__ */ React.createElement("label", null, "Next check ", decision === "Hold" ? "· required" : "· optional", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "handoff-next",
+          rows: 2,
+          ref: fields.next,
+          value: next,
+          placeholder: "Which fact could change your decision? Name the check or missing evidence.",
+          onFocus: () => setTarget("next"),
+          onChange: (e) => edit({ next: e.target.value })
+        }
+      )), /* @__PURE__ */ React.createElement("small", null, sources.size ? "Insert a reference into " + { finding: "Finding", detail: "Supporting detail", next: "Next check" }[target] + " or type an ID in brackets." : "Open a record to cite it here."), !!sources.size && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-chips" }, [...sources.values()].map(({ ref, file }) => /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -5873,26 +5932,23 @@
         ref,
         "] ",
         /* @__PURE__ */ React.createElement("span", null, file.name)
-      ))), /* @__PURE__ */ React.createElement("label", null, "Next check ", decision === "Hold" ? "· required" : "· optional", /* @__PURE__ */ React.createElement(
-        "textarea",
-        {
-          "data-testid": "handoff-next",
-          rows: 2,
-          value: next,
-          placeholder: "Which fact could change your decision? Name the check or missing evidence.",
-          onChange: (e) => edit({ next: e.target.value })
-        }
-      )), showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }), changed && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-alert", role: "alert" }, "Evidence or cutoff changed. Check the references below and revise the finding if needed.", /* @__PURE__ */ React.createElement("button", { type: "button", "data-testid": "handoff-reconfirm", disabled: errors.length > 0, className: "d4-link", onClick: confirmScope }, "I checked the updated scope")), /* @__PURE__ */ React.createElement(
+      ))), changed && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-alert", role: "alert" }, "Evidence or cutoff changed. Check the references below and revise the finding if needed.", /* @__PURE__ */ React.createElement("button", { type: "button", "data-testid": "handoff-reconfirm", disabled: errors.length > 0, className: "d4-link", onClick: confirmScope }, "I checked the updated scope")), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
           "data-testid": "handoff-review",
           className: "d4-pair-action",
           disabled: changed,
-          onClick: () => save({ attempted: true, bindings: pins, reviewed: text ? signature : null })
+          onClick: () => {
+            save({ attempted: true, bindings: pins, reviewed: text ? signature : null });
+            if (text) requestAnimationFrame(() => {
+              var _a2;
+              return (_a2 = section.current) == null ? void 0 : _a2.focus();
+            });
+          }
         },
         "Review handoff"
-      ), (draft.attempted || changed) && !!errors.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-errors", role: "alert", className: "d4-handoff-alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), ready && /* @__PURE__ */ React.createElement("div", { "aria-live": "polite" }, /* @__PURE__ */ React.createElement("strong", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", { "data-testid": "handoff-text" }, text), /* @__PURE__ */ React.createElement("small", null, "References checked against opened records. Verify each claim yourself.")), (ready || changed) && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-sources" }, /* @__PURE__ */ React.createElement("strong", null, "Cited records · ", records.length), /* @__PURE__ */ React.createElement("small", null, cutoff ? "Cutoff · " + cutoff.replace("T", " ") + " UTC" : "No cutoff applied"), records.map(({ file, ref, mark, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, className: "d4-handoff-source" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "[", ref, "] ", /* @__PURE__ */ React.createElement("bdi", null, file.name)), /* @__PURE__ */ React.createElement(SourceStamp, { ...{ file, cutoff } }), gaps > 0 && /* @__PURE__ */ React.createElement("small", null, gaps, " ", gaps === 1 ? "limit" : "limits", " found in the record"), mark && /* @__PURE__ */ React.createElement("small", null, "Your assessment · ", marks[mark]))))), !expanded && showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }));
+      ), (draft.attempted || changed) && !!errors.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-errors", role: "alert", className: "d4-handoff-alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), ready && /* @__PURE__ */ React.createElement(EvidenceCheckpoint, { ...{ section, roles, sources, cutoff, focus } }), showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }), ready && /* @__PURE__ */ React.createElement("div", { "aria-live": "polite" }, /* @__PURE__ */ React.createElement("strong", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", { "data-testid": "handoff-text" }, text), /* @__PURE__ */ React.createElement("small", null, "References checked against opened records. Verify each claim yourself.")), (ready || changed) && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-sources" }, /* @__PURE__ */ React.createElement("strong", null, "Cited records · ", records.length), /* @__PURE__ */ React.createElement("small", null, cutoff ? "Cutoff · " + cutoff.replace("T", " ") + " UTC" : "No cutoff applied"), records.map(({ file, ref, mark, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, className: "d4-handoff-source" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "[", ref, "] ", /* @__PURE__ */ React.createElement("bdi", null, file.name)), /* @__PURE__ */ React.createElement(SourceStamp, { ...{ file, cutoff } }), gaps > 0 && /* @__PURE__ */ React.createElement("small", null, gaps, " ", gaps === 1 ? "limit" : "limits", " found in the record"), mark && /* @__PURE__ */ React.createElement("small", null, "Your assessment · ", marks[mark]))))), !expanded && showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }));
     }
     function HistoryNotice({ files, opened, display, open, current }) {
       const history2 = readerHistory(files, opened);

@@ -268,12 +268,15 @@ function readerReferences(files,opened,items) {
 }
 
 function readerHandoff(draft,sources,cutoff) {
-    const {decision='',finding='',next='',bindings={}}=draft
+    const {decision='',finding='',detail='',next='',bindings={}}=draft
     const errors=new Set(),cited=new Map(),pins={}
     const moved=draft.cutoff!=null&&draft.cutoff!==cutoff
     let changed=!!draft.invalidated||moved
     if(!['Use','Exclude','Hold'].includes(decision)) errors.add('Choose an action.')
-    const parse=text=>{
+    // The analyst assigns each reference by citing it in a field. One
+    // record can support several roles without becoming several reads.
+    const roles={decision:new Set(),detail:new Set(),next:new Set()}
+    const parse=(text,role)=>{
         const plain=text.replace(/\[([^\[\]]*)\]/g,(_,list)=>{
             for(const token of list.split(',')) {
                 const id=token.trim().toUpperCase()
@@ -296,21 +299,26 @@ function readerHandoff(draft,sources,cutoff) {
                 if(old&&old.revision!==pin.revision) changed=true
                 pins[id]=old||pin
                 cited.set(id,source)
+                roles[role].add(id)
             }
             return ''
         })
         if(/[\[\]]/.test(plain)) errors.add('Check the brackets around each citation.')
         return /[\p{L}\p{N}]/u.test(plain)
     }
-    if(!parse(finding)) errors.add('Explain what the evidence establishes in your own words.')
-    if(!cited.size) errors.add('Cite at least one opened record in the finding.')
-    if(!parse(next)&&decision==='Hold') errors.add('Name the check that would resolve the hold.')
+    if(!parse(finding,'decision')) errors.add('Explain what the evidence establishes in your own words.')
+    if(!roles.decision.size) errors.add('Cite at least one opened record in the finding.')
+    if(detail.trim()&&(!parse(detail,'detail')||!roles.detail.size))
+        errors.add('Explain the supporting detail and cite its opened record, or leave it out.')
+    if(!parse(next,'next')&&decision==='Hold') errors.add('Name the check that would resolve the hold.')
     const records=[...cited.values()]
     // A new record may qualify the finding even if it is never cited.
-    const signature=JSON.stringify([cutoff,decision,finding,next,
+    const signature=JSON.stringify([cutoff,decision,finding,detail,next,
         [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.mark]).sort(([a],[b])=>a.localeCompare(b))])
-    const text=errors.size||changed?'':decision+' — '+finding.trim()+(next.trim()?'\nNext check — '+next.trim():'')
-    return {changed,errors:[...errors],records,pins,signature,text}
+    const text=errors.size||changed?'':decision+' — '+finding.trim()+
+        (detail.trim()?'\nSupporting detail — '+detail.trim():'')+
+        (next.trim()?'\nNext check — '+next.trim():'')
+    return {changed,errors:[...errors],records,roles,pins,signature,text}
 }
 
 if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry}

@@ -303,3 +303,41 @@ test('name lookups cannot answer a question about effective search logic',()=>{
     const logic={name:'Search_pipeline.csv'}
     assert.equal(find([...lookups,logic],'Which filters did the linked search apply?').file,logic)
 })
+
+test('review keeps decision, detail and next citations independent even when a record is reused',()=>{
+    const files=['A01','A02','A03'].map(id=>({name:id+'_card'}))
+    const sources=readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])),[])
+    const draft={decision:'Hold',finding:'Owner differs [A01].',detail:'Renamed [a02, A01] [A02].',next:'Check the link [A03].'}
+    const review=readerHandoff(draft,sources,'')
+    assert.deepEqual([...review.roles.decision],['A01'])
+    assert.deepEqual([...review.roles.detail],['A02','A01'])
+    assert.deepEqual([...review.roles.next],['A03'])
+    assert.equal(review.records.length,3)
+    assert.equal(review.text,'Hold — Owner differs [A01].\nSupporting detail — Renamed [a02, A01] [A02].\nNext check — Check the link [A03].')
+    assert.notEqual(review.signature,readerHandoff({...draft,detail:'Earlier name [A02].'},sources,'').signature)
+    assert.equal(readerHandoff({...draft,detail:'  '},sources,'').text,'Hold — Owner differs [A01].\nNext check — Check the link [A03].')
+})
+
+test('supporting detail needs its own citation and cannot fulfill a decision or next check',()=>{
+    const file={name:'R02_note'}
+    const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]),[])
+    const draft={decision:'Hold',finding:'Owner unknown [R02].',detail:'Alias [R02].',next:'Verify owner.'}
+    for(const patch of [{finding:'Uncited.'},{next:''},{detail:'Uncited.'},{detail:'[R02]'},{detail:'Alias [R02, X01]'},{detail:'Alias [R02] ]'}]){
+        const review=readerHandoff({...draft,...patch},sources,'')
+        assert.ok(review.errors.length)
+        assert.equal(review.text,'')
+    }
+})
+
+test('a revision to a supporting record invalidates the checkpoint independently of the finding',()=>{
+    const sources=size=>{
+        const files=[{name:'S01_scope'},{name:'S02_context',size}]
+        return readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])),[])
+    }
+    const draft={decision:'Use',finding:'Same scope [S01].',detail:'Background [S02].'}
+    const before=readerHandoff(draft,sources(1),'')
+    const after=readerHandoff({...draft,bindings:before.pins},sources(2),'')
+    assert.ok(before.text)
+    assert.equal(after.changed,true)
+    assert.equal(after.text,'')
+})

@@ -256,7 +256,10 @@ async function run(origin) {
     await handoff.getByTestId('handoff-decision').selectOption('Use');
     await handoff.getByTestId('handoff-finding').fill(marker);
     await handoff.getByTestId('handoff-cite').click();
+    await handoff.getByTestId('handoff-detail').fill('Supporting '+marker);
+    await handoff.getByTestId('handoff-cite').click();
     await handoff.getByTestId('handoff-review').click();
+    await handoff.getByTestId('checkpoint-detail').waitFor();
     await handoff.getByTestId('handoff-text').filter({hasText:marker}).waitFor();
     for(const page of pages) {
         assert(!await page.evaluate(id=>JSON.stringify([localStorage,sessionStorage]).includes(id),marker));
@@ -277,6 +280,7 @@ async function run(origin) {
     assert.equal(await handoff.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
     await handoff.getByTestId('handoff-toggle').click();
     assert.equal(await handoff.getByTestId('handoff-finding').inputValue(),'');
+    assert.equal(await handoff.getByTestId('handoff-detail').inputValue(),'');
     assert.equal(await handoff.getByTestId('handoff-decision').inputValue(),'');
     console.log('Private handoff isolated to one tab, absent from web storage and cleared after reassignment.');
     await change({is_enabled:false});

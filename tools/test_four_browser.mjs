@@ -874,15 +874,24 @@ async function checkConflictingDates(browser) {
     const initialCatalogReads=catalogReads;
     const draft=page.getByTestId('reader-handoff');
     const field=name=>draft.getByTestId('handoff-'+name);
-    const finding=field('finding'),decision=field('decision'),next=field('next');
+    const finding=field('finding'),decision=field('decision'),detail=field('detail'),next=field('next');
     const preview=field('text'),notes=field('sources'),review=field('review');
-    const cite=i=>draft.locator('[data-testid="handoff-cite"][data-name="'+rows[i].name+'"]').click();
+    const checkpoint=draft.getByTestId('evidence-checkpoint');
+    const chip=name=>draft.locator('[data-testid="handoff-cite"][data-name="'+name+'"]');
+    const cite=async i=>{
+        await finding.focus();
+        await chip(rows[i].name).click();
+    };
     const references=text=>text.match(/\[[^\[\]]+\]/g)||[];
     const offered=()=>field('cite').evaluateAll(buttons=>buttons.map(b=>b.dataset.name).sort());
+    const unreviewed=async()=>{
+        assert.equal(await preview.count(),0);
+        assert.equal(await checkpoint.count(),0);
+    };
     const reject=async()=>{
         await review.click();
         await field('errors').filter({hasText:/\S/}).waitFor();
-        assert.equal(await preview.count(),0);
+        await unreviewed();
     };
     await listed.getByTestId('handoff-toggle').click();
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'true');
@@ -1027,14 +1036,21 @@ async function checkConflictingDates(browser) {
     await focused.waitFor();
     assert.equal(await decision.inputValue(),'');
     assert.equal(await finding.inputValue(),'');
+    assert.equal(await detail.inputValue(),'');
     assert.equal(await next.inputValue(),'');
+    await unreviewed();
     assert.deepEqual(await offered(),[panel,search].sort());
 
     const check='Verify which exact bookmark worked for this caller.';
+    const statement='The panel references a saved search.';
+    const [panelId]=references(await chip(panel).innerText());
+    const [searchId]=references(await chip(search).innerText());
+    assert(panelId&&searchId&&panelId!==searchId);
     await decision.selectOption('Hold');
-    await finding.fill('The panel references a saved search.');
-    await draft.locator('[data-testid="handoff-cite"][data-name="'+panel+'"]').click();
+    await finding.fill(statement);
+    await chip(panel).click();
     const authored=await finding.inputValue();
+    assert.equal(authored.trim(),statement+' '+panelId);
     const followups=rail.getByTestId('reader-followups');
     const readBookmark=followups.locator('[data-testid="followup-read"][data-name="'+bookmark+'"]');
     assert.equal(await readBookmark.count(),0);
@@ -1053,6 +1069,56 @@ async function checkConflictingDates(browser) {
     await review.click();
     const expected='Hold — '+authored.trim()+'\nNext check — '+check;
     assert.equal(await preview.textContent(),expected);
+    await checkpoint.waitFor();
+    assert.deepEqual(references(await checkpoint.innerText()),[panelId]);
+    assert.deepEqual(reads.slice(offset),[panel,search]);
+
+    // Supporting detail is optional. Each authored claim needs its own evidence.
+    const editRow=async(row,target)=>{
+        await checkpoint.getByTestId('checkpoint-edit-'+row).click();
+        await draft.locator('textarea[data-testid="handoff-'+target+'"]:focus').waitFor();
+    };
+    await editRow('decision','finding');
+    await editRow('next','next');
+    assert.equal(await preview.textContent(),expected);
+    const explanation='  The saved search defines the filter.';
+    await detail.fill(explanation);
+    await unreviewed();
+    await reject();
+    await detail.fill(explanation+' [Unknown999]');
+    await reject();
+    await detail.fill(explanation);
+    await chip(search).click();
+    const support=await detail.inputValue();
+    assert.equal(support.trim(),explanation.trim()+' '+searchId);
+    assert.equal(await finding.inputValue(),authored);
+    assert.equal(await next.inputValue(),check);
+    await finding.fill(statement);
+    await reject(); // Detail cannot provide the finding's citation.
+    await finding.fill('');
+    await reject(); // Nor can it replace the finding.
+    await finding.fill(authored);
+    await next.fill('');
+    await reject(); // A cited detail cannot resolve a Hold.
+    await next.fill(check);
+    await chip(panel).click();
+    const resolution=await next.inputValue();
+    assert.equal(resolution.trim(),check+' '+panelId);
+
+    const reviewed=async()=>{
+        await review.click();
+        assert.equal(await preview.textContent(),'Hold — '+authored.trim()+
+            '\nSupporting detail — '+support.trim()+'\nNext check — '+resolution.trim());
+        for(const [row,id] of [['decision',panelId],['detail',searchId],['next',panelId]]) {
+            const section=checkpoint.getByTestId('checkpoint-'+row);
+            await section.waitFor();
+            assert.deepEqual(references(await section.innerText()),[id],row);
+        }
+        assert((await notes.innerText()).includes(search));
+        assert(!(await notes.innerText()).includes(bookmark),'Opening a suggestion does not cite it');
+    };
+    await reviewed();
+    await editRow('detail','detail');
     assert.deepEqual(reads.slice(offset),[panel,search]);
 
     // An explicit new read invalidates review, but does not alter the analyst's draft or scope.
@@ -1060,15 +1126,24 @@ async function checkConflictingDates(browser) {
     await page.getByText('Synthetic source · '+bookmark,{exact:true}).waitFor();
     await rail.getByText('3 of 5 opened').waitFor();
     assert.equal(await readBookmark.count(),0);
-    assert.equal(await finding.inputValue(),authored);
-    assert.equal(await next.inputValue(),check);
-    assert.equal(await decision.inputValue(),'Hold');
-    assert.equal(await preview.count(),0);
+    const preserved=async()=>{
+        await unreviewed();
+        assert.equal(await finding.inputValue(),authored);
+        assert.equal(await detail.inputValue(),support);
+        assert.equal(await next.inputValue(),resolution);
+        assert.equal(await decision.inputValue(),'Hold');
+    };
+    await preserved();
     assert.equal(await field('reconfirm').count(),0);
     assert.deepEqual(await offered(),[panel,search,bookmark].sort());
-    await review.click();
-    assert.equal(await preview.textContent(),expected);
-    assert(!(await notes.innerText()).includes(bookmark),'Opening a suggestion does not cite it');
+    await reviewed();
+    await clock(rail).fill('');
+    await preserved();
+    assert(await review.isDisabled());
+    await field('reconfirm').click();
+    await unreviewed();
+    await reviewed();
+    assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
     await page.close();
     console.log('Conflicting UTC dates, cited reader handoffs, cutoff resets and claim-guided reads passed');

@@ -28,7 +28,15 @@ Use **Next check** to name one unresolved fact that could change your decision. 
 
 Opening a new record preserves the wording of the draft and requires a fresh review. Decide whether to cite it, revise the finding or retain the original conclusion. Suggestions and previews do not fetch evidence or insert claims.
 
-**Review handoff** shows exactly what you wrote alongside the cited filenames, observation scopes, timing, detected limits and your question assessments. Reopen a cited file to challenge it. Discovery checks references against records opened in this tab. It cannot determine whether your reasoning follows from them. An assessment change requires a fresh preview. A changed cutoff or revised source requires rechecking the evidence. If a reference now identifies another file, remove it and cite the intended record again.
+Use **Review handoff** to check which records support each part of the handoff. Discovery groups the citations you entered. It leaves their importance and the decision to you.
+
+- **Decision-critical evidence** belongs in **Finding**. Include what justifies the action, what challenges the preliminary explanation and any limits that change the conclusion. Cite at least one opened record here.
+- **Supporting detail** is optional. Include context that helps the next shift only if the finding stands on its own. Cite that context separately.
+- **Next check** can reference records too. Say which observation would resolve a gap. A source ID on its own cannot explain a hold.
+
+Use **Edit** on a row to return to that field. Citation buttons insert a reference in the last field you focused. A source cited in two fields appears in both rows and once in the list of cited records.
+
+The preview shows exactly what you wrote alongside the cited filenames, observation scopes, timing, detected limits and your question assessments. Reopen a cited file to challenge it. Discovery checks references against records opened in this tab. It cannot determine whether your reasoning follows from them. An assessment change requires a fresh preview. A changed cutoff or revised source requires rechecking the evidence. If a reference now identifies another file, remove it and cite the intended record again.
 
 The handoff is a private working draft for this run. Opening another run keeps it in memory. Reloading the page, switching workspaces or losing access clears the draft. Reviewing does not send it to a colleague, store it in the Knowledge Base or authorize sharing private records. Continue to use the protected export workflow for shared reports.
 

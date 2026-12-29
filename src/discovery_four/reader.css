@@ -100,3 +100,13 @@
 .d4-followups [role=status]{color:var(--amber)}
 .d4-followups button{display:grid;gap:4px;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--card);text-align:start;margin-top:6px;font-weight:600;color:var(--green);white-space:normal;overflow-wrap:anywhere}
 .d4-followups button:hover{border-color:var(--green)}
+
+.d4-checkpoint{padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:9px;scroll-margin-block:18px}
+.d4-checkpoint:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.d4-checkpoint p{font-size:14px;line-height:1.45;margin:4px 0 10px}
+.d4-checkpoint-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.d4-checkpoint-row:last-child{padding-bottom:0}
+.d4-checkpoint-row>div,.d4-checkpoint-row>small{grid-column:1/-1}
+.d4-checkpoint-row>div{display:flex;flex-wrap:wrap;gap:4px}
+.d4-checkpoint-row span{background:var(--tint);color:var(--green);font-weight:600;font-size:13px;border-radius:5px;padding:2px 5px;overflow-wrap:anywhere}
+.d4-checkpoint-row .d4-checkpoint-risk{background:var(--cream);color:var(--amber)}
