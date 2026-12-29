@@ -377,6 +377,7 @@ try {
             const findings='v2_intelligence_blueprint_20261024_090000.json';
             const interpretation='v2_ai_summary_20261024_090000.json';
             const endpoint=url+'/reports/'+interpretation;
+            const initial=rail.getByTestId('reader-handoff').getByTestId('initial-finding');
             const title=page.getByTestId('report-viewer-title');
             const progress=(scope,file)=>scope.locator('.d4-question').filter({
                 has:page.locator('[data-file="'+file+'"]')
@@ -384,6 +385,7 @@ try {
             await rail.getByText('1 of 2 opened').waitFor();
             await progress(rail,findings).filter({hasText:'1 of 1 opened'}).waitFor();
             await progress(rail,interpretation).filter({hasText:'0 of 1 opened'}).waitFor();
+            assert.equal(await initial.count(),0);
             await page.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
             await page.getByTestId('reader-gaps').getByText(findings,{exact:true}).first().waitFor();
             await button('All files',rail).click();
@@ -401,6 +403,7 @@ try {
             await click('Retry source');
             await pending;
             await rail.getByText(/Opening…/).waitFor();
+            assert.equal(await initial.count(),0);
             await sourceButton(findings).click();
             await title.filter({hasText:'Full findings'}).waitFor();
             const late=page.waitForResponse(endpoint);
@@ -413,6 +416,7 @@ try {
             await sourceButton(interpretation).click();
             await rail.getByText('2 of 2 opened').waitFor();
             await progress(rail,interpretation).filter({hasText:'1 of 1 opened'}).waitFor();
+            await initial.waitFor();
             assert.equal(await sourceButton(interpretation).getAttribute('aria-current'),'true');
             await page.goBack();
             await title.filter({hasText:'Full findings'}).waitFor();
@@ -426,6 +430,7 @@ try {
             await group.getByRole('alert').getByText(interpretation,{exact:true}).waitFor();
             // An earlier successful open cannot fill in a failure on this comparison.
             await group.getByTestId('question-check').filter({hasText:'1 of 2 opened'}).waitFor();
+            assert.equal(await initial.count(),0);
             assert.equal(await group.getByTestId('question-record').count(),2);
             assert.equal(await group.getByText('private server message').count(),0);
             await group.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
@@ -820,6 +825,10 @@ async function checkConflictingDates(browser) {
         name:file.name.replace(stamp,conflict),session_timestamp:conflict,
         briefing_cutoff:i?'2026-12-21T17:00:00Z':cutoff,
     }));
+    const guided='20261225_100000';
+    const records=['panel_definition','saved_search','archive_policy','bookmark'].map(kind=>({
+        ...rows[0],name:kind+'_'+guided+'.txt',session_timestamp:guided,
+    }));
     const reads=[];
     let catalogReads=0;
     await page.route('**/*',async route=>{
@@ -832,13 +841,13 @@ async function checkConflictingDates(browser) {
             catalogReads++;
             const response=await route.fetch();
             const data=await response.json();
-            data.reports.push(...rows,...disagreement);
+            data.reports.push(...rows,...disagreement,...records);
             return route.fulfill({response,json:data});
         }
         if(target.startsWith(url+'/reports/')) {
             const name=target.slice((url+'/reports/').length);
             reads.push(name);
-            const file=rows.find(f=>f.name===name);
+            const file=rows.find(f=>f.name===name)||records.find(f=>f.name===name);
             if(!file) return route.fulfill({status:404,json:{}});
             return route.fulfill({json:{type:'text',observation:file.observation,
                 content:name===rows[6].name?history:'Synthetic source · '+name}});
@@ -997,6 +1006,65 @@ async function checkConflictingDates(browser) {
     assert.equal(await next.inputValue(),action);
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads,[rows[6].name,rows[0].name,rows[1].name]);
+
+    // Suggested questions are complete before optional corroboration or any verdict.
+    const offset=reads.length;
+    const [panel,search,archive,bookmark]=records.map(file=>file.name);
+    await button(run(guided),'4 files').click();
+    const initial=draft.getByTestId('initial-finding');
+    assert.equal(await initial.count(),0);
+    await run(guided).getByTestId('read-question').click();
+    await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
+    await initial.waitFor();
+    assert.equal(await rail.getByTestId('claim-assessment').inputValue(),'');
+    assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
+    const start=initial.getByTestId('start-finding');
+    const focused=draft.locator('[data-testid="handoff-finding"]:focus');
+    await start.click();
+    await focused.waitFor();
+    await decision.focus();
+    await start.click();
+    await focused.waitFor();
+    assert.equal(await decision.inputValue(),'');
+    assert.equal(await finding.inputValue(),'');
+    assert.equal(await next.inputValue(),'');
+    assert.deepEqual(await offered(),[panel,search].sort());
+
+    const check='Verify which exact bookmark worked for this caller.';
+    await decision.selectOption('Hold');
+    await finding.fill('The panel references a saved search.');
+    await draft.locator('[data-testid="handoff-cite"][data-name="'+panel+'"]').click();
+    const authored=await finding.inputValue();
+    const followups=rail.getByTestId('reader-followups');
+    const readBookmark=followups.locator('[data-testid="followup-read"][data-name="'+bookmark+'"]');
+    assert.equal(await readBookmark.count(),0);
+    await next.fill(check);
+    await readBookmark.waitFor();
+    await rail.getByText(/More sources for other claims/).click();
+    for(const name of [archive,bookmark]) await rail.locator('[data-file="'+name+'"]').waitFor();
+    await button(rail,'All files').click();
+    assert.equal(await rail.getByTestId('discovery-report-row').count(),records.length);
+    await button(rail,'Group by question').click();
+    await review.click();
+    const expected='Hold — '+authored.trim()+'\nNext check — '+check;
+    assert.equal(await preview.textContent(),expected);
+    assert.deepEqual(reads.slice(offset),[panel,search]);
+
+    // An explicit new read invalidates review, but does not alter the analyst's draft or scope.
+    await readBookmark.click();
+    await page.getByText('Synthetic source · '+bookmark,{exact:true}).waitFor();
+    await rail.getByText('3 of 4 opened').waitFor();
+    assert.equal(await readBookmark.count(),0);
+    assert.equal(await finding.inputValue(),authored);
+    assert.equal(await next.inputValue(),check);
+    assert.equal(await decision.inputValue(),'Hold');
+    assert.equal(await preview.count(),0);
+    assert.equal(await field('reconfirm').count(),0);
+    assert.deepEqual(await offered(),[panel,search,bookmark].sort());
+    await review.click();
+    assert.equal(await preview.textContent(),expected);
+    assert(!(await notes.innerText()).includes(bookmark),'Opening a suggestion does not cite it');
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
     await page.close();
-    console.log('Conflicting UTC dates, cited reader handoffs, cutoff resets and explicit source reads passed');
+    console.log('Conflicting UTC dates, cited reader handoffs, cutoff resets and claim-guided reads passed');
 }

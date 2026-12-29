@@ -92,3 +92,11 @@
 .d4-handoff-chips button{display:flex;gap:5px;align-items:center;padding:4px 6px;max-width:100%;font-size:13px;background:var(--tint);border-radius:6px;color:var(--green)}
 .d4-handoff-chips span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:24ch;color:var(--ink)}
 .d4-handoff-alert{border-radius:6px;padding:8px;background:var(--cream);color:var(--amber)}
+.d4-first-finding,.d4-followups{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);padding:12px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.d4-first-finding strong,.d4-followups strong{color:var(--green)}
+.d4-first-finding p,.d4-followups p{margin:0;line-height:1.5;font-size:inherit}
+.d4-first-finding .d4-pair-action{margin:2px 0;justify-self:start}
+.d4-followups{font-size:13px;background:var(--paper);border-radius:8px}
+.d4-followups [role=status]{color:var(--amber)}
+.d4-followups button{display:grid;gap:4px;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--card);text-align:start;margin-top:6px;font-weight:600;color:var(--green);white-space:normal;overflow-wrap:anywhere}
+.d4-followups button:hover{border-color:var(--green)}

@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -224,4 +224,68 @@ test('draft cannot silently substitute a new revision, filename, cutoff or asses
     const disputed=readerHandoff(draft,sources('one',1,'disputed'),'')
     assert.notEqual(original.signature,disputed.signature)
     assert.equal(disputed.records[0].mark,'disputed')
+})
+
+test('initial finding requires inspection of the current core, independent of assessment or optional files',()=>{
+    const files=['panel','saved_search','effective_grants','bookmark'].map(name=>({name,modified:1}))
+    const {questions,more}=readerQuestions(files)
+    const opened=new Map()
+    const status=(finding='')=>readerInquiry(readerProgress(questions,opened,'',{}).items,more,opened,{finding},'')
+    assert.equal(status().initial,false)
+    for(const file of files.slice(0,2)) opened.set(readerRevision(file),{gaps:0})
+    assert.equal(status().initial,false)
+    opened.set(readerRevision(files[2]),{gaps:2})
+    assert.equal(status().initial,true)
+    assert.equal(status().lead,undefined)
+    assert.equal(status('unknown').initial,false)
+    files[0].modified++
+    assert.equal(status().initial,false)
+    assert.equal(readerInquiry([],[],opened,{},'').initial,false)
+})
+
+test('only explicit questions and unresolved assessments guide follow-ups from filenames',()=>{
+    const files=['panel','saved_search','training_search','dependency','bookmark','access_request','bookmark_copy']
+        .map(name=>({name,get content(){throw Error('Never open a source for a suggestion')}}))
+    const {questions,more}=readerQuestions(files)
+    const opened=new Map(files.slice(0,2).map(f=>[readerRevision(f),{gaps:0}]))
+    const check=(next,value='')=>readerInquiry([{q:questions[0],assessment:{value}}],more,opened,
+        {next,finding:'Bookmark access unknown.',decision:'Hold'},'')
+    assert.equal(check('','supported').lead,undefined)
+    assert.equal(check('','disputed').lead.file.name,'dependency')
+    assert.equal(check('','gap').unresolved.length,1)
+    assert.equal(check('unrelated evidence','gap').lead,undefined)
+    assert.equal(check('Which bookmark worked?','gap').lead.file.name,'bookmark')
+    assert.equal(check('Is permission granted?').lead.file.name,'access_request')
+    assert.equal(check('Is the search currently effective?').lead,undefined)
+    assert.equal(check('Was that example in training?').lead.file.name,'training_search')
+    assert.equal(opened.size,2)
+    opened.set(readerRevision(files[4]),{gaps:0})
+    const prior=check('Which bookmark worked?').lead
+    assert.equal(prior.seen,true)
+    assert.equal(prior.file.name,'bookmark')
+})
+
+test('date ranks a matching lead without declaring it proved or inferring a historical snapshot',()=>{
+    const file=(name,start)=>({name,observation:{kind:'observation',source_scope:'Source',start}})
+    const more=[file('late_inventory','2026-12-19T11:00:00Z'),file('inventory','2026-12-19T10:00:00Z')]
+    const draft={next:'Verify inventory at cutoff.'}
+    const inquiry=readerInquiry([],more,new Map(),draft,'2026-12-19T10:00')
+    assert.equal(inquiry.lead.file.name,'inventory')
+    assert.equal(inquiry.lead.seen,false)
+    assert.equal(inquiry.initial,false)
+    assert.equal(more[0].name,'late_inventory')
+})
+
+test('a new optional source requires fresh review without silently adding a citation',()=>{
+    const files=[{name:'H1_panel'},{name:'H2_archive'}]
+    const opened=new Map([[readerRevision(files[0]),{gaps:0}]])
+    const draft={decision:'Hold',finding:'Not established [H1]',next:'Check the archive.'}
+    const review=()=>readerHandoff(draft,readerReferences(files,opened,[]),'')
+    const before=review()
+    opened.set(readerRevision(files[1]),{gaps:1})
+    const after=review()
+    assert.notEqual(before.signature,after.signature)
+    assert.equal(after.text,before.text)
+    assert.equal(after.changed,false)
+    assert.deepEqual(after.records.map(r=>r.ref),['H1'])
 })

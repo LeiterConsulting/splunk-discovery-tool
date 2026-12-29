@@ -153,7 +153,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
         </div>
         <CutoffControl {...{files,deadline,choose}}/>
-        {stamp!=='other'&&<ReaderHandoff {...{files,opened,items,cutoff,stamp,view,update,open}}/>}
+        {stamp!=='other'&&<ReaderHandoff {...{files,opened,items,more,cutoff,stamp,view,update,open,pending}}/>}
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
             <DecisionProgress counts={counts}/>
@@ -191,18 +191,22 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
 function SourceRail({group,opened,display,open,current,pending,review,view,update}) {
     const ref=useRef(null)
     const [expanded,expand]=useState(false)
+    const prompt=group.timestamp!=='other'&&!pending&&!view.handoffs?.[group.timestamp]?.finding?.trim()&&
+        readerQuestions(group.reports).questions.every(q=>q.files.every(f=>opened?.has(readerRevision(f))))
     useEffect(()=>{
         const box=ref.current
-        const active=box?.querySelector('[aria-current=true]')
+        if(box?.contains(document.activeElement)&&document.activeElement.closest('.d4-handoff')) return
+        const active=(prompt&&box?.querySelector('[data-testid=initial-finding]'))||
+            box?.querySelector('[aria-current=true]')
         if(!active||!box.clientHeight) return
         const {top,bottom}=active.getBoundingClientRect()
         const bounds=box.getBoundingClientRect()
         if(top<bounds.top||bottom>bounds.bottom) box.scrollTop+=top-bounds.top-30
-    },[current,expanded])
+    },[current,expanded,prompt])
     return <aside className="d4-source-rail" aria-label="Sources for this run" ref={ref}>
         <button type="button" className="d4-source-toggle" aria-expanded={expanded}
             onClick={()=>expand(!expanded)}>
-            <I n="book" size={16}/>{expanded?'Close sources':'Review sources'} · {group.reports.length}
+            <I n="book" size={16}/>{expanded?'Close sources':prompt?'Draft a finding or review sources':'Review sources'} · {group.reports.length}
             <I n={expanded?'up':'down'} size={15}/>
         </button>
         <div className={expanded?'':'d4-source-compact'}>

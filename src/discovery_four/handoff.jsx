@@ -1,13 +1,41 @@
+function ReaderFollowups({inquiry,cutoff,open,stale}) {
+    const {lead,unresolved,checking}=inquiry
+    return <div className="d4-followups" data-testid="reader-followups">
+        {stale&&<strong role="status">Evidence changed. Check your finding and review again.</strong>}
+        {unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b> {q.hint}</div>)}
+        {lead?<div>
+            <strong>{checking?'Your next check':'Possible check'} · {lead.seen?'already opened':'filename match'}</strong>
+            <p>{lead.hint}</p>
+            {lead.seen?<small><bdi>{lead.file.name}</bdi> · Cite what it establishes or describe what is still unknown.</small>:
+                <button type="button" data-testid="followup-read" data-name={lead.file.name}
+                    onClick={()=>open(lead.file.name)}>
+                    <span>Check <bdi>{lead.file.name}</bdi></span>
+                    <SourceStamp file={lead.file} cutoff={cutoff}/>
+                </button>}
+        </div>:checking||unresolved.length?
+            <small>No clear filename match. Name the evidence you still need. All files remain available.</small>:
+            <small>If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding.</small>}
+    </div>
+}
+
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
-function ReaderHandoff({files,opened,items,cutoff,stamp,view,update,open}) {
+function ReaderHandoff({files,opened,items,more,cutoff,stamp,view,update,open,pending}) {
     const editor=useRef(null)
     const draft=view.handoffs?.[stamp]||{}
     const {expanded=false,decision='',finding='',next=''}=draft
     const sources=readerReferences(files,opened,items)
     const {text,records,errors,signature,changed,pins}=readerHandoff(draft,sources,cutoff)
     const ready=!!text&&draft.reviewed===signature
+    const inquiry=readerInquiry(items,more,opened,draft,cutoff)
+    const stale=!!draft.reviewed&&!ready
+    const prompt=inquiry.initial&&!pending&&!changed
+    const showChecks=!changed&&(stale||inquiry.checking||inquiry.unresolved.length>0||!!finding.trim())
     const save=patch=>update(v=>({...v,handoffs:{...v.handoffs,[stamp]:{...v.handoffs?.[stamp],...patch}}}))
+    const start=()=>{
+        save({expanded:true})
+        requestAnimationFrame(()=>editor.current?.focus())
+    }
     const edit=patch=>{
         const {pins}=readerHandoff({...draft,...patch},sources,cutoff)
         save({...patch,bindings:pins,cutoff:draft.cutoff??cutoff,attempted:false,reviewed:null})
@@ -35,9 +63,16 @@ function ReaderHandoff({files,opened,items,cutoff,stamp,view,update,open}) {
         <button type="button" data-testid="handoff-toggle" aria-expanded={expanded}
             onClick={()=>save({expanded:!expanded})}>
             <span>Shift handoff</span>
-            <small>{changed?'Review changes':ready?'Reviewed':finding||decision||next?'Draft':'Start a draft'}</small>
+            <small>{changed||stale?'Review changes':ready?'Reviewed':finding||decision||next?'Draft':'Start a draft'}</small>
             <I n={expanded?'up':'down'} size={15}/>
         </button>
+        {prompt&&<div className="d4-first-finding" data-testid="initial-finding">
+            <strong role="status">Suggested records opened</strong>
+            <p>Before opening more, draft an initial finding. Cite what supports the action and challenge the explanation. What unresolved fact could change it?</p>
+            <button type="button" data-testid="start-finding" className="d4-pair-action"
+                onClick={start}>Draft initial finding</button>
+            <small>Use Next check to find a source for that fact. You can revise the draft.</small>
+        </div>}
         {expanded&&<div className="d4-handoff-body">
             <small>This run only · Private to this tab. Reloading or switching workspaces clears the draft.</small>
             <label>Decision
@@ -61,9 +96,10 @@ function ReaderHandoff({files,opened,items,cutoff,stamp,view,update,open}) {
             </div>}
             <label>Next check {decision==='Hold'?'· required':'· optional'}
                 <textarea data-testid="handoff-next" rows={2} value={next}
-                    placeholder="Which check would change this decision?"
+                    placeholder="Which fact could change your decision? Name the check or missing evidence."
                     onChange={e=>edit({next:e.target.value})}/>
             </label>
+            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
             {changed&&<div className="d4-handoff-alert" role="alert">
                 Evidence or cutoff changed. Check the references below and revise the finding if needed.
                 <button type="button" data-testid="handoff-reconfirm" disabled={errors.length>0} className="d4-link" onClick={confirmScope}>
@@ -91,5 +127,6 @@ function ReaderHandoff({files,opened,items,cutoff,stamp,view,update,open}) {
                 </div>)}
             </div>}
         </div>}
+        {!expanded&&showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
     </section>
 }

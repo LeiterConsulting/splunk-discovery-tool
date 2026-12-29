@@ -22,6 +22,12 @@ In the evidence reader, distinguish inspection from support. Check the scope, ca
 
 In a dated run, expand **Shift handoff** in the Report Library or the reader's source list. Choose **Use**, **Exclude** or **Hold** for the proposed action. State why and cite each supporting fact. Select a record to insert its reference at the cursor, or type the bracketed IDs shown for opened records. Give the next shift a specific check that could change the decision. A hold requires this check.
 
+Once the records grouped under the suggested questions have opened, **Draft initial finding** brings you to the finding field. You can start earlier or keep reading. The grouping comes from filenames. It cannot establish completeness or settle a claim.
+
+Use **Next check** to name one unresolved fact that could change your decision. For example, if the registry still lists an object, ask whether the original bookmark worked for that caller. Discovery can suggest a matching filename for that check or a question you marked **Evidence gap** or **Disputed**. Your explicit check takes priority. Check the displayed scope and observation time, then decide whether to open the file. A match is only a lead. You can still use **All files** or **More sources**. If no record can resolve the question, identify the missing evidence for the next shift.
+
+Opening a new record preserves the wording of the draft and requires a fresh review. Decide whether to cite it, revise the finding or retain the original conclusion. Suggestions and previews do not fetch evidence or insert claims.
+
 **Review handoff** shows exactly what you wrote alongside the cited filenames, observation scopes, timing, detected limits and your question assessments. Reopen a cited file to challenge it. Discovery checks references against records opened in this tab. It cannot determine whether your reasoning follows from them. An assessment change requires a fresh preview. A changed cutoff or revised source requires rechecking the evidence. If a reference now identifies another file, remove it and cite the intended record again.
 
 The handoff is a private working draft for this run. Opening another run keeps it in memory. Reloading the page, switching workspaces or losing access clears the draft. Reviewing does not send it to a colleague, store it in the Knowledge Base or authorize sharing private records. Continue to use the protected export workflow for shared reports.

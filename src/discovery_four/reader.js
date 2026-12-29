@@ -116,21 +116,64 @@ function readerProvenance(file,cutoff='') {
     const warning=limit===null?'':start>limit?'After cutoff':end>limit?'Spans cutoff':end<limit?'Earlier than cutoff':'At cutoff'
     return {scope,time:(raw.kind==='collection'?'Collection window · ':'Observed · ')+range+' UTC',warning}
 }
-// Suggest what a separate check could answer without opening the source.
-function readerPurpose(file) {
+// A filename can point to a check. It cannot verify a binding, effective
+// date, caller or conclusion. Keep author text and source bodies out of labels.
+const readerChecks=[
+    {name:/\b(training|example|mirror|preview)\b/,ask:/\b(training|example|mirror|preview)\b/,
+        hint:'Example or preview · does it match the actual deployment and revision?'},
+    {name:/\b(dependency|dependencies|projection)\b/,ask:/\b(dependenc(y|ies)|projection|reference[sd]?)\b/,
+        topics:['definition'],hint:'References · does the summary include the disputed filter, or only the source name?'},
+    {name:/\b(bookmark|endpoint|path|view read|url)\b/,ask:/\b(bookmark|endpoint|path|url|link|404|route)\b/,
+        topics:['location'],hint:'Location · did that exact link open for this caller? A failed path alone cannot prove removal.'},
+    {name:/\b(request|access|permission|grant|acl)\b/,ask:/\b(access|denied|403|permissions?|grants?|acl|authorized)\b/,
+        topics:['access'],hint:'Access · did the caller reach the object, or was access denied before lookup?'},
+    {name:/\b(archive policy|retention)\b/,ask:/\b(archive|retention|retained|recover(y|able)?|restore)\b/,
+        topics:['pages'],hint:'Recovery · can the archive supply the missing snapshot?'},
+    {name:/\b(archive|prior|previous|earlier|history|baseline|historical)\b/,ask:/\b(archive|prior|previous|earlier|history|historical|baseline)\b/,
+        topics:['inventory','identity'],hint:'History · does this version cover the missing interval?'},
+    {name:/\b(calendar|task|plan)\b/,ask:/\b(calendar|task|plan|planned|schedule)\b/,
+        topics:['actions'],hint:'Intent · was the planned action actually completed?'},
+    {name:/\b(catalog|migration|replacement)\b/,ask:/\b(catalog|migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
+        topics:['location','identity'],hint:'Catalog · is there a functional match beyond a similar name?'},
+    {name:/\b(inventory|pages?|cursor)\b/,ask:/\b(inventory|pages?|pagination|cursor|visibility|coverage)\b/,
+        topics:['pages','inventory','access','observations'],hint:'Visibility · does this inventory cover the requested caller and time, including any missing pages?'},
+    {name:/\b(shared library|namespace|binding)\b/,ask:/\b(namespace|binding|bound|revision|version|build)\b/,
+        topics:['definition'],hint:'Binding · is this the exact app and version referenced?'},
+    {name:/\b(panel|definition|pipeline|search|spl)\b/,ask:/\b(panel|definitions?|pipeline|search|spl|filters?|predicates?|calculation)\b/,
+        topics:['definition','context'],hint:'Logic · does the effective calculation include the disputed condition?'}
+]
+function readerCheckKind(file) {
     const words=readerWords(file)
-    if(/\b(training|example|mirror|preview)\b/.test(words)) return 'Example or preview · does it match the actual deployment and revision?'
-    if(/\b(dependency|dependencies)\b/.test(words)) return 'References · does the summary include the disputed filter, or only the source name?'
-    if(/\b(bookmark|endpoint|path|view read)\b/.test(words)) return 'Location · did that exact link open for this caller? A failed path alone cannot prove removal.'
-    if(/\b(request|access|permission|grant)\b/.test(words)) return 'Access · did the caller reach the object, or was access denied before lookup?'
-    if(/\b(archive policy|retention)\b/.test(words)) return 'Recovery · can the archive supply the missing snapshot?'
-    if(/\b(archive|prior|previous|earlier|history|baseline)\b/.test(words)) return 'History · does this version cover the missing interval?'
-    if(/\b(calendar|task|plan)\b/.test(words)) return 'Intent · was the planned action actually completed?'
-    if(/\b(catalog)\b/.test(words)) return 'Catalog · is there a functional match beyond a similar name?'
-    if(/\b(inventory)\b/.test(words)) return 'Visibility · does this inventory cover the requested caller and time, including any missing pages?'
-    if(/\b(shared library|namespace)\b/.test(words)) return 'Binding · is this the exact app and version referenced?'
-    if(/\b(panel|definition|pipeline|search)\b/.test(words)) return 'Logic · does the effective calculation include the disputed condition?'
-    return 'Context · which open question could this resolve?'
+    return readerChecks.find(check=>check.name.test(words))
+}
+function readerPurpose(file) {
+    return readerCheckKind(file)?.hint||'Context · which open question could this resolve?'
+}
+
+function readerInquiry(items,more,opened,draft,cutoff) {
+    const initial=items.length>0 && items.every(item=>item.assessment) && !draft.finding?.trim()
+    const unresolved=items.filter(({assessment})=>['gap','disputed'].includes(assessment?.value))
+        .map(({q})=>q)
+    const ask=(draft.next||'').replace(/\[[^\[\]]*\]/g,' ').trim().toLowerCase()
+    const result={initial,unresolved,checking:!!ask}
+    if(!ask&&!unresolved.length) return result
+    // Match only the analyst's stated check, or their explicitly marked
+    // question if there is no check. Never infer a gap from a limit alone.
+    const candidates=[]
+    for(const file of more) {
+        const kind=readerCheckKind(file)
+        if(!kind) continue
+        const claim=unresolved.find(q=>kind.topics?.includes(q.id))
+        if(ask?!kind.ask.test(ask):!claim) continue
+        const time=readerProvenance(file,cutoff).warning
+        const score=Number(!!claim)+Number(!!time&&time!=='After cutoff'&&time!=='Spans cutoff')
+        candidates.push({file,score,hint:kind.hint})
+    }
+    // Stick with the same lead once opened. Do not suggest an endless
+    // succession of optional records for an unchanged question.
+    const lead=candidates.sort((a,b)=>b.score-a.score)[0]
+    if(lead) result.lead={...lead,seen:!!opened?.has(readerRevision(lead.file))}
+    return result
 }
 
 const readerDecisions={
@@ -258,9 +301,11 @@ function readerHandoff(draft,sources,cutoff) {
     if(!cited.size) errors.add('Cite at least one opened record in the finding.')
     if(!parse(next)&&decision==='Hold') errors.add('Name the check that would resolve the hold.')
     const records=[...cited.values()]
-    const signature=JSON.stringify([cutoff,decision,finding,next,records.map(s=>[s.revision,s.gaps,s.mark])])
+    // A new record may qualify the finding even if it is never cited.
+    const signature=JSON.stringify([cutoff,decision,finding,next,
+        [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.mark]).sort(([a],[b])=>a.localeCompare(b))])
     const text=errors.size||changed?'':decision+' — '+finding.trim()+(next.trim()?'\nNext check — '+next.trim():'')
     return {changed,errors:[...errors],records,pins,signature,text}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry}

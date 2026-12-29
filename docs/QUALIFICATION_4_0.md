@@ -19,6 +19,12 @@ Use the same interface and evidence for all six independent analysts. Freeze the
 4. After every seat seals, reconcile requests, file bodies, visible text, citations and sealed bytes. Count each distinct source per analyst and case, including each file in a group. Report repeated requests, bundle actions, validation attempts and optional citations separately. Verify that drafting and sealing cause zero source reads.
 5. Independently grade the decision, evidence for each material fact, treatment of the preliminary explanation and resolving checks. Retain every omission, scope error and unnecessary claim. A validated preview establishes reference integrity only. Report any instrument changes when comparing runs.
 
+### Timing the initial finding
+
+Use a fresh cohort and the same task instructions. Show the actual reader prompt and follow-up buttons wherever they appear in the browser. Keep the analyst free to read, draft, challenge and revise in any order. Use the same command for the same file on both surfaces and record which control the adapter activated. A button activation alone cannot establish the analyst’s motivation.
+
+Compare the first submitted draft of each case to the last successful record read, the first optional read outside suggested questions and the time the last suggested source was delivered. Count optional and uncited sources even if a draft omits them. Distinguish a rendered prompt, a submitted draft and a sealed preview. Verify the final preview against the latest evidence. Keep unsuccessful attempts and later checks separate from the sealed run. Review the decision, factual support and resolving checks independently.
+
 ## Initial P7 analyst exercise
 
 **Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.
