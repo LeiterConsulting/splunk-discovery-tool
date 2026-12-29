@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -172,4 +172,56 @@ test('inspection does not imply support and marks expire with a new cutoff or so
     assert.equal(read(marks).counts.pending,1)
     opened.set(readerRevision(files[1]),{gaps:0})
     assert.equal(read(marks).counts.unrated,1)
+})
+
+test('run IDs are unique, independent of opening order and preserve single source IDs',()=>{
+    const files=['v2_summary','v2_report','F1_export','R01_card','another'].map(name=>({name}))
+    const seen=new Map(files.map(f=>[readerRevision(f),{gaps:1}]))
+    const refs=readerReferences(files,seen,[])
+    assert.equal(refs.size,files.length)
+    assert.equal(refs.get('F1').file.name,'F1_export')
+    assert.equal(refs.get('R01').file.name,'R01_card')
+    seen.delete(readerRevision(files[2]))
+    const reverse=readerReferences([...files].reverse(),seen,[])
+    assert.equal(reverse.size,4)
+    for(const [id,record] of reverse) assert.deepEqual(record,refs.get(id))
+})
+
+test('handoff validates all cited records and requires an actionable hold',()=>{
+    const files=[{name:'A01_card'},{name:'A02_card'},{name:'A03_card'}]
+    const seen=new Map(files.slice(0,2).map(f=>[readerRevision(f),{gaps:0}]))
+    const sources=readerReferences(files,seen,[])
+    const draft={decision:'Hold',finding:'Scope differs [A01, A02].',next:'Verify owner [A01].'}
+    const review=patch=>readerHandoff({...draft,...patch},sources,'')
+    assert.equal(review({}).text,'Hold — Scope differs [A01, A02].\nNext check — Verify owner [A01].')
+    assert.equal(review({}).records.length,2)
+    for(const bad of [{decision:'Other'},{finding:'[A01]'},{finding:'Missing.'},{next:'  '},{next:'[A01]'},
+        {finding:'See [A01] [A03]'},{finding:'See [A01,]'},{finding:'See [A01] ['},{next:'Verify [A03]'}]) {
+        assert.equal(review(bad).text,'')
+        assert.ok(review(bad).errors.length)
+    }
+    assert.ok(review({decision:'Use',next:''}).text)
+    assert.ok(review({decision:'Exclude',next:''}).text)
+})
+
+test('draft cannot silently substitute a new revision, filename, cutoff or assessment',()=>{
+    const sources=(name,modified=1,mark='')=>{
+        const file={name,modified}
+        return readerReferences([file],new Map([[readerRevision(file),{gaps:1}]]),
+            [{q:{files:[file]},assessment:{value:mark}}])
+    }
+    const draft={decision:'Use',finding:'Retained [F1]',cutoff:''}
+    const original=readerHandoff(draft,sources('one'),'')
+    draft.bindings=original.pins
+    for(const [catalog,cutoff] of [[sources('one',2),''],[sources('one'),'2026-12-20T12:00'],[new Map(),'']]) {
+        const result=readerHandoff(draft,catalog,cutoff)
+        assert.equal(result.changed,true)
+        assert.equal(result.text,'')
+    }
+    const replaced=readerHandoff(draft,sources('two'),'')
+    assert.equal(replaced.text,'')
+    assert.match(replaced.errors.join(' '),/previously cited one/)
+    const disputed=readerHandoff(draft,sources('one',1,'disputed'),'')
+    assert.notEqual(original.signature,disputed.signature)
+    assert.equal(disputed.records[0].mark,'disputed')
 })

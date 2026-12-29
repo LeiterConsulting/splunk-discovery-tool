@@ -821,6 +821,7 @@ async function checkConflictingDates(browser) {
         briefing_cutoff:i?'2026-12-21T17:00:00Z':cutoff,
     }));
     const reads=[];
+    let catalogReads=0;
     await page.route('**/*',async route=>{
         const target=route.request().url();
         if(!target.startsWith(url+'/')) {
@@ -828,6 +829,7 @@ async function checkConflictingDates(browser) {
             return route.abort();
         }
         if(target===url+'/reports') {
+            catalogReads++;
             const response=await route.fetch();
             const data=await response.json();
             data.reports.push(...rows,...disagreement);
@@ -859,6 +861,25 @@ async function checkConflictingDates(browser) {
     for(const i of rows.keys()) await checkStamp(listed,i);
     assert.deepEqual(reads,[]);
 
+    // The same draft follows the run through the finder, single-file and grouped readers.
+    const initialCatalogReads=catalogReads;
+    const draft=page.getByTestId('reader-handoff');
+    const field=name=>draft.getByTestId('handoff-'+name);
+    const finding=field('finding'),decision=field('decision'),next=field('next');
+    const preview=field('text'),notes=field('sources'),review=field('review');
+    const cite=i=>draft.locator('[data-testid="handoff-cite"][data-name="'+rows[i].name+'"]').click();
+    const references=text=>text.match(/\[[^\[\]]+\]/g)||[];
+    const offered=()=>field('cite').evaluateAll(buttons=>buttons.map(b=>b.dataset.name).sort());
+    const reject=async()=>{
+        await review.click();
+        await field('errors').filter({hasText:/\S/}).waitFor();
+        assert.equal(await preview.count(),0);
+    };
+    await listed.getByTestId('handoff-toggle').click();
+    assert.equal(await field('toggle').getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await offered(),[]);
+    assert.deepEqual(reads,[]);
+
     await source(listed,6).click();
     const rail=page.getByRole('complementary',{name:'Sources for this run'});
     const current=page.getByTestId('record-check').getByTestId('source-stamp');
@@ -872,6 +893,29 @@ async function checkConflictingDates(browser) {
     await current.filter({hasText:examples[6][2]}).waitFor();
     assert.deepEqual(reads,[rows[6].name]);
 
+    assert.equal(await rail.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await offered(),[rows[6].name]);
+    const claim='Check the effective assignment.';
+    await decision.selectOption('Use');
+    await finding.fill(claim);
+    await reject();
+    await cite(6);
+    const single=(await finding.inputValue()).trim();
+    assert(single.includes(claim));
+    assert.equal(references(single).length,1);
+    await review.click();
+    assert((await preview.innerText()).includes(single));
+    assert((await notes.innerText()).includes(rows[6].name));
+    assert(!(await preview.innerText()).includes(history),'No source body in the handoff');
+    await finding.fill(single+' [Unknown999]');
+    assert.equal(await preview.count(),0);
+    await reject(); // A valid citation does not excuse a second, unknown one.
+    await finding.fill(single);
+    await decision.selectOption('Hold');
+    await reject(); // A hold needs a resolving check even with a valid reference.
+    const action='Verify which saved search was bound at the cutoff.';
+    await next.fill(action);
+
     const question=rail.locator('.d4-question').filter({has:source(page,0)});
     const assessment=question.getByTestId('claim-assessment');
     await question.getByTestId('read-question').click();
@@ -880,19 +924,79 @@ async function checkConflictingDates(browser) {
     for(const i of [0,1]) await checkStamp(together,i);
     await assessment.selectOption('disputed');
     assert.equal(await assessment.inputValue(),'disputed');
+    assert.deepEqual(await offered(),[0,1,6].map(i=>rows[i].name).sort());
+    assert.equal((await finding.inputValue()).trim(),single);
+    assert.equal(await next.inputValue(),action);
+    assert.equal(await decision.inputValue(),'Hold');
+    await finding.fill('Compare the panel');
+    await cite(0);
+    const [panelRef]=references(await finding.inputValue());
+    assert(panelRef);
+    await finding.fill('Compare the panel '+panelRef+' with the saved search ');
+    await cite(1);
+    const both=(await finding.inputValue()).trim();
+    const refs=references(both);
+    assert.equal(refs.length,2);
+    assert.notEqual(refs[1],panelRef);
+    assert.equal(both.replace(/\s+/g,' '),'Compare the panel '+panelRef+' with the saved search '+refs[1]);
+    await review.click();
+    const text=await preview.innerText();
+    for(const detail of [both,action,'Hold']) assert(text.includes(detail),detail);
+    const sources=await notes.innerText();
+    assert.match(sources,/Disputed/);
+    assert.match(sources,/Lab west/);
+    for(const [i,file] of rows.entries()) {
+        assert.equal(sources.includes(file.name),i<2,file.name);
+        assert(!text.includes(file.name),file.name);
+    }
+    await assessment.selectOption('gap');
+    assert.equal(await preview.count(),0);
+    assert.equal(await field('reconfirm').count(),0);
+    await review.click();
+    assert.match(await notes.innerText(),/Evidence gap/);
+    assert.doesNotMatch(await notes.innerText(),/Disputed/);
+
     await clock(rail).fill('');
     assert.equal(await assessment.inputValue(),'');
+    assert.equal(await preview.count(),0);
+    assert.equal((await finding.inputValue()).trim(),both);
+    assert.equal(await next.inputValue(),action);
+    assert(await review.isDisabled());
+    await field('reconfirm').click();
+    await review.click();
+    assert((await preview.innerText()).includes(both));
+    assert.doesNotMatch(await notes.innerText(),/Evidence gap|Disputed|Earlier than cutoff|At cutoff/);
     assert.equal(await rail.getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
     assert.equal(await together.getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
     assert.equal(await rail.getByTestId('discovery-report-row').count(),rows.length);
     await button(rail,'Use briefing cutoff').click();
     for(const i of [0,1]) await checkStamp(together,i);
+    assert.equal(await preview.count(),0);
+    assert(await review.isDisabled());
     await button(together,'All saved runs').click();
     await listed.getByText('3 of 7 opened').waitFor();
+    assert.equal((await listed.getByTestId('handoff-finding').inputValue()).trim(),both);
+    assert.equal(await next.inputValue(),action);
+    assert(await review.isDisabled());
+    await field('reconfirm').click();
+    await review.click();
+    for(const detail of [both,action]) assert((await preview.innerText()).includes(detail),detail);
+    for(const detail of ['Earlier than cutoff','At cutoff']) assert((await notes.innerText()).includes(detail),detail);
     await button(run(conflict),'2 files').click();
     assert.equal(await clock(run(conflict)).inputValue(),'');
     assert.equal(await run(conflict).getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
+    await run(conflict).getByTestId('handoff-toggle').click();
+    assert.equal(await finding.inputValue(),'');
+    assert.deepEqual(await offered(),[]);
+    await decision.selectOption('Exclude');
+    await finding.fill(both);
+    await reject(); // Previously valid references are unavailable in this unopened run.
+    await button(listed,'7 files').click();
+    assert.equal(await decision.inputValue(),'Hold');
+    assert.equal((await finding.inputValue()).trim(),both);
+    assert.equal(await next.inputValue(),action);
+    assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads,[rows[6].name,rows[0].name,rows[1].name]);
     await page.close();
-    console.log('Conflicting UTC dates, cutoff overrides, assessment reset and explicit source reads passed');
+    console.log('Conflicting UTC dates, cited reader handoffs, cutoff resets and explicit source reads passed');
 }

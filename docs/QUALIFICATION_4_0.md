@@ -9,6 +9,16 @@
 3. On that revision, close the [remaining evidence and platform checks](#outstanding-evidence-in-priority-order). Require 36 defensible decisions with 96 supporting citations in at most 134 distinct reads without reviewer correction or a disclosed read target. Count incoming challenges separately. Verify scope and coverage, both lab connections, both providers, native results and handoff recovery.
 4. Attach the parity register and accessibility results. Run hosted Windows and Linux validation at the same commit. Record any intervening fixes and the affected reruns. Reserve archive checks and candidate packaging for P8. **Keep RC1 on hold.**
 
+## Repeatable reader handoff exercise
+
+Use the same interface and evidence for all six independent analysts. Freeze the brief, workspace order, record bodies, metadata, control mapping, instructions and counter definitions before opening any analyst seat. Preserve the instrument and build digests with the run. Keep the key, prior answers, results and budget outside the analyst workflow.
+
+1. Mount separate scoped fixture workspaces against the application backend. Verify the actual served UI assets and the identity of every delivered source. Keep this controlled test distinct from live Splunk and model qualification.
+2. Capture an independent plan before showing the source list. Offer the same visible controls in browser order through a common text adapter. Show file and group actions together, including assessments, cutoff and optional evidence when available. Never auto-open records on behalf of an analyst.
+3. Enter each analyst's decision, finding and next check in the reader. Return the visible preview or its validation feedback. Allow edits and a new review. Seal exactly the displayed handoff on fresh readback. Keep source annotations outside the authored answer. Preserve the first submission and every correction. Do not supply reviewer hints.
+4. After every seat seals, reconcile requests, file bodies, visible text, citations and sealed bytes. Count each distinct source per analyst and case, including each file in a group. Report repeated requests, bundle actions, validation attempts and optional citations separately. Verify that drafting and sealing cause zero source reads.
+5. Independently grade the decision, evidence for each material fact, treatment of the preliminary explanation and resolving checks. Retain every omission, scope error and unnecessary claim. A validated preview establishes reference integrity only. Report any instrument changes when comparing runs.
+
 ## Initial P7 analyst exercise
 
 **Initial finding.** A saved file can match its original contents while a new search over the same window disagrees. The outgoing analyst saw both results on screen. The handoff preview retained the two successful file checks and dropped the live disagreement. A colleague reading that preview would have no reason to challenge the count.

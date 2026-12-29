@@ -77,3 +77,18 @@
 .d4-together p,.d4-together article small{color:var(--muted);overflow-wrap:anywhere}
 .d4-together pre{margin-top:10px;background:var(--paper);padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;font-size:14px;line-height:1.6;max-height:48vh;overflow:auto}
 .d4-app .d4-together .d4-reader-gaps{margin:10px 0;color:var(--amber)}
+.d4-handoff{margin:12px 0;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.d4-handoff>[data-testid=handoff-toggle]{width:100%;display:flex;align-items:center;gap:7px;text-align:start;background:var(--tint);padding:10px;border-radius:9px;color:var(--green);font-size:14px;font-weight:650}
+.d4-handoff>[data-testid=handoff-toggle] small{margin-inline-start:auto;font-weight:500}
+.d4-handoff-body,.d4-handoff-body label{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;font-size:14px;line-height:1.5}
+.d4-handoff-body label{padding:0;gap:4px;font-weight:600}
+.d4-handoff-body :is(select,textarea,pre){white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;width:100%;border:1px solid var(--line);background:var(--paper);border-radius:7px;font-family:inherit;font-size:14px;font-weight:400;color:var(--ink);padding:8px;margin:0;min-width:0}
+.d4-handoff-body pre{margin:6px 0;max-height:45vh;overflow:auto}
+.d4-handoff-body .d4-pair-action{justify-self:start;margin:0}
+.d4-handoff-body .d4-pair-action:disabled{opacity:.55}
+.d4-handoff-source{border-top:1px solid var(--line);padding:7px 0}
+.d4-handoff-body .d4-link{display:block;text-align:start;overflow-wrap:anywhere;white-space:normal}
+.d4-handoff-chips{display:flex;flex-wrap:wrap;gap:5px;max-height:160px;overflow:auto;padding:3px}
+.d4-handoff-chips button{display:flex;gap:5px;align-items:center;padding:4px 6px;max-width:100%;font-size:13px;background:var(--tint);border-radius:6px;color:var(--green)}
+.d4-handoff-chips span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:24ch;color:var(--ink)}
+.d4-handoff-alert{border-radius:6px;padding:8px;background:var(--cream);color:var(--amber)}

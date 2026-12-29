@@ -250,6 +250,18 @@ async function run(origin) {
     assert.notEqual(await exportedHost(pages[1], south), alias);
     console.log('Reassigned to South. Both tabs cleared North and rejected old reads and exports.');
 
+    const handoff = first.getByTestId('reader-handoff');
+    const marker = randomUUID();
+    await handoff.getByTestId('handoff-toggle').click();
+    await handoff.getByTestId('handoff-decision').selectOption('Use');
+    await handoff.getByTestId('handoff-finding').fill(marker);
+    await handoff.getByTestId('handoff-cite').click();
+    await handoff.getByTestId('handoff-review').click();
+    await handoff.getByTestId('handoff-text').filter({hasText:marker}).waitFor();
+    for(const page of pages) {
+        assert(!await page.evaluate(id=>JSON.stringify([localStorage,sessionStorage]).includes(id),marker));
+    }
+    assert.equal(await pages[1].getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
     await change({role:'viewer'});
     const info = await request(analyst, 'GET', '/connection-info');
     assert.equal(info.mcp.configured, false);
@@ -262,6 +274,11 @@ async function run(origin) {
     // pass simply because the viewer already had an empty workspace.
     await change({role:'analyst'});
     await show(south);
+    assert.equal(await handoff.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
+    await handoff.getByTestId('handoff-toggle').click();
+    assert.equal(await handoff.getByTestId('handoff-finding').inputValue(),'');
+    assert.equal(await handoff.getByTestId('handoff-decision').inputValue(),'');
+    console.log('Private handoff isolated to one tab, absent from web storage and cleared after reassignment.');
     await change({is_enabled:false});
     assert.equal((await request(analyst, 'GET', '/api/auth/status')).authenticated, false);
     await request(analyst, 'GET', '/api/incognito/export/report/'+south.filename, undefined, 401);

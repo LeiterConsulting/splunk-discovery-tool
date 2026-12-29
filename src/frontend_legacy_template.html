@@ -17897,12 +17897,24 @@
             const [readerFile,setReaderFile] = useState('');
             const [readerFailure,setReaderFailure] = useState('');
             const [openedSources,setOpenedSources] = useState(new Map());
-            const forgetSource = revision => setOpenedSources(previous=>{
-                if(!previous.has(revision)) return previous;
-                const next=new Map(previous);
-                next.delete(revision);
-                return next;
-            });
+            const forgetSource = revision => {
+                setOpenedSources(previous=>{
+                    if(!previous.has(revision)) return previous;
+                    const next=new Map(previous);
+                    next.delete(revision);
+                    return next;
+                });
+                updateLibraryView(view=>{
+                    if(!view.handoffs) return view;
+                    const handoffs={...view.handoffs};
+                    for(const [stamp,draft] of Object.entries(handoffs)) {
+                        if(Object.values(draft.bindings||{}).some(pin=>pin.revision===revision)) {
+                            handoffs[stamp]={...draft,invalidated:true,reviewed:null};
+                        }
+                    }
+                    return {...view,handoffs};
+                });
+            };
             const readerLimits = React.useMemo(()=>fourActive && reportContent ?
                 DiscoveryFour.readerGaps(reportContent) : [],[fourActive,reportContent]);
             const readerCatalog = useRef(reports);

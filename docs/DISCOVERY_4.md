@@ -18,6 +18,14 @@ An optional UTC cutoff on a new discovery sets the time the briefing is about. I
 
 In the evidence reader, distinguish inspection from support. Check the scope, caller, time and limits before marking a question **Supported**, **Evidence gap** or **Disputed**. These are your working assessments in the current view. Changing the cutoff or run clears them. The saved decision journal remains separate. Use the optional source hints to investigate a specific contradiction or an alternative that might fill a gap. The hints come from filenames and never open the records. Cite the underlying facts and leave the next shift a resolving check for each material uncertainty.
 
+### Prepare a shift handoff
+
+In a dated run, expand **Shift handoff** in the Report Library or the reader's source list. Choose **Use**, **Exclude** or **Hold** for the proposed action. State why and cite each supporting fact. Select a record to insert its reference at the cursor, or type the bracketed IDs shown for opened records. Give the next shift a specific check that could change the decision. A hold requires this check.
+
+**Review handoff** shows exactly what you wrote alongside the cited filenames, observation scopes, timing, detected limits and your question assessments. Reopen a cited file to challenge it. Discovery checks references against records opened in this tab. It cannot determine whether your reasoning follows from them. An assessment change requires a fresh preview. A changed cutoff or revised source requires rechecking the evidence. If a reference now identifies another file, remove it and cite the intended record again.
+
+The handoff is a private working draft for this run. Opening another run keeps it in memory. Reloading the page, switching workspaces or losing access clears the draft. Reviewing does not send it to a colleague, store it in the Knowledge Base or authorize sharing private records. Continue to use the protected export workflow for shared reports.
+
 ## Startup and recovery
 
 Use the installer in the intended runtime folder. The standard launcher and both Python entry points open the 4.0 briefing at `/?ui=4`. New installations use `127.0.0.1` and prefer port 8003. A busy port is left alone. Check the printed URL for the actual port. A still-starting process can have a PID before it has a listener. Check the log and run installer status again before trying another start.

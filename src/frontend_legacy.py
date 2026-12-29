@@ -14,7 +14,7 @@ FOUR = Path(__file__).with_name("discovery_four")
 
 def _four_components() -> str:
     # The static build and the inline fallback must ship the same opt-in UI.
-    sources = ("icons.jsx", "surfaces.jsx", "interactions.jsx", "authoring.jsx", "summary.jsx", "briefing.jsx", "live.jsx", "review.jsx", "references.jsx", "chat.jsx", "reader.jsx", "workspace.jsx")
+    sources = ("icons.jsx", "surfaces.jsx", "interactions.jsx", "authoring.jsx", "summary.jsx", "briefing.jsx", "live.jsx", "review.jsx", "references.jsx", "chat.jsx", "handoff.jsx", "reader.jsx", "workspace.jsx")
     # Exclude the Node export so esbuild does not wrap the whole legacy application in CommonJS.
     logic = "\n".join((FOUR / filename).read_text(encoding="utf-8").partition("if (typeof module")[0]
                       for filename in ("evidence.js", "reader.js", "reader_gaps.js"))

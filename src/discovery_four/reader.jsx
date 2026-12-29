@@ -110,9 +110,15 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const deadline=readerCutoff(files,choices)
     const cutoff=deadline.value
     const {items,counts}=readerProgress(questions,opened,cutoff,marks)
-    const choose=patch=>update(v=>({...v,sourceList:{
-        ...(v.sourceList?.stamp===stamp?v.sourceList:{stamp}),...patch
-    }}))
+    const choose=patch=>update(v=>{
+        const selected=v.sourceList?.stamp===stamp?v.sourceList:{stamp}
+        const draft=v.handoffs?.[stamp]
+        const refresh=draft&&('cutoff' in patch||patch.marks)
+        const reset=refresh&&draft.cutoff!=null&&'cutoff' in patch
+        const handoffs=refresh?{...v.handoffs,[stamp]:{...draft,reviewed:null,
+            invalidated:reset||draft.invalidated}}:v.handoffs
+        return {...v,handoffs,sourceList:{...selected,...patch}}
+    })
     const matchingExtra=!!filter && more.some(r=>r.name.toLowerCase().includes(filter))
     const extraSelected=more.some(r=>r.name===(pending||current))
     useEffect(()=>{
@@ -147,6 +153,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
         </div>
         <CutoffControl {...{files,deadline,choose}}/>
+        {stamp!=='other'&&<ReaderHandoff {...{files,opened,items,cutoff,stamp,view,update,open}}/>}
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
             <DecisionProgress counts={counts}/>

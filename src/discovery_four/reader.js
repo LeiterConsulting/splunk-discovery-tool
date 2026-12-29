@@ -187,4 +187,80 @@ function readerPairBaseline(pair,reports,opened) {
     if(file && opened?.has(readerRevision(file))) return null
     return {stamp,file}
 }
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress}
+// A reference is local to a run. Keep short, unambiguous record IDs when
+// supplied. Assign the rest in catalog name order, never in opening order.
+function readerReferences(files,opened,items) {
+    const labels=new Map(),counts=new Map()
+    for(const f of files) {
+        const ref=f.name.match(/^([a-z]{1,10}\d{1,8})[_. -]/i)?.[1].toUpperCase()
+        labels.set(f.name,ref)
+        if(ref) counts.set(ref,1+(counts.get(ref)||0))
+    }
+    const marks=new Map()
+    for(const {q,assessment} of items) {
+        if(assessment?.value) for(const f of q.files) marks.set(f.name,assessment.value)
+    }
+    let n=0
+    const sources=new Map()
+    for(const name of [...labels.keys()].sort()) {
+        let ref=labels.get(name)
+        if(!ref||counts.get(ref)>1) {
+            do {ref='F'+(++n)} while(counts.has(ref))
+        }
+        labels.set(name,ref)
+    }
+    for(const file of files) {
+        const revision=readerRevision(file)
+        const status=opened?.get(revision)
+        if(!status) continue
+        const ref=labels.get(file.name)
+        sources.set(ref,{ref,file,revision,gaps:status.gaps,mark:marks.get(file.name)||''})
+    }
+    return sources
+}
+
+function readerHandoff(draft,sources,cutoff) {
+    const {decision='',finding='',next='',bindings={}}=draft
+    const errors=new Set(),cited=new Map(),pins={}
+    const moved=draft.cutoff!=null&&draft.cutoff!==cutoff
+    let changed=!!draft.invalidated||moved
+    if(!['Use','Exclude','Hold'].includes(decision)) errors.add('Choose an action.')
+    const parse=text=>{
+        const plain=text.replace(/\[([^\[\]]*)\]/g,(_,list)=>{
+            for(const token of list.split(',')) {
+                const id=token.trim().toUpperCase()
+                if(!/^[A-Z]{1,10}\d{1,8}$/.test(id)) {
+                    errors.add('Use record IDs in brackets, separated by commas.')
+                    continue
+                }
+                const source=sources.get(id),old=bindings[id]
+                if(old) pins[id]=old
+                if(!source) {
+                    if(old) changed=true
+                    errors.add('['+id+'] is unavailable. Open the record in this run or correct the citation.')
+                    continue
+                }
+                if(old&&old.name!==source.file.name) {
+                    errors.add('['+id+'] previously cited '+old.name+'. Remove it before inserting the current reference.')
+                    continue
+                }
+                const pin={name:source.file.name,revision:source.revision}
+                if(old&&old.revision!==pin.revision) changed=true
+                pins[id]=old||pin
+                cited.set(id,source)
+            }
+            return ''
+        })
+        if(/[\[\]]/.test(plain)) errors.add('Check the brackets around each citation.')
+        return /[\p{L}\p{N}]/u.test(plain)
+    }
+    if(!parse(finding)) errors.add('Explain what the evidence establishes in your own words.')
+    if(!cited.size) errors.add('Cite at least one opened record in the finding.')
+    if(!parse(next)&&decision==='Hold') errors.add('Name the check that would resolve the hold.')
+    const records=[...cited.values()]
+    const signature=JSON.stringify([cutoff,decision,finding,next,records.map(s=>[s.revision,s.gaps,s.mark])])
+    const text=errors.size||changed?'':decision+' — '+finding.trim()+(next.trim()?'\nNext check — '+next.trim():'')
+    return {changed,errors:[...errors],records,pins,signature,text}
+}
+
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff}
