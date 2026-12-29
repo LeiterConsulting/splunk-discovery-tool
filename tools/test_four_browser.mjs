@@ -826,7 +826,7 @@ async function checkConflictingDates(browser) {
         briefing_cutoff:i?'2026-12-21T17:00:00Z':cutoff,
     }));
     const guided='20261225_100000';
-    const records=['panel_definition','saved_search','archive_policy','bookmark'].map(kind=>({
+    const records=['panel_definition','saved_search','archive_policy','bookmark','UI_search'].map(kind=>({
         ...rows[0],name:kind+'_'+guided+'.txt',session_timestamp:guided,
     }));
     const reads=[];
@@ -1010,7 +1010,7 @@ async function checkConflictingDates(browser) {
     // Suggested questions are complete before optional corroboration or any verdict.
     const offset=reads.length;
     const [panel,search,archive,bookmark]=records.map(file=>file.name);
-    await button(run(guided),'4 files').click();
+    await button(run(guided),'5 files').click();
     const initial=draft.getByTestId('initial-finding');
     assert.equal(await initial.count(),0);
     await run(guided).getByTestId('read-question').click();
@@ -1038,6 +1038,11 @@ async function checkConflictingDates(browser) {
     const followups=rail.getByTestId('reader-followups');
     const readBookmark=followups.locator('[data-testid="followup-read"][data-name="'+bookmark+'"]');
     assert.equal(await readBookmark.count(),0);
+    await next.fill('Verify the exact bound search and panel filters.');
+    assert.equal(await followups.getByTestId('followup-read').count(),0);
+    await next.fill('Which object has the same title?');
+    const lookup=followups.getByTestId('followup-read');
+    assert.equal(await lookup.getAttribute('data-name'),records[4].name);
     await next.fill(check);
     await readBookmark.waitFor();
     await rail.getByText(/More sources for other claims/).click();
@@ -1053,7 +1058,7 @@ async function checkConflictingDates(browser) {
     // An explicit new read invalidates review, but does not alter the analyst's draft or scope.
     await readBookmark.click();
     await page.getByText('Synthetic source · '+bookmark,{exact:true}).waitFor();
-    await rail.getByText('3 of 4 opened').waitFor();
+    await rail.getByText('3 of 5 opened').waitFor();
     assert.equal(await readBookmark.count(),0);
     assert.equal(await finding.inputValue(),authored);
     assert.equal(await next.inputValue(),check);

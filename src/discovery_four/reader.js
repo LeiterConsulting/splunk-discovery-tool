@@ -121,6 +121,11 @@ function readerProvenance(file,cutoff='') {
 const readerChecks=[
     {name:/\b(training|example|mirror|preview)\b/,ask:/\b(training|example|mirror|preview)\b/,
         hint:'Example or preview · does it match the actual deployment and revision?'},
+    // A UI lookup establishes which names appeared, not how a saved
+    // search computed its results. Keep it out of definition suggestions.
+    {name:/\b((ui|interface|title|name|object|dashboard) search|search by (name|title)|(name|title) lookup)\b/,
+        ask:/\b((ui|interface|title|name|object|dashboard) search|search by (name|title)|same (name|title)|similar (name|title)|title match)\b/,
+        hint:'Name lookup · which object appeared? A matching title cannot verify the calculation or binding.'},
     {name:/\b(dependency|dependencies|projection)\b/,ask:/\b(dependenc(y|ies)|projection|reference[sd]?)\b/,
         topics:['definition'],hint:'References · does the summary include the disputed filter, or only the source name?'},
     {name:/\b(bookmark|endpoint|path|view read|url)\b/,ask:/\b(bookmark|endpoint|path|url|link|404|route)\b/,

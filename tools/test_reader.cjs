@@ -289,3 +289,17 @@ test('a new optional source requires fresh review without silently adding a cita
     assert.equal(after.changed,false)
     assert.deepEqual(after.records.map(r=>r.ref),['H1'])
 })
+
+test('name lookups cannot answer a question about effective search logic',()=>{
+    const items=[{q:{id:'definition'},assessment:{value:'gap'}}]
+    const find=(files,next)=>readerInquiry(items,files,new Map(),{next},'').lead
+    const lookups=['UI_search.txt','object-search.csv','title_lookup.json','search_by_name.txt'].map(name=>({name}))
+    for(const lookup of lookups) {
+        assert.match(readerPurpose(lookup),/Name lookup/)
+        assert.equal(find([lookup],'Read the bound search and verify its filters'),undefined)
+        assert.equal(find([lookup],''),undefined)
+        assert.equal(find([lookup],'Does the same title appear?').file,lookup)
+    }
+    const logic={name:'Search_pipeline.csv'}
+    assert.equal(find([...lookups,logic],'Which filters did the linked search apply?').file,logic)
+})
