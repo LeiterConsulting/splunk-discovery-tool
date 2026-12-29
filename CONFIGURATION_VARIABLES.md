@@ -154,7 +154,7 @@ class ServerConfig:
 _resolve_startup_port(preferred_port, max_scan_ports=20)
 ```
 
-If the configured port is in use, the app tries the next 20 ports (for example 8004 through 8023) and prints the port it chose. On Windows it first tries to reclaim the preferred port from an earlier instance of this app.
+If the configured port is in use, the app tries the next 20 ports (for example 8004 through 8023) and prints the port it chose. Existing listeners are left alone on all platforms. The optional `DISCOVERY_BIND_HOST` process setting takes a numeric IP or `localhost`. Follow [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) before enabling network access.
 
 ---
 

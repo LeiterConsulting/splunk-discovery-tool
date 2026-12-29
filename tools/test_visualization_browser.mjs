@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -17,7 +18,8 @@ import {
 } from './browser_fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '..');
+const srcDir = path.resolve(__dirname, '..', 'src');
+const runtime = await mkdtemp(path.join(os.tmpdir(), 'discovery-viz-'));
 
 function assert(condition, message) {
     if (!condition) {
@@ -59,9 +61,9 @@ function startServer(port) {
     const logs = { stdout: [], stderr: [] };
     const child = spawn(
         resolvePythonCommand(),
-        ['-m', 'uvicorn', 'web_app:app', '--app-dir', 'src', '--host', '127.0.0.1', '--port', String(port), '--log-level', 'warning'],
+        ['-m', 'uvicorn', 'web_app:app', '--app-dir', srcDir, '--host', '127.0.0.1', '--port', String(port), '--log-level', 'warning'],
         {
-            cwd: repoRoot,
+            cwd: runtime,
             env: {
                 ...process.env,
                 PYTHONUTF8: process.env.PYTHONUTF8 || '1',
@@ -175,7 +177,7 @@ async function prepareOperatorExportCapability(baseUrl, seededRuntimeState) {
     await postJson(`${baseUrl}/api/capabilities/export_tools/install`);
     await postJson(`${baseUrl}/api/capabilities/export_tools/config`, {
         config: {
-            source_dir: path.join(repoRoot, 'output'),
+            source_dir: path.join(runtime, 'output'),
             export_dir: seededRuntimeState.exportDir,
         },
     });
@@ -254,26 +256,11 @@ async function dismissWelcomeSplashIfPresent(page, options = {}) {
     return true;
 }
 
-async function pathExists(targetPath) {
-    try {
-        await access(targetPath);
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-async function readJsonFile(filePath) {
-    return JSON.parse(await readFile(filePath, 'utf8'));
-}
-
 async function createOperatorFixtureSession() {
-    const outputDir = path.join(repoRoot, 'output');
+    const outputDir = path.join(runtime, 'output');
     const exportDir = path.join(outputDir, 'exports');
-    const trackedFiles = new Map();
     const timestamp = OPERATOR_FIXTURE_TIMESTAMP;
     const createdAt = OPERATOR_FIXTURE_CREATED_AT;
-    const exportDirExisted = await pathExists(exportDir);
 
     await mkdir(outputDir, { recursive: true });
     await mkdir(exportDir, { recursive: true });
@@ -284,13 +271,6 @@ async function createOperatorFixtureSession() {
     const handoffName = `v2_developer_handoff_${timestamp}.md`;
     const summaryName = `v2_ai_summary_${timestamp}.json`;
     const reportPaths = [blueprintName, insightsName, runbookName, handoffName, summaryName];
-
-    const writeTrackedFile = async (filePath, content) => {
-        if (!trackedFiles.has(filePath)) {
-            trackedFiles.set(filePath, await pathExists(filePath) ? await readFile(filePath, 'utf8') : null);
-        }
-        await writeFile(filePath, content, 'utf8');
-    };
 
     const blueprintPayload = buildOperatorFixtureBlueprint(timestamp, createdAt);
     const summaryPayload = buildOperatorFixtureSummary(timestamp);
@@ -343,18 +323,6 @@ async function createOperatorFixtureSession() {
     ].join('\n');
 
     const manifestPath = path.join(outputDir, 'discovery_sessions.json');
-    let manifestSessions = [];
-    if (await pathExists(manifestPath)) {
-        try {
-            const existingManifest = await readJsonFile(manifestPath);
-            if (Array.isArray(existingManifest)) {
-                manifestSessions = existingManifest;
-            }
-        } catch {
-            manifestSessions = [];
-        }
-    }
-
     const fixtureSession = {
         timestamp,
         created_at: createdAt,
@@ -378,118 +346,30 @@ async function createOperatorFixtureSession() {
             suggested_use_case_count: 1,
         },
     };
-    const nextManifest = [
-        fixtureSession,
-        ...manifestSessions.filter((session) => session && session.timestamp !== timestamp),
-    ].sort((left, right) => String(right?.timestamp || '').localeCompare(String(left?.timestamp || '')));
+    const nextManifest = [fixtureSession];
 
-    await writeTrackedFile(path.join(outputDir, blueprintName), JSON.stringify(blueprintPayload, null, 2));
-    await writeTrackedFile(path.join(outputDir, insightsName), insightsMarkdown);
-    await writeTrackedFile(path.join(outputDir, runbookName), runbookMarkdown);
-    await writeTrackedFile(path.join(outputDir, handoffName), handoffMarkdown);
-    await writeTrackedFile(path.join(outputDir, summaryName), JSON.stringify(summaryPayload, null, 2));
-    await writeTrackedFile(manifestPath, JSON.stringify(nextManifest, null, 2));
+    await writeFile(path.join(outputDir, blueprintName), JSON.stringify(blueprintPayload, null, 2));
+    await writeFile(path.join(outputDir, insightsName), insightsMarkdown);
+    await writeFile(path.join(outputDir, runbookName), runbookMarkdown);
+    await writeFile(path.join(outputDir, handoffName), handoffMarkdown);
+    await writeFile(path.join(outputDir, summaryName), JSON.stringify(summaryPayload, null, 2));
+    await writeFile(manifestPath, JSON.stringify(nextManifest, null, 2));
 
     return {
         timestamp,
         createdAt,
         reportPaths,
         exportDir,
-        async restore() {
-            for (const [filePath, originalContent] of Array.from(trackedFiles.entries()).reverse()) {
-                if (originalContent === null) {
-                    await rm(filePath, { force: true });
-                } else {
-                    await writeFile(filePath, originalContent, 'utf8');
-                }
-            }
-            if (!exportDirExisted && (await readdir(exportDir).catch(() => ['?'])).length === 0) {
-                await rmdir(exportDir).catch(() => {});
-            }
-        },
-    };
-}
-
-async function findLatestSummarySession() {
-    const outputDir = path.join(repoRoot, 'output');
-    const manifestPath = path.join(outputDir, 'discovery_sessions.json');
-    let sessions = [];
-
-    if (!(await pathExists(outputDir))) {
-        return null;
-    }
-
-    if (await pathExists(manifestPath)) {
-        const payload = await readJsonFile(manifestPath);
-        if (Array.isArray(payload)) {
-            sessions = payload
-                .filter((session) => session && typeof session.timestamp === 'string')
-                .sort((left, right) => String(right.timestamp).localeCompare(String(left.timestamp)));
-        }
-    }
-
-    for (const session of sessions) {
-        const summaryPath = path.join(outputDir, `v2_ai_summary_${session.timestamp}.json`);
-        if (await pathExists(summaryPath)) {
-            return {
-                timestamp: session.timestamp,
-                createdAt: session.created_at || null,
-                reportPaths: Array.isArray(session.report_paths) ? session.report_paths : [],
-            };
-        }
-    }
-
-    const outputEntries = await readdir(outputDir, { withFileTypes: true });
-    const summaryTimestamps = outputEntries
-        .filter((entry) => entry.isFile())
-        .map((entry) => {
-            const match = /^v2_ai_summary_(\d{8}_\d{6})\.json$/i.exec(entry.name);
-            return match ? match[1] : null;
-        })
-        .filter(Boolean)
-        .sort((left, right) => String(right).localeCompare(String(left)));
-
-    if (summaryTimestamps.length === 0) {
-        return null;
-    }
-
-    const timestamp = summaryTimestamps[0];
-    const reportPaths = outputEntries
-        .filter((entry) => entry.isFile() && entry.name.includes(timestamp) && entry.name.startsWith('v2_'))
-        .map((entry) => entry.name)
-        .sort();
-
-    return {
-        timestamp,
-        createdAt: null,
-        reportPaths,
     };
 }
 
 async function seedOperatorRuntimeState() {
-    const runtimeStatePath = path.join(repoRoot, 'output', 'runtime_state.json');
-    const exportDir = path.join(repoRoot, 'output', 'exports');
-    const configPaths = [
-        path.join(repoRoot, 'config.encrypted'),
-        path.join(repoRoot, '.config.key'),
-    ];
-    const originalConfigFiles = new Map();
-    for (const configPath of configPaths) {
-        originalConfigFiles.set(configPath, await pathExists(configPath) ? await readFile(configPath) : null);
-    }
-    const originalRuntimeState = await pathExists(runtimeStatePath)
-        ? await readFile(runtimeStatePath, 'utf8')
-        : null;
-    let fixtureSession = null;
-    let latestSession = await findLatestSummarySession();
-    if (!latestSession) {
-        fixtureSession = await createOperatorFixtureSession();
-        latestSession = {
-            timestamp: fixtureSession.timestamp,
-            createdAt: fixtureSession.createdAt,
-            reportPaths: fixtureSession.reportPaths,
-        };
-    }
+    // Initialize a genuinely empty installation before adding any saved reports.
+    execFileSync(resolvePythonCommand(), ['-c',
+        'import sys; sys.path.insert(0, sys.argv[1]); from config_manager import ConfigManager; ConfigManager()',
+        srcDir], { cwd: runtime });
+    const runtimeStatePath = path.join(runtime, 'output', 'runtime_state.json');
+    const latestSession = await createOperatorFixtureSession();
     const completedAt = new Date().toISOString();
     const phasePlan = buildCompletedDiscoveryPhasePlan(completedAt);
     const reportCount = latestSession.reportPaths.length;
@@ -543,28 +423,7 @@ async function seedOperatorRuntimeState() {
 
     await writeFile(runtimeStatePath, JSON.stringify(runtimeStatePayload, null, 2), 'utf8');
 
-    return {
-        exportDir: fixtureSession?.exportDir || exportDir,
-        fixtureCreated: !!fixtureSession,
-        latestSession,
-        async restore() {
-            if (originalRuntimeState === null) {
-                await rm(runtimeStatePath, { force: true });
-            } else {
-                await writeFile(runtimeStatePath, originalRuntimeState, 'utf8');
-            }
-            if (fixtureSession) {
-                await fixtureSession.restore();
-            }
-            for (const [configPath, originalContent] of originalConfigFiles) {
-                if (originalContent === null) {
-                    await rm(configPath, { force: true });
-                } else {
-                    await writeFile(configPath, originalContent);
-                }
-            }
-        },
-    };
+    return { exportDir: latestSession.exportDir, latestSession };
 }
 
 async function assertChatPromptContains(page, expectedText) {
@@ -1463,14 +1322,10 @@ async function runActiveSummaryWorkerRegression(baseUrl, seededRuntimeState) {
 
 async function main() {
     let serverHandle = null;
-    let seededRuntimeState = null;
 
     try {
-        seededRuntimeState = await seedOperatorRuntimeState();
-        console.log(
-            `[browser-regression] summary session ${seededRuntimeState.latestSession.timestamp} `
-            + `(${seededRuntimeState.fixtureCreated ? 'seeded fixture' : 'existing output'})`,
-        );
+        const seededRuntimeState = await seedOperatorRuntimeState();
+        console.log(`[browser-regression] synthetic summary ${seededRuntimeState.latestSession.timestamp}`);
         const port = await findFreePort();
         const baseUrl = `http://127.0.0.1:${port}`;
         serverHandle = startServer(port);
@@ -1503,9 +1358,7 @@ async function main() {
         process.exitCode = 1;
     } finally {
         await stopServer(serverHandle);
-        if (seededRuntimeState) {
-            await seededRuntimeState.restore();
-        }
+        await rm(runtime, { recursive: true, force: true });
     }
 }
 
