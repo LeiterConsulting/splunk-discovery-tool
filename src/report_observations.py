@@ -47,6 +47,17 @@ def _utc(value: str) -> datetime:
         raise ValueError("Timestamp outside UTC range") from exc
 
 
+def briefing_cutoff(value) -> str | None:
+    """Normalize an explicit decision deadline to UTC, at the reader's minute precision."""
+    try:
+        instant = _utc(value)
+    except ValueError:
+        return None
+    if instant.second or instant.microsecond or value.endswith("-00:00"):
+        return None  # Never silently round a deadline or assume an unknown offset.
+    return instant.isoformat().replace("+00:00", "Z")
+
+
 def _metadata(scope_key, source_scope, start, end, kind, time_utc) -> dict:
     if not isinstance(scope_key, str) or not scope_key.strip():
         raise ValueError("Missing workspace")

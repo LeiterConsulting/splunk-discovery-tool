@@ -3808,12 +3808,46 @@
         (_a = file.modified_at) != null ? _a : file.modified,
         (_b = file.size_bytes) != null ? _b : file.size,
         file.workspace_label,
+        file.briefing_cutoff,
         o == null ? void 0 : o.kind,
         o == null ? void 0 : o.source_scope,
         o == null ? void 0 : o.start,
         o == null ? void 0 : o.end,
         o == null ? void 0 : o.time_utc
       ]);
+    }
+    function readerInstant(s) {
+      var _a;
+      if (typeof s !== "string" || s.startsWith("0000-") || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(s)) return null;
+      const t = Date.parse(s);
+      if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 19) !== s.slice(0, 19)) return null;
+      const digits = ((_a = s.match(/\.(\d+)/)) == null ? void 0 : _a[1]) || "";
+      return s.slice(0, 19) + "." + digits.padEnd(6, "0");
+    }
+    function readerCutoff(files, choices) {
+      var _a;
+      const raw = (_a = files[0]) == null ? void 0 : _a.briefing_cutoff;
+      const supplied = files.some((f) => f.briefing_cutoff != null);
+      const valid = readerInstant(raw) !== null && raw.endsWith(":00Z") && files.every((f) => f.briefing_cutoff === raw);
+      const brief = valid ? raw.slice(0, 16) : "";
+      const manual = (choices == null ? void 0 : choices.cutoff) != null && choices.basedOn === brief;
+      return { brief, conflict: supplied && !valid, value: manual ? choices.cutoff : brief };
+    }
+    function readerAssessment(question, opened, cutoff, marks) {
+      const revisions = question.files.map(readerRevision);
+      if (!revisions.length || !revisions.every((key2) => opened == null ? void 0 : opened.has(key2))) return null;
+      const key = JSON.stringify([cutoff, ...revisions]);
+      const mark = marks == null ? void 0 : marks[question.id];
+      return { key, value: (mark == null ? void 0 : mark.key) === key ? mark.value : "" };
+    }
+    function readerProgress(questions, opened, cutoff, marks) {
+      const counts = { pending: 0, unrated: 0, supported: 0, gap: 0, disputed: 0 };
+      const items = questions.map((q) => {
+        const assessment = readerAssessment(q, opened, cutoff, marks);
+        counts[!assessment ? "pending" : assessment.value || "unrated"]++;
+        return { q, assessment };
+      });
+      return { items, counts };
     }
     function readerProvenance(file, cutoff = "") {
       const raw = file.observation;
@@ -3831,15 +3865,10 @@
           return { scope, time: raw.time_utc + " UTC · date unavailable", warning: "" };
         return unknown;
       }
-      function utc(s) {
-        if (typeof s !== "string" || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|\+00:00)$/.test(s)) return null;
-        const t = Date.parse(s);
-        return Number.isFinite(t) && new Date(t).toISOString().slice(0, 19) === s.slice(0, 19) ? t : null;
-      }
-      const start = utc(raw.start), end = raw.end == null && raw.kind === "observation" ? start : utc(raw.end);
+      const start = readerInstant(raw.start), end = raw.end == null && raw.kind === "observation" ? start : readerInstant(raw.end);
       if (start === null || end === null || end < start || raw.time_utc) return unknown;
-      const limit = utc(cutoff + ":00Z");
-      const stamp = (t) => new Date(t).toISOString().slice(0, 19).replace("T", " ");
+      const limit = readerInstant(cutoff + ":00Z");
+      const stamp = (t) => t.replace(/0+$/, "").replace(/\.$/, "").replace("T", " ");
       const from = stamp(start), to = stamp(end);
       const range = start === end ? from : from + " – " + (from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to);
       const warning = limit === null ? "" : start > limit ? "After cutoff" : end > limit ? "Spans cutoff" : end < limit ? "Earlier than cutoff" : "At cutoff";
@@ -3847,15 +3876,30 @@
     }
     function readerPurpose(file) {
       const words = readerWords(file);
-      if (/\b(training|example|mirror|preview)\b/.test(words)) return "Example or preview · compare scope first";
-      if (/\b(dependency|dependencies)\b/.test(words)) return "References · verify filters in the definitions";
-      if (/\b(request|bookmark|endpoint|path|view read)\b/.test(words)) return "Access or location · check the caller";
-      if (/\b(archive|prior|previous|earlier|history|baseline)\b/.test(words)) return "History · check effective time";
-      if (/\b(calendar|task|plan)\b/.test(words)) return "Intent · check completion separately";
-      if (/\b(inventory|catalog)\b/.test(words)) return "Visibility · check coverage";
-      if (/\b(panel|definition|pipeline|search)\b/.test(words)) return "Logic · check the exact binding";
-      return "Context · check relevance to your claim";
+      if (/\b(training|example|mirror|preview)\b/.test(words)) return "Example or preview · does it match the actual deployment and revision?";
+      if (/\b(dependency|dependencies)\b/.test(words)) return "References · does the summary include the disputed filter, or only the source name?";
+      if (/\b(bookmark|endpoint|path|view read)\b/.test(words)) return "Location · did that exact link open for this caller? A failed path alone cannot prove removal.";
+      if (/\b(request|access|permission|grant)\b/.test(words)) return "Access · did the caller reach the object, or was access denied before lookup?";
+      if (/\b(archive policy|retention)\b/.test(words)) return "Recovery · can the archive supply the missing snapshot?";
+      if (/\b(archive|prior|previous|earlier|history|baseline)\b/.test(words)) return "History · does this version cover the missing interval?";
+      if (/\b(calendar|task|plan)\b/.test(words)) return "Intent · was the planned action actually completed?";
+      if (/\b(catalog)\b/.test(words)) return "Catalog · is there a functional match beyond a similar name?";
+      if (/\b(inventory)\b/.test(words)) return "Visibility · does this inventory cover the requested caller and time, including any missing pages?";
+      if (/\b(shared library|namespace)\b/.test(words)) return "Binding · is this the exact app and version referenced?";
+      if (/\b(panel|definition|pipeline|search)\b/.test(words)) return "Logic · does the effective calculation include the disputed condition?";
+      return "Context · which open question could this resolve?";
     }
+    const readerDecisions = {
+      pages: "If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.",
+      identity: "Once identity and lifecycle settle reuse, compare another object only if substitution is an option.",
+      access: "Separate what exists from what the caller can read. Check another access record if it changes the recovery step.",
+      location: "Verify a proposed destination through its function or a migration record. A second list of names cannot settle that.",
+      inventory: "Cite both inventories. Look beyond them for evidence of cause only if that affects the action.",
+      definition: "If the effective binding is missing, test any proposed substitute for the exact predicates and version. Otherwise cite the binding.",
+      observations: "Use the measured field with its units and limitations. Verify another source if the scope or denominator is in doubt.",
+      context: "Keep only claims backed by the original records. Name any interpretation that still needs testing.",
+      actions: "Separate a suggested next step from evidence that someone completed it."
+    };
     function readerCheck(question, opened) {
       const files = question.files;
       const inspected = files.filter((f) => opened == null ? void 0 : opened.has(readerRevision(f)));
@@ -3869,8 +3913,10 @@
       else if (history2 == null ? void 0 : history2.unopened.length) next = "The earlier record still needs inspection.";
       else if (!inspected.length) next = "";
       else if (inspected.length < files.length) next = "Check for missing links in this claim before drawing a conclusion.";
-      else if (limited.length) next = "Cite the usable facts. If a limit matters, name the missing evidence and the check that would resolve it.";
-      else next = "If the records support the claim at the requested time and scope, cite them. Check another source if it could change the decision.";
+      else {
+        const check = readerDecisions[question.id] || "Check another source only if it could change the decision.";
+        next = (limited.length ? "If a limit matters, cite the gap and how to resolve it. " : "If the records support your claim, cite them. ") + check;
+      }
       return { count: inspected.length, total: files.length, limited: limited.length, next };
     }
     function readerHistory(files, opened) {
@@ -5563,12 +5609,12 @@
     function SourceStamp({ file, cutoff }) {
       if (!file) return null;
       const { scope, time, warning } = readerProvenance(file, cutoff);
-      return /* @__PURE__ */ React.createElement("span", { className: "d4-source-stamp", "data-testid": "source-stamp" }, /* @__PURE__ */ React.createElement("bdi", null, scope), " · ", time, warning && /* @__PURE__ */ React.createElement("b", null, " · ", warning));
+      return /* @__PURE__ */ React.createElement("span", { className: "d4-source-stamp", "data-testid": "source-stamp" }, /* @__PURE__ */ React.createElement("bdi", null, scope), " · ", time, cutoff && /* @__PURE__ */ React.createElement("b", null, " · ", warning || "Cannot compare"));
     }
     function RecordCheck({ files, opened, current, cutoff }) {
       const { questions } = readerQuestions(files);
       const q = questions.find((q2) => q2.files.some((f) => f.name === current));
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file: files.find((f) => f.name === current), cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened })) : /* @__PURE__ */ React.createElement(React.Fragment, null, "Corroboration · Which claim does this confirm or contradict? Compare the caller, object and time."));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file: files.find((f) => f.name === current), cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened })) : /* @__PURE__ */ React.createElement(React.Fragment, null, "Corroboration · ", readerPurpose({ name: current })));
     }
     function PairNotice({ pair, reports, opened, open }) {
       const baseline = readerPairBaseline(pair, reports, opened);
@@ -5576,11 +5622,43 @@
       const { file, stamp } = baseline;
       return /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline", "data-testid": "pair-baseline" }, /* @__PURE__ */ React.createElement("strong", null, file ? "Earlier report unopened in this tab" : "Earlier report unavailable in this library"), label(stamp), " · ", file ? "Check the original scope, window and collection limits before citing a change." : "Check the connection and refresh the library before citing a change.", file && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "Inspect baseline"));
     }
+    function CutoffControl({ files, deadline, choose }) {
+      const { value, brief, conflict } = deadline;
+      if (!brief && !conflict && !files.some((f) => {
+        var _a;
+        return (_a = f.observation) == null ? void 0 : _a.start;
+      })) return null;
+      const change = (cutoff) => choose({ cutoff, basedOn: brief, marks: {} });
+      const unknown = value ? files.filter((f) => !readerProvenance(f, value).warning).length : 0;
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-reader-cutoff" }, /* @__PURE__ */ React.createElement("label", null, "Compare with cutoff (UTC)", /* @__PURE__ */ React.createElement("input", { type: "datetime-local", value, onChange: (e) => change(e.target.value) })), brief && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => change(null), disabled: value === brief }, "Use briefing cutoff"), /* @__PURE__ */ React.createElement("small", null, conflict && /* @__PURE__ */ React.createElement("b", null, "Briefing times disagree or are incomplete. Choose a cutoff. "), brief && /* @__PURE__ */ React.createElement("b", null, "Briefing · ", brief.replace("T", " "), " UTC", value === brief ? " applied" : "", ". "), "Labels observation times only. All files stay available. Check the effective date inside historical records.", unknown > 0 && /* @__PURE__ */ React.createElement("b", null, " Cannot compare ", unknown, " of ", files.length, " without a dated observation.")));
+    }
+    function DecisionProgress({ counts }) {
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route", "data-testid": "decision-progress" }, /* @__PURE__ */ React.createElement("strong", null, "Decision evidence"), /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-review-totals" }, Object.entries({ pending: "to inspect", unrated: "to assess", supported: "supported", gap: "gaps", disputed: "disputed" }).map(([key, label2]) => counts[key] > 0 ? /* @__PURE__ */ React.createElement("span", { key, "data-status": key }, counts[key], " ", label2) : null)), /* @__PURE__ */ React.createElement("small", null, counts.disputed ? "Resolve the conflict or explain what would distinguish the accounts." : counts.gap ? "A documented gap can justify a hold. Cite the limit and name the missing check." : counts.pending ? "Check the claims your action depends on. Suggestions come from filenames." : "Can the next shift verify the action, challenge the explanation and identify what remains unknown?"), /* @__PURE__ */ React.createElement("small", null, "Opening records tracks inspection only. Your assessments stay in this view and reset with a new run or cutoff."));
+    }
+    function ClaimAssessment({ question, assessment, mark }) {
+      if (!assessment) return null;
+      return /* @__PURE__ */ React.createElement("label", { className: "d4-claim-mark" }, "Your assessment", /* @__PURE__ */ React.createElement(
+        "select",
+        {
+          "data-testid": "claim-assessment",
+          "aria-label": "Your assessment · " + question.title,
+          value: assessment.value,
+          onChange: (e) => mark(e.target.value)
+        },
+        /* @__PURE__ */ React.createElement("option", { value: "" }, "Unassessed"),
+        /* @__PURE__ */ React.createElement("option", { value: "supported" }, "Supported"),
+        /* @__PURE__ */ React.createElement("option", { value: "gap" }, "Evidence gap"),
+        /* @__PURE__ */ React.createElement("option", { value: "disputed" }, "Disputed")
+      ));
+    }
     function SourceQuestions({ files, open, display, opened, current, pending, review, filter = "", stamp, view, update }) {
       var _a;
       const { questions, more } = readerQuestions(files);
       const choices = ((_a = view.sourceList) == null ? void 0 : _a.stamp) === stamp ? view.sourceList : null;
-      const { all = false, expanded = false, cutoff = "" } = choices || {};
+      const { all = false, expanded = false, marks = {} } = choices || {};
+      const deadline = readerCutoff(files, choices);
+      const cutoff = deadline.value;
+      const { items, counts } = readerProgress(questions, opened, cutoff, marks);
       const choose = (patch) => update((v) => {
         var _a2;
         return { ...v, sourceList: {
@@ -5622,14 +5700,11 @@
           /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
         );
       }));
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => choose({ all: !all }) }, all ? "Group by question" : "All files")), files.some((f) => {
-        var _a2;
-        return (_a2 = f.observation) == null ? void 0 : _a2.start;
-      }) && /* @__PURE__ */ React.createElement("label", { className: "d4-reader-cutoff" }, "Compare with cutoff (UTC)", /* @__PURE__ */ React.createElement("input", { type: "datetime-local", value: cutoff, onChange: (e) => choose({ cutoff: e.target.value }) }), cutoff && /* @__PURE__ */ React.createElement("small", null, "Only dated records are compared. All files remain available.")), review && !current && /* @__PURE__ */ React.createElement(HistoryNotice, { ...{ files, opened, display } }), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route" }, /* @__PURE__ */ React.createElement("strong", null, "Decision evidence"), /* @__PURE__ */ React.createElement("small", null, "Check the facts your decision depends on. A documented gap and a way to resolve it can justify a hold."), /* @__PURE__ */ React.createElement("small", null, "Suggestions use filenames. Opening a file records inspection only.")), review && paired && readerBundle(paired) && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-pair-action", onClick: () => review({
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-source-questions", "data-testid": "source-questions", "aria-label": "Evidence sources" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, inspected, " of ", files.length, " opened"), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => choose({ all: !all }) }, all ? "Group by question" : "All files")), /* @__PURE__ */ React.createElement(CutoffControl, { ...{ files, deadline, choose } }), review && !current && /* @__PURE__ */ React.createElement(HistoryNotice, { ...{ files, opened, display } }), all ? rows(files) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(DecisionProgress, { counts }), review && paired && readerBundle(paired) && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-pair-action", onClick: () => review({
         files: paired,
         title: "Does the summary match the findings?",
         hint: "Compare claims with measurements from the same run. Check units, definitions and coverage."
-      }) }, /* @__PURE__ */ React.createElement(I, { n: "layers", size: 15 }), " Compare findings and summary · 2 files"), questions.map((q) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("h4", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened }), review && readerBundle(q.files) && /* @__PURE__ */ React.createElement(
+      }) }, /* @__PURE__ */ React.createElement(I, { n: "layers", size: 15 }), " Compare findings and summary · 2 files"), items.map(({ q, assessment }) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("h4", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened }), review && readerBundle(q.files) && /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -5642,10 +5717,17 @@
         " Read together · ",
         q.files.length,
         " files"
-      ), rows(q.files))), more.length > 0 && /* @__PURE__ */ React.createElement("details", { open: expanded, onToggle: (e) => {
+      ), rows(q.files), /* @__PURE__ */ React.createElement(
+        ClaimAssessment,
+        {
+          question: q,
+          assessment,
+          mark: (value) => choose({ marks: { ...marks, [q.id]: { key: assessment.key, value } } })
+        }
+      ))), more.length > 0 && /* @__PURE__ */ React.createElement("details", { open: expanded, onToggle: (e) => {
         const open2 = e.currentTarget.open;
         if (open2 !== expanded) choose({ expanded: open2 });
-      } }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length, /* @__PURE__ */ React.createElement("small", null, "Optional corroboration · Check a specific contradiction or missing fact that could change your decision.")), /* @__PURE__ */ React.createElement("small", null, "Suggested uses are based on filenames. Check the record before citing it."), rows(more))));
+      } }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length, /* @__PURE__ */ React.createElement("small", null, "Optional corroboration · Which missing fact could change your action?")), /* @__PURE__ */ React.createElement("small", null, "Choose a check for that fact. Skip side claims you do not need to make. Hints use filenames only."), rows(more))));
     }
     function SourceRail({ group, opened, display, open, current, pending, review, view, update }) {
       const ref = useRef2(null);
@@ -6107,7 +6189,7 @@
         ));
       }), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this filter."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
     }
-    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, RecordCheck, ReaderGaps, readerGaps, readerRevision, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
+    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, RecordCheck, ReaderGaps, readerGaps, readerRevision, readerCutoff, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
   })();
   const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
@@ -10422,6 +10504,8 @@
       if (!chatReport || compareReport) pinBrief(null);
     }, [chatReport, compareReport]);
     const [libraryView, updateLibraryView] = useState({});
+    const [briefingDeadline, setBriefingDeadline] = useState("");
+    useEffect(() => setBriefingDeadline(""), [workspaceKey, currentAuthUser == null ? void 0 : currentAuthUser.id, fourActive]);
     const [reportPath, focusReportPath] = useState([]);
     const [manageKnowledge, setManageKnowledge] = useState(false);
     useEffect(() => {
@@ -10922,9 +11006,13 @@
       setDiscoveryLastRunOutcome(null);
       setElapsedTime(0);
       try {
-        const response = await fetch2(evidenceOnly ? "/start-discovery?evidence_only=true" : "/start-discovery", { method: "POST" });
+        const params = new URLSearchParams();
+        if (evidenceOnly) params.set("evidence_only", "true");
+        if (fourActive && briefingDeadline) params.set("briefing_cutoff", briefingDeadline + "Z");
+        const response = await fetch2("/start-discovery" + (params.size ? "?" + params : ""), { method: "POST" });
         const result = await response.json();
         if (!response.ok) throw Error(result.detail || "Could not start discovery.");
+        if (!result.error) setBriefingDeadline("");
         if (result.error) {
           addMessage("error", { message: result.error });
           setDiscoveryStatus("error");
@@ -19860,7 +19948,10 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
     };
     const readerGroups = React.useMemo(() => fourActive ? groupReportsBySession(reports) : [], [fourActive, reports]);
     const readerGroup = libraryOnly && readerFile && readerGroups.find((g) => g.reports.some((r) => r.name === readerFile));
-    const readerCutoff = readerGroup && ((_ea = libraryView.sourceList) == null ? void 0 : _ea.stamp) === readerGroup.timestamp ? libraryView.sourceList.cutoff : "";
+    const readerCutoff = readerGroup ? DiscoveryFour.readerCutoff(
+      readerGroup.reports,
+      ((_ea = libraryView.sourceList) == null ? void 0 : _ea.stamp) === readerGroup.timestamp ? libraryView.sourceList : null
+    ).value : "";
     const openReaderSource = (file) => openArtifactInWorkspace(file, [], true);
     const readQuestion = async (question) => {
       var _a2, _b2;
@@ -21004,7 +21095,14 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         "aria-labelledby": "discovery-status-title",
         className: `rounded-lg shadow-sm p-6 border ${panelClass}`
       },
-      /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 max-w-3xl" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${discoveryStatusMeta.statusBadgeClass}` }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `w-2 h-2 rounded-full mr-2 ${discoveryStatusMeta.dotClass} ${isMissionDiscoveryActive ? "animate-pulse" : ""}` }), discoveryStatusMeta.shortValue), /* @__PURE__ */ React.createElement("h2", { id: "discovery-status-title", className: `mt-3 text-xl font-semibold ${headingClass}` }, discoveryStatusMeta.bannerTitle), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, discoveryNarrative), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, compareReportsButton(), /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" })), discoveryStatusFacts.length > 0 && /* @__PURE__ */ React.createElement("dl", { "data-testid": "discovery-status-facts", className: "mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" }, discoveryStatusFacts.map((fact) => /* @__PURE__ */ React.createElement("div", { key: fact.label, className: "flex gap-1.5" }, /* @__PURE__ */ React.createElement("dt", { className: mutedTextClass }, fact.label), /* @__PURE__ */ React.createElement("dd", { className: `font-medium ${headingClass}` }, fact.value))))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 lg:flex-shrink-0 lg:justify-end" }, isMissionDiscoveryActive ? /* @__PURE__ */ React.createElement(
+      /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 max-w-3xl" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${discoveryStatusMeta.statusBadgeClass}` }, /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `w-2 h-2 rounded-full mr-2 ${discoveryStatusMeta.dotClass} ${isMissionDiscoveryActive ? "animate-pulse" : ""}` }), discoveryStatusMeta.shortValue), /* @__PURE__ */ React.createElement("h2", { id: "discovery-status-title", className: `mt-3 text-xl font-semibold ${headingClass}` }, discoveryStatusMeta.bannerTitle), /* @__PURE__ */ React.createElement("p", { className: `mt-2 text-sm leading-6 ${subtextClass}` }, discoveryNarrative), /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, compareReportsButton(), /* @__PURE__ */ React.createElement(ExampleLink, { step: "discover" })), fourActive && !isMissionDiscoveryActive && !connectionInfo.synthetic_preview && /* @__PURE__ */ React.createElement("label", { className: "d4-reader-cutoff" }, "Briefing cutoff (UTC, optional)", /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "datetime-local",
+          value: briefingDeadline,
+          onChange: (e) => setBriefingDeadline(e.target.value)
+        }
+      ), /* @__PURE__ */ React.createElement("small", null, "Saved with the next run for evidence comparison. Collection stays unchanged.")), discoveryStatusFacts.length > 0 && /* @__PURE__ */ React.createElement("dl", { "data-testid": "discovery-status-facts", className: "mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" }, discoveryStatusFacts.map((fact) => /* @__PURE__ */ React.createElement("div", { key: fact.label, className: "flex gap-1.5" }, /* @__PURE__ */ React.createElement("dt", { className: mutedTextClass }, fact.label), /* @__PURE__ */ React.createElement("dd", { className: `font-medium ${headingClass}` }, fact.value))))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 lg:flex-shrink-0 lg:justify-end" }, isMissionDiscoveryActive ? /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",

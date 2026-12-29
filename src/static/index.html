@@ -1523,7 +1523,15 @@
 .d4-source-questions .d4-evidence-route{background:var(--tint);padding:10px 12px;border-radius:9px;margin:10px 0}
 .d4-evidence-route small,.d4-source-questions summary small{margin-top:4px;font-weight:400}
 .d4-reader-cutoff{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-weight:550;color:var(--ink);font-size:13px;margin:10px 0}
-.d4-reader-cutoff input{max-width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);padding:6px}
+.d4-reader-cutoff label,.d4-claim-mark{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.d4-reader-cutoff small {flex-basis:100%;font-weight:400}
+.d4-reader-cutoff button:disabled {color:var(--muted);cursor:default}
+.d4-claim-mark {margin-top:8px;font-size:13px;color:var(--muted)}
+.d4-review-totals {display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}
+.d4-review-totals span {font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:var(--paper);color:var(--ink)}
+.d4-review-totals :is([data-status=gap],[data-status=disputed]) {background:var(--cream);color:var(--amber)}
+.d4-review-totals [data-status=supported] {color:var(--green)}
+.d4-claim-mark select,.d4-reader-cutoff input{max-width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);padding:6px}
 .d4-source-rail .d4-source-toggle{display:none}
 .d4-app .d4-source-questions button:focus-visible,.d4-app .d4-source-questions summary:focus-visible {outline:2px solid var(--green);outline-offset:1px}
 .d4-app .d4-source-questions .d4-products button:hover{border-color:var(--green)}

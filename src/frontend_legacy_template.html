@@ -7190,6 +7190,8 @@
             useEffect(()=>{editBrief(null);pinBrief(null);setSummaryActionDialog(null)},[draftSpace]);
             useEffect(()=>{if(!chatReport || compareReport)pinBrief(null)},[chatReport,compareReport]);
             const [libraryView,updateLibraryView] = useState({});
+            const [briefingDeadline,setBriefingDeadline] = useState('');
+            useEffect(()=>setBriefingDeadline(''),[workspaceKey,currentAuthUser?.id,fourActive]);
             const [reportPath,focusReportPath] = useState([]);
             const [manageKnowledge,setManageKnowledge] = useState(false);
             useEffect(()=>{updateLibraryView({});focusReportPath([]);setManageKnowledge(false)},[workspaceKey,currentAuthUser?.id]);
@@ -7758,10 +7760,14 @@
                 setElapsedTime(0);
 
                 try {
-                    const response = await fetch(evidenceOnly ? '/start-discovery?evidence_only=true' : '/start-discovery', { method: 'POST' });
+                    const params = new URLSearchParams();
+                    if(evidenceOnly) params.set('evidence_only','true');
+                    if(fourActive && briefingDeadline) params.set('briefing_cutoff',briefingDeadline+'Z');
+                    const response = await fetch('/start-discovery'+(params.size?'?'+params:''), { method: 'POST' });
                     const result = await response.json();
 
                     if (!response.ok) throw Error(result.detail || 'Could not start discovery.');
+                    if (!result.error) setBriefingDeadline('');
                     if (result.error) {
                         addMessage('error', { message: result.error });
                         setDiscoveryStatus('error');
@@ -20679,7 +20685,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
             };
             const readerGroups = React.useMemo(()=>fourActive ? groupReportsBySession(reports) : [],[fourActive,reports]);
             const readerGroup = libraryOnly && readerFile && readerGroups.find(g=>g.reports.some(r=>r.name===readerFile));
-            const readerCutoff = readerGroup && libraryView.sourceList?.stamp===readerGroup.timestamp ? libraryView.sourceList.cutoff : '';
+            const readerCutoff = readerGroup ? DiscoveryFour.readerCutoff(readerGroup.reports,
+                libraryView.sourceList?.stamp===readerGroup.timestamp ? libraryView.sourceList : null).value : '';
             const openReaderSource = file=>openArtifactInWorkspace(file,[],true);
             const readQuestion = async question => {
                 const {files}=question;
@@ -22373,6 +22380,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     <h2 id="discovery-status-title" className={`mt-3 text-xl font-semibold ${headingClass}`}>{discoveryStatusMeta.bannerTitle}</h2>
                                                     <p className={`mt-2 text-sm leading-6 ${subtextClass}`}>{discoveryNarrative}</p>
                                                     <div className="mt-2 flex flex-wrap gap-2">{compareReportsButton()}<ExampleLink step="discover" /></div>
+                                                    {fourActive && !isMissionDiscoveryActive && !connectionInfo.synthetic_preview &&
+                                                        <label className="d4-reader-cutoff">
+                                                            Briefing cutoff (UTC, optional)
+                                                            <input type="datetime-local" value={briefingDeadline}
+                                                                onChange={e=>setBriefingDeadline(e.target.value)}/>
+                                                            <small>Saved with the next run for evidence comparison. Collection stays unchanged.</small>
+                                                        </label>}
                                                     {discoveryStatusFacts.length > 0 && (
                                                         <dl data-testid="discovery-status-facts" className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                                                             {discoveryStatusFacts.map((fact) => (

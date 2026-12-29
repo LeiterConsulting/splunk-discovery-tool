@@ -1243,9 +1243,10 @@ class WebAppLocalAuthTests(unittest.TestCase):
                 )
                 self.assertEqual(login_a.status_code, 200)
                 self.assertEqual(self.client.post("/start-discovery?evidence_only=true").status_code, 409)
-                first_start = self.client.post("/start-discovery?evidence_only=true",
+                first_start = self.client.post("/start-discovery?evidence_only=true&briefing_cutoff=2026-12-21T11:00-05:00",
                                                headers={"X-Discovery-Workspace": self._mcp_scope("tenant-a")})
                 self.assertTrue(launch_worker.call_args.args[1]["evidence_only"])
+                self.assertEqual(launch_worker.call_args.args[1]["scope"]["briefing_cutoff"], "2026-12-21T16:00:00Z")
 
                 self.client.cookies.clear()
                 login_b = self.client.post(

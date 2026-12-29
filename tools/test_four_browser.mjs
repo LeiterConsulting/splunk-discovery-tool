@@ -70,6 +70,7 @@ assert.equal((await (await read('20251003_090000',claim.index)).json()).count,0)
 const browser=await chromium.launch();
 const failures=[];
 try {
+    await checkConflictingDates(browser);
     const page=await browser.newPage({viewport:{width:1440,height:1010}});
     page.on('pageerror',e=>failures.push(e.message));
     await page.route('**/*',route=>{
@@ -789,3 +790,109 @@ try {
     assert.deepEqual(failures,[]);
     console.log('4.0 briefing, evidence, relationship paths, Chat, handoff, isolation, classic and responsive checks passed');
 } finally {await browser.close()}
+
+// Separate from the analyst exercise. Only this browser context sees the conflicting dates.
+async function checkConflictingDates(browser) {
+    const page=await browser.newPage({viewport:{width:1440,height:1010},timezoneId:'America/Los_Angeles'});
+    page.setDefaultTimeout(6000);
+    page.on('pageerror',e=>failures.push(e.message));
+    const cutoff='2026-12-21T16:00:00Z';
+    const stamp='20261223_100000',conflict='20261224_100000';
+    const history='Object L7 was assigned to Blue on 2026-12-20 at 12:00 UTC.';
+    // Clock order contradicts calendar order. Neither the filename nor the modification
+    // date is an observation; the historical fact also predates its later observation.
+    const examples=[
+        ['panel_definition',{start:'2026-12-20T23:59:59Z'},/2026-12-20 23:59:59 UTC.*Earlier than cutoff/],
+        ['saved_search',{start:cutoff},/2026-12-21 16:00:00 UTC.*At cutoff/],
+        ['view_response',{start:'2026-12-22T00:00:01Z'},/2026-12-22 00:00:01 UTC.*After cutoff/],
+        ['collection_status',{kind:'collection',start:'2026-12-21T15:59:59Z',end:'2026-12-21T16:00:01Z'},
+            /Collection window.*15:59:59.*16:00:01 UTC.*Spans cutoff/],
+        ['search_receipt',{time_utc:'15:59'},/15:59 UTC.*date unavailable.*Cannot compare/],
+        ['access_history',{},/Observation time unavailable.*Cannot compare/],
+        ['object_history',{start:'2026-12-21T16:00:01Z'},/2026-12-21 16:00:01 UTC.*After cutoff/],
+    ];
+    const rows=examples.map(([kind,observation])=>({
+        name:kind+'_'+stamp+'.txt',session_timestamp:stamp,type:'txt',artifact_kind:'report',
+        size_bytes:128,modified_at:'2026-12-25T00:00:00Z',briefing_cutoff:cutoff,
+        observation:{kind:'observation',source_scope:'Lab west',...observation},
+    }));
+    const disagreement=rows.slice(0,2).map((file,i)=>({...file,
+        name:file.name.replace(stamp,conflict),session_timestamp:conflict,
+        briefing_cutoff:i?'2026-12-21T17:00:00Z':cutoff,
+    }));
+    const reads=[];
+    await page.route('**/*',async route=>{
+        const target=route.request().url();
+        if(!target.startsWith(url+'/')) {
+            failures.push('Off-origin request in cutoff test');
+            return route.abort();
+        }
+        if(target===url+'/reports') {
+            const response=await route.fetch();
+            const data=await response.json();
+            data.reports.push(...rows,...disagreement);
+            return route.fulfill({response,json:data});
+        }
+        if(target.startsWith(url+'/reports/')) {
+            const name=target.slice((url+'/reports/').length);
+            reads.push(name);
+            const file=rows.find(f=>f.name===name);
+            if(!file) return route.fulfill({status:404,json:{}});
+            return route.fulfill({json:{type:'text',observation:file.observation,
+                content:name===rows[6].name?history:'Synthetic source · '+name}});
+        }
+        return route.continue();
+    });
+    const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+    const run=id=>page.locator('.d4-finder [data-run="'+id+'"]');
+    const listed=run(stamp);
+    const clock=scope=>scope.getByLabel('Compare with cutoff (UTC)');
+    const source=(scope,i)=>scope.locator('[data-file="'+rows[i].name+'"]');
+    const checkStamp=async(scope,i)=>source(scope,i).getByTestId('source-stamp').filter({hasText:examples[i][2]}).waitFor();
+    const warnings=/Earlier than cutoff|At cutoff|After cutoff|Spans cutoff|Cannot compare/;
+    await page.goto(url+'/?ui=4');
+    await button(page.locator('.d4-rail'),'Report Library').click();
+    await button(listed,'7 files').click();
+    await clock(listed).waitFor();
+    assert.equal(await clock(listed).getAttribute('type'),'datetime-local');
+    assert.equal(await clock(listed).inputValue(),'2026-12-21T16:00');
+    for(const i of rows.keys()) await checkStamp(listed,i);
+    assert.deepEqual(reads,[]);
+
+    await source(listed,6).click();
+    const rail=page.getByRole('complementary',{name:'Sources for this run'});
+    const current=page.getByTestId('record-check').getByTestId('source-stamp');
+    await current.filter({hasText:examples[6][2]}).waitFor();
+    await page.getByText(history,{exact:true}).waitFor();
+    await checkStamp(rail,6);
+    await clock(rail).fill('2026-12-22T00:00');
+    await current.filter({hasText:'Earlier than cutoff'}).waitFor();
+    await checkStamp(rail,2);
+    await button(rail,'Use briefing cutoff').click();
+    await current.filter({hasText:examples[6][2]}).waitFor();
+    assert.deepEqual(reads,[rows[6].name]);
+
+    const question=rail.locator('.d4-question').filter({has:source(page,0)});
+    const assessment=question.getByTestId('claim-assessment');
+    await question.getByTestId('read-question').click();
+    const together=page.getByRole('region',{name:'Read together'});
+    await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
+    for(const i of [0,1]) await checkStamp(together,i);
+    await assessment.selectOption('disputed');
+    assert.equal(await assessment.inputValue(),'disputed');
+    await clock(rail).fill('');
+    assert.equal(await assessment.inputValue(),'');
+    assert.equal(await rail.getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
+    assert.equal(await together.getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
+    assert.equal(await rail.getByTestId('discovery-report-row').count(),rows.length);
+    await button(rail,'Use briefing cutoff').click();
+    for(const i of [0,1]) await checkStamp(together,i);
+    await button(together,'All saved runs').click();
+    await listed.getByText('3 of 7 opened').waitFor();
+    await button(run(conflict),'2 files').click();
+    assert.equal(await clock(run(conflict)).inputValue(),'');
+    assert.equal(await run(conflict).getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
+    assert.deepEqual(reads,[rows[6].name,rows[0].name,rows[1].name]);
+    await page.close();
+    console.log('Conflicting UTC dates, cutoff overrides, assessment reset and explicit source reads passed');
+}

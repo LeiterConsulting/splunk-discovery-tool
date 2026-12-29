@@ -12,6 +12,12 @@ separate from the 4.0 release criteria.
 
 **4.0.0-p7 is a local qualification build.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. [Final P7](QUALIFICATION_4_0.md#final-p7-build) must close before starting RC1.
 
+## Briefing cutoffs and evidence checks
+
+An optional UTC cutoff on a new discovery sets the time the briefing is about. It is saved with that run and leaves collection unchanged. API clients can pass a zoned ISO 8601 minute in the `briefing_cutoff` query parameter on `POST /start-discovery`. The Report Library uses a consistent saved deadline automatically. You can also set a comparison time locally, clear it, or return to the saved deadline with **Use briefing cutoff**. Check the original record for effective dates. A later observation can include earlier history. A clock without a date cannot establish a comparison.
+
+In the evidence reader, distinguish inspection from support. Check the scope, caller, time and limits before marking a question **Supported**, **Evidence gap** or **Disputed**. These are your working assessments in the current view. Changing the cutoff or run clears them. The saved decision journal remains separate. Use the optional source hints to investigate a specific contradiction or an alternative that might fill a gap. The hints come from filenames and never open the records. Cite the underlying facts and leave the next shift a resolving check for each material uncertainty.
+
 ## Startup and recovery
 
 Use the installer in the intended runtime folder. The standard launcher and both Python entry points open the 4.0 briefing at `/?ui=4`. New installations use `127.0.0.1` and prefer port 8003. A busy port is left alone. Check the printed URL for the actual port. A still-starting process can have a PID before it has a listener. Check the log and run installer status again before trying another start.

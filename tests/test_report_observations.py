@@ -38,6 +38,34 @@ class ReportObservations(unittest.TestCase):
     def listing(self):
         return asyncio.run(web_app.list_reports(None))
 
+    def test_briefing_cutoff_is_explicit_scoped_and_separate_from_collection(self):
+        self.report()
+        with patch.object(web_app, "load_environment_record"):
+            web_app.register_discovery_session(
+                timestamp=STAMP, overview=None, report_paths=[NAME], mcp_capabilities={},
+                classifications={}, recommendations=[], suggested_use_cases=[], discovery_step_count=1,
+                discovery_scope={"scope_key": SCOPE, "briefing_cutoff": "2026-12-19T19:30:00-05:00"},
+                collection_window=(START, END),
+            )
+        row = self.listing()["reports"][0]
+        self.assertEqual(row["briefing_cutoff"], "2026-12-20T00:30:00Z")
+        self.assertEqual(row["observation"]["end"], END)
+        for bad in (None, "16:00", "2026-12-20T16:00", "2026-13-31T10:00Z", "2026-12-20T01:00-00:00",
+                    "2026-12-20T01:00:01Z", "2026-12-20T01:00:00.000001Z", {}, 1):
+            with self.subTest(value=bad):
+                entry = {"scope_key": SCOPE, "timestamp": STAMP, "report_paths": [NAME], "briefing_cutoff": bad}
+                web_app.save_discovery_sessions([entry])
+                self.assertNotIn("briefing_cutoff", self.listing()["reports"][0])
+                self.assertNotIn("briefing_cutoff", web_app._public_discovery_session(entry))
+
+    def test_invalid_briefing_never_launches_a_worker(self):
+        with patch.object(web_app, "_sync_runtime_state_from_disk"), \
+                patch.object(web_app, "_launch_runtime_job_worker") as launch:
+            with self.assertRaises(web_app.HTTPException) as error:
+                asyncio.run(web_app.start_discovery(None, None, briefing_cutoff="2026-12-21T16:00"))
+            self.assertEqual(error.exception.status_code, 422)
+            launch.assert_not_called()
+
     def test_validated_utc_instant_window_clock_and_scope_only(self):
         path = self.report()
         for fields, expected in (

@@ -30,7 +30,7 @@ function SourceStamp({file,cutoff}) {
     const {scope,time,warning}=readerProvenance(file,cutoff)
     return <span className="d4-source-stamp" data-testid="source-stamp">
         <bdi>{scope}</bdi> · {time}
-        {warning&&<b> · {warning}</b>}
+        {cutoff&&<b> · {warning||'Cannot compare'}</b>}
     </span>
 }
 
@@ -40,7 +40,7 @@ function RecordCheck({files,opened,current,cutoff}) {
     return <div className="d4-record-check" data-testid="record-check">
         <SourceStamp file={files.find(f=>f.name===current)} cutoff={cutoff}/>
         {q ? <><strong>{q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
-            <>Corroboration · Which claim does this confirm or contradict? Compare the caller, object and time.</>}
+            <>Corroboration · {readerPurpose({name:current})}</>}
     </div>
 }
 
@@ -55,11 +55,61 @@ function PairNotice({pair,reports,opened,open}) {
     </div>
 }
 
+function CutoffControl({files,deadline,choose}) {
+    const {value,brief,conflict}=deadline
+    if(!brief&&!conflict&&!files.some(f=>f.observation?.start)) return null
+    const change=cutoff=>choose({cutoff,basedOn:brief,marks:{}})
+    const unknown=value?files.filter(f=>!readerProvenance(f,value).warning).length:0
+    return <div className="d4-reader-cutoff">
+        <label>Compare with cutoff (UTC)
+            <input type="datetime-local" value={value} onChange={e=>change(e.target.value)}/>
+        </label>
+        {brief&&<button type="button" className="d4-link" onClick={()=>change(null)} disabled={value===brief}>
+            Use briefing cutoff</button>}
+        <small>{conflict&&<b>Briefing times disagree or are incomplete. Choose a cutoff. </b>}
+            {brief&&<b>Briefing · {brief.replace('T',' ')} UTC{value===brief?' applied':''}. </b>}
+            Labels observation times only. All files stay available. Check the effective date inside historical records.
+            {unknown>0&&<b> Cannot compare {unknown} of {files.length} without a dated observation.</b>}
+        </small>
+    </div>
+}
+
+function DecisionProgress({counts}) {
+    return <div className="d4-evidence-route" data-testid="decision-progress">
+        <strong>Decision evidence</strong>
+        <div role="status" className="d4-review-totals">
+            {Object.entries({pending:'to inspect',unrated:'to assess',supported:'supported',gap:'gaps',disputed:'disputed'})
+                .map(([key,label])=>counts[key]>0?<span key={key} data-status={key}>{counts[key]} {label}</span>:null)}
+        </div>
+        <small>{counts.disputed?'Resolve the conflict or explain what would distinguish the accounts.':
+            counts.gap?'A documented gap can justify a hold. Cite the limit and name the missing check.':
+            counts.pending?'Check the claims your action depends on. Suggestions come from filenames.':
+            'Can the next shift verify the action, challenge the explanation and identify what remains unknown?'}</small>
+        <small>Opening records tracks inspection only. Your assessments stay in this view and reset with a new run or cutoff.</small>
+    </div>
+}
+
+function ClaimAssessment({question,assessment,mark}) {
+    if(!assessment) return null
+    return <label className="d4-claim-mark">Your assessment
+        <select data-testid="claim-assessment" aria-label={'Your assessment · '+question.title}
+            value={assessment.value} onChange={e=>mark(e.target.value)}>
+            <option value="">Unassessed</option>
+            <option value="supported">Supported</option>
+            <option value="gap">Evidence gap</option>
+            <option value="disputed">Disputed</option>
+        </select>
+    </label>
+}
+
 function SourceQuestions({files,open,display,opened,current,pending,review,filter='',stamp,view,update}) {
     const {questions,more}=readerQuestions(files)
     // The finder and reader rail mount separately. Only the current run shares list choices.
     const choices=view.sourceList?.stamp===stamp?view.sourceList:null
-    const {all=false,expanded=false,cutoff=''}=choices||{}
+    const {all=false,expanded=false,marks={}}=choices||{}
+    const deadline=readerCutoff(files,choices)
+    const cutoff=deadline.value
+    const {items,counts}=readerProgress(questions,opened,cutoff,marks)
     const choose=patch=>update(v=>({...v,sourceList:{
         ...(v.sourceList?.stamp===stamp?v.sourceList:{stamp}),...patch
     }}))
@@ -96,24 +146,16 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <small role="status">{inspected} of {files.length} opened</small>
             <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
         </div>
-        {files.some(f=>f.observation?.start)&&<label className="d4-reader-cutoff">
-            Compare with cutoff (UTC)
-            <input type="datetime-local" value={cutoff} onChange={e=>choose({cutoff:e.target.value})}/>
-            {cutoff&&<small>Only dated records are compared. All files remain available.</small>}
-        </label>}
+        <CutoffControl {...{files,deadline,choose}}/>
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
-            <div className="d4-evidence-route">
-                <strong>Decision evidence</strong>
-                <small>Check the facts your decision depends on. A documented gap and a way to resolve it can justify a hold.</small>
-                <small>Suggestions use filenames. Opening a file records inspection only.</small>
-            </div>
+            <DecisionProgress counts={counts}/>
             {review && paired && readerBundle(paired) &&
                 <button type="button" className="d4-pair-action" onClick={()=>review({files:paired,
                     title:'Does the summary match the findings?',hint:'Compare claims with measurements from the same run. Check units, definitions and coverage.'})}>
                     <I n="layers" size={15}/> Compare findings and summary · 2 files
                 </button>}
-            {questions.map(q=><section className="d4-question" key={q.id}>
+            {items.map(({q,assessment})=><section className="d4-question" key={q.id}>
                 <h4>{q.title}</h4>
                 <QuestionCheck question={q} opened={opened}/>
                 {review && readerBundle(q.files) &&
@@ -122,15 +164,17 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                         <I n="layers" size={15}/> Read together · {q.files.length} files
                     </button>}
                 {rows(q.files)}
+                <ClaimAssessment question={q} assessment={assessment}
+                    mark={value=>choose({marks:{...marks,[q.id]:{key:assessment.key,value}}})}/>
             </section>)}
             {more.length>0&&<details open={expanded} onToggle={e=>{
                 const open=e.currentTarget.open
                 if(open!==expanded) choose({expanded:open})
             }}>
                 <summary>More sources for other claims · {more.length}
-                    <small>Optional corroboration · Check a specific contradiction or missing fact that could change your decision.</small>
+                    <small>Optional corroboration · Which missing fact could change your action?</small>
                 </summary>
-                <small>Suggested uses are based on filenames. Check the record before citing it.</small>
+                <small>Choose a check for that fact. Skip side claims you do not need to make. Hints use filenames only.</small>
                 {rows(more)}
             </details>}
         </>}

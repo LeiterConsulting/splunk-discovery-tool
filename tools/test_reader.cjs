@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -135,4 +135,41 @@ test('a new catalog revision invalidates read markers and private paths never en
     assert.equal(readerRevision(entry),readerRevision({name:'file.txt',size:0,modified:'yesterday'}))
     for(const change of [{size_bytes:1},{modified_at:'today'},{name:'other.txt'}])
         assert.notEqual(readerRevision(entry),readerRevision({...entry,...change}))
+})
+
+test('automatic cutoff requires a single explicitly dated brief and manual clear is sticky',()=>{
+    const file={name:'facts_20261220_112200.md',modified:'2026-12-20T11:22:00Z'}
+    const timed={...file,briefing_cutoff:'2026-12-20T11:00:00Z'}
+    const stamp='2026-12-20T11:00'
+    assert.equal(readerCutoff([file]).value,'')
+    assert.deepEqual(readerCutoff([timed,file]),{brief:'',conflict:true,value:''})
+    assert.equal(readerCutoff([timed]).value,stamp)
+    assert.equal(readerCutoff([timed],{basedOn:stamp,cutoff:''}).value,'')
+    assert.equal(readerCutoff([timed],{basedOn:'',cutoff:'2026-12-21T10:00'}).value,stamp)
+    for(const raw of ['2026-12-20T11:00:01Z','2026-02-29T11:00:00Z','11:00','2026-01-01T16:00:00']) {
+        assert.equal(readerCutoff([{...file,briefing_cutoff:raw}]).value,'')
+    }
+    const after=readerProvenance({observation:{kind:'observation',source_scope:'Scope',start:stamp+':00.000001Z'}},stamp)
+    assert.equal(after.warning,'After cutoff')
+    assert.match(after.time,/00[.]000001 UTC/)
+})
+
+test('inspection does not imply support and marks expire with a new cutoff or source revision',()=>{
+    const files=[{name:'panel.txt',size:5},{name:'saved_search.md',size:3}]
+    const {questions}=readerQuestions(files)
+    const q=questions[0]
+    const opened=new Map()
+    const read=(marks,cutoff='')=>readerProgress(questions,opened,cutoff,marks)
+    assert.equal(read().counts.pending,1)
+    for(const f of files) opened.set(readerRevision(f),{gaps:1})
+    const first=read()
+    assert.equal(first.counts.unrated,1)
+    assert.equal(first.counts.supported,0)
+    const marks={[q.id]:{key:first.items[0].assessment.key,value:'gap'}}
+    assert.equal(read(marks).counts.gap,1)
+    assert.equal(read(marks,'2026-12-20T11:00').counts.unrated,1)
+    files[1].size++
+    assert.equal(read(marks).counts.pending,1)
+    opened.set(readerRevision(files[1]),{gaps:0})
+    assert.equal(read(marks).counts.unrated,1)
 })

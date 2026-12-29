@@ -52,8 +52,46 @@ function readerBundle(files) {
 function readerRevision(file) {
     const o=file.observation
     return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size,
-        file.workspace_label,o?.kind,o?.source_scope,o?.start,o?.end,o?.time_utc])
+        file.workspace_label,file.briefing_cutoff,o?.kind,o?.source_scope,o?.start,o?.end,o?.time_utc])
 }
+// A trusted deadline belongs to a whole briefing. Never derive it from
+// observations, the run name or a file modification date.
+function readerInstant(s) {
+    if(typeof s!=='string'||s.startsWith('0000-')||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(s)) return null
+    const t=Date.parse(s)
+    if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,19)!==s.slice(0,19)) return null
+    // Compare canonical UTC strings so a sub-millisecond observation stays after its minute boundary.
+    const digits=s.match(/\.(\d+)/)?.[1]||''
+    return s.slice(0,19)+'.'+digits.padEnd(6,'0')
+}
+function readerCutoff(files,choices) {
+    const raw=files[0]?.briefing_cutoff
+    const supplied=files.some(f=>f.briefing_cutoff!=null)
+    const valid=readerInstant(raw)!==null && raw.endsWith(':00Z') && files.every(f=>f.briefing_cutoff===raw)
+    const brief=valid?raw.slice(0,16):''
+    const manual=choices?.cutoff!=null && choices.basedOn===brief
+    return {brief,conflict:supplied&&!valid,value:manual?choices.cutoff:brief}
+}
+
+// State belongs to the analyst. The presence of a record, or the absence
+// of a detected limit, is never sufficient to mark a claim supported.
+function readerAssessment(question,opened,cutoff,marks) {
+    const revisions=question.files.map(readerRevision)
+    if(!revisions.length||!revisions.every(key=>opened?.has(key))) return null
+    const key=JSON.stringify([cutoff,...revisions])
+    const mark=marks?.[question.id]
+    return {key,value:mark?.key===key?mark.value:''}
+}
+function readerProgress(questions,opened,cutoff,marks) {
+    const counts={pending:0,unrated:0,supported:0,gap:0,disputed:0}
+    const items=questions.map(q=>{
+        const assessment=readerAssessment(q,opened,cutoff,marks)
+        counts[!assessment?'pending':assessment.value||'unrated']++
+        return {q,assessment}
+    })
+    return {items,counts}
+}
+
 // The catalog checks file revision and workspace. Neither session ID nor
 // modification time tells us when an observation took place.
 function readerProvenance(file,cutoff='') {
@@ -69,15 +107,10 @@ function readerProvenance(file,cutoff='') {
             return {scope,time:raw.time_utc+' UTC · date unavailable',warning:''}
         return unknown
     }
-    function utc(s) {
-        if(typeof s!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|\+00:00)$/.test(s)) return null
-        const t=Date.parse(s)
-        return Number.isFinite(t)&&new Date(t).toISOString().slice(0,19)===s.slice(0,19)?t:null
-    }
-    const start=utc(raw.start),end=raw.end==null&&raw.kind==='observation'?start:utc(raw.end)
+    const start=readerInstant(raw.start),end=raw.end==null&&raw.kind==='observation'?start:readerInstant(raw.end)
     if(start===null||end===null||end<start||raw.time_utc) return unknown
-    const limit=utc(cutoff+':00Z')
-    const stamp=t=>new Date(t).toISOString().slice(0,19).replace('T',' ')
+    const limit=readerInstant(cutoff+':00Z')
+    const stamp=t=>t.replace(/0+$/,'').replace(/\.$/,'').replace('T',' ')
     const from=stamp(start),to=stamp(end)
     const range=start===end?from:from+' – '+(from.slice(0,10)===to.slice(0,10)?to.slice(11):to)
     const warning=limit===null?'':start>limit?'After cutoff':end>limit?'Spans cutoff':end<limit?'Earlier than cutoff':'At cutoff'
@@ -86,15 +119,32 @@ function readerProvenance(file,cutoff='') {
 // Suggest what a separate check could answer without opening the source.
 function readerPurpose(file) {
     const words=readerWords(file)
-    if(/\b(training|example|mirror|preview)\b/.test(words)) return 'Example or preview · compare scope first'
-    if(/\b(dependency|dependencies)\b/.test(words)) return 'References · verify filters in the definitions'
-    if(/\b(request|bookmark|endpoint|path|view read)\b/.test(words)) return 'Access or location · check the caller'
-    if(/\b(archive|prior|previous|earlier|history|baseline)\b/.test(words)) return 'History · check effective time'
-    if(/\b(calendar|task|plan)\b/.test(words)) return 'Intent · check completion separately'
-    if(/\b(inventory|catalog)\b/.test(words)) return 'Visibility · check coverage'
-    if(/\b(panel|definition|pipeline|search)\b/.test(words)) return 'Logic · check the exact binding'
-    return 'Context · check relevance to your claim'
+    if(/\b(training|example|mirror|preview)\b/.test(words)) return 'Example or preview · does it match the actual deployment and revision?'
+    if(/\b(dependency|dependencies)\b/.test(words)) return 'References · does the summary include the disputed filter, or only the source name?'
+    if(/\b(bookmark|endpoint|path|view read)\b/.test(words)) return 'Location · did that exact link open for this caller? A failed path alone cannot prove removal.'
+    if(/\b(request|access|permission|grant)\b/.test(words)) return 'Access · did the caller reach the object, or was access denied before lookup?'
+    if(/\b(archive policy|retention)\b/.test(words)) return 'Recovery · can the archive supply the missing snapshot?'
+    if(/\b(archive|prior|previous|earlier|history|baseline)\b/.test(words)) return 'History · does this version cover the missing interval?'
+    if(/\b(calendar|task|plan)\b/.test(words)) return 'Intent · was the planned action actually completed?'
+    if(/\b(catalog)\b/.test(words)) return 'Catalog · is there a functional match beyond a similar name?'
+    if(/\b(inventory)\b/.test(words)) return 'Visibility · does this inventory cover the requested caller and time, including any missing pages?'
+    if(/\b(shared library|namespace)\b/.test(words)) return 'Binding · is this the exact app and version referenced?'
+    if(/\b(panel|definition|pipeline|search)\b/.test(words)) return 'Logic · does the effective calculation include the disputed condition?'
+    return 'Context · which open question could this resolve?'
 }
+
+const readerDecisions={
+    pages:'If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.',
+    identity:'Once identity and lifecycle settle reuse, compare another object only if substitution is an option.',
+    access:'Separate what exists from what the caller can read. Check another access record if it changes the recovery step.',
+    location:'Verify a proposed destination through its function or a migration record. A second list of names cannot settle that.',
+    inventory:'Cite both inventories. Look beyond them for evidence of cause only if that affects the action.',
+    definition:'If the effective binding is missing, test any proposed substitute for the exact predicates and version. Otherwise cite the binding.',
+    observations:'Use the measured field with its units and limitations. Verify another source if the scope or denominator is in doubt.',
+    context:'Keep only claims backed by the original records. Name any interpretation that still needs testing.',
+    actions:'Separate a suggested next step from evidence that someone completed it.'
+}
+
 // An inspection is the extent of our knowledge. Do not turn a directory match
 // or the absence of a detected limit into a verdict about the user's claim.
 function readerCheck(question,opened) {
@@ -107,8 +157,11 @@ function readerCheck(question,opened) {
     else if(history?.unopened.length) next='The earlier record still needs inspection.'
     else if(!inspected.length) next=''
     else if(inspected.length<files.length) next='Check for missing links in this claim before drawing a conclusion.'
-    else if(limited.length) next='Cite the usable facts. If a limit matters, name the missing evidence and the check that would resolve it.'
-    else next='If the records support the claim at the requested time and scope, cite them. Check another source if it could change the decision.'
+    else {
+        const check=readerDecisions[question.id]||'Check another source only if it could change the decision.'
+        next=(limited.length?'If a limit matters, cite the gap and how to resolve it. ':
+            'If the records support your claim, cite them. ')+check
+    }
     return {count:inspected.length,total:files.length,limited:limited.length,next}
 }
 // Within a dated directory, names can suggest a baseline but cannot prove a pairing.
@@ -134,4 +187,4 @@ function readerPairBaseline(pair,reports,opened) {
     if(file && opened?.has(readerRevision(file))) return null
     return {stamp,file}
 }
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress}

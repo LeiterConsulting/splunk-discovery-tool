@@ -8395,6 +8395,10 @@ def _build_artifact_metadata(file_path: Path, *, session: Optional[Dict[str, Any
     if session is not None:
         scope_key = _get_discovery_session_scope_key(session)
         metadata["workspace_label"] = report_observations.workspace_label(session, scope_key)
+        # A deadline is a property of the briefing, independent of file observation times.
+        cutoff = report_observations.briefing_cutoff(session.get("briefing_cutoff"))
+        if cutoff and session.get("timestamp") and session["timestamp"] == metadata["session_timestamp"]:
+            metadata["briefing_cutoff"] = cutoff
         records = session.get("report_observations")
         if isinstance(records, dict):
             observation = report_observations.verified_observation(
@@ -8722,7 +8726,11 @@ def load_discovery_sessions(scope_key: Optional[str] = None, *, read_only: bool 
 
 def _public_discovery_session(session: Dict[str, Any]) -> Dict[str, Any]:
     """Stat revisions and unverified source metadata belong only in the private catalog."""
-    return {key: value for key, value in session.items() if key != "report_observations"}
+    public = {key: value for key, value in session.items() if key not in ("report_observations", "briefing_cutoff")}
+    cutoff = report_observations.briefing_cutoff(session.get("briefing_cutoff"))
+    if cutoff:
+        public["briefing_cutoff"] = cutoff
+    return public
 
 
 def _public_discovery_sessions(scope_key: Optional[str]) -> List[Dict[str, Any]]:
@@ -8790,6 +8798,10 @@ def register_discovery_session(
             "suggested_use_case_count": len(suggested_use_cases) if isinstance(suggested_use_cases, list) else 0
         }
     }
+
+    cutoff = report_observations.briefing_cutoff(normalized_scope.get("briefing_cutoff"))
+    if cutoff:
+        session_record["briefing_cutoff"] = cutoff
 
     # Bind only files explicitly emitted by this run. Later summaries, infographics
     # and legacy catalog repairs cannot inherit collection times from their names.
@@ -11216,7 +11228,8 @@ async def debug_websocket_endpoint(websocket: WebSocket):
 
 
 @app.post("/start-discovery")
-async def start_discovery(request: Request, background_tasks: BackgroundTasks, evidence_only: bool = False):
+async def start_discovery(request: Request, background_tasks: BackgroundTasks, evidence_only: bool = False,
+                          briefing_cutoff: Optional[str] = None):
     """Start the discovery process in the background."""
     global current_discovery_session
 
@@ -11226,6 +11239,11 @@ async def start_discovery(request: Request, background_tasks: BackgroundTasks, e
             raise HTTPException(409, "Collection without a model requires the current discovery pipeline.")
     _sync_runtime_state_from_disk()
     scope_info = _build_discovery_scope_metadata(request=request)
+    if briefing_cutoff is not None:
+        deadline = report_observations.briefing_cutoff(briefing_cutoff)
+        if not deadline:
+            raise HTTPException(422, "Choose a valid briefing date and time with a UTC offset, to the minute.")
+        scope_info = {**scope_info, "briefing_cutoff": deadline}
     worker_binding = {key: scope_info[key] for key in ("active_mcp_config_name", "clear_runtime_mcp")}
     scope_key = scope_info.get("scope_key")
     active_snapshot = _snapshot_discovery_runtime_state(scope_key)
