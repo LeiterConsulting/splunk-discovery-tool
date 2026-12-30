@@ -72,7 +72,8 @@ function startServer(port) {
         },
     );
 
-    const handle = { child, spawnError: null };
+    const closed = new Promise(resolve => child.once('close', resolve));
+    const handle = { child, closed, spawnError: null };
     child.stdout.on('data', (chunk) => logs.stdout.push(chunk.toString()));
     child.stderr.on('data', (chunk) => logs.stderr.push(chunk.toString()));
     // Without this listener a missing interpreter crashes the process before seeded output is restored.
@@ -89,35 +90,25 @@ function startServer(port) {
 }
 
 async function stopServer(serverHandle) {
-    if (!serverHandle?.child || serverHandle.spawnError || serverHandle.child.exitCode !== null) {
-        return;
-    }
-
-    const child = serverHandle.child;
-
-    await new Promise((resolve) => {
-        const finish = () => resolve();
-        child.once('exit', finish);
-
+    if (!serverHandle?.child) return;
+    const { child, closed } = serverHandle;
+    if (!serverHandle.spawnError && child.exitCode === null && child.signalCode === null) {
         if (process.platform === 'win32') {
             const killer = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
                 stdio: 'ignore',
             });
-            killer.once('exit', finish);
-            killer.once('error', () => {
-                child.kill();
-                finish();
-            });
-            return;
+            killer.once('error', () => child.kill());
+        } else {
+            child.kill('SIGTERM');
         }
-
-        child.kill('SIGTERM');
         setTimeout(() => {
-            if (child.exitCode === null) {
+            if (child.exitCode === null && child.signalCode === null) {
                 child.kill('SIGKILL');
             }
         }, 2000).unref();
-    });
+    }
+    // taskkill can exit before the test server releases its working directory.
+    await closed;
 }
 
 async function runPhase(label, action) {
@@ -1389,7 +1380,7 @@ async function main() {
         process.exitCode = 1;
     } finally {
         await stopServer(serverHandle);
-        await rm(runtime, { recursive: true, force: true });
+        await rm(runtime, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
 }
 

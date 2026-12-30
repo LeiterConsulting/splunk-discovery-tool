@@ -420,20 +420,15 @@ async function getAuthStatus(page) {
     });
 }
 
-async function dismissWelcomeSplashIfPresent(page, options = {}) {
-    const welcomeSplash = page.locator('[data-testid="welcome-splash-modal"]');
-    const isVisible = await welcomeSplash.isVisible().catch(() => false);
-    if (!isVisible) {
-        return false;
-    }
-
-    await page.getByRole('heading', { name: 'Welcome to Splunk Discovery Tool' }).waitFor({ timeout: 30000 });
-    if (options.dontShowAgain) {
-        await welcomeSplash.locator('[data-testid="welcome-splash-dismiss-checkbox"]').check();
-    }
+async function dismissFirstUseWelcomeSplash(page) {
+    // Each scenario starts with a fresh browser and no MCP profile. The splash
+    // appears after /connection-info resolves, which can be after the header renders.
+    const welcomeSplash = page.getByTestId('welcome-splash-modal');
+    await welcomeSplash.waitFor({ state: 'visible', timeout: 30000 });
+    await welcomeSplash.getByRole('heading', { name: 'Welcome to Splunk Discovery Tool' }).waitFor({ timeout: 30000 });
+    await welcomeSplash.getByTestId('welcome-splash-dismiss-checkbox').check();
     await welcomeSplash.getByRole('button', { name: 'Get Started' }).click();
     await welcomeSplash.waitFor({ state: 'hidden', timeout: 30000 });
-    return true;
 }
 
 async function openSecurityAccessTab(page) {
@@ -515,7 +510,7 @@ async function runDemoModeAuthGuideScenario() {
         await withBrowser(async (context) => {
             const page = await context.newPage();
             await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-            await dismissWelcomeSplashIfPresent(page, { dontShowAgain: true });
+            await dismissFirstUseWelcomeSplash(page);
             await page.getByRole('button', { name: 'Open settings' }).waitFor({ timeout: 30000 });
             await verifyAuthEnableGuideFlow(page);
         });
@@ -577,8 +572,8 @@ async function runLocalPasswordScenario() {
             await page.locator('#confirm_password').fill(LOCAL_ADMIN_NEW_PASSWORD);
             await page.getByRole('button', { name: 'Update Password' }).click();
 
+            await dismissFirstUseWelcomeSplash(page);
             await page.getByRole('button', { name: 'Open settings' }).waitFor({ timeout: 30000 });
-            await dismissWelcomeSplashIfPresent(page, { dontShowAgain: true });
             await openSecuritySettingsAndVerify(page);
             await verifyHeaderAuthIndicator(page, {
                 username: LOCAL_ADMIN_USERNAME,
@@ -645,8 +640,8 @@ async function runOidcScenario() {
             await page.getByRole('heading', { name: 'Sign in to Splunk Discovery Tool' }).waitFor({ timeout: 30000 });
             await page.locator('a.button').click();
 
+            await dismissFirstUseWelcomeSplash(page);
             await page.getByRole('button', { name: 'Open settings' }).waitFor({ timeout: 30000 });
-            await dismissWelcomeSplashIfPresent(page, { dontShowAgain: true });
             await openSecuritySettingsAndVerify(page);
             await verifyHeaderAuthIndicator(page, {
                 username: OIDC_TEST_USER.preferred_username,

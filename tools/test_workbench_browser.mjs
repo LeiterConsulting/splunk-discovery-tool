@@ -806,5 +806,5 @@ try {
         server.kill();
         await stopped;
     }
-    await rm(temp,{recursive:true,force:true});
+    await rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
