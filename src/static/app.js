@@ -4184,9 +4184,11 @@
       const { lead, review, outside } = ask ? readerInquiry([], more, opened, { next: ask }, cutoff, sources, reference) : {};
       return { text, mode, lead, selected, review, context, outside };
     }
-    function readerHistorical(file) {
+    function readerNeedsAttribution(file) {
       const words = readerWords(file);
-      return /\b(archive[ds]?|prior|previous|earlier|history|historical|baseline|revision|version|snapshot|old)\b/.test(words) && !/\b(archive policy|retention policy)\b/.test(words);
+      if (/\b(archive policy|retention policy)\b/.test(words)) return false;
+      if (/\brevisions?\b/.test(words)) return true;
+      return /\b(archive[ds]?|prior|previous|earlier|history|historical|baseline|versions?|snapshot|old)\b/.test(words) && /\b(definitions?|objects?|bindings?|dashboards?|views?|panels?|saved searches|saved search)\b/.test(words);
     }
     function readerCheck(question, opened) {
       const files = question.files;
@@ -6485,8 +6487,7 @@
       const { questions } = readerQuestions(files);
       const file = files.find((f) => f.name === current);
       const q = questions.find((q2) => q2.files.some((f) => f.name === current));
-      const history2 = file && readerHistorical(file);
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, "Suggested by filename · ", q.title), " ", /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened, countsOnly: true })) : file && readerGuidance(file, cutoff, readerScope(questions.map((q2) => ({ q: q2 })))).purpose, (history2 || ["definition", "context", "files"].includes(q == null ? void 0 : q.id)) && /* @__PURE__ */ React.createElement(HistoricalAttribution, null));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, "Suggested by filename · ", q.title), " ", /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened, countsOnly: true })) : file && readerGuidance(file, cutoff, readerScope(questions.map((q2) => ({ q: q2 })))).purpose, file && readerNeedsAttribution(file) && /* @__PURE__ */ React.createElement(HistoricalAttribution, null));
     }
     function PairNotice({ pair, reports, opened, open }) {
       const baseline = readerPairBaseline(pair, reports, opened);
@@ -6759,15 +6760,14 @@
       question.results.forEach((item, i) => {
         if (!item.failed) checked.set(readerRevision(question.files[i]), { gaps: item.gaps.length });
       });
-      const firstRead = question.files.find((f) => checked.has(readerRevision(f)));
-      const explainOnce = ["definition", "context", "files"].includes(question.id) && !question.files.some((f) => readerHistorical(f) && checked.has(readerRevision(f)));
+      const attributed = question.files.find((f) => checked.has(readerRevision(f)) && readerNeedsAttribution(f));
       useEffect2(() => {
         var _a;
         (_a = heading.current) == null ? void 0 : _a.focus();
       }, [question.title]);
       return /* @__PURE__ */ React.createElement("section", { "aria-label": "Read together", className: "d4-together d4-card d4-section" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: back }, /* @__PURE__ */ React.createElement(I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("h2", { ref: heading, tabIndex: -1 }, question.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question, opened: checked }), question.files.map((file, i) => {
         const item = question.results[i];
-        return /* @__PURE__ */ React.createElement("article", { "data-testid": "question-record", "data-file": file.name, key: file.name }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, display(file.name)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(file.name) }, (item == null ? void 0 : item.failed) ? "Retry separately" : "Open separately", " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 }))), /* @__PURE__ */ React.createElement("small", null, file.name), /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), !item ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…") : item.failed ? /* @__PURE__ */ React.createElement("p", { className: "d4-reader-gaps", role: "alert" }, "Source unavailable. Check the file and access before relying on this comparison. ", /* @__PURE__ */ React.createElement("bdi", { className: "d4-limit-file" }, file.name)) : /* @__PURE__ */ React.createElement(React.Fragment, null, (readerHistorical(file) || explainOnce && file === firstRead) && /* @__PURE__ */ React.createElement(HistoricalAttribution, null), /* @__PURE__ */ React.createElement(ReaderGaps, { gaps: item.gaps, file: file.name }), item.body.type === "json" ? /* @__PURE__ */ React.createElement(QuestionJson, { body: item.body }) : /* @__PURE__ */ React.createElement("pre", null, item.body.content)));
+        return /* @__PURE__ */ React.createElement("article", { "data-testid": "question-record", "data-file": file.name, key: file.name }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, display(file.name)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(file.name) }, (item == null ? void 0 : item.failed) ? "Retry separately" : "Open separately", " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 }))), /* @__PURE__ */ React.createElement("small", null, file.name), /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), !item ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…") : item.failed ? /* @__PURE__ */ React.createElement("p", { className: "d4-reader-gaps", role: "alert" }, "Source unavailable. Check the file and access before relying on this comparison. ", /* @__PURE__ */ React.createElement("bdi", { className: "d4-limit-file" }, file.name)) : /* @__PURE__ */ React.createElement(React.Fragment, null, file === attributed && /* @__PURE__ */ React.createElement(HistoricalAttribution, null), /* @__PURE__ */ React.createElement(ReaderGaps, { gaps: item.gaps, file: file.name }), item.body.type === "json" ? /* @__PURE__ */ React.createElement(QuestionJson, { body: item.body }) : /* @__PURE__ */ React.createElement("pre", null, item.body.content)));
       }));
     }
     function QuestionJson({ body }) {

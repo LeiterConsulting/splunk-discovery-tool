@@ -45,12 +45,11 @@ function RecordCheck({files,opened,current,cutoff}) {
     const {questions}=readerQuestions(files)
     const file=files.find(f=>f.name===current)
     const q=questions.find(q=>q.files.some(f=>f.name===current))
-    const history=file&&readerHistorical(file)
     return <div className="d4-record-check" data-testid="record-check">
         <SourceStamp file={file} cutoff={cutoff}/>
         {q ? <><strong>Suggested by filename · {q.title}</strong> <QuestionCheck question={q} opened={opened} countsOnly/></> :
             file&&readerGuidance(file,cutoff,readerScope(questions.map(q=>({q})))).purpose}
-        {(history||['definition','context','files'].includes(q?.id))&&<HistoricalAttribution/>}
+        {file&&readerNeedsAttribution(file)&&<HistoricalAttribution/>}
     </div>
 }
 
@@ -349,9 +348,7 @@ function QuestionReview({question,display,open,back,cutoff}) {
     question.results.forEach((item,i)=>{
         if(!item.failed) checked.set(readerRevision(question.files[i]),{gaps:item.gaps.length})
     })
-    const firstRead=question.files.find(f=>checked.has(readerRevision(f)))
-    const explainOnce=['definition','context','files'].includes(question.id)&&
-        !question.files.some(f=>readerHistorical(f)&&checked.has(readerRevision(f)))
+    const attributed=question.files.find(f=>checked.has(readerRevision(f))&&readerNeedsAttribution(f))
     useEffect(()=>{heading.current?.focus()},[question.title])
     return <section aria-label="Read together" className="d4-together d4-card d4-section">
         <button type="button" className="d4-link" onClick={back}><I n="left" size={16}/> All saved runs</button>
@@ -371,7 +368,7 @@ function QuestionReview({question,display,open,back,cutoff}) {
                 {!item ? <p role="status">Opening source…</p> : item.failed ?
                     <p className="d4-reader-gaps" role="alert">Source unavailable. Check the file and access before relying on this comparison. <bdi className="d4-limit-file">{file.name}</bdi></p> :
                     <>
-                        {(readerHistorical(file)||(explainOnce&&file===firstRead))&&<HistoricalAttribution/>}
+                        {file===attributed&&<HistoricalAttribution/>}
                         <ReaderGaps gaps={item.gaps} file={file.name}/>
                         {item.body.type==='json'?
                             <QuestionJson body={item.body}/>:

@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerHistorical,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+const {readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -36,13 +36,13 @@ test('suggested uses rely only on filenames',()=>{
     assert.match(purpose('report.txt'),/Context/)
 })
 
-test('historical hints do not depend on group, record content or identifiers',()=>{
-    for(const name of ['prior_snapshot.csv','archived_search_definition.md','revision.json','object_history.txt']) {
+test('attribution is specific to revision and archived object hints, without reading bodies',()=>{
+    for(const name of ['prior_dashboard.json','archived_search_definition.md','definition_archive.txt','revision.json','object_history.txt']) {
         const file={name,get content(){throw Error('No body reads')}}
-        assert.equal(readerHistorical(file),true)
+        assert.equal(readerNeedsAttribution(file),true)
     }
-    for(const name of ['archive_policy.txt','overview.csv','search_definition.txt']) {
-        assert.equal(readerHistorical({name,content:'historical'}),false)
+    for(const name of ['archive_policy.txt','overview.csv','search_definition.txt','prior_snapshot.csv','topology_snapshot.txt','historical_settings.txt','dispatch_history.txt','access_history.txt','version_inventory.csv']) {
+        assert.equal(readerNeedsAttribution({name,content:'historical'}),false)
     }
 })
 

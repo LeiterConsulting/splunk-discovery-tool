@@ -360,10 +360,12 @@ function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],d
 
 // Filename hints locate the provenance reminder only. Never infer an
 // effective version or a person's source from a filename or a text match.
-function readerHistorical(file) {
+function readerNeedsAttribution(file) {
     const words=readerWords(file)
-    return /\b(archive[ds]?|prior|previous|earlier|history|historical|baseline|revision|version|snapshot|old)\b/.test(words)
-        && !/\b(archive policy|retention policy)\b/.test(words)
+    if(/\b(archive policy|retention policy)\b/.test(words))return false
+    if(/\brevisions?\b/.test(words))return true
+    return /\b(archive[ds]?|prior|previous|earlier|history|historical|baseline|versions?|snapshot|old)\b/.test(words)
+        && /\b(definitions?|objects?|bindings?|dashboards?|views?|panels?|saved searches|saved search)\b/.test(words)
 }
 
 // An inspection is the extent of our knowledge. Do not turn a directory match
@@ -506,4 +508,4 @@ function readerProvisional(draft,sources,cutoff) {
     return {...result,saved,recheck:saved&&draft.provisional!==result.signature}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerHistorical,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}
+if (typeof module !== 'undefined') module.exports = {readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

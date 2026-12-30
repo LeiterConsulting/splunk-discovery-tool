@@ -995,8 +995,8 @@ async function checkConflictingDates(browser) {
     // Clock order contradicts calendar order. Neither the filename nor the modification
     // date is an observation; the historical fact also predates its later observation.
     const examples=[
-        ['panel_definition',{start:'2026-12-20T23:59:59Z'},/2026-12-20 23:59:59 UTC.*Earlier than cutoff/],
-        ['saved_search',{start:cutoff},/2026-12-21 16:00:00 UTC.*At cutoff/],
+        ['panel_definition_archive',{start:'2026-12-20T23:59:59Z'},/2026-12-20 23:59:59 UTC.*Earlier than cutoff/],
+        ['saved_search_archive',{start:cutoff},/2026-12-21 16:00:00 UTC.*At cutoff/],
         ['view_response',{start:'2026-12-22T00:00:01Z'},/2026-12-22 00:00:01 UTC.*After cutoff/],
         ['collection_status',{kind:'collection',start:'2026-12-21T15:59:59Z',end:'2026-12-21T16:00:01Z'},
             /Collection window.*15:59:59.*16:00:01 UTC.*Spans cutoff/],
@@ -1156,7 +1156,7 @@ async function checkConflictingDates(browser) {
     const together=page.getByRole('region',{name:'Read together'});
     await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
     for(const i of [0,1]) await checkStamp(together,i);
-    assert.equal(await attribution(together.getByTestId('question-record')).count(),1);
+    assert.equal(await attribution(together.getByTestId('question-record')).count(),1,'Two archived definitions need only one reminder');
     await assessment.selectOption('disputed');
     assert.equal(await assessment.inputValue(),'disputed');
     assert.deepEqual(await offered(),[0,1,6].map(i=>rows[i].name).sort());
@@ -1207,7 +1207,7 @@ async function checkConflictingDates(browser) {
     assert.equal(await rail.getByTestId('discovery-report-row').count(),rows.length);
     await button(rail,'Use briefing cutoff').click();
     for(const i of [0,1]) await checkStamp(together,i);
-    assert.equal(await attribution(together.getByTestId('question-record')).count(),1);
+    assert.equal(await attribution(together.getByTestId('question-record')).count(),1,'Two archived definitions need only one reminder');
     assert.equal(await preview.count(),0);
     assert(await review.isDisabled());
     await button(together,'All saved runs').click();
