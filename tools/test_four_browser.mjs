@@ -1556,6 +1556,20 @@ async function checkConflictingDates(browser) {
     await finding.fill('The calendar shows a plan '+panelRef+'. Rae had no other read grant for billing at cutoff '+refs[1]+'.');
     await review.click();
     assert.equal(await wording.count(),0);
+    const proposed='Obtain the bound Billing revision. Compare IDs with the job completion record.';
+    await next.fill(proposed);
+    await review.click();
+    for(const phrase of ['bound Billing revision','Compare IDs with the job completion record']) {
+        await wording.getByRole('button',{name:'Review “'+phrase+'”'}).click();
+        assert.equal(await next.evaluate(el=>document.activeElement===el&&el.value.slice(el.selectionStart,el.selectionEnd)),phrase);
+    }
+    assert.equal(await next.inputValue(),proposed);
+    assert.equal(await decision.inputValue(),'Hold');
+    assert.equal(await evidenceLines.count(),0);
+    assert((await preview.innerText()).includes(proposed));
+    await next.fill(action);
+    await review.click();
+    assert.equal(await wording.count(),0);
     assert.equal(reads.length,readCount);
     await finding.fill(both);
     await review.click();

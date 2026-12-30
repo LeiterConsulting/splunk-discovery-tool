@@ -31,13 +31,15 @@ function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,reco
         ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
         ['detail','Supporting detail','detail',roles.detail.size?'Would the decision stand without this context?':'Optional. Leave out context that adds nothing to the handoff.'],
-        ['next','Next check','next','Open another record if it could resolve a specific claim or change the decision.']
+        ['next','Next check','next','Which missing fact could change the decision? Check that the record exists before relying on it.']
     ]
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
         {!!checks.length&&<div data-testid="attribution-review">
             <strong>Check the wording</strong>
+            <small>Select a phrase to review a possible assumption. You decide whether to edit it.</small>
             {checks.map(({field,start,phrase,prompt,lines})=><div className="d4-attribution" key={prompt}>
+                <strong>{{finding:'Finding',detail:'Supporting detail',unknown:'Still unknown',next:'Next check'}[field]}</strong>{' '}
                 <button type="button" className="d4-link" onClick={()=>focus(field,start,phrase.length)}>
                     Review “<bdi>{phrase}</bdi>”
                 </button> · {prompt}
@@ -249,7 +251,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
             </label>
             <label>Next check {decision==='Hold'?'· required':'· optional'}
                 <textarea data-testid="handoff-next" rows={2} ref={fields.next} value={next}
-                    placeholder="Which fact could change your decision? Name the check or missing evidence."
+                    placeholder="What would change your decision? Say what you need to find first."
                     onFocus={()=>setTarget('next')} onChange={e=>edit({next:e.target.value})}/>
             </label>
             <small>{sources.size?'Insert a reference into '+({finding:'Finding',unknown:'Still unknown',detail:'Supporting detail',next:'Next check'})[target]+' or type an ID in brackets.':'Open a record to cite it here.'}</small>

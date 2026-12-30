@@ -575,6 +575,65 @@ test('an attributed explanation can be compared only with its own opened citatio
     assert.deepEqual(check()[0].lines,[])
 })
 
+test('handoff wording separates observation, possible cause, identity and comparison frequency',()=>{
+    const pairs=[
+        ['Loss of access caused the omission.','Loss of access could explain the omission.',/access change/],
+        ['All keys matched native Splunk twice.','The inventory ran twice. All keys matched native Splunk.',/inventory count/],
+        ['The listing identifies the object.','The registry maps the app to X23. Only a title appears in the listing.',/registry mapping/],
+        ['The entry is X23, a regional report.','X23 applies the local filter and uses a regional report.',/local filters/]
+    ]
+    for(const [claim,qualified,expected] of pairs) {
+        const draft=Object.freeze({detail:qualified+' '+claim})
+        assert.deepEqual(readerAttributionChecks({detail:qualified}),[])
+        const check=readerAttributionChecks(draft).find(c=>expected.test(c.prompt))
+        assert(check,claim)
+        assert.equal(check.field,'detail')
+        assert(check.start>qualified.length)
+        assert.equal(draft.detail.slice(check.start,check.start+check.phrase.length),check.phrase)
+    }
+    for(const finding of ['This schedule explains the gap.','Access loss did not cause the omission.',
+        'The audit explains the absence.','The number of repeated native checks is unknown.',
+        'No destination access result was recorded.','The inventory lists billing / Invoices as X23.'])
+        assert.deepEqual(readerAttributionChecks({finding}),[])
+})
+
+test('next steps distinguish prerequisites from known outcomes without assuming a source or completion',()=>{
+    const next='Get the bound Sales revision. If needed, compare IDs with the job completion record [A12].'
+    const checks=readerAttributionChecks({next})
+    assert.deepEqual(checks.map(c=>c.phrase),['bound Sales revision','compare IDs with the job completion record'])
+    for(const check of checks) {
+        assert.equal(check.field,'next')
+        assert.equal(check.start,next.indexOf(check.phrase))
+    }
+    for(const next of ['Recover the panel and identify which saved search was bound at cutoff.',
+        'Get the bound search revision.','First seek a completion receipt, then compare identifiers if available.',
+        'Compare IDs with the job completion record if one exists.','If available, compare against the completion event.',
+        'Check whether the bound Sales revision was in effect.','Did the previous analyst use the entry?'])
+        assert.deepEqual(readerAttributionChecks({next}),[],next)
+})
+
+test('only opened evidence cited in the same sentence can illustrate a wording prompt',()=>{
+    const scope={source:reviewFile.observation.source_scope}
+    const line='X23 applies a local gate. Bound to a regional report.'
+    const task='Task 65 accepted. No completion field.'
+    const draft={finding:'The entry is X23, a regional report [A12].',
+        next:'Compare task 65 with the completion record [B07].'}
+    const check=(file=otherFile,extra={})=>{
+        const a=readerRemember(new Map(),readerRevision(reviewFile),{type:'text',content:line},0)
+        const opened=readerRemember(a,readerRevision(file),{type:'text',content:task},0)
+        const sources=readerReferences([reviewFile,file],opened)
+        return readerAttributionChecks(draft,{scope,opened,sources,cutoff:reviewCutoff,...extra})
+            .map(c=>c.lines.map(m=>[m.ref,m.line]))
+    }
+    assert.deepEqual(check(),[[['A12',line]],[['B07',task]]])
+    assert.deepEqual(check(otherFile,{scope:{...scope,conflict:true}}),[[],[]])
+    assert.deepEqual(check(otherFile,{opened:new Map()}),[[],[]])
+    for(const changes of [{source_scope:'unrelated'},{start:'2026-12-15T10:01:00Z'},{start:null}])
+        assert.deepEqual(check({...otherFile,observation:{...otherFile.observation,...changes}})[1],[])
+    draft.next='Compare task 65 with the completion record. A separate request was accepted [B07].'
+    assert.deepEqual(check()[1],[])
+})
+
 test('selection connects a marked claim to the current opened sources without making a decision',()=>{
     const file={name:'K18_archive_policy.txt',observation:reviewFile.observation}
     const source={...reviewFile,name:'S10_inventory_start.txt'}

@@ -3810,14 +3810,51 @@
         "Which words came from the earlier analyst? Cite any numbers, versions or limits you found in a separate sentence."
       ],
       [
-        /\b(?:title|listing|listed|visible|entry|row|label|inventory)\b[^.!?\n]{0,90}\b(?:identifies|explains|belongs to|proves|matches|fails|as|same (?:id|object))\b|\bexplains why\b[^.!?\n]{0,70}\b(?:title|listing)\b/i,
-        "Does the listing show the same app and object ID? If only the title matches, describe the link as possible."
+        /\b(?:title|listing|listed|visible|entry|row|label|inventory)\b[^.!?\n]{0,90}\b(?:identifies|explains|belongs to|proves|matches|fails|same (?:as|id|object))\b|\bexplains why\b[^.!?\n]{0,70}\b(?:title|listing)\b/i,
+        "Separate the registry mapping from the caller’s listing. Does that row show the app and object ID, or just a matching title?",
+        "identity"
       ],
       [
         /\b(?:(?:registry|inventory|audit log|history|catalog) (?:committed|moved|deleted|removed|renamed|changed)|(?:saw|opened|viewed) (?:(?:both|the|all|these|those) )?(?:inventory )?(?:entries|rows|listing|dashboard|view|link))\b/i,
         "Does a record name who performed the action? A readback establishes state. Visibility alone cannot establish what someone opened."
+      ],
+      [
+        /\b(?:explain(?:s|ed|ing)|caus(?:es|ed|ing)|accounts? for) (?:the |this |its )?(?:(?:visibility|inventory|listing|coverage) gap|omission|absence|missing (?:row|entry))\b/gi,
+        "What links the access change to the missing row? If the cause is uncertain, say the change could explain the omission.",
+        "cause"
+      ],
+      [
+        /\b(?:repeatedly (?:match(?:es|ed|ing)?|compar(?:e|es|ed|ing)(?: with| against)?|verified against) (?:the )?native (?:keys|Splunk)|repeated native (?:checks?|matches|comparisons?)|matched (?:the )?native (?:keys|Splunk) (?:repeatedly|twice))\b/gi,
+        "Which step ran more than once? Give the inventory count and the native match result separately. Only count comparisons if they were recorded.",
+        "comparison"
+      ],
+      [
+        /\b(?:dashboard|view|panel|[a-z][\w-]{0,40}\d[\w-]{0,40})\s*,\s*an?(?:[ \t]+[\w-]+){0,4}[ \t]+report\b/i,
+        "Is the object itself a report, or does it use one? Name the object, its local filters and the report it uses separately.",
+        "binding"
       ]
     ];
+    const readerNextRules = [
+      [
+        /\b(?:bound|linked) (?!search\b|report\b|panel\b|upstream\b|source\b|saved\b)[\w-]+ (?:revision|version|build)\b/gi,
+        "Which source was bound at the cutoff? Recover the effective panel first, then identify the search and revision it used.",
+        "binding"
+      ],
+      [
+        /\b(?:match|compare|reconcile|cross-check)\b[^.!?\n]{0,72}?\b(?:against|with|to) (?:the |its )?(?:task |job |request )?completion (?:record|receipt|event|log)\b/gi,
+        "Is a completion record available? Look for one first. Compare identifiers only if you find it. Acceptance alone leaves completion unknown.",
+        "completion"
+      ]
+    ];
+    const readerAttributionTopics = {
+      access: /\b(grants?|permissions?|access|role)\b/i,
+      cause: /\b(grants?|permissions?|access|role|denied|rows?)\b/i,
+      rationale: /\b(plan(?:ned)?|calendar|proposed|scheduled|retirement|intent)\b/i,
+      identity: /\b(title|listed|rows?|registry|belongs to|inactive|visible)\b/i,
+      comparison: /\b(native|inventory|keys|pages)\b/i,
+      binding: /\b(binds?|bound|linked|local|revision|definition|version|upstream)\b/i,
+      completion: /\b(accepted|completion|completed|pending)\b/i
+    };
     function readerAttributionLines(sentence, kind, { sources, opened, cutoff, scope }) {
       if (!(scope == null ? void 0 : scope.source) || !sources || !opened) return [];
       const cited = /* @__PURE__ */ new Map();
@@ -3830,23 +3867,33 @@
           cited.set(id, source);
         }
       }
-      const topic = kind === "access" ? /\b(grants?|permissions?|access|role)\b/i : /\b(plan(?:ned)?|calendar|proposed|scheduled|retirement|intent)\b/i;
-      return readerOpenedCheck(sentence, cited, opened, cutoff, scope).matches.filter((m) => topic.test(m.line)).map(({ ref, line, time, scope: scope2 }) => ({ ref, line, time, scope: scope2 }));
+      return readerOpenedCheck(sentence, cited, opened, cutoff, scope, [], readerAttributionTopics[kind]).matches.map(({ ref, line, time, scope: scope2 }) => ({ ref, line, time, scope: scope2 }));
     }
-    function readerUnqualifiedAccess(value, pattern) {
+    function readerAttributionMatch(value, pattern, kind) {
+      if (!pattern.global) return pattern.exec(value);
       for (const match of value.matchAll(pattern)) {
-        if (!/\b(read|write|edit|delete|admin|execute)\b/i.test(match[0])) return match;
         const end = match.index + match[0].length;
         const after = value.slice(end, end + 120).split(/[.!?]\s+|\n/, 1)[0];
-        if (!/\b(?:at (?:the )?cutoff|as of|at \d\d?:\d\d)\b/i.test(after)) return match;
+        if (kind === "access") {
+          if (/^\s+(?:checks?|tests?|results?|records?|receipts?|logs?)\b/i.test(after)) continue;
+          if (/\b(read|write|edit|delete|admin|execute)\b/i.test(match[0]) && /\b(?:at (?:the )?cutoff|as of|at \d\d?:\d\d)\b/i.test(after)) continue;
+        } else {
+          const before = value.slice(Math.max(0, match.index - 220), match.index).split(/[.!?]\s+|\n/).pop();
+          if (kind === "cause" && !/\b(grants?|permissions?|access|roles?|denial|403)\b/i.test(before)) continue;
+          if (kind === "comparison" && /\b(?:unknown|unconfirmed|unspecified|unclear|not recorded)\b/i.test(after)) continue;
+          if (/\b(whether|might|may|could|possibly|perhaps|cannot|not|never|unknown)\b/i.test(before)) continue;
+          if (/\bif\b[^.!?]{0,65}\b(available|exists?|found|present|completed|located|recorded)\b/i.test(before)) continue;
+          if (/\bif (?:available|found|present|(?:it|one) exists)\b/i.test(after)) continue;
+        }
+        return match;
       }
     }
-    function readerAttributionChecks(draft, context = {}) {
+    function readerReviewFields(draft, context, rules, fields) {
       const checks = [];
-      for (const [pattern, prompt, kind] of readerAttributionRules) {
-        for (const field of ["finding", "detail", "unknown"]) {
+      for (const [pattern, prompt, kind] of rules) {
+        for (const field of fields) {
           const value = draft[field] || "";
-          const match = kind === "access" ? readerUnqualifiedAccess(value, pattern) : pattern.exec(value);
+          const match = readerAttributionMatch(value, pattern, kind);
           if (!match) continue;
           if (checks.some((c) => c.field === field && match.index < c.start + c.phrase.length && match.index + match[0].length > c.start)) continue;
           const check = { field, start: match.index, phrase: match[0], prompt };
@@ -3859,6 +3906,12 @@
         }
       }
       return checks;
+    }
+    function readerAttributionChecks(draft, context = {}) {
+      return [
+        ...readerReviewFields(draft, context, readerAttributionRules, ["finding", "detail", "unknown"]),
+        ...readerReviewFields(draft, context, readerNextRules, ["next"])
+      ];
     }
     function readerScopePrompts(records) {
       const names = records.map(({ file }) => readerWords(file));
@@ -4182,7 +4235,7 @@
       const tokens = text.toLowerCase().match(/[\p{L}\p{N}_]+(?:[.:=-][\p{L}\p{N}_]+)*/gu) || [];
       return new Set(tokens.filter((t) => !readerNoise.has(t)).map((t) => t.replace(/^(grant|filter|panel|bookmark|permission|page|link|view)s$/, "$1")));
     }
-    function readerOpenedCheck(ask, sources, opened, cutoff, reference = {}, unresolved = []) {
+    function readerOpenedCheck(ask, sources, opened, cutoff, reference = {}, unresolved = [], topic) {
       var _a, _b;
       const terms = readerTerms(ask.slice(0, 800));
       const matches = [];
@@ -4196,6 +4249,7 @@
         const canDefer = !limited && !pending.has(revision);
         let best;
         for (const line of ((_a = opened.get(revision)) == null ? void 0 : _a.lines) || []) {
+          if (topic && !topic.test(line)) continue;
           const words = readerTerms(line);
           const hits = [...terms].filter((t) => words.has(t));
           const specific = hits.some((t) => /[\p{L}_].*\d|=|^\d+[.:]\d+/u.test(t));
@@ -6472,9 +6526,9 @@
         ["decision", "Decision-critical evidence", "finding", "What links a cited revision to the author or the active definition?"],
         ["unknown", "Still unknown", "unknown", roles.unknown.size ? "Check each limit against the scope of the cited record." : "Have you separated what you observed from what remains uncertain?"],
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
-        ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
+        ["next", "Next check", "next", "Which missing fact could change the decision? Check that the record exists before relying on it."]
       ];
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), !!checks.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "attribution-review" }, /* @__PURE__ */ React.createElement("strong", null, "Check the wording"), checks.map(({ field, start, phrase, prompt, lines }) => /* @__PURE__ */ React.createElement("div", { className: "d4-attribution", key: prompt }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => focus(field, start, phrase.length) }, "Review “", /* @__PURE__ */ React.createElement("bdi", null, phrase), "”"), " · ", prompt, lines == null ? void 0 : lines.map(({ ref, line, scope, time }) => /* @__PURE__ */ React.createElement("blockquote", { key: ref, "data-testid": "attribution-source" }, /* @__PURE__ */ React.createElement("small", null, "Compare with [", ref, "] · ", /* @__PURE__ */ React.createElement("bdi", null, scope), " · ", time), /* @__PURE__ */ React.createElement("bdi", null, line)))))), /* @__PURE__ */ React.createElement(ScopePrompts, { prompts: readerScopePrompts(records) }), assessments.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-question-assessments", "data-testid": "question-assessments" }, /* @__PURE__ */ React.createElement("strong", null, "Your question assessments"), assessments.map(({ id, title, value }) => /* @__PURE__ */ React.createElement("div", { key: id }, title, " ", /* @__PURE__ */ React.createElement("b", { "data-status": value }, readerAssessmentLabels[value])))), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), !!checks.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "attribution-review" }, /* @__PURE__ */ React.createElement("strong", null, "Check the wording"), /* @__PURE__ */ React.createElement("small", null, "Select a phrase to review a possible assumption. You decide whether to edit it."), checks.map(({ field, start, phrase, prompt, lines }) => /* @__PURE__ */ React.createElement("div", { className: "d4-attribution", key: prompt }, /* @__PURE__ */ React.createElement("strong", null, { finding: "Finding", detail: "Supporting detail", unknown: "Still unknown", next: "Next check" }[field]), " ", /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => focus(field, start, phrase.length) }, "Review “", /* @__PURE__ */ React.createElement("bdi", null, phrase), "”"), " · ", prompt, lines == null ? void 0 : lines.map(({ ref, line, scope, time }) => /* @__PURE__ */ React.createElement("blockquote", { key: ref, "data-testid": "attribution-source" }, /* @__PURE__ */ React.createElement("small", null, "Compare with [", ref, "] · ", /* @__PURE__ */ React.createElement("bdi", null, scope), " · ", time), /* @__PURE__ */ React.createElement("bdi", null, line)))))), /* @__PURE__ */ React.createElement(ScopePrompts, { prompts: readerScopePrompts(records) }), assessments.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-question-assessments", "data-testid": "question-assessments" }, /* @__PURE__ */ React.createElement("strong", null, "Your question assessments"), assessments.map(({ id, title, value }) => /* @__PURE__ */ React.createElement("div", { key: id }, title, " ", /* @__PURE__ */ React.createElement("b", { "data-status": value }, readerAssessmentLabels[value])))), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
         const { coverage } = sources.get(id);
         return coverage && /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: id, coverage, citation: id });
       }), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
@@ -6696,7 +6750,7 @@
           rows: 2,
           ref: fields.next,
           value: next,
-          placeholder: "Which fact could change your decision? Name the check or missing evidence.",
+          placeholder: "What would change your decision? Say what you need to find first.",
           onFocus: () => setTarget("next"),
           onChange: (e) => edit({ next: e.target.value })
         }
