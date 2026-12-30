@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-z3S9cPW+FZrw61jU1YSOcbU5T/lioXYuxH4+1wdlCDU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-brJ8NY6jIGQ/43W9He0Rljn/MwbS3hpQNu2638yApaA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <title>Show How It Works · Splunk Discovery Tool</title>
   <link rel="icon" href="data:,">
   <style>:root {
@@ -570,6 +570,7 @@ select { min-width: 0; }
           <button data-file="response">MCP response</button>
           <button data-copy="case-spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button>
         </div>
+        <p id="comparison-hint" role="status" hidden></p>
         <div id="observation" aria-live="polite" aria-atomic="true"></div>
         <p id="case-note"></p>
         <p>This simulation treats each batch as visible as soon as it is indexed. A live search may see it later.</p>
@@ -1017,28 +1018,35 @@ function buildChallenge() {
     lesson.checks.findIndex(check => location.hash === base + '/' + check.id);
   const warning = $('#check-warning');
   let baseline = 0;
+  const reviewed = new Set();
+  const explanation = $('#explanation');
+  const review = $('#review-check');
+  function displayEvidence(index) {
+    reviewed.add(index);
+    if (baseline >= 0) reviewed.add(baseline);
+    const hint = $('#comparison-hint');
+    hint.hidden = index !== baseline;
+    hint.textContent = hint.hidden ? '' : 'Showing one check. Choose a different check above to compare it with ' + lesson.checks[index].label + '.';
+    review.hidden = true;
+    explanation.replaceChildren();
+    for (const option of all('#choices button')) option.setAttribute('aria-pressed', 'false');
+    showCheck(index, baseline);
+  }
   function compareButton(label, value) {
     const button = element('button', label);
     button.value = value;
     button.onclick = () => {
       baseline = value;
-      showCheck(checkIndex, baseline);
+      displayEvidence(checkIndex);
     };
     return button;
   }
   $('#baseline').replaceChildren(element('b', 'Compare with'),
     ...lesson.checks.map((check, i) => compareButton(check.label, i)), compareButton('None', -1));
-  const reviewed = new Set();
-  const explanation = $('#explanation');
-  const review = $('#review-check');
   const inspect = (index, updateLink = true) => {
-    reviewed.add(index);
     warning.hidden = true;
     if (updateLink) history.replaceState(null, '', base + '/' + lesson.checks[index].id);
-    review.hidden = true;
-    explanation.replaceChildren();
-    for (const option of all('#choices button')) option.setAttribute('aria-pressed', 'false');
-    showCheck(index, baseline);
+    displayEvidence(index);
   };
   text('#claim', lesson.claim);
   $('#checks').replaceChildren(...lesson.checks.map((check, index) => {

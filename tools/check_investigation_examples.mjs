@@ -146,6 +146,12 @@ export async function checkInvestigations(page, inspectLayout = async () => {}) 
     assert.equal(await page.locator('#choices [aria-pressed=true]').count(), 0);
     assert.equal(await text('#case-note'), lesson.checks[0].note);
     const baseline = page.locator('#baseline button');
+    assert.match(await text('#comparison-hint'), /Showing one check/);
+    await baseline.first().press('ArrowRight');
+    assert(await page.locator('#comparison-hint').isHidden());
+    await page.locator('#choices button').first().click();
+    assert.match(await text('#explanation'), /seen 2 of/);
+    await click('#retry');
     await baseline.first().press('ArrowRight');
     assert.equal(await text('#baseline [aria-pressed=true]'),lesson.checks[1].label);
     assert.equal(await text('#observation > div:first-child strong:nth-child(2)'),lesson.checks[1].label);

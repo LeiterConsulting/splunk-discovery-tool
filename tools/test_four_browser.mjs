@@ -354,14 +354,17 @@ try {
             assert.equal(await lesson.getByTestId('sample-count').innerText(),count);
         }
         await choose('Share evidence');
-        const record=lesson.getByTestId('sample-record');
+        const record=lesson.locator('input[type=radio]:checked');
         const exchange=lesson.getByTestId('sample-exchange');
         let original;
         for(const [label,id] of [['First count','first'],['Repeat count','repeat'],['Arrivals','arrivals']]) {
             await choose(label);
             await record.and(page.locator(':focus')).waitFor();
             assert.equal(await record.inputValue(),id);
+            assert(!await exchange.isVisible());
+            await lesson.locator('.d4-sample-raw summary').click();
             await exchange.waitFor();
+            assert(await exchange.evaluate(el=>el.scrollTop===0 && el.scrollHeight<=el.clientHeight+1));
             const {request,response}=JSON.parse(await exchange.innerText());
             assert.equal(request.id,'changing-count-'+id);
             assert.equal(response.id,request.id);
@@ -369,6 +372,11 @@ try {
             if(id==='first') original=request.params.arguments;
             if(id==='repeat') assert.deepEqual(request.params.arguments,original);
         }
+        await record.press('ArrowLeft');
+        assert.equal(await record.inputValue(),'repeat');
+        assert(!await exchange.isVisible());
+        await record.press('ArrowRight');
+        assert.equal(await record.inputValue(),'arrivals');
         assert(await lesson.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Sample evidence overflows the lesson');
         await choose('Compare runs');
     };

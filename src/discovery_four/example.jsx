@@ -116,17 +116,39 @@ function DeveloperExamples() {
     </details>
 }
 
+function SampleSource({exchange,facts}) {
+    const {request,response,id}=exchange
+    const args=request.params.arguments
+    const row=response.result.structuredContent.results[0]
+    const arrivals=id==='arrivals'
+    const [first,repeat]=facts.checks
+    return <>
+        <div aria-live="polite" className="d4-sample-readout">
+            <b>{arrivals?row.late_events+' events indexed after '+first.at+' through '+repeat.at:
+                row.event_count+' events at '+sampleMinute(exchange.observed_at)}</b>
+            <small>{facts.name} · {facts.date} · {sampleMinute(args.earliest_time)} to {sampleMinute(args.latest_time)} UTC · end excluded</small>
+        </div>
+        <pre>{args.query}</pre>
+        <details className="d4-sample-raw">
+            <summary>View MCP request and response{arrivals?' and sample batches':''}</summary>
+            <pre data-testid="sample-exchange">{JSON.stringify(exchange,null,2)}</pre>
+            {arrivals&&<><b>Sample batches · Unix seconds</b><pre>{JSON.stringify(sampleReplay.activity,null,2)}</pre></>}
+        </details>
+    </>
+}
+
 function InvestigationExample({close}) {
     const facts=useMemo(()=>sampleFacts(sampleReplay),[])
     const [first,repeat]=facts.checks
     const [step,choose]=useState('runs')
     const [record,select]=useState('first')
     const exchange=sampleReplay.exchanges.find(item=>item.id===record)
-    const details=useRef(null), selector=useRef(null), section=useRef(null)
+    const details=useRef(null), section=useRef(null)
+    const group=React.useId()
     const inspect=id=>{
         select(id)
         details.current.open=true
-        selector.current.focus({preventScroll:true})
+        details.current.querySelector('input[value="'+id+'"]').focus({preventScroll:true})
         details.current.scrollIntoView({block:'start'})
     }
     const change=next=>{
@@ -141,7 +163,7 @@ function InvestigationExample({close}) {
     }
     return <section data-testid="investigation-example" className="d4-example">
         <div className="d4-spread">
-            <span className="d4-label">Synthetic example · {facts.name} · {facts.date} UTC</span>
+            <span className="d4-label">Synthetic example · <span className="d4-example-index">{facts.name}</span> · <time>{facts.date} UTC</time></span>
             {close&&<Action icon="left" onClick={close}>Return to investigation</Action>}
         </div>
         <h2>Why did the same hour gain two events?</h2>
@@ -154,6 +176,7 @@ function InvestigationExample({close}) {
                     <small>{step==='runs'?'In Briefing, use Inspect saved records to compare the original measurements.':
                         step==='cause'?'Recheck in Splunk requests a new count. It cannot establish when individual events arrived.':
                         'Use Hand off in Briefing for your own evidence.'}</small>
+                    {step==='share'&&close&&<Action onClick={close}>Close sample</Action>}
                     <Action primary={step!=='share'} onClick={advance}>{step==='runs'?'Check arrival times':step==='cause'?'Prepare a handoff':'Start again'}<I n="arrow"/></Action>
                 </div>
             </article>
@@ -161,12 +184,15 @@ function InvestigationExample({close}) {
         <details ref={details}>
             <summary>Inspect the searches and source records</summary>
             <p>Discovery reads saved reports locally. A live check can use the Model Context Protocol (MCP) to ask Splunk for a fresh result. These three exchanges are simulated.</p>
-            <label>Sample record <select data-testid="sample-record" value={record} ref={selector} onChange={e=>select(e.target.value)}>
-                {sampleReplay.exchanges.map(x=><option key={x.id} value={x.id}>{sampleLabels[x.id]} · {sampleMinute(x.observed_at)} UTC</option>)}
-            </select></label>
-            <pre>{exchange.request.params.arguments.query}</pre>
-            {record==='arrivals'&&<><b>Sample batches · Unix seconds</b><pre>{JSON.stringify(sampleReplay.activity,null,2)}</pre></>}
-            <pre data-testid="sample-exchange">{JSON.stringify(exchange,null,2)}</pre>
+            <fieldset className="d4-sample-records">
+                <legend className="sr-only">Sample record</legend>
+                {sampleReplay.exchanges.map(x=><label key={x.id}>
+                    <input type="radio" name={group} value={x.id} checked={x.id===record} className="sr-only"
+                        onChange={()=>select(x.id)}/>
+                    {sampleLabels[x.id]}<small>{sampleMinute(x.observed_at)} UTC</small>
+                </label>)}
+            </fieldset>
+            <SampleSource key={record} exchange={exchange} facts={facts}/>
             <Action icon="up" onClick={()=>{details.current.open=false;section.current.focus()}}>Back to the example</Action>
         </details>
         <DeveloperExamples/>

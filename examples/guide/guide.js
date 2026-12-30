@@ -355,28 +355,35 @@ function buildChallenge() {
     lesson.checks.findIndex(check => location.hash === base + '/' + check.id);
   const warning = $('#check-warning');
   let baseline = 0;
+  const reviewed = new Set();
+  const explanation = $('#explanation');
+  const review = $('#review-check');
+  function displayEvidence(index) {
+    reviewed.add(index);
+    if (baseline >= 0) reviewed.add(baseline);
+    const hint = $('#comparison-hint');
+    hint.hidden = index !== baseline;
+    hint.textContent = hint.hidden ? '' : 'Showing one check. Choose a different check above to compare it with ' + lesson.checks[index].label + '.';
+    review.hidden = true;
+    explanation.replaceChildren();
+    for (const option of all('#choices button')) option.setAttribute('aria-pressed', 'false');
+    showCheck(index, baseline);
+  }
   function compareButton(label, value) {
     const button = element('button', label);
     button.value = value;
     button.onclick = () => {
       baseline = value;
-      showCheck(checkIndex, baseline);
+      displayEvidence(checkIndex);
     };
     return button;
   }
   $('#baseline').replaceChildren(element('b', 'Compare with'),
     ...lesson.checks.map((check, i) => compareButton(check.label, i)), compareButton('None', -1));
-  const reviewed = new Set();
-  const explanation = $('#explanation');
-  const review = $('#review-check');
   const inspect = (index, updateLink = true) => {
-    reviewed.add(index);
     warning.hidden = true;
     if (updateLink) history.replaceState(null, '', base + '/' + lesson.checks[index].id);
-    review.hidden = true;
-    explanation.replaceChildren();
-    for (const option of all('#choices button')) option.setAttribute('aria-pressed', 'false');
-    showCheck(index, baseline);
+    displayEvidence(index);
   };
   text('#claim', lesson.claim);
   $('#checks').replaceChildren(...lesson.checks.map((check, index) => {

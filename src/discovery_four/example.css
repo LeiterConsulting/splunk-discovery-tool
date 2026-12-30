@@ -34,7 +34,6 @@
 .d4-example details{margin-top:14px;border:1px solid var(--line);padding:14px 18px;background:var(--card);border-radius:12px}
 .d4-example pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,Menlo,monospace;margin:12px 0;
     padding:14px 16px;border-radius:8px;color:var(--ink);background:var(--well)}
-.d4-example select{color:var(--ink);background:var(--card);border:1px solid var(--muted);border-radius:8px;max-width:100%;padding:8px}
 .d4-example-links{display:flex;gap:10px 24px;flex-wrap:wrap}
 .d4-example-links a{display:inline-flex;align-items:center;gap:4px}
 @container (max-width:720px){
@@ -47,3 +46,16 @@
     .d4-example :is(th,td){padding:8px 2px;font-size:12px}
     .d4-example details{padding:12px}
 }
+.d4-example-index{text-transform:none}
+.d4-example time{white-space:nowrap}
+.d4-sample-records{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+.d4-sample-records label{
+    display:flex;flex-direction:column;justify-content:center;align-items:center;
+    cursor:pointer;text-align:center;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:9px;padding:9px 4px
+}
+.d4-sample-records label:has(:checked){background:var(--tint);color:var(--green);border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.d4-sample-records label:focus-within{outline:2px solid var(--green);outline-offset:2px}
+.d4-sample-records label small{font-size:12px}
+.d4-sample-readout{display:grid;margin:16px 0 8px}
+.d4-example .d4-sample-raw{border:none;border-radius:0;border-bottom:1px solid var(--line);padding:0 0 14px;margin-bottom:14px}
+.d4 .d4-example pre:not(:where(.d4-embedded *)){max-height:none;overflow:visible}
