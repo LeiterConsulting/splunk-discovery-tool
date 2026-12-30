@@ -18,16 +18,38 @@ def installer(action, env, *, expect_failure=False):
     if os.name == "nt":
         command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", "install.ps1", "-" + action]
     else:
-        command = ["bash", "install.sh", "--" + action.lower()]
+        command = ["./install.sh", "--" + action.lower()]
     result = subprocess.run(command, env=env, timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = result.stdout.decode("utf-8", errors="replace")
     print(output, flush=True)
     if expect_failure:
         if result.returncode == 0:
-            raise RuntimeError("Installer reported success for an incomplete runtime")
+            raise RuntimeError(f"Installer unexpectedly accepted {action}")
     else:
         result.check_returncode()
     return output
+
+
+def check_foreign_pid(pid, env):
+    # Keep the real startup logs. A copied PID and a plausible main.py must not
+    # turn an unrelated process into a verified Discovery service.
+    other = Path.cwd().parent / "other installation" / "src" / "main.py"
+    other.parent.mkdir(parents=True)
+    other.write_text("import time\ntime.sleep(120)\n", encoding="utf-8")
+    # Even a broken Start or Restart guard must not leave a replacement listener.
+    env = {**env, "DISCOVERY_BIND_HOST": "invalid-test-bind"}
+    with subprocess.Popen([sys.executable, str(other)], env=env) as fixture:
+        try:
+            saved = str(fixture.pid)
+            pid.write_text(saved, encoding="ascii")
+            for action in ("Status", "Start", "Stop", "Restart"):
+                output = installer(action, env, expect_failure=True)
+                if ("Cannot verify the saved PID" not in output or fixture.poll() is not None
+                        or pid.read_text(encoding="ascii") != saved):
+                    raise RuntimeError(f"{action} failed to protect another installation")
+        finally:
+            pid.unlink(missing_ok=True)
+            fixture.terminate()
 
 
 def check():
@@ -60,6 +82,14 @@ def check():
         manifest = json.loads(Path(".install_manifest.json").read_text(encoding="utf-8-sig"))
         if manifest["version"] != APP_VERSION or not pid.is_file():
             raise RuntimeError("Installation metadata does not match this checkout")
+        # Simulate PID reuse even when the replacement has the same launch command.
+        original = pid.stat()
+        try:
+            os.utime(pid, (1, 1))
+            if "Cannot verify the saved PID" not in installer("Status", env, expect_failure=True):
+                raise RuntimeError("Status accepted a process newer than its PID file")
+        finally:
+            os.utime(pid, ns=(original.st_atime_ns, original.st_mtime_ns))
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=2) as client:
             for _ in range(60):
                 try:
@@ -73,10 +103,13 @@ def check():
                 raise RuntimeError("The installer did not start Discovery on the configured port")
             if client.get("/api/discovery/sessions").status_code != 401:
                 raise RuntimeError("Anonymous access to discovery sessions was not rejected")
-            for name in ("app.js", "show-how-it-works.html"):
+            for asset in sorted(Path("src/static").rglob("*")):
+                if not asset.is_file():
+                    continue
+                name = asset.relative_to("src/static").as_posix()
                 response = client.get("/static/" + name)
                 response.raise_for_status()
-                if response.content != (Path("src/static") / name).read_bytes():
+                if response.content != asset.read_bytes():
                     raise RuntimeError(f"Served file differs from checkout: {name}")
     finally:
         if pid.is_file():
@@ -86,6 +119,7 @@ def check():
         sock.settimeout(2)
         if pid.exists() or sock.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError("Installer left a PID file or listener behind")
+    check_foreign_pid(pid, env)
     # A mismatched restore must stop before replacing data or announcing readiness.
     key = Path(".config.key")
     key.rename(".saved-key")
@@ -110,7 +144,7 @@ def check():
 def main():
     original = Path.cwd()
     with tempfile.TemporaryDirectory(prefix="discovery-install-") as temp:
-        folder = Path(temp).resolve() / "app"
+        folder = Path(temp).resolve() / "Discovery app"
         subprocess.run(["git", "clone", "-q", "--no-local", str(ROOT), str(folder)], check=True)
         try:
             os.chdir(folder)

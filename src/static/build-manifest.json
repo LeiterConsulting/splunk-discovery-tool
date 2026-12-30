@@ -1,14 +1,26 @@
 {
   "source": {
-    "legacy_html_sha256": "88767b235bfb4d7c5231fa40745b86f4c720fa16548da9e50cbcac442902ee29",
-    "app_source_sha256": "0a4b96e06d0cdf6690a1bd4eae5d63dfb7e11aa3f3c5a388d35410e43920fa6f",
+    "legacy_html_sha256": "5962952e76d5f5e0b31f63a30302a311da6bbdf531b1326959264a065f23dd29",
+    "app_source_sha256": "f20dd3c11cfc9e2308371ecd2dcfc8d700221356b3c75eff944d405412f3b713",
     "tailwind_config_sha256": "8a1ca99c29e667c16eb32952041f05f22ace4cd6caa118ce439342f8b174267c"
   },
   "artifacts": {
-    "index_html_sha256": "72d7042a02da938764013b28b8aca4ba44c5822461d14af2de9e595656fa768c",
-    "app_js_sha256": "313936deceddf08d132e41ea988c85d47622b592db40d561cda1f25dd07d1a78",
+    "index_html_sha256": "b2f421f72729655a86f5b66e83e14ea2c0c7c0ebd6ba94a004f48a9af2c54294",
+    "app_js_sha256": "01747945e7b044a743424a7b6f0c6b964117fa50b0d683bc5071a50523bcb45e",
     "app_css_sha256": "ab83e67d066978f120476c51d9cde1a30f46d1189bcb5b75ea30d4e7faf0359a",
-    "walkthrough_sha256": "f1280cc7d3bfa2f6ad3e21727a67b5b4edb7529c50d85c57297f50ce22edd6cd"
+    "walkthrough_sha256": "f1280cc7d3bfa2f6ad3e21727a67b5b4edb7529c50d85c57297f50ce22edd6cd",
+    "notices_sha256": "b5999657d0af5c44802718dbb1e23ac6f548816c87ca9347a4b7009c979290ee",
+    "vendor/react/react.production.min.js": "4b4969fa4ef3594324da2c6d78ce8766fbbc2fd121fff395aedf997db0a99a06",
+    "vendor/react/react-dom.production.min.js": "21758ed084cd0e37e735722ee4f3957ea960628a29dfa6c3ce1a1d47a2d6e4f7",
+    "vendor/fontawesome/css/all.min.css": "8d321d88cb97fdedc3189506c25de9292c6e73a60ebaab496243346c6404480e",
+    "vendor/fontawesome/webfonts/fa-brands-400.ttf": "9e122861bc5f7d6190d580b22acc5b1c3f8cdba9f495593cccd3b47d2cbfa2fd",
+    "vendor/fontawesome/webfonts/fa-brands-400.woff2": "29bc44694c394921d1f00271128a2e4cd8293516216e24eac07a73fa821fc1f5",
+    "vendor/fontawesome/webfonts/fa-regular-400.ttf": "709034805d10429d24862ad685d561808328329debdbca4f70487b508320a3ff",
+    "vendor/fontawesome/webfonts/fa-regular-400.woff2": "fa79fc4f2559112ff3dd27cf5be216d9b5f88066ceef728264f5a3a1a195fc1e",
+    "vendor/fontawesome/webfonts/fa-solid-900.ttf": "1782156bfa2054db429277b42f143298a1ce03437c05e2779ca7875112b19d3c",
+    "vendor/fontawesome/webfonts/fa-solid-900.woff2": "1b099f88c06ed0869872561c157f0ec9cbe133a0939d9ece4ee1e1f54bd4683d",
+    "vendor/fontawesome/webfonts/fa-v4compatibility.ttf": "fde941c0964fab984f6af0697b3fec92e7df384eec9941babfd3e4cbbd6211c2",
+    "vendor/fontawesome/webfonts/fa-v4compatibility.woff2": "b3abfccce275536beaaeba990e900a0c08ed2fefbabf4a8bcbb2e2ffe3f2431f"
   },
   "runtime": {
     "script_refs": [

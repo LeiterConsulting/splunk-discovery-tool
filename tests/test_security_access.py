@@ -528,6 +528,42 @@ class WebAppLocalAuthTests(unittest.TestCase):
         missing = self.client.post("/api/capabilities/not_a_capability/uninstall")
         self.assertEqual(missing.status_code, 404)
 
+    def test_first_status_disconnect_drops_only_the_departing_socket(self):
+        ws = SimpleNamespace(accept=AsyncMock(), query_params={}, cookies={},
+                             send_text=AsyncMock(side_effect=web_app.WebSocketDisconnect(code=1006)))
+        other = object()
+        connections = [other]
+        with patch.object(web_app, "_get_discovery_scope_connections", return_value=connections):
+            asyncio.run(web_app.websocket_endpoint(ws))
+        ws.send_text.assert_awaited_once()
+        self.assertEqual(connections, [other])
+
+    def test_debug_stream_checks_admin_before_accept_and_delivery(self):
+        config = self.config_manager.get()
+        config.server.debug_mode = True
+        ws = SimpleNamespace(accept=AsyncMock(), close=AsyncMock(), send_json=AsyncMock(),
+                             receive_text=AsyncMock(side_effect=asyncio.TimeoutError))
+        admin = {"role": "admin"}
+        analyst = {"role": "analyst"}
+        queue = asyncio.Queue()
+        queue.put_nowait({"message": "private"})
+        with (patch.object(web_app.config_manager, "get", return_value=config),
+              patch.object(web_app, "is_auth_enabled", return_value=True),
+              patch.object(web_app, "get_auth_provider", return_value="local_password"),
+              patch.object(web_app, "debug_log_queue", queue),
+              patch.object(web_app, "_resolve_websocket_authenticated_user",
+                           side_effect=[None, analyst, dict(admin, require_password_reset=True), admin, analyst])):
+            for _ in range(3):
+                asyncio.run(web_app.debug_websocket_endpoint(ws))
+            ws.accept.assert_not_awaited()
+            asyncio.run(web_app.debug_websocket_endpoint(ws))
+            ws.accept.assert_awaited_once()
+            self.assertEqual(ws.close.await_count, 4)
+            ws.send_json.assert_awaited_once()
+            self.assertEqual(ws.send_json.await_args.args[0]["type"], "connected")
+            self.assertEqual(queue.qsize(), 1)
+            self.assertNotIn(ws, web_app.debug_connections)
+
     def test_connection_info_hides_unconfigured_default_placeholders(self):
         connection_response = self.client.get("/connection-info")
         self.assertEqual(connection_response.status_code, 200)

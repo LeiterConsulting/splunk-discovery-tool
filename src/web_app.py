@@ -11223,56 +11223,72 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     _get_discovery_scope_connections(scope_key).append(websocket)
 
-    _sync_runtime_state_from_disk()
-    await websocket.send_text(
-        json.dumps(
-            _build_websocket_message(
-                "discovery_status",
-                _snapshot_discovery_runtime_state(scope_key),
+    try:
+        _sync_runtime_state_from_disk()
+        await websocket.send_text(
+            json.dumps(
+                _build_websocket_message(
+                    "discovery_status",
+                    _snapshot_discovery_runtime_state(scope_key),
+                )
             )
         )
-    )
-    
-    try:
         while True:
             # Keep connection alive
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
         _remove_discovery_scope_connection(websocket, scope_key)
+
+
+def _debug_stream_allowed(websocket: WebSocket) -> bool:
+    if not config_manager.get().server.debug_mode:
+        return False
+    if not is_auth_enabled():
+        return True
+    user = _resolve_websocket_authenticated_user(websocket)
+    return (isinstance(user, dict) and _is_admin_or_open(user)
+            and not (get_auth_provider() == "local_password" and user.get("require_password_reset")))
 
 
 @app.websocket("/ws/debug")
 async def debug_websocket_endpoint(websocket: WebSocket):
     """WebSocket endpoint for debug log streaming (only if debug_mode enabled)."""
-    config = config_manager.get()
-    
-    if not config.server.debug_mode:
-        await websocket.close(code=1008, reason="Debug mode not enabled")
+    # Debug output is installation-wide. Keep it out of scoped analyst sessions.
+    if not _debug_stream_allowed(websocket):
+        await websocket.close(code=1008, reason="Debug stream unavailable")
         return
-    
+
     await websocket.accept()
     debug_connections.append(websocket)
     
-    # Send initial connection message
-    await websocket.send_json({
-        "type": "connected",
-        "message": "🐛 Debug mode active - streaming logs in real-time",
-        "timestamp": datetime.now().isoformat()
-    })
-    
     try:
+        # Send initial connection message
+        await websocket.send_json({
+            "type": "connected",
+            "message": "🐛 Debug mode active - streaming logs in real-time",
+            "timestamp": datetime.now().isoformat()
+        })
         while True:
             # Keep connection alive and handle incoming pings
             try:
                 await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
             except asyncio.TimeoutError:
-                # Check for queued debug messages
+                # Recheck before delivery in case this session expired or changed roles.
+                if debug_log_queue.empty():
+                    continue
+                if not _debug_stream_allowed(websocket):
+                    await websocket.close(code=1008, reason="Debug stream unavailable")
+                    return
                 try:
                     debug_msg = debug_log_queue.get_nowait()
                     await websocket.send_json(debug_msg)
                 except asyncio.QueueEmpty:
                     pass
     except WebSocketDisconnect:
+        pass
+    finally:
         if websocket in debug_connections:
             debug_connections.remove(websocket)
 

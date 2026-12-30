@@ -22,9 +22,19 @@ def _first_match(pattern: str, text: str) -> str:
     return match.group(1) if match else ""
 
 
+VERSION_PATTERN = r"\d+\.\d+\.\d+(?:-(?:p|RC)[1-9]\d*)?"
+
+
 class VersionConsistencyTests(unittest.TestCase):
     def test_version_is_semantic(self):
-        self.assertRegex(APP_VERSION, r"^\d+\.\d+\.\d+(?:-p[1-9]\d*)?$")
+        self.assertRegex(APP_VERSION, rf"^{VERSION_PATTERN}$")
+
+    def test_candidate_is_distinct_from_the_stable_release(self):
+        sample = "## [4.0.0-RC1] - Local review\n## [3.9.0] - 2026-12-20"
+        self.assertEqual(_first_match(rf"^## \[({VERSION_PATTERN})\]", sample), "4.0.0-RC1")
+        self.assertEqual(_first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-", sample), "3.9.0")
+        for invalid in ("4.0.0-RC", "4.0.0-RC0", "4.0.0-p0"):
+            self.assertIsNone(re.fullmatch(VERSION_PATTERN, invalid))
 
     def test_installers_match(self):
         self.assertEqual(_first_match(r'^VERSION="([^"]+)"', _read("install.sh")), APP_VERSION)
@@ -38,7 +48,7 @@ class VersionConsistencyTests(unittest.TestCase):
 
     def test_latest_changelog_release_matches(self):
         changelog = _read("CHANGELOG.md")
-        self.assertEqual(_first_match(r"^## \[(\d+\.\d+\.\d+(?:-p[1-9]\d*)?)\]", changelog), APP_VERSION)
+        self.assertEqual(_first_match(rf"^## \[({VERSION_PATTERN})\]", changelog), APP_VERSION)
         if f"## [{APP_VERSION}] - Local review" in changelog:
             self.assertIn(f"Local review build {APP_VERSION}", _read("README.md"))
             self.assertIn(f"[{APP_VERSION}]: docs/QUALIFICATION_4_0.md", changelog)

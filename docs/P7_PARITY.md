@@ -21,6 +21,8 @@ The first column describes source at `17a8087`. The [4.0 workspace](../src/disco
 
 ## Reader evidence for row 3
 
+The [latest blind exercise](QUALIFICATION_4_0.md#latest-blind-reader-result) at `d42839a` met the decision and citation requirements. Read efficiency and independent reproduction remain open.
+
 At [`f20c7b9`](QUALIFICATION_4_0.md#historical-baseline-warning), both groups reached 36/36 decisions and 96/96 required citations. The group without a disclosed target used **135** distinct reads. The group given the target used **134**. A separate synthetic shift exercise at `85dce46` used different cases and collected answers outside Discovery. Outgoing analysts missed one required citation in 110 reads. Incoming analysts cited all 96 in 111 reads. Two approvals still needed explicit row counts.
 
 At `17a8087`, [the reader](../src/discovery_four/reader.js) checks excerpts already opened before suggesting another file. Repeat the [blind exercise](QUALIFICATION_4_0.md#repeatable-reader-handoff-exercise) on the served build. Require 36 defensible decisions and 96 supported citations in at most 134 distinct reads without a disclosed target, hard stop or reviewer correction. Include optional, grouped and uncited sources. Count incoming reads, requests, bytes and actions separately. Test unseen cases with explicit row counts, including duplicate rows.

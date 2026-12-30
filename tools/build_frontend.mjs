@@ -149,6 +149,18 @@ async function buildStylesheet() {
 
 async function main() {
   const html = renderLegacyHtml();
+  const notices = [
+    ['react', 'LICENSE'],
+    ['react-dom', 'LICENSE'],
+    ['tailwindcss', 'LICENSE'],
+    ['modern-normalize', 'license'],
+    ['@fortawesome/fontawesome-free', 'LICENSE.txt'],
+  ].map(([name, license]) => {
+    const packageDir = resolvePackageAsset(name);
+    const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
+    const terms = normalizeLineEndings(readFileSync(join(packageDir, license), 'utf8')).trim();
+    return name + ' ' + version + '\n\n' + terms;
+  }).join('\n\n----------------------------------------\n\n') + '\n';
   // Fail before replacing any assets if the synthetic MCP exchange or answers drifted.
   const walkthrough = normalizeLineEndings(execFileSync(getBuildPython(), ['-B', '-S', '-m', 'examples.walkthrough'], {
     cwd: repoRoot, encoding: 'utf8',
@@ -168,6 +180,7 @@ async function main() {
       app_js_sha256: sha256Text(appCode),
       app_css_sha256: sha256Text(appCss),
       walkthrough_sha256: sha256Text(walkthrough),
+      notices_sha256: sha256Text(notices),
     },
     runtime: {
       script_refs: runtimeScriptRefs,
@@ -206,6 +219,20 @@ async function main() {
     join(vendorRoot, 'fontawesome', 'webfonts'),
   );
 
+  // Keep the runtime bundle self-contained, including CSS font dependencies.
+  const assets = [
+    ...runtimeScriptRefs, ...runtimeStyleRefs,
+    ...readdirSync(join(vendorRoot, 'fontawesome', 'webfonts')).sort()
+      .map(file => '/static/vendor/fontawesome/webfonts/' + file),
+  ].filter(path => path.startsWith('/static/vendor/'));
+  for (const path of assets) {
+    const name = path.slice('/static/'.length);
+    const bytes = readFileSync(join(staticRoot, name));
+    buildManifest.artifacts[name] = /\.(css|js)$/.test(name)
+      ? sha256Text(bytes.toString('utf8'))
+      : createHash('sha256').update(bytes).digest('hex');
+  }
+  writeFileSync(join(staticRoot, 'THIRD_PARTY_NOTICES.txt'), notices, 'utf8');
   writeFileSync(join(staticRoot, 'app.js'), appCode, 'utf8');
   writeFileSync(join(staticRoot, 'app.css'), appCss, 'utf8');
   writeFileSync(join(staticRoot, 'show-how-it-works.html'), walkthrough, 'utf8');

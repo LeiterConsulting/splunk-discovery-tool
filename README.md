@@ -4,129 +4,93 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Current release](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)
 
-> Finds what a Splunk environment contains, explains what to do next, and answers questions with live Splunk searches through the Splunk MCP server.
+Splunk Discovery Tool is an MIT-licensed web app for investigating changes in a Splunk environment. Collect an inventory through Splunk MCP Server, compare two saved reports and trace an index to searches, macros and dashboards that reference it. Check what the caller could actually inspect before deciding whether to escalate.
 
-> **Upgrading from 3.x to 4.x is not fully reversible.** Back up the entire stopped 3.x installation and its data before upgrading. Keep a separate copy of your 4.x work before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits everything saved since that backup. See the [upgrade and recovery guide](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
+**Current release [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)** · [Download 3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/splunk-discovery-tool-3.9.0.zip) · [Offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip) · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/SHA256SUMS) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
 
-**Local review build 4.0.0-p7** · The 4.0 feature set is frozen for [final qualification](docs/DISCOVERY_4.md). The installers in this checkout open the new briefing. Use the stable downloads below for 3.9.0.
+**Local review build 4.0.0-p7** · The instructions below cover this unpublished checkout. The 4.0 feature set is frozen for [qualification](docs/QUALIFICATION_4_0.md#final-p7-build). See [what changed](CHANGELOG.md#400-p7---local-review) and [what remains to verify against 3.9](docs/P7_PARITY.md).
 
-**Current release [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)** (December 20, 2026) shows [what the agent can do on this Splunk connection](docs/INVESTIGATE.md#what-can-this-connection-do). Ask in Chat, check which tasks need additional access, or compare two saved MCP profiles as an administrator.
+> **Upgrading from 3.x to 4.x is not fully reversible.** Back up and verify the entire stopped 3.x installation, including its key and data, before upgrading. Make a separate stopped 4.x backup before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits all later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
-[Download Discovery](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/splunk-discovery-tool-3.9.0.zip) · [Get the offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip) · [Verify SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/SHA256SUMS)
+[Try it offline](#try-it-offline) · [Start 4.0](#start-40) · [Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Reuse the code](#reuse-the-code) · [Troubleshooting](#-troubleshooting)
 
-[Discovery Companion 0.4.6 for Splunk](discovery-companion/README.md) adds caller-scoped dependency evidence and bounded Index Freshness checks. [Constellation](docs/SPLUNK_DASHBOARDS.md) creates editable dashboards from Chat and Report. Both integrations are optional and work independently.
+## Try it offline
 
-See the [release notes](CHANGELOG.md#390---2026-12-20), [upgrade and rollback procedure](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) and [verification results and limits](docs/QUALIFICATION_3_9.md).
+Open [show-how-it-works.html](src/static/show-how-it-works.html) from your local copy in a browser. Trace a dashboard to an index, explore 120 synthetic requests and preview four panels. Under **Investigate**, [challenge a conclusion](examples/README.md#challenge-a-conclusion) about a missing index, a changing count or a possible outage. The file needs no installation, network connection, account or model.
 
-**Rolling back to 3.5.0?** [Check the SPL Library first](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl). If the same query has different saved time windows, re-saving one on 3.5.0 can overwrite another. Keep those entries read-only until you return to 3.6.0 or later.
+## Start 4.0
 
-**Try [Show How It Works](examples/README.md) offline.** Open [show-how-it-works.html](src/static/show-how-it-works.html) from your checkout in a browser. Trace an index dependency, explore 120 synthetic requests and preview a four-panel dashboard. Try the two-row limit to see how a missing service changes the answer. The page works without an installation, account or server.
+Use a separate folder for P7. Run the installer from this checkout with Python 3.11+, `venv` and pip. The frontend is already built. Windows also requires PowerShell 7+.
 
-Under **Investigate**, [challenge three conclusions](examples/README.md#challenge-a-conclusion) about a missing index, a changing count and a possible outage. Compare the SPL, MCP exchanges and synthetic events before deciding what the evidence supports.
-
-**Build your own investigation.** Start with [12 MIT-licensed examples](examples/recipes/README.md), or try [shifting a five-minute alert by two minutes](examples/recipes/README.md#would-a-five-minute-alert-catch-the-burst). The [portable kit](examples/README.md#export-a-portable-kit) runs on standard-library Python 3.11+ without a Discovery account or a Splunk connection.
-
-## ✨ What's Included
-
-- **Discovery**: a worker-backed pipeline that surveys the environment through MCP, keeps its progress across restarts, and saves an intelligence blueprint, an insights brief, an operator runbook, and a developer handoff (`v2_*` files in `output/`)
-- **Workspace**: Overview, Findings, Discovery, Investigate, Knowledge Base, and Capabilities tabs, plus tabs that enabled capabilities add (such as M-26-14)
-- **AI summaries**: an on-demand summary of each discovery run with an executive summary, SPL queries, and admin tasks
-- **Chat grounded in Splunk**: the chat agent runs one search at a time against the live MCP tool catalog, shows the SPL and time range that ran, and offers follow-on searches
-- **Chat goals**: set a goal, and the AI model breaks it into questions, tracks which ones your answers settle, and suggests what to ask next. The Goal Library keeps goals, tracked questions, and saved chats
-- **Settings tuned to the model**: model profiles, ranking, and auto-tuning for hosted and local models. Chat Settings start from the model's tuning and show each value as Auto or Custom
-- **Knowledge library**: the environment profile from discovery, Splunk Security Content, Splunkbase records, and help.splunk.com documentation for your Splunk version and installed apps, downloaded for offline search, with a coverage scorecard and library packs for servers without internet access
-- **Splunk Dashboards** (optional capability): ask in chat or select Review dashboard plan on a report, inspect the source, and review the panel outline. Constellation creates a private Splunk Dashboard Studio dashboard and an editable draft as your Splunk user. Connections without the dashboard tools show setup links. [Setup and verified compatibility](docs/SPLUNK_DASHBOARDS.md)
-- **Knowledge Base** (optional capability): managed knowledge assets, the SPL Library, and context previews. Discovery and AI summaries update its index after saving, and a Reindex needed notice shows when other sources change
-- **Index Freshness** shows event counts, age, and verified job evidence for an approved local index. Reloading a pending check looks up the original job. No AI model is involved.
-- **Check capabilities** on a saved MCP server in Settings checks the catalog, token identity and Companion readiness without switching servers or running a search.
-- **Troubleshooting**: Settings > Troubleshoot explains why an MCP server or AI model connection or save fails, without saving anything
-- **Incognito mode** replaces recognized names and addresses with stand-ins such as `host_0012` before sending text to an AI model. Admins can require it for cloud AI models, and you can download chats and reports with stand-ins to share
-- **Security**: optional local sign-in and OIDC, per-user MCP assignment, scoped tokens for a read-only external RAG API and an inbound MCP surface (HTTP plus a stdio bridge), and Fernet-encrypted settings with no plaintext secrets
-- **Themes and accessibility**: Light, Dark, Neo, and System themes that meet WCAG AA contrast, checked by a browser test in CI
-- **Installers** for Windows (`install.ps1`) and macOS or Linux (`install.sh`)
-
-## 📋 Prerequisites
-
-### Required
-
-- Python 3.11+
-- pip
-- PowerShell 7+ (Windows only, if using `install.ps1`)
-
-### External Services
-
-- Splunk MCP server endpoint + bearer token
-- An AI model: an API key for OpenAI, Azure OpenAI, Anthropic, or Gemini, or a local or custom OpenAI-compatible endpoint (such as Ollama, vLLM, or LM Studio)
-
-## 🚀 Quick Start
-
-### Windows
+**Windows**
 
 ```powershell
 .\install.ps1
 ```
 
-### Unix/macOS
+**macOS or Linux**
 
 ```bash
 chmod +x install.sh
 ./install.sh
 ```
 
-Open the URL printed by the installer. A new installation starts on loopback at `http://127.0.0.1:8003/?ui=4` if the port is free. See [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) before moving an existing installation or enabling network access.
+Open the URL printed by the installer. New installations prefer `http://127.0.0.1:8003/?ui=4` and leave a busy port alone. Sign-in starts **off**. Anyone who can reach the listener can use the workspace. Complete administrator setup locally and follow [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) before enabling network access.
 
-### Upgrading
+### Connect to Splunk
 
-Before changing a 3.x installation, verify a full stopped backup of its data and keys. Use a separate folder for P7. For updates within an installation, restart with the installer so it runs the new code and updates its Python packages.
+Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/7931) endpoint and an authorized bearer token. With sign-in enabled, administrators manage connections and assign them to accounts. Analysts and administrators can check tools and collect evidence. If you already have an assigned connection, start at step 3.
 
-```bash
-git pull
-./install.sh --restart
+1. Choose **Set Up Connections** on the welcome screen or open **Settings → Connections**. Under **MCP servers**, choose **Add MCP Server**. Enter the endpoint (for example `https://splunk.example.org:8089/services/mcp`) and token. Enable **Verify SSL Certificate**. For a private CA, set **CA Bundle File** to the PEM file on the Discovery host.
+2. Select **Test Connection**, then **Save as New Configuration**. Name the profile, choose to use it after saving and confirm. A profile has its own reports and imported knowledge, even if two profiles share a host.
+3. Open **Connections → Check MCP tools** to verify the active Splunk identity and catalog without searching events. A listed tool can still require additional permissions. If the check fails, open **Settings → Troubleshoot**.
+
+### Investigate a change
+
+1. In **Discovery**, choose **Collect without AI** and confirm **Collect evidence**. This runs read-only collection through MCP and uses local rules. **Run Discovery** can send evidence to a configured model.
+2. In **Report Library**, open the run and choose **Read findings**. Check the time window, caller and limits in the saved record. The [report guide](docs/REPORT_PRODUCTS_4.md) explains the findings, insights brief, operator runbook and developer handoff.
+3. With two runs on the same connection, open **Briefing** and choose the pair. Compare the same indexes across both runs. A lower share of active indexes can result from a change in coverage. Check the actual event counts before inferring a drop in volume.
+4. Select an index and choose **Inspect saved records**. Recheck each saved record before rating its count as supported. A missing count stays unknown. **Recheck in Splunk** runs a separate live check where the original bounds and index type allow it. **Trace dependencies** shows possible consumers. A reference alone cannot establish execution.
+5. Rate both counts, choose an action, enter your reason and next check, then select **Save decision**. Reopen it in **Decisions** to amend it. A [shift handoff](docs/DISCOVERY_4.md#prepare-a-shift-handoff) drafted in the report reader stays in that tab and clears on reload. Use the protected report export for sharing.
+
+See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. **Appearance** at the foot of the sidebar saves **Light**, **Dark**, **Neo** or **System** in this browser. **Open classic · 3.9** changes the layout for this session. The 4.0 server and data stay in place. Choose **Back to briefing** to return.
+
+## Optional features
+
+| To do this | Where to start |
+| --- | --- |
+| Generate an interpretation or plan a Chat goal | **Settings → Connections → AI models → Add AI Model**. Choose an approved provider, test it, save the profile and select **Load**. Review [Incognito limits](docs/INCOGNITO_MODE.md) before sending evidence. |
+| Prepare a brief without a model | **Report Library → Tailor summary → Build from evidence**. [Choose an audience and inspect the cited records](docs/REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader). |
+| Search saved reports and reuse SPL | Enable **Knowledge Base** under **Capabilities** and open **SPL Library**. Online reference downloads are a separate opt-in. |
+| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. The 3.9 release includes 0.4.6. This checkout contains development version 0.5.0. |
+| Investigate M-26-14 evidence | In **Capabilities**, select **Install** and **Turn On** for the [Evidence Advisor](docs/M-26-14/README.md). Open it from **Investigate** or **Modules**. The eight checks describe scoped observations and cannot establish compliance. [Companion completion receipts](discovery-companion/README.md#development-build-for-discovery-4) require separate setup. |
+| Create an editable Splunk dashboard | [Constellation](docs/SPLUNK_DASHBOARDS.md) works independently of Companion. Review the source, time range and panels in Chat or Report before choosing **Create Dashboard**. |
+
+With sign-in enabled, administrators manage capabilities. See the [capability guide](docs/OPTIONAL_CAPABILITIES_ARCHITECTURE.md) for installation and removal. **Modules → Open module library** lets you run approved workflows on saved evidence.
+
+## Reuse the code
+
+Run [one of twelve examples](examples/recipes/README.md) from the checkout with standard-library Python 3.11+. This bounded search example checks a synthetic MCP exchange against local events. Expect nine failures in 120 requests (7.5%).
+
+```sh
+python3 -B -S -m examples.recipes 2
 ```
 
-```powershell
-git pull
-.\install.ps1 -Restart
-```
+[Export the portable kit](examples/README.md#export-a-portable-kit), [reuse the JavaScript evidence checks](docs/DISCOVERY_4.md#reuse-the-evidence-checks) or [adapt the Python report and decision helpers](docs/REPORT_PRODUCTS_4.md#reuse-in-another-splunk-application). Your application controls access to the underlying records. Include the [MIT copyright and permission notice](LICENSE) in copies or substantial portions.
 
-Settings, keys and `output/` stay in the install folder. Back up the encrypted profile vault, user assignments, reports and Knowledge Base first. Follow the [3.9 upgrade guide](docs/QUALIFICATION_3_9.md#upgrading-and-rolling-back) or see the procedure for [3.5.0 to 3.6.0](docs/QUALIFICATION_3_6.md#upgrading-and-rolling-back) or the [earlier 3.1.0 to 3.5.0 upgrade](docs/QUALIFICATION_3_5.md#upgrading-and-rolling-back).
+## Connection reference
 
-## ⚙️ First-Time Configuration
+### AI models
 
-1. Open the startup URL shown in the console (default `http://127.0.0.1:8003/?ui=4`). Choose **Set Up Connections** on the welcome screen or open **Settings**. A configured MCP connection skips the introduction. To revisit it, choose **Settings → Appearance → Show Welcome Screen**.
-2. On **Settings > Connections**:
-   - **Add MCP Server**: the MCP URL (for example `https://<splunk-host>:8089/services/mcp`), token, SSL verification, and an optional CA bundle file. Select **Test Connection**, then save
-   - **Add AI Model**: provider, API key, endpoint URL (when required), and model. Select **Fetch Models** for a ranked list with a recommendation, then **Test Connection & Auto-Configure**, then save
-3. Saved connections apply right away. You can keep several saved MCP configurations and AI model connections and switch between them
-4. Optional: turn on sign-in, OIDC, and external access on **Settings > Users** and **Settings > Security**, and pick a theme on **Settings > Appearance**
-5. Run discovery from the **Discovery** tab
+Under **Settings → Connections → AI models**, choose OpenAI, Azure OpenAI, Anthropic, Gemini, Ollama or a custom OpenAI-compatible endpoint such as vLLM or LM Studio. Azure and custom connections need an endpoint URL. See the [provider settings](CONFIGURATION_VARIABLES.md) for overrides and model limits.
 
-If a test or save fails, open **Settings > Troubleshoot** (see [Troubleshooting](#-troubleshooting)).
+**Fetch Models** lists available choices. **Test Connection & Auto-Configure** sends a generation test and recommends settings. Chat settings can override the model defaults. For [AI provider certificate errors](#ai-provider-certificate-errors), check the trust configuration on the Discovery host.
 
-### AI Model Notes
+### Updating an installation
 
-- Providers: `openai`, `azure`, `anthropic`, `gemini`, `ollama`, `custom` (any OpenAI-compatible endpoint, such as vLLM or LM Studio)
-- Endpoint URL required for: `azure`, `custom`
-- Endpoint URL optional override for: `anthropic`, `gemini`, `ollama` (defaults to the local Ollama port)
-- For `custom`, you can use a base URL (for example `http://host:port/v1`); the app tries the common completion paths
-- **Auto-tune** (on by default) sets the output length, temperature, context window, request timeout, and reasoning effort from the model's profile. You can override each value
-- **Test Connection & Auto-Configure** runs a connectivity probe and a generation test with the tuned settings, and recommends settings for the model
-- **Fetch Models** and **Test Connection** use the active model's saved API key when the key field is blank, so you don't need to paste the key again to refresh the list
-- OpenAI GPT-6 (Astra, Sol, Terra, Luna) and GPT-5.6 models have built-in profiles with their real context and output limits. GPT-5 and newer models run as reasoning models through the Responses API, without a temperature setting. A newer GPT generation than the app knows about uses the closest GPT-6 profile, and the model profile says so
-- AI model requests trust Python's system certificate store plus the bundled public CAs (certifi), and certificate verification is always on. If your network inspects HTTPS with a CA that neither list has, set `SSL_CERT_FILE` to an IT-provided PEM bundle before starting the app (see [AI provider certificate errors](#ai-provider-certificate-errors))
+Stop writes and follow the [4.x backup procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime) before changing versions. Once the intended code is in place, run `./install.sh --restart` or `.\install.ps1 -Restart` from that installation to refresh dependencies and restart. If an existing workspace appears empty, stop and check the working directory, data and key before saving or reindexing.
 
-## 🧠 Workspace Overview
-
-The header holds the connection status, Chat, sign-in, and Settings. Each tab keeps its own actions, and the theme choice lives in Settings > Appearance.
-
-- **Overview**: Discovery status, key numbers, the top three next steps, what changed in your Splunk data, the runbook, and report packages
-- **Findings**: The full next-step lists for admins, analysts, and executives, the environment profile, key evidence, and patterns
-- **Investigate** lets you [review potential impact](docs/INVESTIGATE.md#review-potential-impact), follow references through macros and saved searches, and identify gaps in the latest report.
-- **Discovery**: Run discovery, follow each stage, and open saved reports and summaries
-- **Knowledge Base**: Library health (how well public Splunk references, Splunkbase, and versioned docs cover your environment, with gaps to fix), searchable Splunk documentation for your versions and installed apps, managed knowledge assets, the SPL Library, reusable query evidence, and context previews
-- **Capabilities**: Optional add-ons for the knowledge base, exports, charts, Splunk search links, and Splunk dashboards. Each can be installed, turned on or off, tested, and removed (by admins when sign-in is on)
-- **Capability tabs** can extend the workspace. The optional [M-26-14 Evidence Advisor](docs/M-26-14/README.md) offers eight investigations with [Companion completion receipts](discovery-companion/README.md#development-build-for-discovery-4), separate Splunk Web calculations, supporting records and remediation guidance.
-- **Chat and Summary**: Investigation chat, which opens as a Chat tab or in a window, plus the runbook and summary views when you need more detail
+For earlier releases, see the [3.9 guide](docs/QUALIFICATION_3_9.md#upgrading-and-rolling-back) and the [SPL Library warning before downgrading to 3.5.0](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl).
 
 ## 💬 Chat, Goals, and Chat Settings
 
@@ -134,11 +98,11 @@ Open a [live SPL card](docs/INVESTIGATE.md#run-an-spl-card) to check the connect
 
 On a [bucket size card](docs/INVESTIGATE.md#which-index-is-largest), **Run now** sums storage for buckets overlapping the selected window. Use **Check total index sizes** to rank the indexes visible to your connection by their current stored size.
 
-Chat helps you understand what Splunk collected, who uses the data, where coverage is uncertain, and what to check next. Choose a **Source** above the message box when saved runs are available.
+Chat helps you understand what Splunk collected, who uses the data, where coverage is uncertain, and what to check next. Choose a **Source** above the transcript when saved runs are available.
 
 - **Latest + live** uses current workspace context, the latest discovery, optional Knowledge Base evidence and authorized MCP searches. Use this mode for current conditions, goals and dashboard planning.
-- **Saved discovery** lets you pick a date and time, or choose **Ask in Chat** beside a run in the Report Library. Ask “What was the readiness score and how many indexes were recorded?” Open **Report evidence** to check the numbered excerpts and **Open report** to read the original blueprint. A missing report requires a new selection.
-- **Compare with** appears after you select a saved run on a connection with at least two reports. Pick a second run and select **Compare runs**, or ask “Which indexes changed activity?” Chat labels the earlier report **[1]** and the later report **[2]** in either selection order. Use **Open earlier** and **Open later** to inspect the originals. **No comparison** keeps the first selection.
+- For a **single saved run**, pick a date and time or choose **Ask Chat** beside a run in the Report Library. Ask “What was the readiness score and how many indexes were recorded?” Open **Report evidence** to check the numbered excerpts and **Open report** to read the original blueprint. A missing report requires a new selection.
+- **Compare with** appears after you select a saved run on a connection with at least two reports. Pick a second run and select **Ask Chat**, or ask “Which indexes changed activity?” **Side by side** opens the comparison. Chat labels the earlier report **[1]** and the later report **[2]** in either selection order. Use **Open earlier** and **Open later** to inspect the originals. **No comparison** keeps the first selection.
 
 Two-report answers use the selected files directly, without a live search or model call. They separate overall rates from activity on indexes checked in both 24-hour windows. An index seen in just one window has no comparable activity in the other. Ask about a specific index, event counts, object definitions or saved recommendations for more detail. Missing identities or incomplete measurements limit what can be inferred.
 
@@ -174,7 +138,7 @@ After a reload, **Overview** checks account access and Incognito before offering
 
 A dashboard suggestion requires a single eligible search with a supported window. A warning about partial, empty, capped or unconfirmed results stays visible when you reopen Chat. Review the scope before making a dashboard from any ranking.
 
-- **Layout**: chat opens as a Chat tab. On wide screens, a side column next to the conversation holds the goal and **In this chat**. The window button in the chat header shows chat in a window instead, and the app remembers your choice
+- Choose **Beside evidence** in the Chat header to keep the report visible or **Expand** to open the full conversation.
 - **Answers**: replies are formatted with headings, lists, tables, and code. The search that ran, the steps taken, charts, and evidence sit behind buttons under each reply, and a suggested next action runs as soon as you select it. Each reply has **Copy**, the download button in the chat header saves the whole chat as Markdown, and **Stop** ends an answer early
 - **In this chat**: lists each question with the search it ran. Jump back to an answer, open its search or chart, copy the search, or open it in Splunk. **Data searched** shows the indexes, sourcetypes, and hosts the answers searched; select one to add it to your message
 - **Goals**: type what you want to find out and select **Set goal**. The AI model breaks the goal into 3 to 6 questions that settle it and suggests the first questions to ask. **Start on this goal** sends a first message that runs the first search
@@ -185,13 +149,7 @@ A dashboard suggestion requires a single eligible search with a supported window
 
 Goals and saved chats are kept per user when sign-in is on and in one shared library when it is off, under `output/chat_data/`.
 
-![Chat answer with its search and next action, and In this chat listing the question, the search it ran, and the data searched](docs/screenshots/chat-conversation-current.png)
-
-![Chat with a goal, its progress checklist, and the next questions for the goal in the side column](docs/screenshots/chat-goal-current.png)
-
-![Goal Library with a goal, its tracked questions, and a saved chat](docs/screenshots/chat-goal-library-current.png)
-
-![Chat Settings showing Auto values that come from the AI model's tuning](docs/screenshots/chat-settings-current.png)
+[Classic Chat screenshots](#classic-interface-screenshots)
 
 ## 🔭 What Changed
 
@@ -203,7 +161,8 @@ Overview lists what changed in your Splunk data. The app remembers the indexes, 
 - **Volume shift**: events in 24 hours rose or fell by more than half
 - **Gone**: an index that discovery no longer lists
 
-Select **Ask in Chat** on a change to start a focused question about it. Chat also knows what the app has seen, so it can suggest real indexes and mention what went quiet. Admins can select **Check Now**, and can turn on the scheduled check (off by default, every 6 hours when on), turn off learning from chat, change the quiet threshold, or clear the record under **Settings > Connections > Environment Memory**. Everyone who uses a connection shares its record. It keeps only names that Splunk returned, never your questions, and it is not added to the Knowledge Base.
+Select **Ask in Chat** on a change to start a focused question about it. Chat also knows what the app has seen, so it can suggest real indexes and mention what went quiet. Admins can select **Check Now**, and can turn on the scheduled check (off by default, every 6 hours when on), turn off learning from chat, change the quiet threshold, or clear the record under **Settings → Connections → Memory**. Everyone who uses a connection shares its record. It keeps only names that Splunk returned, never your questions, and it is not added to the Knowledge Base.
+
 ## 🕶️ Incognito Mode
 
 Incognito masks recognized names and addresses in requests to the AI model. Discovery can restore the names it replaced in the reply. Detected credentials stay hidden. Splunk still receives the real query, and Discovery can retain local history. Unrecognized names in free text can reach the model. Preview the masking rules before sharing sensitive material.
@@ -213,7 +172,7 @@ Incognito masks recognized names and addresses in requests to the AI model. Disc
 - **What the AI saw** lets the person who asked review the masked requests. Very long records are shortened
 - Discovery stops the request if the final check still detects a name that should be masked
 - **Share with stand-ins**: download a chat or a text report with stand-ins in place of real names, even when incognito mode is off
-- Chat, chat goals, discovery analysis, AI summaries, task verification, remediation, the M-26-14 AI Review, and infographics all use it. The stand-in mapping is encrypted and never leaves the server
+- Chat, chat goals, discovery analysis, AI summaries, task verification, remediation, optional AI review in the M-26-14 plugin, and infographics all use it. The stand-in mapping is encrypted and never leaves the server
 
 See [docs/INCOGNITO_MODE.md](docs/INCOGNITO_MODE.md) for what is replaced, how requests are protected, and the limits.
 
@@ -221,16 +180,16 @@ See [docs/INCOGNITO_MODE.md](docs/INCOGNITO_MODE.md) for what is replaced, how r
 
 Discovery Tool and Constellation each run independently. Together, they can turn the investigation in your current chat or an open discovery report into a Splunk Dashboard Studio dashboard. The optional integration uses a Constellation build with dashboard tools registered in the Splunk environment's MCP Server. [Constellation repository](https://github.com/LeiterConsulting/constellation) · [Splunk MCP Server](https://splunkbase.splunk.com/app/7931)
 
-- **Check availability in chat** with “Can you build dashboards here?” Discovery checks your current connection. If it cannot create a dashboard, it explains the Constellation option first, then offers SPL for individual Dashboard Studio panels. Accept the starter set with “Yes, please” or “Use index=main”. Review the searches before running them.
-- **Ask for a plan** with “Turn these results into a dashboard” or select **Review dashboard plan** on a report. The app drafts a plan with the data source, time range, pages, and panels, and shows the Splunk connection and Splunk user it will use
-- **Review first**. Use **Browse Splunk data** to choose a live index and sourcetype with that connection, or select **Edit Plan** for manual edits. **Create Dashboard** submits the plan and returns links to the dashboard and its Constellation draft after Splunk confirms creation
-- **Check each Splunk connection** to see whether it offers the Constellation dashboard tools. When the tools are missing, Capabilities shows **Tools unavailable** for that connection and links to setup resources
-- **Your own Splunk user**: with sign-in on, admins and analysts create dashboards only through their own assigned connection. Dashboards cannot be created while incognito mode is on, because Constellation sends the plan to its own AI model with the real names
+1. Open **Dashboards → Check authoring**. With sign-in on, administrators and analysts create dashboards through their own assigned connection. Incognito pauses creation because Constellation sends real names to its model.
+2. Choose **Plan in Chat** for an unsent request, or **Review dashboard plan** on a report. If authoring is unavailable, **Draft panel SPL in Chat** prepares a question about individual panel searches.
+3. Use **Brief**, **Source** and **Panels** to edit the proposal. Check the Splunk user, SPL, time range and panel outline in **Review**. Changing an inspected search or time range requires a fresh inspection.
+4. **Create Dashboard** submits the reviewed plan. If confirmation is interrupted, check the original request under **Dashboards → Your recent requests** before trying again. After successful creation, use **Open Dashboard** or **Edit in Constellation**.
 
 See [docs/SPLUNK_DASHBOARDS.md](docs/SPLUNK_DASHBOARDS.md) for setup, results, and troubleshooting.
+
 ## Splunk workspaces
 
-The header, Report Library, and Knowledge Base show the effective MCP connection. With sign-in enabled, an assigned connection takes precedence for that user. In **Settings > Connections**, **Load** switches to a saved connection immediately. **Save Settings** applies MCP edits to the loaded profile. When saving a new profile, select **Use this connection for my account after saving** to switch immediately. Discovery reports, environment observations, imported knowledge, saved SPL, and the current chat follow the workspace. Profiles on the same host have separate workspaces because their Splunk permissions can differ.
+**Connections** shows the active MCP profile. With sign-in enabled, an assigned connection takes precedence for that account. Under **Settings → Connections → MCP servers**, **Load** switches to the selected profile. Choose **Review profile update** to check edits before saving. Discovery reports, environment observations, imported knowledge, saved SPL and the current chat follow the workspace.
 
 Rotating a profile's token retains its workspace. Editing the endpoint opens a separate workspace, and switching back restores its reports and imports. Existing reports and imports without a verified endpoint association remain on disk. Run Discovery on the selected endpoint to build its evidence, and import any documents or saved SPL that belong there. Downloaded public Splunk documentation is shared, with recommendations and search ranking based on the selected workspace's discovery.
 
@@ -247,43 +206,15 @@ Library health on the Knowledge Base tab scores how well reference sources cover
 - **Report Library coverage** in the Chroma Knowledge Base shows how many eligible files contributed passages at the last index for the selected connection. New reports and AI summaries no longer displace older ones. By default, eligible files are Markdown, text and JSON reports. Images are excluded. Empty or very short files may yield no passages.
 - **Indexing limits** still bound how much of each file is read and how much context reaches chat. `max_files` and `max_documents` apply to other sources, including managed imports. You can leave those settings unchanged as the Report Library grows. Reindexing builds a replacement in batches and switches over after verification. Allow space for both indexes during the rebuild.
 
-## 📸 Current Workspace Snapshots
+## Classic interface screenshots
 
-### First-run splash and workspace shell
+These images show the earlier layout, available from **Appearance → Open classic · 3.9**.
 
-![Current Splunk Discovery Tool welcome screen and workspace](docs/screenshots/welcome-splash-current.png)
-
-### Overview tab
-
-![Overview tab showing discovery status, key numbers, and the top next steps](docs/screenshots/workspace-overview-current.png)
-
-### Findings tab
-
-![Findings tab showing next steps for each audience, the environment profile, and key evidence](docs/screenshots/workspace-findings-current.png)
-
-### Discovery tab
-
-![Discovery tab showing the run status, a formatted Insights brief with its SPL, and the report library](docs/screenshots/workspace-discovery-current.png)
-
-## 📸 SPL Library Workflow
-
-The SPL Library keeps reusable SPL in the managed context workspace so operators can save good queries from chat, inspect stored context, and reuse saved SPL without leaving the tool.
-
-### Save a Query From Chat
-
-![Save a chat-generated SPL query to the SPL Library](docs/screenshots/spl-library-save-from-chat.png)
-
-### Browse the SPL Library
-
-![SPL Library listing in the Knowledge Base tab](docs/screenshots/spl-library-listing.png)
-
-### Inspect Stored Asset Detail
-
-![SPL Library asset detail view with stored sections and chunk browser](docs/screenshots/spl-library-detail.png)
-
-### Reuse Library Context in Chat
-
-![Chat response showing SPL Library context and reusable SPL evidence](docs/screenshots/spl-library-chat-context.png)
+| Workflow | Screenshots |
+| --- | --- |
+| Workspace | [Welcome](docs/screenshots/welcome-splash-current.png) · [Overview](docs/screenshots/workspace-overview-current.png) · [Findings](docs/screenshots/workspace-findings-current.png) · [Discovery](docs/screenshots/workspace-discovery-current.png) |
+| Chat | [Conversation](docs/screenshots/chat-conversation-current.png) · [Goal](docs/screenshots/chat-goal-current.png) · [Goal Library](docs/screenshots/chat-goal-library-current.png) · [Settings](docs/screenshots/chat-settings-current.png) |
+| SPL Library | [Save from Chat](docs/screenshots/spl-library-save-from-chat.png) · [Browse](docs/screenshots/spl-library-listing.png) · [Inspect](docs/screenshots/spl-library-detail.png) · [Reuse in Chat](docs/screenshots/spl-library-chat-context.png) |
 
 ## 🔐 Security
 
@@ -293,7 +224,7 @@ The SPL Library keeps reusable SPL in the managed context workspace so operators
 - Per-user MCP assignment plus admin-managed connection, user, and token controls
 - Read-only external RAG REST API and inbound MCP access with scoped tokens and rate limiting
 - Chat goals and saved chats are kept per user when sign-in is on
-- Credentials encrypted at rest (`config.encrypted`, `.config.key`); no plaintext secrets are stored, and troubleshooting reports hide tokens and keys
+- Protect `config.encrypted` and its key, `.config.key`, together with local accounts, reports and backups. Review diagnostic reports before sharing them.
 - Configurable SSL verification and CA bundle support
 - Host/CORS protections available via server settings
 - Knowledge library downloads are off until an admin turns them on, and reach only four allowed HTTPS hosts
@@ -307,7 +238,8 @@ install.ps1 / install.sh        Installer + service control
 src/main.py                     Runtime entrypoint
 src/app_version.py              Release version
 src/web_app.py                  FastAPI API + frontend delivery/runtime orchestration
-src/frontend_legacy_template.html Source-of-truth frontend template
+src/discovery_four/             Briefing, evidence reader, decisions and 4.0 navigation
+src/frontend_legacy_template.html Shared application controls and classic interface
 src/frontend_legacy.py          Frontend template loader for runtime and build tooling
 src/static/                     Shipped local frontend bundle (built, checked in)
 src/discovery/                  Discovery engine, v2 pipeline, and environment profile
@@ -323,7 +255,7 @@ src/troubleshooting.py          Settings > Troubleshoot checks
 src/config_manager.py           Encrypted config manager
 src/security_manager.py         Local auth, OIDC, sessions, roles, and token management
 src/runtime_job_worker.py       Detached worker entrypoint for durable discovery/summary jobs
-tools/build_frontend.mjs        Rebuild shipped frontend assets from src/frontend_legacy_template.html
+tools/build_frontend.mjs        Build the shared template and 4.0 components into src/static/
 tools/check_frontend_sync.py    Validate frontend bundle sync before release
 tools/test_*_browser.mjs        Browser regression suites (Playwright)
 tools/run_account_function_tests.mjs Account/auth regression entrypoint
@@ -333,6 +265,8 @@ output/                         Discovery reports, summaries, chat data, the kno
 
 ## 📚 Documentation
 
+- [Discovery 4.0](docs/DISCOVERY_4.md) covers the workspace, synthetic preview and release criteria
+- [Report guide](docs/REPORT_PRODUCTS_4.md) explains collection, evidence, summaries and handoffs
 - [CHANGELOG.md](CHANGELOG.md): release history, highlights, and upgrade notes
 - [CONFIGURATION_VARIABLES.md](CONFIGURATION_VARIABLES.md): settings, limits, defaults, and routes
 - [docs/DEVELOPER_REFERENCE.md](docs/DEVELOPER_REFERENCE.md): code layout, extension points, and the endpoint map
@@ -348,27 +282,20 @@ output/                         Discovery reports, summaries, chat data, the kno
 
 ## ✅ Validation
 
-From an activated virtual environment with the dev requirements (`pip install -r requirements-dev.txt`) and the Node packages (`npm ci`, then `npx playwright install chromium` once), the release checks are:
+For a development checkout, use a fresh Python virtual environment and Node.js 22. Run these checks from the project root. The browser tests below use disposable servers.
 
-```bash
-npm run build:frontend
+```sh
+python -m pip install -r requirements.txt -r requirements-dev.txt
+npm ci
+npx playwright install chromium
 python tools/check_frontend_sync.py
-npm run test:browser
-npm run test:settings-profiles-browser
-npm run test:settings-troubleshoot-browser
-npm run test:environment-memory-browser
-npm run test:dashboards-browser
-npm run test:workbench-browser
-npm run test:examples-browser
-npm run test:ui-contrast-browser
-npm run test:auth-browser
-npm run test:account-functions
-python -m ruff check src tests
-python -W error::SyntaxWarning -m compileall -q src tests
-python -m unittest discover -v
+node --test tools/test_reader.cjs tools/test_reader_gaps.cjs
+python -B tools/test_four_restart.py
+node tools/test_four_privacy.mjs
+python -B tools/check_plugin.py
 ```
 
-See [GitHub Actions](.github/workflows/repo-validation.yml) for the Ubuntu and Windows checks. Install Chroma to include Knowledge Base integration tests. The [3.5.0 rollback test](docs/QUALIFICATION_3_6.md#repeat-the-isolated-upgrade-test) and [earlier 3.1.0 rollback test](docs/QUALIFICATION_3_5.md#repeat-the-version-check) also require their original Git tags.
+For the full Windows and Ubuntu checks, follow [GitHub Actions](.github/workflows/repo-validation.yml), including the frontend rebuild, Companion tests and Chroma integration tests. The [upgrade rehearsal](docs/QUALIFICATION_4_0.md#repeat-locally) needs full Git history and the original 3.9.0 tag. See [P7 qualification](docs/QUALIFICATION_4_0.md#final-p7-build) for release criteria beyond automated tests.
 
 ## 🛠️ Installer Commands
 
@@ -413,32 +340,22 @@ The installers reinstall Python packages when `requirements.txt` changes, warn w
 
 ### Port 8003 is already in use, or the banner stays after a restart
 
-The app moves to the next free port automatically, and the installer prints the address it uses. A copy of the app installed earlier in another folder keeps answering on its port with its own code, so a bookmark for `http://<host>:8003` reaches that copy, and restarting the new install doesn't change it. When the server is out of date, the Settings banner names its port and links to an up-to-date copy if one is running on a nearby port. The installers list the other copies with their process IDs and folders after starting, and with `--status` / `-Status`:
-
-```text
-⚠ Other programs are using the app's ports on this computer:
-    port 8003: another copy of the app (PID 21079), started from /home/me/old-folder
-  To run only this copy: kill 21079 && ./install.sh --restart
-```
-
-Run the printed command in the folder of the copy you want to keep, so that copy moves back to port 8003. On Windows the command uses `Stop-Process -Id <PID>; .\install.ps1 -Restart`.
+Use the URL printed by the installer. A previous installation may still be serving a different workspace on port 8003. Check `./install.sh --status` or `.\install.ps1 -Status` in the intended folder and verify its address and process ID. If the process has just started, check the log and status again before restarting. Preserve any other installation until you know who is using it.
 
 ### Windows script execution blocked
 
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
-```
+Use your organization's approved PowerShell policy for local scripts. Confirm that you are running the intended installer with PowerShell 7 or later.
 
 ### MCP connection errors
 
 - Run **Settings > Troubleshoot** with the URL and token
-- For private certificate chains, turn on **Verify SSL Certificate** and enter the path of a `.pem` file on the app server in **CA Bundle File**, or turn verification off for a self-signed lab server
+- For private certificate chains, enable **Verify SSL Certificate** and enter the path of a trusted PEM bundle on the Discovery host in **CA Bundle File**. Check that the endpoint hostname matches the certificate.
 
 ### AI provider certificate errors
 
 **Fetch Models** or **Test Connection** fails with `CERTIFICATE_VERIFY_FAILED` (for example `unable to get local issuer certificate`):
 
-- AI requests trust both Python's system certificate store and the bundled public CAs. In version 2.0.0 and earlier, **Fetch Models** and the **Test Connection** probe used only the bundled list, so update to version 2.0.1 or later and restart (`./install.sh --restart` or `.\install.ps1 -Restart`)
+- AI requests trust Python's system certificate store and the bundled public CAs.
 - Run **Settings > Troubleshoot** with **AI Provider**. Its TLS check uses the same certificate trust as the AI requests
 - If the error remains, your network probably inspects HTTPS with a company CA. Ask IT for the CA bundle as a PEM file and start the app with it:
 
@@ -480,53 +397,19 @@ $env:PIP_INDEX_URL = "https://pypi.org/simple"
 
 ### Frontend changes are not showing up or startup warns about stale assets
 
-- The shipped UI is served from checked-in files under `src/static/`.
-- After editing the frontend source template in `src/frontend_legacy_template.html`, rebuild and verify the shipped bundle:
+Both layouts use the checked-in files in `src/static/`. After editing `src/discovery_four/` or `src/frontend_legacy_template.html`, rebuild and verify the bundle, then restart your development instance.
 
-```bash
+```sh
 npm run build:frontend
 python tools/check_frontend_sync.py
 ```
 
-- To run the deterministic browser regression for visualization previews, install the Chromium test browser once and run:
-
-```bash
-npx playwright install chromium
-npm run test:browser
-```
-
-- To check the portable walkthrough, its links from the compiled app and the synthetic results offline, run `npm run test:examples-browser` and `python -m unittest tests.test_offline_examples`.
-
-- To check saving, loading, testing, and deleting MCP configurations in Settings (including names with quotes, slashes, and `#`), and the Troubleshoot tab, run:
-
-```bash
-npm run test:settings-profiles-browser
-npm run test:settings-troubleshoot-browser
-```
-
-- To check the What changed panel on Overview and the Environment Memory settings, run:
-
-```bash
-npm run test:environment-memory-browser
-```
-
-- To check Splunk Dashboards (the potential capability, the plan card, Create, results, incognito mode, and the Splunk Web addresses) against a stand-in MCP server, run:
-
-```bash
-npm run test:dashboards-browser
-```
-
-- To validate auth-enabled flows and the account-function matrix, run:
-
-```bash
-npm run test:auth-browser
-npm run test:account-functions
-```
+See [validation](#-validation) for the 4.0 browser tests.
 
 ## 🤝 Contributing
 
-Contributions are welcome via pull requests. Repo validation is also mirrored in `.github/workflows/repo-validation.yml`, which runs the documented frontend build, sync, browser regression, auth/account checks, lint, compile, and unittest gates on GitHub-hosted runners.
+Pull requests are welcome. Include a reproducible example with synthetic data and the checks you ran. Keep private reports, configuration, installation keys and credentials out of commits and issue reports.
 
 ## 📄 License
 
-MIT. See [LICENSE](LICENSE).
+Discovery is available under the [MIT license](LICENSE). If you reuse the bundled browser assets, keep the [third-party notices](src/static/THIRD_PARTY_NOTICES.txt) with them. The frontend build regenerates the notices from the installed packages.

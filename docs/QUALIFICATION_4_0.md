@@ -1,5 +1,25 @@
 # Discovery 4.0 qualification
 
+## Release preparation
+
+**4.0.0-p7 is unpublished.** Preserve the frozen feature set. Limit changes to incorrect behavior, lost work, inaccessible controls, legibility, installation, documentation and reproducible delivery. New integrations and broader capability development stay outside this release.
+
+| Release check | Evidence needed before sign-off |
+|---|---|
+| Understand a finding | Compare the same indexes and the full inventories. Read the denominator, zeros, unknown counts and selected event volume separately. Check missing windows on narrow screens. |
+| Challenge and share | Reopen cited records under the receiving analyst's own permissions. Verify timing, caller, scope and any unresolved claim. Keep the [blind exercise](#repeatable-reader-handoff-exercise) criteria unchanged. |
+| Operate the application | Complete the [12 workflow checks](P7_PARITY.md) on the proposed revision. Include keyboard and screen-reader routes, supported themes, denied access and optional tools both present and absent. |
+| Install and recover | Test the actual installers on macOS, hosted Windows and Ubuntu. Check refusal of a foreign or stale process ID, partial restore, clean startup and the [3.9 upgrade and backup procedure](#preserve-the-runtime). |
+| Reuse and distribute | Verify the offline examples, MIT notice, bundled dependency notices and generated assets. Repeat installation and recovery on the checksummed candidate archives in P8. |
+
+### Latest blind reader result
+
+At `d42839a`, six independent analysts using the same browser controls through a text adapter completed 36 controlled investigations on port 8004. Reviewers accepted 36 final decisions and 96 required citations. One first draft omitted the scope of inventory totals. The analyst corrected it before sealing. Replaying the submitted inputs reproduced the results.
+
+**156 distinct reads exceeded the limit of 134.** The previous cohort used 163. The new run included 159 body requests, 284 actions, 96 required reads, 12 other reads in the question groups and 48 outside them. All 48 outside reads came from the directory and were cited. No one saved a provisional finding. All six appearances of a suggested source button came during full draft review. No wrong-environment catalog suggestion appeared. These results describe archived and synthetic cases. They do not establish a causal effect or qualify a later build.
+
+Keep incoming handoffs, unseen cases, live Splunk and model checks, platform results and archive verification separate from this result. Do not change the test threshold or restrict an analyst's access to a record to meet it.
+
 ## Final P7 build
 
 **29 December 2026 · 4.0.0-p7 · feature freeze.** Use the [startup and recovery guide](DISCOVERY_4.md#startup-and-recovery). Keep 3.9.0 on its own installation. This is the baseline for new qualification. Earlier exercises below describe specific revisions and do not certify this build.

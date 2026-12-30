@@ -23,6 +23,8 @@ class CompanionSetupTests(TestCase):
                 package_lab.main()
                 self.assertEqual(path.read_bytes(), first)
             with tarfile.open(path) as archive:
+                notice = archive.extractfile(package_lab.APP + "/LICENSE").read()
+                self.assertEqual(notice.decode(), (package_lab.ROOT.parent / "LICENSE").read_text(encoding="utf-8"))
                 self.assertTrue(all(i.isfile() and i.uid == i.gid == 0 and i.mtime == 0 for i in archive))
                 self.assertFalse(any("/local/" in name or ".pem" in name for name in archive.getnames()))
                 conf = archive.extractfile(package_lab.APP + "/default/discovery_companion_lab.conf").read()

@@ -187,3 +187,13 @@
 .d4-app .dt4sms-neo-metric>div[data-unavailable]{font-size:15px;letter-spacing:0;color:var(--muted)}
 .d4-app .d4-archive .d4-finder input{width:min(28rem,100%)}
 .d4-app [data-testid=overview-stats]{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+
+/* Keep keyboard focus visible inside the scrolling navigation and workspace. */
+.d4 .d4-skip{position:fixed;z-index:43;top:12px;left:12px;transform:translateY(-180%);
+    padding:10px 16px;background:var(--card);border-radius:8px}
+.d4 .d4-skip:focus{transform:none}
+.d4-app .d4-rail nav button:focus-visible,.d4-app .d4-body :is(main,[role=main]):focus-visible{outline-offset:-3px}
+.d4-open .d4-rail{color:#d5dee9;background:#182231;border-radius:0}
+[data-theme=neo] .d4-open .d4-rail{background:#0f1818}
+.d4-open .d4-brand{padding-left:0;gap:6px;font-size:19px}
+.d4-open .d4-brand button{margin-left:auto;padding:8px;border-radius:6px}

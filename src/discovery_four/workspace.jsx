@@ -50,8 +50,7 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
         return sent
     }
     const shared={row,sources:result.sources,revisions:result.revisions,request,workspace,open:actions.report,ask,inspect,question,setQuestion,references,setReferences}
-    return <main id="d4-main">
-            <div className="d4-content">
+    return <div className="d4-content">
                 <div hidden={screen!=='brief'}>
                     {result.missing && !name && <p role="status">{preferred} is outside this pair. Showing {row.name} instead.</p>}
                     <Comparison {...shared} data={result} current={row} review={()=>go('handoff')} trace={()=>go('map')}
@@ -60,8 +59,7 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
                 <div hidden={screen!=='map'}>{(trace||screen==='map')&&<References key={row.name} {...shared} go={go}/>}</div>
                 <div hidden={screen==='brief'||screen==='map'}><Review onEditing={onEditing} visible={screen==='handoff'||screen==='records'} key={row.name} {...shared}
                     {...{workspaceName,synthetic,go,independent}} context={result.context} handoff={screen==='handoff'}/></div>
-            </div>
-        </main>
+        </div>
 }
 
 // Reject ambiguous selectors instead of silently presenting a different finding.
@@ -84,6 +82,8 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
     const [revision,reload]=useState(0)
     const [picker,toggle]=useState(false)
     const page=useRef(null)
+    const menuButton=useRef(null)
+    const pickerButton=useRef(null)
     const [focus,onFocus]=useState(null)
     const positions=useRef({})
     const pair=selected||stamps.slice(0,2).reverse()
@@ -112,14 +112,31 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
     useEffect(()=>{positions.current={}},[workspace,pair.join(),revision,focus?.index])
     const openChat=()=>{rail(false);actions.chat(ready?pair:[])}
     const name=!home?pageName:{brief:'Briefing',records:'Supporting records',handoff:'Hand off',map:'Dependency map'}[screen]
+    const contentId=home?'d4-main':chatMode==='full'?'d4-chat':'d4-panels'
+    const focusContent=()=>page.current?.querySelector('#'+contentId)?.focus({preventScroll:true})
+    const lastView=useRef(name)
+    React.useLayoutEffect(()=>{
+        const previous=lastView.current
+        lastView.current=name
+        // Leave initial focus, dialogs and the report picker to their own controls.
+        if(!active || previous===name || menu || document.activeElement?.closest('dialog,[role=dialog],.d4-pick')) return
+        focusContent()
+    },[active,name,menu])
+    const dismissMenu=()=>{
+        if(!menu) return
+        rail(false)
+        // Settings can open immediately and needs a visible return target.
+        menuButton.current?.focus({preventScroll:true})
+    }
     // Pin the first selection even if a later discovery arrives.
     useEffect(()=>{if(!selected&&ready) pick(pair)},[ready,selected])
     useEffect(()=>{
-        if(!active) return
-        const escape=e=>{if(e.key==='Escape'){rail(false);toggle(false)}}
-        window.addEventListener('keydown',escape)
-        return ()=>window.removeEventListener('keydown',escape)
-    },[active])
+        if(!menu) return
+        const narrow=window.matchMedia('(max-width:1020px)')
+        const resize=()=>{if(!narrow.matches) rail(false)}
+        narrow.addEventListener('change',resize)
+        return ()=>narrow.removeEventListener('change',resize)
+    },[menu])
     useEffect(()=>{
         if(!home) toggle(false)
         if(page.current) page.current.querySelector('.d4-panels').scrollTop=0
@@ -203,31 +220,40 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                     Review {selection.index} against this pair</Action> :
                     <p>{cannotBegin}</p>}
             </>} confirm={'Preview briefing · '+focus.index} onConfirm={()=>{chooseTarget(null);go('handoff')}} onCancel={()=>chooseTarget(null)}/>}
-        {menu&&<button className="d4-veil" aria-label="Dismiss navigation" onClick={()=>rail(false)}/>}
-        <aside className="d4-rail">
-            <div className="d4-brand"><Mark/>Discovery <small>4.0</small></div>
+        <a className="d4-skip" href={'#'+contentId} onClick={e=>{e.preventDefault();focusContent()}}>Skip to main content</a>
+        {menu&&<div className="d4-veil" aria-hidden="true" onClick={dismissMenu}/>}
+        <div className="d4-rail" id="d4-navigation" role={menu?'dialog':undefined} aria-modal={menu||undefined}
+            aria-label={menu?'Navigation':undefined} onKeyDown={e=>{
+                if(menu&&e.key==='Escape'){e.preventDefault();dismissMenu()}
+            }}>
+            {menu&&<ModalFocus/>}
+            <div className="d4-brand"><Mark/>Discovery <small>4.0</small>
+                {menu&&<button type="button" aria-label="Dismiss navigation" onClick={dismissMenu}><I n="exit"/></button>}
+            </div>
             <button className="d4-workspace" onClick={()=>{
+                dismissMenu()
                 if(synthetic){go('brief');toggle(true);return}
-                rail(false);actions.closeDock();actions.connections()
+                actions.closeDock();actions.connections()
             }}>
                 <span className="d4-label">{synthetic?'Synthetic workspace':'Connections'}</span>
                 <span className="d4-spread">{synthetic?workspaceName:actions.profile||workspaceName||'Set up MCP'}<I n={synthetic?'down':'right'}/></span>
                 {!synthetic&&actions.host&&<small>{actions.host}</small>}
             </button>
-            <nav>{sections.map(([title,items])=><React.Fragment key={title}>
+            <nav aria-label="Primary">{sections.map(([title,items])=><React.Fragment key={title}>
                 <div className="d4-navlabel">{title}</div>
                 {items.map(([icon,text,fn])=>fn&&<button key={text}
                     aria-current={text===(home?'Briefing':modulePage?'Modules':name==='Summary'?'Summaries':name)?'page':undefined}
-                    onClick={()=>{rail(false);if(text!=='Chat') actions.closeDock();fn()}}><I n={icon}/>{text}</button>)}
+                    onClick={()=>{dismissMenu();if(text!=='Chat') actions.closeDock();fn()}}><I n={icon}/>{text}</button>)}
             </React.Fragment>)}</nav>
-            <button className="d4-account" aria-label="Appearance settings" onClick={()=>{rail(false);actions.appearance()}}>
+            <button className="d4-account" aria-label="Appearance settings" onClick={()=>{dismissMenu();actions.appearance()}}>
                 <span>{identity.slice(0,1).toUpperCase()}</span>
                 <div><b>{identity}</b><small>Appearance</small></div><I n="right"/></button>
-        </aside>
+        </div>
         <div className="d4-stage">
             <header>
                 <div className="d4-inline">
-                    <button className="d4-hamburger" aria-label="Navigation" aria-expanded={menu} onClick={()=>rail(true)}><I n="menu"/></button>
+                    <button ref={menuButton} className="d4-hamburger" aria-label="Navigation" aria-controls="d4-navigation"
+                        aria-haspopup="dialog" aria-expanded={menu} onClick={()=>rail(true)}><I n="menu"/></button>
                     {(!home||screen!=='brief')&&<button className="d4-parent-button" aria-label={modulePage?'Back to modules':'Back to briefing'} onClick={()=>modulePage?actions.modules():go('brief')}><I n="left"/><span className="d4-parent">{modulePage?'Modules':'Briefing'} /</span></button>}
                     <b>{name}</b>
                 </div>
@@ -235,20 +261,27 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                     {synthetic&&<span className="d4-status"><I n="lock" size={15}/> Synthetic · saved only</span>}
                     {account}
                     {chatMode!=='full'&&<button className="d4-link" aria-label="Open Chat" onClick={openChat}><I n="chat"/> Chat</button>}
-                    <Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}>{!home || needsChoice?'Hand off briefing':'Hand off'}</Action>
+                    <Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
+                        aria-label={!home||needsChoice?'Hand off briefing':'Hand off'}>
+                        <span>Hand off{(!home||needsChoice)&&<span className="d4-wide-label"> briefing</span>}</span>
+                    </Action>
                 </div>
             </header>
             {ready&&focus&&<div className="d4-case">
                 <button type="button" title="Return to the current investigation" onClick={()=>go(home?'records':screen)}>
                     <I n="book"/><b>{focus.index}</b>
-                    <span>{home?focus.question||'View supporting records':'Return to investigation · '+(focus.question||pair.map(label).join(' → '))}</span>
+                    <span>{home?focus.question||'View supporting records':<>Return to investigation<span className="d4-wide-label"> · {focus.question||pair.map(label).join(' → ')}</span></>}</span>
                 </button>
                 <small>{focus.timing}</small>
             </div>}
-            <div className="d4-scope" hidden={!home}>
+            <div className="d4-scope" hidden={!home} onKeyDown={e=>{
+                if(picker&&e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();toggle(false);pickerButton.current?.focus()}
+            }}>
                 <small className="d4-mobile-scope">{workspaceName} · {synthetic?'Synthetic · saved only':privacy}</small>
-                <button aria-expanded={picker} onClick={()=>toggle(!picker)}><I n="book" size={16}/>
-                    {ready?pair.map(label).join('  →  '):'Choose reports'} <I n="down" size={15}/></button>
+                <button ref={pickerButton} aria-expanded={picker} onClick={()=>toggle(!picker)}><I n="book" size={16}/>
+                    {ready?<span className="d4-pair-dates">{pair.map((stamp,i)=><React.Fragment key={stamp}>
+                        {i===1&&' → '}<time>{label(stamp)}</time>
+                    </React.Fragment>)}</span>:'Choose reports'} <I n="down" size={15}/></button>
                 {picker&&<div className="d4-pick">
                     {when.map((t,i)=><label key={t}>{t} report<select value={pair[i]||''} onChange={e=>{
                         const next=pair.slice()
@@ -264,11 +297,12 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
             </div>
             <div className="d4-body">
             <div className="d4-investigation" hidden={!home}>
+            <main id="d4-main" tabIndex={-1} aria-label={name}>
             {ready?<Pair key={JSON.stringify([workspace,pair,revision])}
                 preferred={preferred} initialName={resume || (review && pair.join()===review.getAll('run').join() ? review.get('index') : '')}
                 {...{pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,onFocus}}
                 independent={!!review && pair.join()===review.getAll('run').join()}/>:
-            <main><div className="d4-content">
+            <div className="d4-content">
                 <div className="d4-label">Saved discovery reports</div>
                 <h1>{selected?'A selected report is unavailable':stamps.length?'Start with your first report':'Explore your Splunk environment'}</h1>
                 <p className="d4-intro">{selected?'Choose another report pair. Your selection has not been replaced.':
@@ -277,9 +311,10 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                     {stamps.length===1&&<Action primary onClick={()=>actions.report('v2_intelligence_blueprint_'+stamps[0]+'.json')}>Read the report</Action>}
                     <Action onClick={actions.discovery}>Open Discovery</Action><Action onClick={retry}>Refresh</Action>
                 </div>
-            </div></main>}
+            </div>}
+            </main>
             </div>
-            <div className="d4-panels" data-page={pageName} hidden={home||chatMode==='full'}>
+            <div id="d4-panels" role="main" tabIndex={-1} aria-label={name} className="d4-panels" data-page={pageName} hidden={home||chatMode==='full'}>
                 {pageName!=='Summary'&&<PageHeading name={pageName} {...{workspaceName,synthetic}}>{actions.toolbar}</PageHeading>}
                 {tools==='decisions4'&&<Decisions {...{request,workspace,stamps}} open={target=>{
                     link(null);prefer('');setResume(target.index);pick([target.earlier,target.later])
@@ -289,7 +324,8 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                 {tools && !['decisions4','connections4'].includes(tools) && <Destinations key={tools} {...{tools,actions,modules,summaryRuns,stamps,synthetic,request}}/>}
                 <div ref={slots.panels} className="d4-embedded"/>
             </div>
-            <div hidden={!chatMode} ref={slots.chat} className={'d4-embedded d4-conversation '+(chatMode==='full'?'d4-expanded':'')}/>
+            <div id="d4-chat" role={chatMode==='full'?'main':undefined} tabIndex={-1} aria-label="Chat"
+                hidden={!chatMode} ref={slots.chat} className={'d4-embedded d4-conversation '+(chatMode==='full'?'d4-expanded':'')}/>
             </div>
         </div>
     </div>

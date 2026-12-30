@@ -312,7 +312,7 @@ function readerInquiry(items,more,opened,draft,cutoff,sources,reference=readerSc
 // Use current assessments and the analyst's own next check, never the unseen body.
 function readerSelectionContext(file,items,draft,sources,cutoff,reference) {
     const {purpose,eligible}=readerGuidance(file,cutoff,reference)
-    if(!eligible) return {question:'',refs:'',next:'',purpose}
+    if(!eligible) return {question:'',refs:'',next:'',purpose,contextOnly:true}
     const kind=readerCheckKind(file)
     const relevant=items.filter(({q})=>kind?.topics?.includes(q.id))
     const marked=relevant.find(({assessment})=>['gap','disputed'].includes(assessment?.value))

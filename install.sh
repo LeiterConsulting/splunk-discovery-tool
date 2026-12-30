@@ -329,31 +329,10 @@ app_port_listeners() {
     fi
 }
 
-# Install folder of an app process, from its command line or working directory
-app_folder_of_pid() {
-    local pid="$1" args="$2" folder=""
-    case "$args" in
-        */src/main.py*)
-            folder="${args%%/src/main.py*}"
-            if [[ "$folder" == *" /"* ]]; then
-                folder="/${folder##* /}"
-            fi
-            ;;
-        *main.py*)
-            if [[ -d "/proc/$pid/cwd" ]]; then
-                folder=$(readlink "/proc/$pid/cwd" 2>/dev/null || true)
-            elif command -v lsof > /dev/null 2>&1; then
-                folder=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
-            fi
-            ;;
-    esac
-    echo "$folder"
-}
-
-# A copy started from another folder keeps answering on its port with its own code, so name each one
+# A port number alone cannot identify another installation. Never print process arguments.
 report_other_copies() {
     local own_pid="$1" own_port="$2"
-    local listeners port pid args folder stop_pids="" header=""
+    local listeners port pid header=""
     listeners=$(app_port_listeners)
     if [[ -z "$listeners" ]]; then
         return 0
@@ -366,20 +345,59 @@ report_other_copies() {
             print_msg "$YELLOW" "⚠ Other programs are using the app's ports on this computer:"
             header="yes"
         fi
-        args=$(ps -o args= -p "$pid" 2>/dev/null || true)
-        if [[ "$args" == *main.py* ]]; then
-            folder=$(app_folder_of_pid "$pid" "$args")
-            print_msg "$YELLOW" "    port $port: another copy of the app (PID $pid), started from ${folder:-an unknown folder}"
-            stop_pids="$stop_pids $pid"
-        else
-            print_msg "$YELLOW" "    port $port: PID $pid (${args:0:70})"
-        fi
+        print_msg "$YELLOW" "    port $port: PID $pid"
     done <<< "$listeners"
-    if [[ -n "$stop_pids" ]]; then
-        print_msg "$YELLOW" "  A browser or bookmark that opens one of those ports reaches that copy and its code, not this one."
-        print_msg "$BLUE" "  To run only this copy: kill${stop_pids} && ./install.sh --restart"
-    fi
 }
+
+# Keep the numeric 3.9 PID file. A copied or reused PID must never target another process.
+matches_installation() {
+    local pid=$1 elapsed args interpreter timestamp now
+    if [[ "$(detect_os)" == "Windows" ]]; then
+        # Git Bash tracks an MSYS PID. Resolve its native PID before inspecting the launch.
+        local winpid
+        winpid=$(ps -p "$pid" | awk 'NR==1 {for(i=1;i<=NF;i++) if($i=="WINPID") n=i} NR==2 && n {print $n}')
+        [[ "$winpid" =~ ^[1-9][0-9]*$ ]] || return 1
+        DISCOVERY_WINPID="$winpid" DISCOVERY_ROOT="$(cygpath -w "$INSTALL_DIR")" powershell.exe -NoProfile -Command '
+            $ErrorActionPreference = "Stop"
+            $p = Get-CimInstance Win32_Process -Filter "ProcessId = $env:DISCOVERY_WINPID"
+            $file = Get-Item -LiteralPath (Join-Path $env:DISCOVERY_ROOT ".dt4sms.pid")
+            $scriptPath = [regex]::Escape((Join-Path $env:DISCOVERY_ROOT "src\main.py"))
+            if ($p.Name -ne "python.exe" -or !$p.CreationDate -or $p.CreationDate -gt $file.LastWriteTime.AddSeconds(1) -or
+                $p.CommandLine.Replace("/", "\") -notmatch ("^(?:\x22[^\x22]+\x22|\S+)\s+\x22?" + $scriptPath + "\x22?$")) { exit 1 }
+        ' 2>/dev/null
+        return $?
+    fi
+
+    # etime is [[days-]hours:]minutes:seconds on both BSD and GNU ps.
+    now=$(date +%s) || return 1
+    read -r elapsed args < <(ps -ww -p "$pid" -o etime= -o command= 2>/dev/null) || return 1
+    [[ "$args" == *" $INSTALL_DIR/src/main.py" ]] || return 1
+    interpreter=${args%" $INSTALL_DIR/src/main.py"}
+    [[ "${interpreter##*/}" =~ ^[Pp]ython([0-9]+([.][0-9]+)?)?$ ]] || return 1
+    if [[ "$(detect_os)" == "macOS" ]]; then
+        timestamp=$(stat -f %m "$PID_FILE") || return 1
+    else
+        timestamp=$(stat -c %Y "$PID_FILE") || return 1
+    fi
+    [[ "$elapsed" =~ ^([0-9]+-)?([0-9]+:)?[0-9]+:[0-9]+$ ]] || return 1
+    awk -v now="$now" -v stamp="$timestamp" -F '[-:]' '{
+        age = $NF + 60 * $(NF-1) + (NF >= 3 ? 3600 * $(NF-2) : 0) + (NF == 4 ? 86400 * $1 : 0)
+        exit (now - age > stamp + 1)
+    }' <<< "$elapsed"
+}
+
+refuse_unverified_pid() {
+    print_msg "$RED" "Cannot verify the saved PID belongs to this installation. Check $PID_FILE before retrying."
+    exit 1
+}
+
+recorded_service_running() {
+    PID=$(cat "$PID_FILE") || refuse_unverified_pid
+    [[ "$PID" =~ ^[1-9][0-9]{0,8}$ && "$PID" != 1 ]] || refuse_unverified_pid
+    ps -p "$PID" > /dev/null 2>&1 || return 1
+    matches_installation "$PID" || refuse_unverified_pid
+}
+
 # Warn when an earlier launch from another folder left settings there; the app reads them from the folder it starts in
 warn_about_settings_elsewhere() {
     if [[ "$LAUNCH_DIR" == "$INSTALL_DIR" ]]; then
@@ -397,8 +415,7 @@ warn_about_settings_elsewhere() {
 start_service() {
     # Check if already running
     if [[ -f "$PID_FILE" ]]; then
-        PID=$(cat "$PID_FILE")
-        if ps -p "$PID" > /dev/null 2>&1; then
+        if recorded_service_running; then
             require_listener || return 1
             print_msg "$YELLOW" "⚠ Service already running (PID: $PID)"
             show_listener
@@ -465,8 +482,7 @@ stop_service() {
         return 0
     fi
     
-    PID=$(cat "$PID_FILE")
-    if ! ps -p "$PID" > /dev/null 2>&1; then
+    if ! recorded_service_running; then
         print_msg "$YELLOW" "⚠ Service not running (stale PID file)"
         rm -f "$PID_FILE"
         return 0
@@ -485,6 +501,7 @@ stop_service() {
     
     # Force kill if still running
     if ps -p "$PID" > /dev/null 2>&1; then
+        matches_installation "$PID" || refuse_unverified_pid
         print_msg "$YELLOW" "Force killing process..."
         kill -9 "$PID"
     fi
@@ -501,8 +518,7 @@ check_status() {
         return 1
     fi
     
-    PID=$(cat "$PID_FILE")
-    if ps -p "$PID" > /dev/null 2>&1; then
+    if recorded_service_running; then
         require_listener || return 1
         print_msg "$GREEN" "✓ Service running (PID: $PID)"
         show_listener
@@ -532,7 +548,7 @@ uninstall() {
     print_msg "$BLUE" "🗑️  Uninstalling ${APP_SHORT}..."
     
     # Stop service
-    stop_service 2>/dev/null || true
+    stop_service
     
     # Remove virtual environment
     if [[ -d "$VENV_DIR" ]]; then
@@ -576,8 +592,6 @@ main() {
             echo -e "${BLUE}🔄 Restarting $APP_SHORT...${NC}"
             stop_service
             sleep 2
-            # Force a fresh start by removing PID file if it exists
-            rm -f "$PID_FILE"
             if ! quick_check; then
                 install_deps
             fi

@@ -3611,9 +3611,13 @@
         var _a, _b;
         return weight(a) - weight(b) || ((_a = a.delta) != null ? _a : 0) - ((_b = b.delta) != null ? _b : 0) || alpha(a, b);
       });
-      const format = (count2, num) => ({ count: count2, num, percent: (100 * count2 / num).toFixed(1) + "%" });
-      const scope = each((i) => format(positives[i].length, all[i].length));
-      const sharedScope = each((i) => format(both[i].length, common.length));
+      const format = (count2, checked, i) => {
+        const num = checked.length;
+        const unknownCount = checked.filter((r) => r.v[i] === null).length;
+        return { count: count2, num, unknownCount, zeroCount: num - count2 - unknownCount, percent: (100 * count2 / num).toFixed(1) + "%" };
+      };
+      const scope = each((i) => format(positives[i].length, all[i], i));
+      const sharedScope = each((i) => format(both[i].length, common, i));
       const grid = [...rows].sort((a, b) => Number(b.shared) - Number(a.shared) || Number(b.v.some((c) => c > 0)) - Number(a.v.some((c) => c > 0)) || alpha(a, b));
       return {
         ok: true,
@@ -4116,7 +4120,7 @@
     function readerSelectionContext(file, items, draft, sources, cutoff, reference) {
       var _a;
       const { purpose, eligible } = readerGuidance(file, cutoff, reference);
-      if (!eligible) return { question: "", refs: "", next: "", purpose };
+      if (!eligible) return { question: "", refs: "", next: "", purpose, contextOnly: true };
       const kind = readerCheckKind(file);
       const relevant = items.filter(({ q }) => {
         var _a2;
@@ -5357,7 +5361,7 @@
           }
         }
       }
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-chart" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " ", /* @__PURE__ */ React.createElement("time", null, date(source.timestamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, scope.percent), /* @__PURE__ */ React.createElement("span", null, number(scope.count), " of ", number(scope.num))), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-chart" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " ", /* @__PURE__ */ React.createElement("time", null, date(source.timestamp))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("strong", null, scope.percent), /* @__PURE__ */ React.createElement("span", null, number(scope.count), " of ", number(scope.num))), /* @__PURE__ */ React.createElement("div", { className: "d4-counts" }, /* @__PURE__ */ React.createElement("span", null, "Zero events ", /* @__PURE__ */ React.createElement("b", null, number(scope.zeroCount))), /* @__PURE__ */ React.createElement("span", null, "Unknown ", /* @__PURE__ */ React.createElement("b", null, number(scope.unknownCount)))), /* @__PURE__ */ React.createElement(
         "div",
         {
           className: "d4-cells",
@@ -5404,9 +5408,9 @@
         setChunk(Math.max(0, Math.floor(data.grid.indexOf(only && !current.shared ? data.focus : current) / 169)));
       };
       const diff = scope[1].num - scope[0].num;
-      const note = diff ? "The later check covered " + number(Math.abs(diff)) + (diff > 0 ? " more" : " fewer") + " names." : total === scope[0].num ? "Both checks covered the same names." : "The checks covered equal numbers of different names.";
+      const note = diff ? "The later report checked " + number(Math.abs(diff)) + (diff > 0 ? " more" : " fewer") + " " + (Math.abs(diff) === 1 ? "index" : "indexes") + " overall." : total === scope[0].num ? "Both checks covered the same names." : "The checks covered equal numbers of different names.";
       const cells = grid.slice(chunk * 169, chunk * 169 + 169);
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Index activity · two saved reports"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, "Are we losing data?"), /* @__PURE__ */ React.createElement(Action, { icon: "map", onClick: trace }, "Trace dependencies")), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, note, " Among the same ", number(total), " indexes, ", number(sharedScope[0].count), " reported events earlier and ", number(sharedScope[1].count), " later."), /* @__PURE__ */ React.createElement("div", { className: "d4-card d4-comparison" }, /* @__PURE__ */ React.createElement("section", { className: "d4-matrix" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, "Indexes reporting events"), /* @__PURE__ */ React.createElement("small", null, "One square per index · event volume is separate")), /* @__PURE__ */ React.createElement("div", { className: "d4-switch" }, ["All checked", "Same " + number(total)].map((v, i) => /* @__PURE__ */ React.createElement("button", { key: v, "aria-pressed": same === !!i, onClick: () => jump(!!i) }, v)))), /* @__PURE__ */ React.createElement("div", { className: "d4-charts" }, sources.map((source, i) => /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Comparison · two saved reports"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, "Index activity"), /* @__PURE__ */ React.createElement(Action, { icon: "map", onClick: trace }, "Trace dependencies")), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, "Of the ", number(total), " ", total === 1 ? "index" : "indexes", " checked both times, ", /* @__PURE__ */ React.createElement("strong", null, number(sharedScope[0].count), " reported events earlier and ", number(sharedScope[1].count), " later."), " ", note), /* @__PURE__ */ React.createElement("div", { className: "d4-card d4-comparison" }, /* @__PURE__ */ React.createElement("section", { className: "d4-matrix" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", null, "Indexes reporting events"), /* @__PURE__ */ React.createElement("small", null, "Share of checked indexes · one square per index")), /* @__PURE__ */ React.createElement("div", { className: "d4-switch" }, ["All checked", "Same " + number(total)].map((v, i) => /* @__PURE__ */ React.createElement("button", { key: v, "aria-pressed": same === !!i, onClick: () => jump(!!i) }, v)))), /* @__PURE__ */ React.createElement("div", { className: "d4-charts" }, sources.map((source, i) => /* @__PURE__ */ React.createElement(
         ActivityGrid,
         {
           key: i,
@@ -5416,7 +5420,7 @@
           rows: cells,
           inspect: select
         }
-      ))), grid.length > 169 && /* @__PURE__ */ React.createElement(Pages, { ...{ page: chunk, turn: setChunk }, total: grid.length, size: 169 }), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-spread" }, /* @__PURE__ */ React.createElement("b", null, "Same ", number(total), " indexes"), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].percent, " → ", sharedScope[1].percent), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].count, " → ", sharedScope[1].count, " active")), /* @__PURE__ */ React.createElement("div", { className: "d4-legend" }, [["positive", "Events reported"], ["zero", "Zero"], ["missing", "Unknown"], ["absent", "Not checked"]].map(([k, t]) => /* @__PURE__ */ React.createElement("span", { key: k }, /* @__PURE__ */ React.createElement("i", { className: "d4-" + k }), t)))), /* @__PURE__ */ React.createElement("section", { className: "d4-focus", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, !current.shared ? "Coverage differs" : current.delta === null ? "Missing event count" : "Measured counts"), /* @__PURE__ */ React.createElement("h2", null, current.name), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-columns" }, when.map((t, i) => {
+      ))), grid.length > 169 && /* @__PURE__ */ React.createElement(Pages, { ...{ page: chunk, turn: setChunk }, total: grid.length, size: 169 }), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-spread" }, /* @__PURE__ */ React.createElement("b", null, "Same ", number(total), " ", total === 1 ? "index" : "indexes"), /* @__PURE__ */ React.createElement("span", null, sharedScope[0].percent, " → ", sharedScope[1].percent), /* @__PURE__ */ React.createElement("span", null, number(sharedScope[0].count), " → ", number(sharedScope[1].count), " reporting events")), /* @__PURE__ */ React.createElement("div", { className: "d4-legend" }, [["positive", "Events reported"], ["zero", "Zero"], ["missing", "Unknown"], ["absent", "Not checked"]].map(([k, t]) => /* @__PURE__ */ React.createElement("span", { key: k }, /* @__PURE__ */ React.createElement("i", { className: "d4-" + k }), t)))), /* @__PURE__ */ React.createElement("section", { className: "d4-focus", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, "Event volume · selected index"), /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, !current.shared ? "Coverage differs" : current.delta === null ? "Missing event count" : "Measured counts"), /* @__PURE__ */ React.createElement("h2", null, current.name), /* @__PURE__ */ React.createElement("div", { className: "d4-well d4-columns" }, when.map((t, i) => {
         var _a;
         return /* @__PURE__ */ React.createElement("div", { key: t }, /* @__PURE__ */ React.createElement("small", null, t, " · ", ((_a = current.points) == null ? void 0 : _a[i]) != null ? "separate check" : "events"), /* @__PURE__ */ React.createElement("strong", null, count(current, i)));
       })), /* @__PURE__ */ React.createElement("h3", null, heading), /* @__PURE__ */ React.createElement("p", null, explanation), /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: inspect }, "Inspect saved records ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: review }, /* @__PURE__ */ React.createElement(I, { n: "share" }), " Prepare handoff"))), /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-meta" }, /* @__PURE__ */ React.createElement("span", null, sources.every((s) => s.window) ? "Two saved 24-hour windows" : "Reported 24 hours · exact times incomplete", sources.some((s) => s.untyped) ? " · index types unverified" : "", " · " + windowRelation(sources)), /* @__PURE__ */ React.createElement("a", { href: "#d4-indexes" }, "Compare all counts ↓")), /* @__PURE__ */ React.createElement(Prompt, { name: current.name, ask }), /* @__PURE__ */ React.createElement("section", { id: "d4-indexes", className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Index records · ", number(visible.length)), /* @__PURE__ */ React.createElement("input", { type: "search", "aria-label": "Find an index", placeholder: "Find an index", value: query, onChange: (e) => {
@@ -6361,7 +6365,7 @@
         context.question && /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, context.question)),
         context.next && mode === "ask" && /* @__PURE__ */ React.createElement("p", { "data-testid": "selection-next" }, "Your next check · ", context.next),
         /* @__PURE__ */ React.createElement("p", null, "Source · ", /* @__PURE__ */ React.createElement("bdi", null, scope)),
-        /* @__PURE__ */ React.createElement("p", { "data-testid": "selection-purpose" }, context.purpose),
+        /* @__PURE__ */ React.createElement("p", { "data-testid": "selection-purpose", "data-context-only": context.contextOnly }, context.purpose),
         timing && /* @__PURE__ */ React.createElement("p", { className: "d4-selection-time" }, timing),
         context.refs && /* @__PURE__ */ React.createElement("p", null, "Related records already open · ", context.refs),
         /* @__PURE__ */ React.createElement("p", { "aria-live": "polite" }, hint),
@@ -6450,6 +6454,7 @@
         var _a2, _b2;
         const status = seen(r);
         const active = current === r.name;
+        const guidance = additional.has(r) && readerGuidance(r, cutoff, reference);
         return /* @__PURE__ */ React.createElement(React.Fragment, { key: r.name }, /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -6465,7 +6470,7 @@
           /* @__PURE__ */ React.createElement("strong", null, display(r.name)),
           ((_b2 = check.lead) == null ? void 0 : _b2.file) === r && /* @__PURE__ */ React.createElement("small", null, "Filename match · ", status ? "already opened" : "check the scope"),
           /* @__PURE__ */ React.createElement(SourceStamp, { file: r, cutoff }),
-          additional.has(r) && /* @__PURE__ */ React.createElement("span", { className: "d4-file-purpose", "data-testid": "source-purpose" }, readerGuidance(r, cutoff, reference).purpose),
+          guidance && /* @__PURE__ */ React.createElement("span", { className: "d4-file-purpose", "data-testid": "source-purpose", "data-context-only": !guidance.eligible }, guidance.purpose),
           (all || filter) && /* @__PURE__ */ React.createElement("span", { className: "d4-source-name" }, r.name),
           /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
         ), check.selected === r && /* @__PURE__ */ React.createElement(ClaimPrompt, { change: prepare, ...{ check, heading, display, read, cancel, cutoff } }));
@@ -6631,7 +6636,7 @@
         return sent;
       };
       const shared = { row, sources: result.sources, revisions: result.revisions, request, workspace, open: actions2.report, ask, inspect, question, setQuestion, references, setReferences };
-      return /* @__PURE__ */ React.createElement("main", { id: "d4-main" }, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
         Comparison,
         {
           ...shared,
@@ -6660,7 +6665,7 @@
           context: result.context,
           handoff: screen === "handoff"
         }
-      ))));
+      )));
     }
     function reviewTarget() {
       if (!location.hash.startsWith("#review?")) return null;
@@ -6680,6 +6685,8 @@
       const [revision, reload] = useState2(0);
       const [picker, toggle] = useState2(false);
       const page = useRef2(null);
+      const menuButton = useRef2(null);
+      const pickerButton = useRef2(null);
       const [focus, onFocus] = useState2(null);
       const positions = useRef2({});
       const pair = selected || stamps.slice(0, 2).reverse();
@@ -6727,20 +6734,37 @@
         actions2.chat(ready ? pair : []);
       };
       const name = !home ? pageName : { brief: "Briefing", records: "Supporting records", handoff: "Hand off", map: "Dependency map" }[screen];
+      const contentId = home ? "d4-main" : chatMode === "full" ? "d4-chat" : "d4-panels";
+      const focusContent = () => {
+        var _a2, _b2;
+        return (_b2 = (_a2 = page.current) == null ? void 0 : _a2.querySelector("#" + contentId)) == null ? void 0 : _b2.focus({ preventScroll: true });
+      };
+      const lastView = useRef2(name);
+      React.useLayoutEffect(() => {
+        var _a2;
+        const previous = lastView.current;
+        lastView.current = name;
+        if (!active || previous === name || menu || ((_a2 = document.activeElement) == null ? void 0 : _a2.closest("dialog,[role=dialog],.d4-pick"))) return;
+        focusContent();
+      }, [active, name, menu]);
+      const dismissMenu = () => {
+        var _a2;
+        if (!menu) return;
+        rail(false);
+        (_a2 = menuButton.current) == null ? void 0 : _a2.focus({ preventScroll: true });
+      };
       useEffect2(() => {
         if (!selected && ready) pick(pair);
       }, [ready, selected]);
       useEffect2(() => {
-        if (!active) return;
-        const escape = (e) => {
-          if (e.key === "Escape") {
-            rail(false);
-            toggle(false);
-          }
+        if (!menu) return;
+        const narrow = window.matchMedia("(max-width:1020px)");
+        const resize = () => {
+          if (!narrow.matches) rail(false);
         };
-        window.addEventListener("keydown", escape);
-        return () => window.removeEventListener("keydown", escape);
-      }, [active]);
+        narrow.addEventListener("change", resize);
+        return () => narrow.removeEventListener("change", resize);
+      }, [menu]);
       useEffect2(() => {
         if (!home) toggle(false);
         if (page.current) page.current.querySelector(".d4-panels").scrollTop = 0;
@@ -6861,32 +6885,83 @@
           },
           onCancel: () => chooseTarget(null)
         }
-      ), menu && /* @__PURE__ */ React.createElement("button", { className: "d4-veil", "aria-label": "Dismiss navigation", onClick: () => rail(false) }), /* @__PURE__ */ React.createElement("aside", { className: "d4-rail" }, /* @__PURE__ */ React.createElement("div", { className: "d4-brand" }, /* @__PURE__ */ React.createElement(Mark, null), "Discovery ", /* @__PURE__ */ React.createElement("small", null, "4.0")), /* @__PURE__ */ React.createElement("button", { className: "d4-workspace", onClick: () => {
-        if (synthetic) {
-          go("brief");
-          toggle(true);
-          return;
-        }
-        rail(false);
-        actions2.closeDock();
-        actions2.connections();
-      } }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, synthetic ? "Synthetic workspace" : "Connections"), /* @__PURE__ */ React.createElement("span", { className: "d4-spread" }, synthetic ? workspaceName : actions2.profile || workspaceName || "Set up MCP", /* @__PURE__ */ React.createElement(I, { n: synthetic ? "down" : "right" })), !synthetic && actions2.host && /* @__PURE__ */ React.createElement("small", null, actions2.host)), /* @__PURE__ */ React.createElement("nav", null, sections.map(([title, items]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-navlabel" }, title), items.map(([icon, text, fn]) => fn && /* @__PURE__ */ React.createElement(
-        "button",
+      ), /* @__PURE__ */ React.createElement("a", { className: "d4-skip", href: "#" + contentId, onClick: (e) => {
+        e.preventDefault();
+        focusContent();
+      } }, "Skip to main content"), menu && /* @__PURE__ */ React.createElement("div", { className: "d4-veil", "aria-hidden": "true", onClick: dismissMenu }), /* @__PURE__ */ React.createElement(
+        "div",
         {
-          key: text,
-          "aria-current": text === (home ? "Briefing" : modulePage ? "Modules" : name === "Summary" ? "Summaries" : name) ? "page" : void 0,
-          onClick: () => {
-            rail(false);
-            if (text !== "Chat") actions2.closeDock();
-            fn();
+          className: "d4-rail",
+          id: "d4-navigation",
+          role: menu ? "dialog" : void 0,
+          "aria-modal": menu || void 0,
+          "aria-label": menu ? "Navigation" : void 0,
+          onKeyDown: (e) => {
+            if (menu && e.key === "Escape") {
+              e.preventDefault();
+              dismissMenu();
+            }
           }
         },
-        /* @__PURE__ */ React.createElement(I, { n: icon }),
-        text
-      ))))), /* @__PURE__ */ React.createElement("button", { className: "d4-account", "aria-label": "Appearance settings", onClick: () => {
-        rail(false);
-        actions2.appearance();
-      } }, /* @__PURE__ */ React.createElement("span", null, identity.slice(0, 1).toUpperCase()), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", null, "Appearance")), /* @__PURE__ */ React.createElement(I, { n: "right" }))), /* @__PURE__ */ React.createElement("div", { className: "d4-stage" }, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("button", { className: "d4-hamburger", "aria-label": "Navigation", "aria-expanded": menu, onClick: () => rail(true) }, /* @__PURE__ */ React.createElement(I, { n: "menu" })), (!home || screen !== "brief") && /* @__PURE__ */ React.createElement("button", { className: "d4-parent-button", "aria-label": modulePage ? "Back to modules" : "Back to briefing", onClick: () => modulePage ? actions2.modules() : go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" }), /* @__PURE__ */ React.createElement("span", { className: "d4-parent" }, modulePage ? "Modules" : "Briefing", " /")), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, synthetic && /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), " Synthetic · saved only"), account, chatMode !== "full" && /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": "Open Chat", onClick: openChat }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), " Chat"), /* @__PURE__ */ React.createElement(Action, { icon: "share", disabled: !ready || !focus, onClick: () => needsChoice ? chooseTarget(handoffIdentity) : go("handoff") }, !home || needsChoice ? "Hand off briefing" : "Hand off"))), ready && focus && /* @__PURE__ */ React.createElement("div", { className: "d4-case" }, /* @__PURE__ */ React.createElement("button", { type: "button", title: "Return to the current investigation", onClick: () => go(home ? "records" : screen) }, /* @__PURE__ */ React.createElement(I, { n: "book" }), /* @__PURE__ */ React.createElement("b", null, focus.index), /* @__PURE__ */ React.createElement("span", null, home ? focus.question || "View supporting records" : "Return to investigation · " + (focus.question || pair.map(label).join(" → ")))), /* @__PURE__ */ React.createElement("small", null, focus.timing)), /* @__PURE__ */ React.createElement("div", { className: "d4-scope", hidden: !home }, /* @__PURE__ */ React.createElement("small", { className: "d4-mobile-scope" }, workspaceName, " · ", synthetic ? "Synthetic · saved only" : privacy), /* @__PURE__ */ React.createElement("button", { "aria-expanded": picker, onClick: () => toggle(!picker) }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }), ready ? pair.map(label).join("  →  ") : "Choose reports", " ", /* @__PURE__ */ React.createElement(I, { n: "down", size: 15 })), picker && /* @__PURE__ */ React.createElement("div", { className: "d4-pick" }, when.map((t, i) => /* @__PURE__ */ React.createElement("label", { key: t }, t, " report", /* @__PURE__ */ React.createElement("select", { value: pair[i] || "", onChange: (e) => {
+        menu && /* @__PURE__ */ React.createElement(ModalFocus, null),
+        /* @__PURE__ */ React.createElement("div", { className: "d4-brand" }, /* @__PURE__ */ React.createElement(Mark, null), "Discovery ", /* @__PURE__ */ React.createElement("small", null, "4.0"), menu && /* @__PURE__ */ React.createElement("button", { type: "button", "aria-label": "Dismiss navigation", onClick: dismissMenu }, /* @__PURE__ */ React.createElement(I, { n: "exit" }))),
+        /* @__PURE__ */ React.createElement("button", { className: "d4-workspace", onClick: () => {
+          dismissMenu();
+          if (synthetic) {
+            go("brief");
+            toggle(true);
+            return;
+          }
+          actions2.closeDock();
+          actions2.connections();
+        } }, /* @__PURE__ */ React.createElement("span", { className: "d4-label" }, synthetic ? "Synthetic workspace" : "Connections"), /* @__PURE__ */ React.createElement("span", { className: "d4-spread" }, synthetic ? workspaceName : actions2.profile || workspaceName || "Set up MCP", /* @__PURE__ */ React.createElement(I, { n: synthetic ? "down" : "right" })), !synthetic && actions2.host && /* @__PURE__ */ React.createElement("small", null, actions2.host)),
+        /* @__PURE__ */ React.createElement("nav", { "aria-label": "Primary" }, sections.map(([title, items]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: title }, /* @__PURE__ */ React.createElement("div", { className: "d4-navlabel" }, title), items.map(([icon, text, fn]) => fn && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            key: text,
+            "aria-current": text === (home ? "Briefing" : modulePage ? "Modules" : name === "Summary" ? "Summaries" : name) ? "page" : void 0,
+            onClick: () => {
+              dismissMenu();
+              if (text !== "Chat") actions2.closeDock();
+              fn();
+            }
+          },
+          /* @__PURE__ */ React.createElement(I, { n: icon }),
+          text
+        ))))),
+        /* @__PURE__ */ React.createElement("button", { className: "d4-account", "aria-label": "Appearance settings", onClick: () => {
+          dismissMenu();
+          actions2.appearance();
+        } }, /* @__PURE__ */ React.createElement("span", null, identity.slice(0, 1).toUpperCase()), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", null, "Appearance")), /* @__PURE__ */ React.createElement(I, { n: "right" }))
+      ), /* @__PURE__ */ React.createElement("div", { className: "d4-stage" }, /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          ref: menuButton,
+          className: "d4-hamburger",
+          "aria-label": "Navigation",
+          "aria-controls": "d4-navigation",
+          "aria-haspopup": "dialog",
+          "aria-expanded": menu,
+          onClick: () => rail(true)
+        },
+        /* @__PURE__ */ React.createElement(I, { n: "menu" })
+      ), (!home || screen !== "brief") && /* @__PURE__ */ React.createElement("button", { className: "d4-parent-button", "aria-label": modulePage ? "Back to modules" : "Back to briefing", onClick: () => modulePage ? actions2.modules() : go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" }), /* @__PURE__ */ React.createElement("span", { className: "d4-parent" }, modulePage ? "Modules" : "Briefing", " /")), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, synthetic && /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), " Synthetic · saved only"), account, chatMode !== "full" && /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": "Open Chat", onClick: openChat }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), " Chat"), /* @__PURE__ */ React.createElement(
+        Action,
+        {
+          icon: "share",
+          disabled: !ready || !focus,
+          onClick: () => needsChoice ? chooseTarget(handoffIdentity) : go("handoff"),
+          "aria-label": !home || needsChoice ? "Hand off briefing" : "Hand off"
+        },
+        /* @__PURE__ */ React.createElement("span", null, "Hand off", (!home || needsChoice) && /* @__PURE__ */ React.createElement("span", { className: "d4-wide-label" }, " briefing"))
+      ))), ready && focus && /* @__PURE__ */ React.createElement("div", { className: "d4-case" }, /* @__PURE__ */ React.createElement("button", { type: "button", title: "Return to the current investigation", onClick: () => go(home ? "records" : screen) }, /* @__PURE__ */ React.createElement(I, { n: "book" }), /* @__PURE__ */ React.createElement("b", null, focus.index), /* @__PURE__ */ React.createElement("span", null, home ? focus.question || "View supporting records" : /* @__PURE__ */ React.createElement(React.Fragment, null, "Return to investigation", /* @__PURE__ */ React.createElement("span", { className: "d4-wide-label" }, " · ", focus.question || pair.map(label).join(" → "))))), /* @__PURE__ */ React.createElement("small", null, focus.timing)), /* @__PURE__ */ React.createElement("div", { className: "d4-scope", hidden: !home, onKeyDown: (e) => {
+        var _a2;
+        if (picker && e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          toggle(false);
+          (_a2 = pickerButton.current) == null ? void 0 : _a2.focus();
+        }
+      } }, /* @__PURE__ */ React.createElement("small", { className: "d4-mobile-scope" }, workspaceName, " · ", synthetic ? "Synthetic · saved only" : privacy), /* @__PURE__ */ React.createElement("button", { ref: pickerButton, "aria-expanded": picker, onClick: () => toggle(!picker) }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }), ready ? /* @__PURE__ */ React.createElement("span", { className: "d4-pair-dates" }, pair.map((stamp, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: stamp }, i === 1 && " → ", /* @__PURE__ */ React.createElement("time", null, label(stamp))))) : "Choose reports", " ", /* @__PURE__ */ React.createElement(I, { n: "down", size: 15 })), picker && /* @__PURE__ */ React.createElement("div", { className: "d4-pick" }, when.map((t, i) => /* @__PURE__ */ React.createElement("label", { key: t }, t, " report", /* @__PURE__ */ React.createElement("select", { value: pair[i] || "", onChange: (e) => {
         const next = pair.slice();
         next[i] = e.target.value;
         prefer((focus == null ? void 0 : focus.selected) ? focus.index : "");
@@ -6894,7 +6969,7 @@
         link(null);
         pick(next.sort());
         go("brief");
-      } }, /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Choose…"), pair[i] && !stamps.includes(pair[i]) && /* @__PURE__ */ React.createElement("option", { disabled: true, value: pair[i] }, "Unavailable"), stamps.map((s) => /* @__PURE__ */ React.createElement("option", { key: s, disabled: s === pair[1 - i], value: s }, label(s)))))), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh evidence"), /* @__PURE__ */ React.createElement("small", null, "Run times use the server clock. Runs sort chronologically. Save your decision before changing reports or refreshing."))), /* @__PURE__ */ React.createElement("div", { className: "d4-body" }, /* @__PURE__ */ React.createElement("div", { className: "d4-investigation", hidden: !home }, ready ? /* @__PURE__ */ React.createElement(
+      } }, /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Choose…"), pair[i] && !stamps.includes(pair[i]) && /* @__PURE__ */ React.createElement("option", { disabled: true, value: pair[i] }, "Unavailable"), stamps.map((s) => /* @__PURE__ */ React.createElement("option", { key: s, disabled: s === pair[1 - i], value: s }, label(s)))))), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh evidence"), /* @__PURE__ */ React.createElement("small", null, "Run times use the server clock. Runs sort chronologically. Save your decision before changing reports or refreshing."))), /* @__PURE__ */ React.createElement("div", { className: "d4-body" }, /* @__PURE__ */ React.createElement("div", { className: "d4-investigation", hidden: !home }, /* @__PURE__ */ React.createElement("main", { id: "d4-main", tabIndex: -1, "aria-label": name }, ready ? /* @__PURE__ */ React.createElement(
         Pair,
         {
           key: JSON.stringify([workspace, pair, revision]),
@@ -6903,14 +6978,25 @@
           ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, onFocus },
           independent: !!review && pair.join() === review.getAll("run").join()
         }
-      ) : /* @__PURE__ */ React.createElement("main", null, /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved discovery reports"), /* @__PURE__ */ React.createElement("h1", null, selected ? "A selected report is unavailable" : stamps.length ? "Start with your first report" : "Explore your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, selected ? "Choose another report pair. Your selection has not been replaced." : "Compare two saved runs on this connection to see which indexes reported events and what changed."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, stamps.length === 1 && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.report("v2_intelligence_blueprint_" + stamps[0] + ".json") }, "Read the report"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.discovery }, "Open Discovery"), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh"))))), /* @__PURE__ */ React.createElement("div", { className: "d4-panels", "data-page": pageName, hidden: home || chatMode === "full" }, pageName !== "Summary" && /* @__PURE__ */ React.createElement(PageHeading, { name: pageName, ...{ workspaceName, synthetic } }, actions2.toolbar), tools === "decisions4" && /* @__PURE__ */ React.createElement(Decisions, { ...{ request, workspace, stamps }, open: (target2) => {
+      ) : /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved discovery reports"), /* @__PURE__ */ React.createElement("h1", null, selected ? "A selected report is unavailable" : stamps.length ? "Start with your first report" : "Explore your Splunk environment"), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, selected ? "Choose another report pair. Your selection has not been replaced." : "Compare two saved runs on this connection to see which indexes reported events and what changed."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, stamps.length === 1 && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.report("v2_intelligence_blueprint_" + stamps[0] + ".json") }, "Read the report"), /* @__PURE__ */ React.createElement(Action, { onClick: actions2.discovery }, "Open Discovery"), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh"))))), /* @__PURE__ */ React.createElement("div", { id: "d4-panels", role: "main", tabIndex: -1, "aria-label": name, className: "d4-panels", "data-page": pageName, hidden: home || chatMode === "full" }, pageName !== "Summary" && /* @__PURE__ */ React.createElement(PageHeading, { name: pageName, ...{ workspaceName, synthetic } }, actions2.toolbar), tools === "decisions4" && /* @__PURE__ */ React.createElement(Decisions, { ...{ request, workspace, stamps }, open: (target2) => {
         link(null);
         prefer("");
         setResume(target2.index);
         pick([target2.earlier, target2.later]);
         reload((n) => n + 1);
         go("records");
-      } }), tools === "connections4" && !synthetic && /* @__PURE__ */ React.createElement(Connections, { ...{ request, workspace, actions: actions2, privacy, stamps } }), tools && !["decisions4", "connections4"].includes(tools) && /* @__PURE__ */ React.createElement(Destinations, { key: tools, ...{ tools, actions: actions2, modules, summaryRuns, stamps, synthetic, request } }), /* @__PURE__ */ React.createElement("div", { ref: slots.panels, className: "d4-embedded" })), /* @__PURE__ */ React.createElement("div", { hidden: !chatMode, ref: slots.chat, className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : "") }))));
+      } }), tools === "connections4" && !synthetic && /* @__PURE__ */ React.createElement(Connections, { ...{ request, workspace, actions: actions2, privacy, stamps } }), tools && !["decisions4", "connections4"].includes(tools) && /* @__PURE__ */ React.createElement(Destinations, { key: tools, ...{ tools, actions: actions2, modules, summaryRuns, stamps, synthetic, request } }), /* @__PURE__ */ React.createElement("div", { ref: slots.panels, className: "d4-embedded" })), /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          id: "d4-chat",
+          role: chatMode === "full" ? "main" : void 0,
+          tabIndex: -1,
+          "aria-label": "Chat",
+          hidden: !chatMode,
+          ref: slots.chat,
+          className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : "")
+        }
+      ))));
     }
     function Destinations({ tools, modules, summaryRuns, stamps, actions: actions2, synthetic, request }) {
       const [term, filter] = useState2("");

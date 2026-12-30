@@ -121,6 +121,10 @@ def main():
         entry = tarfile.TarInfo(f"{APP}/bin/discovery_evidence_catalog.py")
         entry.size, entry.mode = len(catalog), 0o644
         bundle.addfile(entry, io.BytesIO(catalog))
+        license_text = (ROOT.parent / "LICENSE").read_bytes().replace(b"\r\n", b"\n")
+        entry = tarfile.TarInfo(f"{APP}/LICENSE")
+        entry.size, entry.mode = len(license_text), 0o644
+        bundle.addfile(entry, io.BytesIO(license_text))
         for source in [RULES, *sorted(SOURCE.rglob("*"))]:
             relative = Path("bin") / RULES.name if source == RULES else source.relative_to(SOURCE)
             if relative.parts[0] not in {"default", "metadata", "appserver", "bin"}:

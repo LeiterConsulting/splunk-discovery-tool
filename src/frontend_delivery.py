@@ -27,6 +27,14 @@ REQUIRED_LOCAL_STYLE_REFS = [
     "/static/vendor/fontawesome/css/all.min.css",
 ]
 
+VENDOR_ASSETS = (
+    *(ref.removeprefix("/static/") for ref in REQUIRED_LOCAL_SCRIPT_REFS + REQUIRED_LOCAL_STYLE_REFS
+      if ref.startswith("/static/vendor/")),
+    *(f"vendor/fontawesome/webfonts/fa-{font}.{ext}"
+      for font in ("brands-400", "regular-400", "solid-900", "v4compatibility")
+      for ext in ("ttf", "woff2")),
+)
+
 CDN_ASSET_TOKENS = [
     "https://unpkg.com/react@18/umd/react.production.min.js",
     "https://unpkg.com/react-dom@18/umd/react-dom.production.min.js",
@@ -75,12 +83,20 @@ def compute_artifact_fingerprint(static_dir: Path = STATIC_DIR) -> Dict[str, str
     app_text = _read_text(static_dir / "app.js")
     css_text = _read_text(static_dir / "app.css")
     walkthrough = _read_text(static_dir / "show-how-it-works.html")
-    return {
+    artifacts = {
         "index_html_sha256": compute_text_sha256(index_text) if index_text else "",
         "app_js_sha256": compute_text_sha256(app_text) if app_text else "",
         "app_css_sha256": compute_text_sha256(css_text) if css_text else "",
         "walkthrough_sha256": compute_text_sha256(walkthrough) if walkthrough else "",
+        "notices_sha256": compute_text_sha256(_read_text(static_dir / "THIRD_PARTY_NOTICES.txt")),
     }
+    for name in VENDOR_ASSETS:
+        path = static_dir / name
+        if path.suffix in {".css", ".js"}:
+            artifacts[name] = compute_text_sha256(_read_text(path))
+        else:
+            artifacts[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+    return artifacts
 
 
 def load_build_manifest(static_dir: Path = STATIC_DIR) -> Dict[str, Any]:
@@ -109,6 +125,8 @@ def get_frontend_sync_status(static_dir: Path = STATIC_DIR) -> Dict[str, Any]:
             static_dir / "app.css",
             static_dir / "show-how-it-works.html",
             static_dir / "build-manifest.json",
+            static_dir / "THIRD_PARTY_NOTICES.txt",
+            *(static_dir / name for name in VENDOR_ASSETS),
         )
         if not path.exists() or not path.is_file()
     ]

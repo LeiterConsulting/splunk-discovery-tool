@@ -139,7 +139,7 @@ Use the project's Python 3.11+ environment with the repository requirements inst
 python tools/preview_four.py
 ```
 
-Open [the local preview](http://127.0.0.1:8004/). The launcher runs Discovery's FastAPI app on loopback with three generated blueprints and a report catalog in a temporary directory. Both development launchers redirect their root to `/?ui=4`. The ordinary app still opens classic. Port 8003 stays with 3.x. Stop the preview with Ctrl+C. No installation upgrade or data migration is required.
+Open [the local preview](http://127.0.0.1:8004/). The launcher runs Discovery's FastAPI app on loopback with three generated blueprints and a report catalog in a temporary directory. Both development launchers and the standard P7 installers open the 4.0 briefing at `/?ui=4`. The preview leaves port 8003 alone. Stop the preview with Ctrl+C. No installation upgrade or data migration is required.
 
 1. In **Bay**, compare all names, then **Same 62**. The second check includes 107 additional names. The share reporting events among the shared names went from 16/62 to 15/62. This measures membership. Total event volume remains unresolved.
 2. Select **edge_proxy** and **Trace dependencies**. Inspect the indirect dashboard reference and the coverage warning. A saved reference alone cannot show that a search ran.

@@ -32,6 +32,10 @@ function ActivityGrid({rows, selected, inspect, source, i, scope}) {
     return <div className="d4-chart">
         <div className="d4-label">{when[i]} <time>{date(source.timestamp)}</time></div>
         <div className="d4-spread"><strong>{scope.percent}</strong><span>{number(scope.count)} of {number(scope.num)}</span></div>
+        <div className="d4-counts">
+            <span>Zero events <b>{number(scope.zeroCount)}</b></span>
+            <span>Unknown <b>{number(scope.unknownCount)}</b></span>
+        </div>
         <div className="d4-cells" role="group" aria-label={when[i]+' indexes. Use arrows to explore and Enter to inspect.'}
             onKeyDown={navigate} style={{'--cols':cols}}>
             {rows.map(r => {
@@ -67,30 +71,31 @@ function Comparison({data, sources, current, select, inspect, review, ask, trace
         setChunk(Math.max(0,Math.floor(data.grid.indexOf(only&&!current.shared?data.focus:current)/169)))
     }
     const diff = scope[1].num-scope[0].num
-    const note = diff ? 'The later check covered '+number(Math.abs(diff))+(diff>0?' more':' fewer')+' names.'
+    const note = diff ? 'The later report checked '+number(Math.abs(diff))+(diff>0?' more':' fewer')+' '+(Math.abs(diff)===1?'index':'indexes')+' overall.'
         : total===scope[0].num ? 'Both checks covered the same names.' : 'The checks covered equal numbers of different names.'
     const cells = grid.slice(chunk*169,chunk*169+169)
     return <>
-        <div className="d4-label">Index activity · two saved reports</div>
-        <div className="d4-spread"><h1>Are we losing data?</h1>
+        <div className="d4-label">Comparison · two saved reports</div>
+        <div className="d4-spread"><h1>Index activity</h1>
             <Action icon="map" onClick={trace}>Trace dependencies</Action></div>
-        <p className="d4-intro">{note} Among the same {number(total)} indexes, {number(sharedScope[0].count)} reported events earlier and {number(sharedScope[1].count)} later.</p>
+        <p className="d4-intro">Of the {number(total)} {total===1?'index':'indexes'} checked both times, <strong>{number(sharedScope[0].count)} reported events earlier and {number(sharedScope[1].count)} later.</strong> {note}</p>
         <div className="d4-card d4-comparison">
             <section className="d4-matrix">
-                <div className="d4-spread"><div><h2>Indexes reporting events</h2><small>One square per index · event volume is separate</small></div>
+                <div className="d4-spread"><div><h2>Indexes reporting events</h2><small>Share of checked indexes · one square per index</small></div>
                     <div className="d4-switch">{['All checked','Same '+number(total)].map((v,i)=>
                         <button key={v} aria-pressed={same===!!i} onClick={()=>jump(!!i)}>{v}</button>)}</div>
                 </div>
                 <div className="d4-charts">{sources.map((source,i)=><ActivityGrid key={i} {...{source,i}} scope={(same?sharedScope:scope)[i]}
                     selected={current} rows={cells} inspect={select}/>)}</div>
                 {grid.length>169 && <Pages {...{page:chunk,turn:setChunk}} total={grid.length} size={169}/>}
-                <div className="d4-well d4-spread"><b>Same {number(total)} indexes</b>
+                <div className="d4-well d4-spread"><b>Same {number(total)} {total===1?'index':'indexes'}</b>
                     <span>{sharedScope[0].percent} → {sharedScope[1].percent}</span>
-                    <span>{sharedScope[0].count} → {sharedScope[1].count} active</span></div>
+                    <span>{number(sharedScope[0].count)} → {number(sharedScope[1].count)} reporting events</span></div>
                 <div className="d4-legend">{[['positive','Events reported'],['zero','Zero'],['missing','Unknown'],['absent','Not checked']]
                     .map(([k,t])=><span key={k}><i className={'d4-'+k}/>{t}</span>)}</div>
             </section>
             <section className="d4-focus" aria-live="polite">
+                <span className="d4-label">Event volume · selected index</span>
                 <span className="d4-tag">{!current.shared?'Coverage differs':current.delta===null?'Missing event count':'Measured counts'}</span>
                 <h2>{current.name}</h2>
                 <div className="d4-well d4-columns">{when.map((t,i)=><div key={t}><small>{t} · {current.points?.[i]!=null?'separate check':'events'}</small><strong>{count(current,i)}</strong></div>)}</div>

@@ -142,7 +142,7 @@ function ClaimPrompt({check,change,heading,display,read,cancel,cutoff}) {
         {context.question&&<p><strong>{context.question}</strong></p>}
         {context.next&&mode==='ask'&&<p data-testid="selection-next">Your next check · {context.next}</p>}
         <p>Source · <bdi>{scope}</bdi></p>
-        <p data-testid="selection-purpose">{context.purpose}</p>
+        <p data-testid="selection-purpose" data-context-only={context.contextOnly}>{context.purpose}</p>
         {timing&&<p className="d4-selection-time">{timing}</p>}
         {context.refs&&<p>Related records already open · {context.refs}</p>}
         <p aria-live="polite">{hint}</p>
@@ -216,6 +216,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
         {list.map(r=>{
         const status=seen(r)
         const active=current===r.name
+        const guidance=additional.has(r)&&readerGuidance(r,cutoff,reference)
         return <React.Fragment key={r.name}>
         <button type="button" data-testid="discovery-report-row"
             aria-expanded={canCheck&&additional.has(r)&&!status?check.selected===r:undefined}
@@ -225,7 +226,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <strong>{display(r.name)}</strong>
             {check.lead?.file===r&&<small>Filename match · {status?'already opened':'check the scope'}</small>}
             <SourceStamp file={r} cutoff={cutoff}/>
-            {additional.has(r)&&<span className="d4-file-purpose" data-testid="source-purpose">{readerGuidance(r,cutoff,reference).purpose}</span>}
+            {guidance&&<span className="d4-file-purpose" data-testid="source-purpose" data-context-only={!guidance.eligible}>{guidance.purpose}</span>}
             {(all||filter)&&<span className="d4-source-name">{r.name}</span>}
             <span className="d4-file-meta">{r.name.split('.').pop().toUpperCase()}
                 {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}

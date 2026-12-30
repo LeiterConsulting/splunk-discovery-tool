@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
+import {testFourKeyboard} from './four_keyboard.mjs';
 import {auditContrast} from './browser_contrast.mjs';
 import evidence from '../src/discovery_four/evidence.js';
 
@@ -82,7 +83,7 @@ try {
     const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true});
     const see=async text=>await page.getByText(text,{exact:false}).filter({visible:true}).first().waitFor();
     const click=async name=>button(name).click();
-    const view=async()=>{await page.goto(url+'/?ui=4');await see('Are we losing data?')};
+    const view=async()=>{await page.goto(url+'/?ui=4');await page.getByRole('heading',{level:1,name:'Index activity',exact:true}).waitFor()};
     // Give two older runs a second measurement and an unrelated extra in this browser only.
     const older='20251003_090000';
     const additional=stamp=>'v2_detailed_discovery_'+stamp+'.txt';
@@ -101,6 +102,9 @@ try {
     });
     await view();
     if(process.env.FOUR_SCREENSHOT) await page.screenshot({path:process.env.FOUR_SCREENSHOT});
+    await testFourKeyboard(page);
+    const counts=page.locator('.d4-counts span');
+    assert.deepEqual(await counts.allTextContents(),['Zero events 0','Unknown 46','Zero events 0','Unknown 154']);
     assert.equal(await page.locator('.d4-cells button').count(),231);
     const firstGrid=page.locator('.d4-cells').first();
     await firstGrid.locator('button[tabindex="0"]').focus();
@@ -109,6 +113,7 @@ try {
     await page.keyboard.press('Tab');
     assert(await page.locator('.d4-cells').nth(1).evaluate(el=>el.contains(document.activeElement)));
     await click('Same 62');
+    assert.deepEqual(await counts.allTextContents(),['Zero events 0','Unknown 46','Zero events 0','Unknown 47']);
     assert.equal(await page.locator('.d4-cells button').count(),124);
     await click('All checked');
     await click('Next');
@@ -221,7 +226,7 @@ try {
     assert.equal(await decision.inputValue(),'Keep monitoring');
     await page.locator('.d4-scope>button').click();
     await page.getByRole('combobox',{name:'Earlier report',exact:true}).selectOption('20251003_090000');
-    await see('Are we losing data?');
+    await page.getByRole('heading',{level:1,name:'Index activity',exact:true}).waitFor();
     await page.locator('.d4-scope>button').click();
     await click('Inspect saved records');
     assert.equal(await decision.inputValue(),'');

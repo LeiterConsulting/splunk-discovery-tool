@@ -75,6 +75,7 @@ $INSTALL_DIR = $PSScriptRoot
 $MANIFEST_FILE = Join-Path $INSTALL_DIR ".install_manifest.json"
 $PID_FILE = Join-Path $INSTALL_DIR ".dt4sms.pid"
 $VENV_DIR = Join-Path $INSTALL_DIR ".venv"
+$venvPython = Join-Path $VENV_DIR "Scripts\python.exe"
 $LOG_FILE = Join-Path $INSTALL_DIR "dt4sms.log"
 $ERR_LOG_FILE = Join-Path $INSTALL_DIR "dt4sms.err.log"
 $REQUIREMENTS_FILE = Join-Path $INSTALL_DIR "requirements.txt"
@@ -103,7 +104,7 @@ function Invoke-PipInstallWithFallback {
     if ($PublicOnly) {
         Write-ColorMsg $ColorBlue "Using public PyPI only (-PublicOnly enabled)..."
         $publicOnlyArgs = @("-m", "pip", "install") + $InstallArgs + @("--disable-pip-version-check", "--retries", "2", "--timeout", "20", "--index-url", $PYPI_INDEX_URL, "--no-cache-dir")
-        & python @publicOnlyArgs
+        & $venvPython @publicOnlyArgs
         if ($LASTEXITCODE -eq 0) {
             return
         }
@@ -113,7 +114,7 @@ function Invoke-PipInstallWithFallback {
     }
 
     $baseArgs = @("-m", "pip", "install") + $InstallArgs + @("--disable-pip-version-check", "--retries", "2", "--timeout", "20")
-    & python @baseArgs
+    & $venvPython @baseArgs
     if ($LASTEXITCODE -eq 0) {
         return
     }
@@ -121,7 +122,7 @@ function Invoke-PipInstallWithFallback {
     Write-ColorMsg $ColorYellow "⚠ $Description failed with current pip index. Retrying with public PyPI..."
 
     $fallbackArgs = @("-m", "pip", "install") + $InstallArgs + @("--disable-pip-version-check", "--retries", "2", "--timeout", "20", "--index-url", $PYPI_INDEX_URL, "--no-cache-dir")
-    & python @fallbackArgs
+    & $venvPython @fallbackArgs
     if ($LASTEXITCODE -eq 0) {
         return
     }
@@ -186,7 +187,7 @@ function New-Manifest {
         os = "Windows"
         python = @{
             version = $PythonVersion
-            location = (Get-Command python).Source
+            location = $venvPython
         }
         pip = @{
             version = $PipVersion
@@ -217,7 +218,7 @@ function Test-Installation {
     
     try {
         $manifest = Get-Content $MANIFEST_FILE | ConvertFrom-Json
-        if ($manifest.version -eq $VERSION -and (Test-Path $VENV_DIR)) {
+        if ($manifest.version -eq $VERSION -and (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
             $currentHash = Get-RequirementsHash
             if ($currentHash -and ($manifest.requirements_sha256 -ne $currentHash)) {
                 Write-ColorMsg $ColorYellow "⚠ requirements.txt changed since the last install (for example after git pull). Updating Python packages..."
@@ -243,20 +244,20 @@ function Install-Dependencies {
     $pythonVersion = (python --version 2>&1) -replace "Python ", ""
     Write-ColorMsg $ColorGreen "✓ Python $pythonVersion found"
     
-    # Create virtual environment
-    if (-not (Test-Path $VENV_DIR)) {
+    # Never fall back to a global pip if installation or activation fails.
+    if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
         Write-ColorMsg $ColorBlue "Creating virtual environment..."
         python -m venv $VENV_DIR
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
+            Write-ColorMsg $ColorRed "Could not create a local Python environment. No packages installed."
+            exit 1
+        }
     }
-    
-    # Activate virtual environment
-    $activateScript = Join-Path $VENV_DIR "Scripts\Activate.ps1"
-    & $activateScript
-    
+
     # Upgrade pip
     Write-ColorMsg $ColorBlue "Upgrading pip..."
     Invoke-PipInstallWithFallback "pip upgrade" @("--upgrade", "pip", "-q")
-    $pipVersion = (pip --version) -replace "pip ", "" -replace " from.*", ""
+    $pipVersion = (& $venvPython -m pip --version) -replace "pip ", "" -replace " from.*", ""
     Write-ColorMsg $ColorGreen "✓ pip $pipVersion"
     
     # Install requirements
@@ -342,7 +343,7 @@ function Write-StaleCodeWarning {
     }
 }
 
-# A copy started from another folder keeps answering on its port with its own code, so name each one
+# A port number alone cannot identify another installation. Never print process arguments.
 function Write-OtherCopies {
     param([string]$OwnProcessId, [string]$OwnPort)
     $first = [int]$DEFAULT_PORT
@@ -352,7 +353,6 @@ function Write-OtherCopies {
     if (-not $listeners) {
         return
     }
-    $stopIds = @()
     $header = $false
     foreach ($listener in $listeners) {
         $port = [string]$listener.LocalPort
@@ -364,33 +364,37 @@ function Write-OtherCopies {
             Write-ColorMsg $ColorYellow "⚠ Other programs are using the app's ports on this computer:"
             $header = $true
         }
-        $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $procId" -ErrorAction SilentlyContinue
-        $commandLine = if ($proc) { [string]$proc.CommandLine } else { "" }
-        if ($commandLine -match 'main\.py') {
-            $folder = "an unknown folder"
-            if ($commandLine -match '"([^"]+)\\src\\main\.py"') {
-                $folder = $Matches[1]
-            } elseif ($commandLine -match '(?:^|\s)([A-Za-z]:\\\S*?)\\src\\main\.py') {
-                $folder = $Matches[1]
-            }
-            Write-ColorMsg $ColorYellow "    port ${port}: another copy of the app (PID $procId), started from $folder"
-            $stopIds += $procId
-        } else {
-            $name = if ($proc) { [string]$proc.Name } else { "unknown program" }
-            Write-ColorMsg $ColorYellow "    port ${port}: PID $procId ($name)"
-        }
-    }
-    if ($stopIds.Count -gt 0) {
-        Write-ColorMsg $ColorYellow "  A browser or bookmark that opens one of those ports reaches that copy and its code, not this one."
-        Write-ColorMsg $ColorBlue "  To run only this copy: Stop-Process -Id $($stopIds -join ','); .\install.ps1 -Restart"
+        Write-ColorMsg $ColorYellow "    port ${port}: PID $procId"
     }
 }
+
+# Keep the numeric 3.9 PID file. A copied or reused PID must never target another process.
+function Get-RecordedService {
+    $processId = [string](Get-Content -LiteralPath $PID_FILE -Raw -ErrorAction Stop)
+    $processId = $processId.Trim()
+    if ($processId -match '^[1-9][0-9]{0,8}$' -and $processId -ne '1') {
+        $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
+        if (-not $process) { return $null }
+        $info = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
+        $recorded = (Get-Item -LiteralPath $PID_FILE -ErrorAction Stop).LastWriteTimeUtc
+        $scriptPath = [regex]::Escape((Join-Path $INSTALL_DIR "src\main.py"))
+        $pattern = '^(?:"[^"]+"|\S+)\s+"?' + $scriptPath + '"?$'
+        if ($info.Name -eq 'python.exe' -and $info.CommandLine -match $pattern -and
+            $process.StartTime -and $process.StartTime.ToUniversalTime() -le $recorded) {
+            return $process
+        }
+    }
+    Write-ColorMsg $ColorRed "Cannot verify the saved PID belongs to this installation. Check $PID_FILE before retrying."
+    exit 1
+}
+
 # Start service
 function Start-DT4SMSService {
     # Check if already running
     if (Test-Path $PID_FILE) {
-        $processId = Get-Content $PID_FILE
-        if ($processId -and (Get-Process -Id $processId -ErrorAction SilentlyContinue)) {
+        $process = Get-RecordedService
+        if ($process) {
+            $processId = $process.Id
             Assert-ListenerReady
             Write-ColorMsg $ColorYellow "⚠ Service already running (PID: $processId)"
             Show-Listener
@@ -410,7 +414,6 @@ function Start-DT4SMSService {
     Write-ColorMsg $ColorBlue "🚀 Starting $APP_SHORT..."
     
     # Resolve virtual environment python executable
-    $venvPython = Join-Path $VENV_DIR "Scripts\python.exe"
     if (-not (Test-Path $venvPython)) {
         Write-ColorMsg $ColorRed "✗ Virtual environment python not found: $venvPython"
         Write-ColorMsg $ColorYellow "Run .\install.ps1 first to install dependencies."
@@ -489,8 +492,7 @@ function Stop-DT4SMSService {
         return
     }
     
-    $processId = Get-Content $PID_FILE
-    $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
+    $process = Get-RecordedService
     
     if (-not $process) {
         Write-ColorMsg $ColorYellow "⚠ Service not running (stale PID file)"
@@ -499,9 +501,11 @@ function Stop-DT4SMSService {
     }
     
     Write-ColorMsg $ColorBlue "🛑 Stopping $APP_SHORT..."
-    Stop-Process -Id $processId -Force
-    
-    Start-Sleep -Seconds 2
+    Stop-Process -InputObject $process -Force -ErrorAction Stop
+    if (-not $process.WaitForExit(10000)) {
+        Write-ColorMsg $ColorRed "Shutdown is unconfirmed. Check the saved process before retrying."
+        exit 1
+    }
     Remove-Item $PID_FILE -Force -ErrorAction SilentlyContinue
     Write-ColorMsg $ColorGreen "✓ Service stopped"
 }
@@ -514,8 +518,9 @@ function Get-ServiceStatus {
         return $false
     }
     
-    $processId = Get-Content $PID_FILE
-    if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
+    $process = Get-RecordedService
+    if ($process) {
+        $processId = $process.Id
         Assert-ListenerReady
         Write-ColorMsg $ColorGreen "✓ Service running (PID: $processId)"
         Show-Listener
@@ -580,8 +585,6 @@ if ($Help) {
     Write-ColorMsg $ColorBlue "🔄 Restarting $APP_SHORT..."
     Stop-DT4SMSService
     Start-Sleep -Seconds 2
-    # Force a fresh start by removing PID file if it exists
-    Remove-Item $PID_FILE -Force -ErrorAction SilentlyContinue
     if (-not (Test-Installation)) {
         Install-Dependencies
     }

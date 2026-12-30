@@ -59,9 +59,13 @@ function interpret(pair) {
  const focus=unknown[0]||biggest[0]||changed[0]||paired[0]||common[0]
  const weight=r=>r===focus?0:r.flip?1:r.delta<0?2:r.delta>0?3:r.delta===0?4:r.shared?5:6
  const ordered=[...rows].sort((a,b)=>weight(a)-weight(b)||(a.delta??0)-(b.delta??0)||alpha(a,b))
- const format=(count,num)=>({count,num,percent:(100*count/num).toFixed(1)+'%'})
- const scope=each(i=>format(positives[i].length,all[i].length))
- const sharedScope=each(i=>format(both[i].length,common.length))
+ const format=(count,checked,i)=>{
+   const num=checked.length
+   const unknownCount=checked.filter(r=>r.v[i]===null).length
+   return {count,num,unknownCount,zeroCount:num-count-unknownCount,percent:(100*count/num).toFixed(1)+'%'}
+ }
+ const scope=each(i=>format(positives[i].length,all[i],i))
+ const sharedScope=each(i=>format(both[i].length,common,i))
  const grid=[...rows].sort((a,b)=>Number(b.shared)-Number(a.shared)||Number(b.v.some(c=>c>0))-Number(a.v.some(c=>c>0))||alpha(a,b))
  return {ok:true,common,rows,scope,sharedScope,grid,ordered,paired,changed,flips,unknown,focus,biggest,
    activeSame:!flips.length&&rows.every(r=>r.shared||!r.v.some(v=>v>0)),

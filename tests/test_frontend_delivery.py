@@ -1,4 +1,6 @@
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,6 +15,22 @@ import frontend_delivery
 
 
 class FrontendDeliveryTests(unittest.TestCase):
+    def test_offline_bundle_verifies_dependencies_and_notices(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "static"
+            shutil.copytree(frontend_delivery.STATIC_DIR, target)
+            self.assertTrue(frontend_delivery.get_frontend_sync_status(target)["ok"])
+            for name in ("vendor/react/react.production.min.js", "THIRD_PARTY_NOTICES.txt"):
+                (target / name).unlink()
+                status = frontend_delivery.get_frontend_sync_status(target)
+                self.assertFalse(status["ok"])
+                self.assertIn(str(Path("static") / name), status["missing_files"])
+                shutil.copyfile(frontend_delivery.STATIC_DIR / name, target / name)
+            (target / "vendor/fontawesome/webfonts/fa-solid-900.woff2").write_bytes(b"truncated")
+            status = frontend_delivery.get_frontend_sync_status(target)
+            self.assertFalse(status["ok"])
+            self.assertEqual(status["missing_files"], [])
+
     def test_authentication_only_changes_presentation_for_four(self):
         from frontend_legacy import style_auth_page
 
