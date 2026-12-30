@@ -53,7 +53,16 @@
 .d4-rail button[aria-current]{background:#2c3b4e;box-shadow:inset 3px 0 #75d4a9;color:white;font-weight:600}
 .d4 .d4-account{border-top:1px solid #36465a;padding:16px 7px 5px;font-size:14px;text-align:left}
 .d4-account span{border-radius:50%;background:#d9e2ee;width:34px;height:34px;line-height:34px;text-align:center;font-weight:bold;color:#1b2c40;flex:none}
-.d4-account div{flex:1}.d4-account small{display:block;color:#b4c2d3}
+.d4-account-anchor{position:relative;flex:none;margin-top:auto}
+.d4-account-anchor .d4-account{width:100%}
+.d4-account-anchor .d4-account[aria-expanded=true]{background:#263548}
+.d4-account-anchor .d4-account[aria-expanded=false] svg{transform:rotate(180deg)}
+.d4-account-anchor [role=menu]{position:absolute;bottom:calc(100% + 5px);inset-inline:0;z-index:2;padding:5px;
+    background:#222f40;border:1px solid #45566b;border-radius:10px;box-shadow:0 8px 24px #0004;color:#f3f7fb}
+.d4-account-anchor button[role=menuitem]{width:100%;min-height:44px;display:flex;gap:10px;align-items:center;
+    padding:8px 10px;border-radius:6px;font-size:14px}
+.d4-account-anchor button[role=menuitem]:is(:hover,:focus){background:#344963;outline-offset:-2px}
+.d4-account div{flex:1;min-width:0}.d4-account small{display:block;color:#b4c2d3}
 .d4-stage{flex:1;display:flex;min-width:0;flex-direction:column}
 .d4-stage>header{min-height:70px;flex-shrink:0;background:var(--card);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:12px;padding:10px clamp(16px,3vw,44px);font-size:14px}
 .d4-stage>header .d4-inline{gap:16px}

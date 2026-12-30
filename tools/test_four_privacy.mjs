@@ -95,8 +95,17 @@ async function seed(admin, origin) {
     return files;
 }
 
+async function accountFor(page, username, role) {
+    const label = {admin:'Administrator', analyst:'Analyst', viewer:'Viewer'}[role];
+    const account = page.getByRole('button', {name:'Account menu for '+username, exact:true});
+    await account.getByText(label, {exact:true}).waitFor();
+    assert.equal(await account.locator('b').innerText(), username);
+    assert((await account.getAttribute('title')).includes(role+' access'));
+    return account;
+}
+
 async function selectReport(page, file) {
-    await page.locator('.d4-account b').getByText(user, {exact:true}).waitFor();
+    await accountFor(page, user, 'analyst');
     await page.locator('.d4-workspace').filter({hasText:file.name}).waitFor();
     await page.locator('.d4-rail').getByRole('button',{name:'Report Library',exact:true}).click();
     const row = page.locator('article[data-run="'+file.session.timestamp+'"]');
@@ -209,7 +218,7 @@ async function run(origin) {
     });
     const operator = await admin.newPage();
     await operator.goto('/?ui=4');
-    await operator.locator('.d4-account b').getByText('admin',{exact:true}).waitFor();
+    const operatorAccount = await accountFor(operator, 'admin', 'admin');
     const password = randomUUID()+'Aa1!';
     const {user:reader} = await request(admin, 'POST', '/api/security/users', {
         username:user, password, role:'analyst', require_password_reset:false, mcp_config_name:north.name,
@@ -239,9 +248,7 @@ async function run(origin) {
     // A role transition need not change the server or the storage scope.
     for (const role of ['admin', 'analyst']) {
         await change({role});
-        await Promise.all(pages.map(page => page.locator(
-            '[data-testid="header-auth-indicator"][title*="'+role+' access"]'
-        ).waitFor({state:'attached'})));
+        await Promise.all(pages.map(page => accountFor(page, user, role)));
         const {workspace} = await request(analyst, 'GET', '/connection-info');
         assert.equal(workspace.scope_key, south.key);
     }
@@ -320,6 +327,7 @@ async function run(origin) {
     const info = await request(analyst, 'GET', '/connection-info');
     assert.equal(info.mcp.configured, false);
     await transition(pages, south, info.workspace.scope_key, 'No MCP connection');
+    await Promise.all(pages.map(page => accountFor(page, user, 'viewer')));
     for(const page of pages) assert.equal(await page.getByTestId('provisional-finding').count(),0);
     assert.deepEqual((await request(analyst, 'GET', '/reports')).reports, []);
     assert.equal((await request(analyst, 'GET', '/api/auth/status')).user.role, 'viewer');
@@ -362,9 +370,13 @@ async function run(origin) {
         assert(!(await page.locator('body').innerText()).includes(south.host));
     }
     assert.equal((await request(admin, 'GET', '/api/auth/status')).user.username, 'admin');
+    await operatorAccount.click();
+    await operator.getByRole('menu',{name:'Account',exact:true}).getByRole('menuitem',{name:'Sign out',exact:true}).click();
+    await operator.locator('#login-form').waitFor();
+    assert.equal((await request(admin, 'GET', '/api/auth/status')).authenticated, false);
     assert.deepEqual(problems, []);
     assert(automatic.every(Boolean), 'Disabled analyst tabs must clear the report and return to sign-in without a reload');
-    console.log('4.0 privacy checks passed, including reload and independent admin session.');
+    console.log('4.0 privacy checks passed, including reload and independent admin sign-out.');
 }
 
 try {

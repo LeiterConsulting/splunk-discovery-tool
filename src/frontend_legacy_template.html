@@ -21298,7 +21298,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         )}
                                     </button>
                                     {!authStatus && <div className="dt4sms-header-account" aria-hidden="true" />}
-                                    {headerAuthVisible && (
+                                    {headerAuthVisible && !fourActive && (
                                         <div
                                             data-testid="header-auth-indicator"
                                             className={`dt4sms-header-account flex items-center gap-2 text-sm ${mutedTextClass}`}
@@ -21341,6 +21341,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         tools={['connections4','decisions4','modules4','summaries4','examples4','dashboards4'].includes(workspaceTab) ? workspaceTab : null}
                         account={<div className="d4-account-tools d4-embedded">{accountControls}</div>} dark={isDarkTheme}
                         identity={currentAuthUser?.username || 'Local workspace'}
+                        session={headerAuthVisible ? {role:currentAuthUser.role, summary:headerAuthSummary, signOut:handleAuthLogout} : null}
                         workspace={workspaceKey} synthetic={!!connectionInfo.synthetic_preview}
                         workspaceName={connectionInfo.synthetic_preview ? 'Bay' : workspaceLabel}
                         privacy={incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}

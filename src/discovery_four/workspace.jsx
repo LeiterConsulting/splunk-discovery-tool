@@ -102,7 +102,64 @@ function FirstReports({actions,stamps,selected,synthetic,retry}) {
     </div>
 }
 
-function Workspace({selection,modulePage,reading,openingReport,actions,stamps,workspace,workspaceName,synthetic,dark,request,active,identity,privacy,slots,pageName,chatMode,tools,modules,summaryRuns,account}) {
+// Only the signed-in shell has an account. Local previews still have personal appearance settings.
+function AccountMenu({identity,session,appearance,dismiss}) {
+    const trigger=useRef(null)
+    const list=useRef(null)
+    const [item,highlight]=useState(null)
+    const open=item!==null
+    const role=({admin:'Administrator',analyst:'Analyst',viewer:'Viewer'})[session.role] || 'Signed in'
+    React.useLayoutEffect(()=>{
+        if(open) list.current.children[item]?.focus({preventScroll:true})
+    },[item])
+    useEffect(()=>{
+        if(!open) return
+        const outside=e=>{
+            if(!trigger.current?.contains(e.target)&&!list.current?.contains(e.target)) highlight(null)
+        }
+        document.addEventListener('pointerdown',outside,true)
+        document.addEventListener('focusin',outside,true)
+        return ()=>{
+            document.removeEventListener('pointerdown',outside,true)
+            document.removeEventListener('focusin',outside,true)
+        }
+    },[open])
+    const close=()=>{
+        highlight(null)
+        trigger.current?.focus({preventScroll:true})
+    }
+    const choose=action=>{close();dismiss();action()}
+    const navigate=e=>{
+        const key=e.key
+        if(key==='Tab') {highlight(null);return}
+        if(!open && key!=='ArrowDown' && key!=='ArrowUp') return
+        if(!['Escape','Home','End','ArrowDown','ArrowUp'].includes(key)) return
+        e.preventDefault()
+        e.stopPropagation()
+        if(key==='Escape') return close()
+        if(key==='Home'||key==='End') return highlight(key==='Home'?0:1)
+        highlight(open?1-item:key==='ArrowUp'?1:0)
+    }
+    return <div className="d4-account-anchor" onKeyDown={navigate}>
+        <button ref={trigger} type="button" className="d4-account" title={session.summary}
+            aria-label={'Account menu for '+identity} aria-describedby="d4-account-role"
+            aria-haspopup="menu" aria-expanded={open} aria-controls={open?'d4-user-menu':undefined}
+            onClick={()=>open?close():highlight(0)}>
+            <span aria-hidden="true">{identity.slice(0,1).toUpperCase()}</span>
+            <div><b>{identity}</b><small id="d4-account-role">{role}</small></div><I n="down"/>
+        </button>
+        {open&&<div ref={list} id="d4-user-menu" role="menu" aria-label="Account">
+            <button type="button" role="menuitem" tabIndex={-1} onClick={()=>choose(appearance)}>
+                <I n="sliders"/>Appearance
+            </button>
+            <button type="button" role="menuitem" tabIndex={-1} onClick={()=>choose(session.signOut)}>
+                <I n="signout"/>Sign out
+            </button>
+        </div>}
+    </div>
+}
+
+function Workspace({session,selection,modulePage,reading,openingReport,actions,stamps,workspace,workspaceName,synthetic,dark,request,active,identity,privacy,slots,pageName,chatMode,tools,modules,summaryRuns,account}) {
     // Only the synthetic preview accepts a link. No notes, ratings or evidence are inherited.
     const [review,link]=useState(()=>synthetic ? reviewTarget() : null)
     const [resume,setResume]=useState(null)
@@ -278,9 +335,11 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                     aria-current={text===(home?'Briefing':modulePage?'Modules':name==='Summary'?'Summaries':name)?'page':undefined}
                     onClick={()=>{dismissMenu();if(text!=='Chat') actions.closeDock();fn()}}><I n={icon}/>{text}</button>)}
             </React.Fragment>)}</nav>
-            <button className="d4-account" aria-label="Appearance settings" onClick={()=>{dismissMenu();actions.appearance()}}>
+            {session?<AccountMenu key={JSON.stringify([identity,session.role,menu,active,workspace])}
+                identity={identity} session={session} dismiss={dismissMenu} appearance={actions.appearance}/>:
+            <button type="button" className="d4-account" aria-label="Appearance settings" onClick={()=>{dismissMenu();actions.appearance()}}>
                 <span>{identity.slice(0,1).toUpperCase()}</span>
-                <div><b>{identity}</b><small>Appearance</small></div><I n="right"/></button>
+                <div><b>{identity}</b><small>Appearance</small></div><I n="right"/></button>}
         </div>
         <div className="d4-stage">
             <header>

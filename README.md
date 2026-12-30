@@ -55,7 +55,7 @@ Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/79
 4. Select an index and choose **Inspect saved records**. Recheck each saved record before rating its count as supported. A missing count stays unknown. **Recheck in Splunk** runs a separate live check where the original bounds and index type allow it. **Trace dependencies** shows possible consumers. A reference alone cannot establish execution.
 5. Rate both counts, choose an action, enter your reason and next check, then select **Save decision**. Reopen it in **Decisions** to amend it. A [shift handoff](docs/DISCOVERY_4.md#prepare-a-shift-handoff) drafted in the report reader stays in that tab and clears on reload. Use the protected report export for sharing. **Share summary** prepares a separate masked copy for review. Check for sensitive details before sharing it.
 
-See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. **Appearance** at the foot of the sidebar saves **Light**, **Dark**, **Neo** or **System** in this browser. **Open classic · 3.9** changes the layout for this session. The 4.0 server and data stay in place. Choose **Back to briefing** to return.
+See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. At the foot of the sidebar, select your name and role to open **Appearance** or **Sign out**. In a local workspace without sign-in, the button opens **Appearance** directly. This browser remembers your choice of **Light**, **Dark**, **Neo** or **System**. **Open classic · 3.9** changes the layout for this session. The 4.0 server and data stay in place. Choose **Back to briefing** to return.
 
 ## Optional features
 

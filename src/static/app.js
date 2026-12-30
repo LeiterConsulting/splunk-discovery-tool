@@ -4545,6 +4545,7 @@
       return gaps.slice(0, 6);
     }
     const art = {
+      signout: "M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5",
       home: "M3 3h18v18H3z M3 9h18 M10 9v12",
       chat: "M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5",
       flag: "M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0",
@@ -6868,7 +6869,73 @@
       const single = stamps.length === 1;
       return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, synthetic ? "Offline preview" : "Saved discovery reports"), /* @__PURE__ */ React.createElement("h1", null, selected ? "A selected report is unavailable" : single ? "Start with your first report" : "Explore your Splunk environment"), selected && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Your selection has not been replaced. ", stamps.length >= 2 ? "Choose another report pair." : "Refresh when the missing reports are available."), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, /* @__PURE__ */ React.createElement("strong", null, "One saved run"), " shows the indexes checked, activity and gaps in coverage. ", /* @__PURE__ */ React.createElement("strong", null, "Two runs on the same connection"), " let you compare what changed."), single && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => actions2.report("v2_intelligence_blueprint_" + stamps[0] + ".json") }, "Read the report"), stamps.length < 2 && /* @__PURE__ */ React.createElement("div", { className: "d4-columns" }, /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("h2", null, "Which index feeds this dashboard?"), /* @__PURE__ */ React.createElement("p", null, "Follow the dashboard through a saved search to its index. The example uses synthetic data and needs no credentials."), /* @__PURE__ */ React.createElement("a", { className: "d4-button", href: "/static/show-how-it-works.html#discover", target: "_blank", rel: "noreferrer" }, "Trace a sample dashboard ", /* @__PURE__ */ React.createElement(I, { n: "out" }), /* @__PURE__ */ React.createElement("span", { className: "sr-only" }, " (opens in a new tab)"))), /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("h2", null, synthetic ? "How to connect Splunk" : actions2.configured ? "Review your connection" : "Connect Splunk"), /* @__PURE__ */ React.createElement("p", null, synthetic ? "Live collection is off. You can explore the setup here using example values." : actions2.setup ? "Use a Splunk MCP server and token. The token owner’s permissions determine what Discovery can read." : "Your administrator assigns the Splunk connection. The token owner’s permissions determine which data it can read."), /* @__PURE__ */ React.createElement("div", { className: "d4-inline flex-wrap" }, !synthetic && actions2.configured && actions2.access && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: actions2.discovery }, "Open Discovery"), actions2.setup ? /* @__PURE__ */ React.createElement(Action, { onClick: actions2.setup }, synthetic ? "Review connection setup" : actions2.configured ? "Connection settings" : "Set up connection") : !synthetic && /* @__PURE__ */ React.createElement(Action, { onClick: actions2.connections }, "View connection")))), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh"));
     }
-    function Workspace({ selection, modulePage, reading, openingReport, actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy, slots, pageName, chatMode, tools, modules, summaryRuns, account }) {
+    function AccountMenu({ identity, session, appearance, dismiss }) {
+      const trigger = useRef2(null);
+      const list = useRef2(null);
+      const [item, highlight] = useState2(null);
+      const open = item !== null;
+      const role = { admin: "Administrator", analyst: "Analyst", viewer: "Viewer" }[session.role] || "Signed in";
+      React.useLayoutEffect(() => {
+        var _a;
+        if (open) (_a = list.current.children[item]) == null ? void 0 : _a.focus({ preventScroll: true });
+      }, [item]);
+      useEffect2(() => {
+        if (!open) return;
+        const outside = (e) => {
+          var _a, _b;
+          if (!((_a = trigger.current) == null ? void 0 : _a.contains(e.target)) && !((_b = list.current) == null ? void 0 : _b.contains(e.target))) highlight(null);
+        };
+        document.addEventListener("pointerdown", outside, true);
+        document.addEventListener("focusin", outside, true);
+        return () => {
+          document.removeEventListener("pointerdown", outside, true);
+          document.removeEventListener("focusin", outside, true);
+        };
+      }, [open]);
+      const close = () => {
+        var _a;
+        highlight(null);
+        (_a = trigger.current) == null ? void 0 : _a.focus({ preventScroll: true });
+      };
+      const choose = (action) => {
+        close();
+        dismiss();
+        action();
+      };
+      const navigate = (e) => {
+        const key = e.key;
+        if (key === "Tab") {
+          highlight(null);
+          return;
+        }
+        if (!open && key !== "ArrowDown" && key !== "ArrowUp") return;
+        if (!["Escape", "Home", "End", "ArrowDown", "ArrowUp"].includes(key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (key === "Escape") return close();
+        if (key === "Home" || key === "End") return highlight(key === "Home" ? 0 : 1);
+        highlight(open ? 1 - item : key === "ArrowUp" ? 1 : 0);
+      };
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-account-anchor", onKeyDown: navigate }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          ref: trigger,
+          type: "button",
+          className: "d4-account",
+          title: session.summary,
+          "aria-label": "Account menu for " + identity,
+          "aria-describedby": "d4-account-role",
+          "aria-haspopup": "menu",
+          "aria-expanded": open,
+          "aria-controls": open ? "d4-user-menu" : void 0,
+          onClick: () => open ? close() : highlight(0)
+        },
+        /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true" }, identity.slice(0, 1).toUpperCase()),
+        /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", { id: "d4-account-role" }, role)),
+        /* @__PURE__ */ React.createElement(I, { n: "down" })
+      ), open && /* @__PURE__ */ React.createElement("div", { ref: list, id: "d4-user-menu", role: "menu", "aria-label": "Account" }, /* @__PURE__ */ React.createElement("button", { type: "button", role: "menuitem", tabIndex: -1, onClick: () => choose(appearance) }, /* @__PURE__ */ React.createElement(I, { n: "sliders" }), "Appearance"), /* @__PURE__ */ React.createElement("button", { type: "button", role: "menuitem", tabIndex: -1, onClick: () => choose(session.signOut) }, /* @__PURE__ */ React.createElement(I, { n: "signout" }), "Sign out")));
+    }
+    function Workspace({ session, selection, modulePage, reading, openingReport, actions: actions2, stamps, workspace, workspaceName, synthetic, dark, request, active, identity, privacy, slots, pageName, chatMode, tools, modules, summaryRuns, account }) {
       var _a, _b;
       const [review, link] = useState2(() => synthetic ? reviewTarget() : null);
       const [resume, setResume] = useState2(null);
@@ -7128,7 +7195,16 @@
           /* @__PURE__ */ React.createElement(I, { n: icon }),
           text
         ))))),
-        /* @__PURE__ */ React.createElement("button", { className: "d4-account", "aria-label": "Appearance settings", onClick: () => {
+        session ? /* @__PURE__ */ React.createElement(
+          AccountMenu,
+          {
+            key: JSON.stringify([identity, session.role, menu, active, workspace]),
+            identity,
+            session,
+            dismiss: dismissMenu,
+            appearance: actions2.appearance
+          }
+        ) : /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-account", "aria-label": "Appearance settings", onClick: () => {
           dismissMenu();
           actions2.appearance();
         } }, /* @__PURE__ */ React.createElement("span", null, identity.slice(0, 1).toUpperCase()), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, identity), /* @__PURE__ */ React.createElement("small", null, "Appearance")), /* @__PURE__ */ React.createElement(I, { n: "right" }))
@@ -21425,7 +21501,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `h-2.5 w-2.5 flex-shrink-0 rounded-full ${headerConnectionMeta.dotClass}` }),
       /* @__PURE__ */ React.createElement("span", { "data-testid": "active-mcp-workspace", className: "max-w-[10rem] truncate font-medium lg:max-w-[18rem]" }, connectionInfo.synthetic_preview ? "Offline preview" : headerMcpLabel || headerConnectionMeta.label),
       ((_ia = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _ia.configured) && /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `hidden xl:inline max-w-[16rem] truncate ${mutedTextClass}` }, headerLlmDisplayLabel)
-    ), !authStatus && /* @__PURE__ */ React.createElement("div", { className: "dt4sms-header-account", "aria-hidden": "true" }), headerAuthVisible && /* @__PURE__ */ React.createElement(
+    ), !authStatus && /* @__PURE__ */ React.createElement("div", { className: "dt4sms-header-account", "aria-hidden": "true" }), headerAuthVisible && !fourActive && /* @__PURE__ */ React.createElement(
       "div",
       {
         "data-testid": "header-auth-indicator",
@@ -21470,6 +21546,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         account: /* @__PURE__ */ React.createElement("div", { className: "d4-account-tools d4-embedded" }, accountControls),
         dark: isDarkTheme,
         identity: (currentAuthUser == null ? void 0 : currentAuthUser.username) || "Local workspace",
+        session: headerAuthVisible ? { role: currentAuthUser.role, summary: headerAuthSummary, signOut: handleAuthLogout } : null,
         workspace: workspaceKey,
         synthetic: !!connectionInfo.synthetic_preview,
         workspaceName: connectionInfo.synthetic_preview ? "Bay" : workspaceLabel,

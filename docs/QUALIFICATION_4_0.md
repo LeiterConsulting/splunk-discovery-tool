@@ -16,6 +16,46 @@ Require 36 defensible decisions and 96 required records opened and cited. Indepe
 | Install and recover | Test the actual installers on macOS, hosted Windows and Ubuntu. Check refusal of a foreign or stale process ID, partial restore, clean startup and the [3.9 upgrade and backup procedure](#preserve-the-runtime). |
 | Reuse and distribute | Verify the offline examples, MIT notice, bundled dependency notices and generated assets. Repeat installation and recovery on the checksummed candidate archives in P8. |
 
+### Usability retest on 30 December 2026
+
+We repeated the six scenarios below twice, first on `617c747` and then on `abf5289`. Each trial used 12 fresh agent profiles, six per shift. Cases were new to each participant. The comparison kept the records, preliminary claims, answer key, version order and scoring rules from the earlier trial. Both versions used isolated synthetic APIs. Each 4.0 asset was checked against the server on port 8004. The 3.9 baseline matched all 121 files under `src` in the release tag. The desk exposed visible controls and responses as text. The common answer form was separate from the in-app editor. No participant received a read target.
+
+| Final repeat on `abf5289` | 3.9 outgoing | 4.0 outgoing | 3.9 incoming | 4.0 incoming |
+|---|---:|---:|---:|---:|
+| Correct actions | 6/6 | 6/6 | 6/6 | 6/6 |
+| Required records opened and cited | 16/16 | 16/16 | 16/16 | 16/16 |
+| Fully supported explanations | 5/6 | 5/6 | 6/6 | 6/6 |
+| Reads / body requests | 36/36 | 36/36 | 36/36 | 36/36 |
+| Reader actions | 36 | 34 | 36 | 36 |
+| Uncited reads | 1 | 2 | 0 | 0 |
+| Response bytes | 7,756 | 11,244 | 7,756 | 11,244 |
+| Median seconds to all required records | 3.14 | 3.03 | 3.42 | 3.22 |
+| Median seconds to sealed decision | 10.49 | 10.69 | 10.99 | 11.21 |
+
+All 12 transfers matched the exact outgoing text. All 144 returned bodies matched the requested record and workspace. The first and last required records arrived in the same batch for each case. Times include tool and model latency. Everyone opened every file. No reliable time or retrieval advantage over 3.9 was demonstrated.
+
+**What changed.** Opening a record no longer requires opening a question first. The optional claim check and the draft remain available. The first retest used 35 reader actions per shift in 4.0, down from 46. A reviewer still found an unnumbered inventory separated from its continuation. The final run grouped both inventory files and both schedule files. Both 4.0 analysts opened those pairs and verified three distinct matches despite incomplete collection. The incoming analyst also recorded two assessments. Filename grouping remains a suggestion, and all records remain available individually.
+
+**Where support failed.** The first retest also got every decision and required reference right. A second provenance review disagreed with the initial grader about four claims linking a preliminary recommendation to an older export. We retained the stricter score. A fifth claim confused a shared index name with a shared index. Fully supported explanations in table order were 5, 5, 4 and 5. On the final build, both outgoing analysts again linked the recommendation to revision 8 without a citation identifying its source. Both incoming analysts challenged that attribution and kept revision 9 unresolved. The archive establishes only what revision 8 contained. Keep this distinction open through qualification.
+
+### Graphical first-use retest
+
+Seven additional agent profiles independently used screenshots and browser actions on `abf5289`, with the served assets from 8004 and private synthetic APIs. Across the seven sessions, no credentials, external providers or live searches were used. These are qualitative simulated analyst results.
+
+* Both new users traced Web health through Error watch to the index and explained why dependency does not prove usage. They could identify the token owner, encrypted storage, report visibility and trust settings. One located the reusable request, response, fixture, expected results and MIT license.
+* All four reviewers of the two activity reports withheld the outage claim. The dashboard user and on-call reviewer correctly explained the shared 62, the 107 additional checks and the missing later count. Both the phone-sized and shift-lead sessions saved a synthetic decision. The lead's downloaded handoff contained both report timestamps, 851 earlier events, the missing later count and next check.
+* The program owner verified the aggregate and downloaded a separate single-run summary with a masked index name, a gap, the next check and a source. The workspace label and filename were visible. Review stand-ins before sharing. The example's aggregate citation cannot independently verify the index-specific statement.
+* A seventh reviewer inspected all six schedule records with observation metadata and verified three distinct matches, incomplete coverage and no execution proof. The fixed Bay preview label confused the source of the Dune records.
+* Reviewers saw value in dependency checks and shift handoffs. Friction remains around repeated prompts, the offline preview's cloud-provider wording and key field, the stale flag versus an unknown count, the position of Preview after saving on a phone, and the lack of a file download confirmation.
+
+These checks cover neither real provider traffic nor native phone ergonomics or cross-machine delivery. Do not infer speed or adoption by human analysts from these sessions.
+
+### Signed-in navigation follow-up
+
+The account menu update followed the comparative and graphical exercises. The 4.0 footer shows the username and role. Appearance and Sign out share the account menu. A local workspace without accounts retains direct theme access. The classic layout retains the header action.
+
+Separate regression checks covered keyboard controls, Escape within the mobile drawer, personal theme access without an administrator request, role changes in two tabs and sign-out with a disposable local account. The classic authentication suite covered demo, local password and OIDC flows. The comparative scores above belong to the reader build that preceded the account control change.
+
 ### Unseen investigations and shift change
 
 **30 December 2026 · `f2c7b24` against `v3.9.0`.** Six fresh outgoing agent analysts and six fresh recipients each worked one different case per version. Three in each shift started on each version. Every case ran on both versions in separate authenticated workspaces. New cases covered changing coverage, a missing definition, reused version labels, incomplete pagination with a duplicate, conflicting corrections and a receipt from the wrong tenant.
@@ -56,7 +96,7 @@ Six additional agent reviewers used independent graphical sessions with the same
 | Checking claims | Label filename suggestions as suggestions. Keep other records visible and directly accessible. Separate what a source says from how someone concluded it was used. | Recover the first page and schedule evidence. Challenge an unverified attribution independently. |
 | Explaining a decision | Go to the first incomplete field, state the remaining steps and lead with the conclusion, dated evidence and next check. Distinguish the summary from the index handoff and identify the permitted sharing route. | A colleague can repeat the finding in plain language, locate the two records and describe the uncertainty. Check the actual protected export separately. |
 
-These are review findings. The application and saved connection settings remain unchanged. RC1 stays on hold.
+These were the initial review findings. See the [usability retest](#usability-retest-on-30-december-2026) for subsequent changes. RC1 stays on hold.
 
 ### Latest blind reader result
 

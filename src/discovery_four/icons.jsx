@@ -1,4 +1,5 @@
 const art={
+ signout:'M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5',
  home:'M3 3h18v18H3z M3 9h18 M10 9v12',
  chat:'M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5',
  flag:'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
