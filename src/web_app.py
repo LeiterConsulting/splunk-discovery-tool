@@ -18276,7 +18276,7 @@ async def _summarize_session_impl(
         # independently draft findings, executable SPL or remediation tasks.
         _set_summarization_progress(timestamp, scope_key=request_scope_key, stage="creating_summary",
                                      progress=70, message="Checking the decision against the selected records...")
-        review = decision_review.build(discovery_data, selected, action)
+        review = decision_review.build(discovery_data, selected, action, question=design["purpose"])
         client = get_or_create_llm_client(config_manager.get())
         options = {"cited_answer": True} if getattr(client, "supports_cited_answer", False) is True else {}
         reply = await client.generate_response(

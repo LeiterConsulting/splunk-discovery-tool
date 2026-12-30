@@ -62,6 +62,52 @@ class DecisionReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Do not retire", r["response"])
             self.assertNotIn("Approve retirement.", r["response"])
 
+    async def test_retirement_owner_question_rejects_a_correctly_cited_cadence_check(self):
+        self.design.update(purpose="Review activity.", topics=["activity", "alerts", "gaps"])
+        question = ("Correction. I am asking whether we may retire the quiet index. "
+                    "Can you confirm the owner and consumers?")
+        r = await self.turn("history", [1], question)
+        self.assertEqual(r["report_route"], "fallback")
+        p = r["summary_product"]
+        self.assertTrue(p["records"][3]["limited"])
+        self.assertIn("cannot confirm who owns each index or identify every consumer", p["interpretation"])
+        self.assertNotIn("cadence", p["check"])
+        for text in ("service owner", "retention", "consumers", "[4]"):
+            self.assertIn(text, p["check"])
+        payload = json.loads(self.model.call_args.args[0][1]["content"])
+        self.assertEqual([c["reply"] for c in payload["choices"]],
+                         [{"answer": "ownership", "sources": [4]}, {"answer": "consumers", "sources": [4]}])
+        r = await self.turn("consumers", [4], question)
+        self.assertEqual(r["report_route"], "model")
+        for text in ("inspected in app scope", "uninspected definitions", "consumers outside", "[4]"):
+            self.assertIn(text, r["summary_product"]["check"])
+
+    async def test_retirement_follow_up_restricts_only_ownership_questions(self):
+        for question in ("Can you verify the owner?", "Who are the consumers?", "What retention rules apply?"):
+            with self.subTest(question=question):
+                r = await self.turn("ownership", [4], question)
+                self.assertEqual(r["report_route"], "model")
+                self.assertIn("[4]", r["summary_product"]["check"])
+                self.assertEqual((await self.turn("history", [2], question))["report_route"], "fallback")
+        self.design["purpose"] = "Verify retention requirements before retiring indexes."
+        self.assertEqual((await self.turn("history", [2]))["report_route"], "fallback")
+        for question in ("As the service owner, which quiet indexes had prior events?",
+                         "Should we page or retire? Can you confirm the owner and check when deliveries are due?"):
+            with self.subTest(question=question):
+                r = await self.turn("history", [2], question)
+                self.assertEqual(r["report_route"], "model")
+
+    async def test_unbounded_report_does_not_establish_a_quiet_window(self):
+        for row in (self.bp["discovery_metrics"]["freshness"], self.bp["finding_ledger"][0]["data"]["data"]):
+            del row["earliest_time"], row["latest_time"]
+        question = "Reset to a report without a time window. Can we decommission those sources?"
+        r = await self.turn("scope", [4], question)
+        self.assertEqual(r["report_route"], "model")
+        self.assertIn("Exact search times unavailable", r["response"])
+        self.assertIn("Do not retire", r["response"])
+        self.assertNotIn("quiet window", r["response"])
+        self.assertNotIn("classified empty", r["response"])
+
     def test_shared_decision_can_replay_only_known_quiet_indexes_in_the_original_window(self):
         import spl_cards
 

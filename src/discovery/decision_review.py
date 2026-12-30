@@ -18,6 +18,11 @@ RETIRE = re.compile(
 PAGE = re.compile(r"\b(?:pag(?:e|ed|ing)(?!\s+\d)|escalat\w*|(?:declare|open|confirmed?|proves?) "
                   r"(?:an? )?(?:incident|outage)|wake up|notify (?:the )?on.call)\b", re.I)
 ALERT = re.compile(r"\b(?:alerts?|trigger\w*|fir(?:ed|ing)|schedules?)\b", re.I)
+OWNERSHIP = re.compile(
+    r"\b(?:ownership|consumers?|dependenc(?:y|ies)|retention|who (?:owns|uses)|"
+    r"owners?\s+(?:(?:is|are)\s+)?(?:known|verified|confirmed|identified|approval)|"
+    r"(?:confirm|verify|identify|check|name|who (?:is|are))\s+"
+    r"(?:(?:the|its|their|each|index|service|data|responsible)\s+){0,3}owners?)\b", re.I)
 DETAIL = re.compile(
     r"\b(?:names?|list|which (?:ones|index\w*|should)|identif\w*|truncat\w*|clipped|prioriti\w*|"
     r"give me (?:all|the full)|first|how many|why|challenge|reconcile|prove|explain|evidence|difference|"
@@ -110,15 +115,15 @@ def build(report, rows, action, *, question="", challenge=False):
             "with the owner before checking the expected batch.", activity))
     if action in ("retire", "both"):
         claims.append(_claim(
-            "Do not retire indexes on this evidence. One quiet window cannot establish disuse "
+            "Do not retire indexes on this evidence. Activity alone cannot establish disuse "
             "or show that a delivery was due.", ref))
         claims.append(_claim(
-            "Coverage describes the search for possible consumers. It does not document owner approval "
-            "or retention obligations. Reconsider only after confirming those separately and clearing dependencies "
-            "for each candidate, including indexes classified empty.", coverage))
+            "Coverage describes inspection of listed definitions. It cannot confirm who owns each index "
+            "or identify every consumer. It does not document owner approval or retention obligations. "
+            "Verify those requirements and resolve dependencies for each candidate before retirement.", coverage))
         checks["ownership"] = _claim(
-            "Check dependencies beyond the inspected definitions, including consumers outside the caller’s scope.",
-            coverage)
+            "Confirm each index’s service owner, obtain approval and verify retention requirements. "
+            "Check dependencies in listed definitions and look for consumers outside the caller’s scope.", coverage)
     if action in ("page", "both"):
         claims.append(_claim(
             "Hold the page. This snapshot establishes neither an expected delivery deadline nor a current breach. "
@@ -146,7 +151,7 @@ def build(report, rows, action, *, question="", challenge=False):
                                  "Check expected feeds before inferring normal operation.", activity))
     elif activity:
         claims.append(_claim("The saved evidence cannot verify a complete, typed breakdown for a bounded window. "
-                             "Resolve missing or inconsistent records before ranking quiet indexes.", activity))
+                             "Resolve missing or inconsistent records before classifying any index as quiet.", activity))
     else:
         claims.append(_claim("The selected sections omit the activity check. Include Index activity to verify "
                              "the affected population.", coverage))
@@ -177,6 +182,15 @@ def build(report, rows, action, *, question="", challenge=False):
             "Match the alert search to each feed, then inspect scheduled runs "
             "and trigger history for the same period.",
             activity, alerts)
+    if action == "retire" and OWNERSHIP.search(question):
+        # Keep the combined check first for local fallback if the provider suggests an unrelated check.
+        checks = {
+            "ownership": checks["ownership"],
+            "consumers": _claim(
+                "Check how many listed views, saved searches and macros were inspected in app scope. "
+                "Trace references to each index, review any uninspected definitions and ask the service owner "
+                "about consumers outside that scope and their retention needs.", coverage),
+        }
     return Review(claims, checks)
 
 
@@ -257,7 +271,7 @@ def reviewed_narrative(report, rows, text, purpose=""):
     action = intent(purpose) or intent(text)
     if not action and not needs_review(text):
         return text
-    review = build(report, rows, action)
+    review = build(report, rows, action, question=purpose)
     def source(claim):
         labels = ", ".join(rows[i - 1]["title"] for i in claim["cited"])
         return claim["text"] + (f" ({labels})" if labels else "")

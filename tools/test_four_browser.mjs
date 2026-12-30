@@ -7,6 +7,12 @@ import {auditContrast} from './browser_contrast.mjs';
 import evidence from '../src/discovery_four/evidence.js';
 
 const url='http://127.0.0.1:'+(Number(process.env.PREVIEW_PORT)||8004);
+// A reused loopback connection can be reset between catalog reads. Only the
+// fixture's GET may retry ECONNRESET. Never replay mutations or HTTP errors.
+function readFixture(route) {
+    assert.equal(route.request().method(), 'GET');
+    return route.fetch({maxRetries: 1});
+}
 const info=await (await fetch(url+'/connection-info')).json();
 assert.equal(info.synthetic_preview,true);
 assert.equal(info.mcp.configured,false);
@@ -76,7 +82,11 @@ try {
     page.on('pageerror',e=>failures.push(e.message));
     await page.route('**/*',route=>{
         if(route.request().url().startsWith(url+'/')) return route.continue();
-        failures.push('Off-origin request');
+        const request = route.request();
+        const target = new URL(request.url());
+        const issue = 'Off-origin request · '+request.resourceType()+' · '+target.origin;
+        if (!failures.includes(issue)) console.error(issue);
+        failures.push(issue);
         return route.abort();
     });
     page.setDefaultTimeout(6000);
@@ -89,7 +99,7 @@ try {
     const additional=stamp=>'v2_detailed_discovery_'+stamp+'.txt';
     const extra=stamp=>'training_notes_'+stamp+'.txt';
     await page.route(url+'/reports',async route=>{
-        const response=await route.fetch();
+        const response=await readFixture(route);
         const data=await response.json();
         for(const stamp of [stamps[0],older]) {
             for(const name of [additional(stamp),extra(stamp)]) data.reports.push({
@@ -384,7 +394,7 @@ try {
     }));
     // Keep a pair of case-distinct choices in the list, alongside a longer substring match.
     await page.route('**/api/modules/workbench',async route=>{
-        const response=await route.fetch();
+        const response=await readFixture(route);
         const data=await response.json();
         data.indexes.push('alpha_more','Alpha','alpha');
         await route.fulfill({response,json:data});
@@ -963,7 +973,7 @@ try {
         await see('Draft · unsaved decision edits');
         // Simulate a second saved target without writing an unrelated decision.
         await page.route('**/api/discovery/decisions/recent?*',async route=>{
-            const response=await route.fetch();
+            const response=await readFixture(route);
             const data=await response.json();
             const original=data.entries[0];
             data.entries.push({...original,target:{...original.target,earlier:older}});
@@ -1344,7 +1354,7 @@ async function checkConflictingDates(browser) {
         }
         if(target===url+'/reports') {
             catalogReads++;
-            const response=await route.fetch();
+            const response=await readFixture(route);
             const data=await response.json();
             data.reports.push(...rows,...disagreement,...records,...provisionalFiles,...scopeFiles,...corrections);
             return route.fulfill({response,json:data});

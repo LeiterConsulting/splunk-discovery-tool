@@ -382,7 +382,7 @@ async def tailored_summary(snapshot, design, mode, question, claim, generate, *,
         more = decision_review.challenge_rows(snapshot.blueprint, rows, question, action) if challenge else []
         rows.extend(more)
         guarded = bool(action or more or decision_review.needs_review(request) or decision_review.needs_review(claim))
-        review = decision_review.build(snapshot.blueprint, rows, action, question=question,
+        review = decision_review.build(snapshot.blueprint, rows, action, question=question if challenge else request,
                                        challenge=challenge) if guarded else None
         messages = (review.messages(model_design, question) if review else
                     summary_design.design_messages(model_design, rows, question, claim))
