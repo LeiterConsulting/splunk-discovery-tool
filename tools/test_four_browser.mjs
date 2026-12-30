@@ -495,8 +495,13 @@ try {
         assert(await lesson.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Sample evidence overflows the lesson');
         await choose('Compare runs');
     };
+    let delayedCatalog;
     for(const action of ['Overview','Findings','Investigate','Decisions','SPL Library','Discovery','Report Library',
                          'Knowledge Base','Dashboards','Modules','Capabilities','How it works','Summaries']) {
+        if(action==='Capabilities') {
+            // Deliver an earlier tab's response only after the sample's network guard is active.
+            await page.route(url+'/api/capabilities',route=>{delayedCatalog=route},{times:1});
+        }
         await nav(action);
         await page.locator('.d4-panel-title').getByRole('heading',{name:action,exact:true}).waitFor();
         assert.equal(await page.locator('.dt4sms-top-shell:visible').count(),0);
@@ -584,11 +589,15 @@ try {
             await work.getByText('Dependency evidence',{exact:true}).waitFor();
         }
         if(action==='How it works') {
+            assert(delayedCatalog,'Expected the preceding Capabilities request');
+            const catalogResponse=await readFixture(delayedCatalog);
+            assert(catalogResponse.ok());
             assert.equal(await button('Hand off index').count(),0);
             assert(!await page.getByTestId('investigation-example-dialog').isVisible());
             const desktop=page.viewportSize();
             await page.setViewportSize({width:375,height:812});
             await sampleOnly(async()=>{
+                await delayedCatalog.fulfill({response:catalogResponse});
                 await exerciseSample(page);
                 await page.locator('summary',{hasText:'Developer examples'}).click();
                 await page.locator('details[open] a[href$="#investigate/changing-count"]').waitFor();

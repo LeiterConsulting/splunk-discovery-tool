@@ -10695,6 +10695,10 @@
     const isIntelligenceTab = workspaceTab === "intelligence";
     const isArtifactsTab = workspaceTab === "artifacts" || libraryOnly;
     const isCapabilitiesTab = workspaceTab === "capabilities";
+    const viewingExamples = useRef(false);
+    React.useLayoutEffect(() => {
+      viewingExamples.current = fourActive && workspaceTab === "examples4";
+    }, [fourActive, workspaceTab]);
     const isChatTab = isChatFullscreen && workspaceTab === "chat";
     const draftSpace = React.useMemo(
       () => fourActive ? { plans: /* @__PURE__ */ new Map(), briefs: /* @__PURE__ */ new Map() } : null,
@@ -12855,7 +12859,7 @@
             }
           };
         });
-        loadRagAssetWorkspace({ suppressLoading: true });
+        if (!viewingExamples.current) loadRagAssetWorkspace({ suppressLoading: true });
       } catch (error) {
         console.error("Failed to load capabilities:", error);
         setCapabilitiesData((prev) => ({

@@ -5662,6 +5662,10 @@
             const isIntelligenceTab = workspaceTab === 'intelligence';
             const isArtifactsTab = workspaceTab === 'artifacts' || libraryOnly;
             const isCapabilitiesTab = workspaceTab === 'capabilities';
+            const viewingExamples = useRef(false);
+            React.useLayoutEffect(() => {
+                viewingExamples.current = fourActive && workspaceTab === 'examples4';
+            }, [fourActive, workspaceTab]);
             const isChatTab = isChatFullscreen && workspaceTab === 'chat';
             const draftSpace = React.useMemo(() => fourActive ? {plans:new Map(),briefs:new Map()} : null,
                 [fourActive,workspaceKey,currentAuthUser?.id,incognitoState?.active,incognitoUnavailable]);
@@ -8253,7 +8257,9 @@
                         }
                     }));
 
-                    loadRagAssetWorkspace({ suppressLoading: true });
+                    // A slow catalog response can outlive its tab. Opening the
+                    // library again requests fresh assets for the current workspace.
+                    if (!viewingExamples.current) loadRagAssetWorkspace({ suppressLoading: true });
                 } catch (error) {
                     console.error('Failed to load capabilities:', error);
                     setCapabilitiesData(prev => ({
