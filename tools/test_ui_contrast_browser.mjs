@@ -643,7 +643,8 @@ async function main() {
             for (const [surface, expected] of [
                 ['settings-access', 'Incognito Mode'],
                 ['incognito-details-on', 'On'],
-                ['chat', 'Incognito mode is on.'],
+                ['chat', 'Incognito masks recognized names in AI requests.'],
+                ['chat', 'Splunk receives real search terms.'],
                 ['chat-incognito', 'Request 1: Chat'],
                 ['chat-incognito', 'returned an empty response payload'],
                 ['incognito-ledger', 'Request 1: Chat'],
