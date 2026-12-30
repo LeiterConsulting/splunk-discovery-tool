@@ -102,6 +102,14 @@ class EvidenceDetails(unittest.TestCase):
             self.assertTrue(row["limited"])
             self.assertNotIn("Classified as empty", row["text"])
 
+    def test_conflicting_inspection_reason_is_never_a_confirmed_definition(self):
+        row = dict(kind="views", inspected=True, inspection="inspected", app="example", reason="view_shell")
+        report = {"object_dependencies": {"objects": [row]}}
+        counts = definition_coverage(report)["views"]
+        self.assertEqual((counts["listed"], counts["inspected"], counts["scoped_inspected"]), (1, 0, 0))
+        row["reason"] = None
+        self.assertEqual(definition_coverage(report)["views"]["scoped_inspected"], 1)
+
     def test_definition_coverage_uses_intersection_and_omits_hidden_alert_topic(self):
         report = example()
         scope = "b" * 64

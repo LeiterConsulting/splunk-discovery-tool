@@ -3800,6 +3800,10 @@
         return Number.isSafeInteger(size) && size >= 0 && size <= 3 * 1024 * 1024 && /\.(?:json|md|markdown|txt|csv)$/i.test(file.name);
       });
     }
+    function readerCatalogTag(file) {
+      const tag = file.catalog_tag;
+      return typeof tag === "string" && /^[a-f0-9]{64}$/.test(tag) ? tag : null;
+    }
     function readerRevision(file) {
       var _a, _b;
       const o = file.observation;
@@ -3813,8 +3817,14 @@
         o == null ? void 0 : o.source_scope,
         o == null ? void 0 : o.start,
         o == null ? void 0 : o.end,
-        o == null ? void 0 : o.time_utc
+        o == null ? void 0 : o.time_utc,
+        readerCatalogTag(file)
       ]);
+    }
+    function readerMatchesResponse(file, body) {
+      if (file.catalog_tag != null || body.catalog_tag != null)
+        return !file.observation && !body.observation && readerCatalogTag(file) !== null && file.catalog_tag === body.catalog_tag;
+      return !file.observation || readerRevision(file) === readerRevision({ ...file, observation: body.observation });
     }
     function readerInstant(s) {
       var _a;
@@ -4237,6 +4247,9 @@
         review: "Distinguish the listing from the shell result. State whether the number of definition inspections is known."
       };
     }
+    function readerFullyInspected(row) {
+      return row.inspected === true && [void 0, "inspected"].includes(row.inspection) && row.reason == null;
+    }
     function readerRowCoverage(objects) {
       const facts = [];
       for (const [kind, label2] of [["views", "Views"], ["saved_searches", "Saved searches"], ["macros", "Macros"]]) {
@@ -4244,7 +4257,7 @@
         if (!rows.length) continue;
         let full = 0, unknown = 0;
         for (const o of rows) {
-          if (o.inspected === true && [void 0, "inspected"].includes(o.inspection)) full++;
+          if (readerFullyInspected(o)) full++;
           else if (o.inspected !== false || ![void 0, "partial", "limited", "unavailable"].includes(o.inspection)) unknown++;
         }
         const complete = unknown === rows.length ? "inspection status unknown" : full + " confirmed fully inspected" + (unknown ? " · " + unknown + " unknown" : "");
@@ -4386,7 +4399,7 @@
           "Compare the source inventories and check caller access before ruling out consumers."
         );
       const objects = Array.isArray(graph == null ? void 0 : graph.objects) ? graph.objects : [];
-      const incomplete = objects.filter((o) => ["views", "macros", "saved_searches", "alerts", "data_models"].includes(o == null ? void 0 : o.kind) && (o.inspected !== true || ![void 0, "inspected"].includes(o.inspection))).length;
+      const incomplete = objects.filter((o) => ["views", "macros", "saved_searches", "alerts", "data_models"].includes(o == null ? void 0 : o.kind) && !readerFullyInspected(o)).length;
       const unresolved = objects.filter((o) => (o == null ? void 0 : o.app) === "(unassigned)" || values(o == null ? void 0 : o.bindings).some((b) => ["unverified", "not_visible", "ambiguous"].includes(b))).length;
       if (incomplete || unresolved) add(
         "Definitions need review",
@@ -6802,7 +6815,7 @@
         ));
       }), !runs.length && /* @__PURE__ */ React.createElement("p", null, "No saved discovery matches this filter."), /* @__PURE__ */ React.createElement(Pages, { total: runs.length, size: 8, ...{ page, turn } }));
     }
-    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, RecordCheck, ReaderGaps, readerGaps, readerRevision, readerRemember, readerCutoff, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
+    return Object.assign(Workspace, { SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, RecordCheck, ReaderGaps, readerGaps, readerRevision, readerMatchesResponse, readerRemember, readerCutoff, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark });
   })();
   const previewFour = new URLSearchParams(window.location.search).get("ui") === "4";
   const workbenchPath = "/api/modules/workbench";
@@ -18694,9 +18707,10 @@ What should we check first? Run the first search that helps.`);
         }
         if (fourActive) {
           const record = readerCatalog.current.find((r) => r.name === filename);
-          if (!record || sourceRevision.current && sourceRevision.current !== DiscoveryFour.readerRevision(record) || record.observation && DiscoveryFour.readerRevision(record) !== DiscoveryFour.readerRevision({ ...record, observation: result.observation }))
+          if (!record || sourceRevision.current && sourceRevision.current !== DiscoveryFour.readerRevision(record))
             throw new Error("The catalog changed.");
           sourceRevision.current = DiscoveryFour.readerRevision(record);
+          if (!DiscoveryFour.readerMatchesResponse(record, result)) throw new Error("The source changed.");
         }
         setSelectedReport(filename);
         setReportContent(result);
@@ -20613,8 +20627,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           const response = await fetch2("/reports/" + encodeURIComponent(file.name), { signal, cache: "no-store" });
           if (!response.ok) throw new Error();
           const body = await response.json();
-          if (file.observation && DiscoveryFour.readerRevision(file) !== DiscoveryFour.readerRevision({ ...file, observation: body.observation }))
-            throw new Error("The source observation changed.");
+          if (!DiscoveryFour.readerMatchesResponse(file, body)) throw new Error("The source changed.");
           if (body.error || body.type !== "json" && !(body.type === "text" && typeof body.content === "string"))
             throw new Error();
           item = { body, gaps: DiscoveryFour.readerGaps(body) };

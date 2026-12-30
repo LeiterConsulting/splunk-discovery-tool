@@ -49,10 +49,21 @@ function readerBundle(files) {
             /\.(?:json|md|markdown|txt|csv)$/i.test(file.name)
     })
 }
+function readerCatalogTag(file) {
+    const tag=file.catalog_tag
+    return typeof tag==='string'&&/^[a-f0-9]{64}$/.test(tag)?tag:null
+}
 function readerRevision(file) {
     const o=file.observation
     return JSON.stringify([file.name,file.modified_at??file.modified,file.size_bytes??file.size,
-        file.workspace_label,file.briefing_cutoff,o?.kind,o?.source_scope,o?.start,o?.end,o?.time_utc])
+        file.workspace_label,file.briefing_cutoff,o?.kind,o?.source_scope,o?.start,o?.end,o?.time_utc,readerCatalogTag(file)])
+}
+// Older servers omit the tag on both sides. A one-sided tag signals a
+// changed binding, including a previously verified file losing its receipt.
+function readerMatchesResponse(file,body) {
+    if(file.catalog_tag!=null||body.catalog_tag!=null)
+        return !file.observation&&!body.observation&&readerCatalogTag(file)!==null&&file.catalog_tag===body.catalog_tag
+    return !file.observation||readerRevision(file)===readerRevision({...file,observation:body.observation})
 }
 // A trusted deadline belongs to a whole briefing. Never derive it from
 // observations, the run name or a file modification date.
@@ -430,4 +441,4 @@ function readerHandoff(draft,sources,cutoff) {
     return {changed,errors:[...errors],records,roles,pins,signature,text}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import web_app
-from report_observations import make_observation, verified_observation, workspace_label
+from report_observations import catalog_tag, make_observation, verified_observation, workspace_label
 
 
 STAMP = "20261220_011608"
@@ -148,6 +148,33 @@ class ReportObservations(unittest.TestCase):
         replacement.replace(path)
         self.assertIsNone(verified_observation(record, scope_key=SCOPE, name=NAME, file_stat=path.stat()))
 
+    def test_untimed_read_detects_replacement_with_identical_size_and_mtime(self):
+        path = self.report()
+        web_app.save_discovery_sessions([{"timestamp": STAMP, "scope_key": SCOPE, "report_paths": [NAME]}])
+        info = path.stat()
+        row = self.listing()["reports"][0]
+        self.assertNotIn("observation", row)
+        tag = row["catalog_tag"]
+        self.assertRegex(tag, r"^[0-9a-f]{64}$")
+        self.assertNotEqual(tag, catalog_tag(scope_key="other", name=NAME, file_stat=info))
+        self.assertNotEqual(tag, catalog_tag(scope_key=SCOPE, name="other.md", file_stat=info))
+        opened = asyncio.run(web_app.get_report(NAME, None))
+        self.assertEqual(set(opened), {"type", "content", "spl_queries", "catalog_tag"})
+        self.assertEqual(opened["catalog_tag"], tag)
+
+        replacement = path.with_name("new.md")
+        replacement.write_text("change", encoding="utf-8")
+        os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
+        replacement.replace(path)
+        changed = asyncio.run(web_app.get_report(NAME, None))
+        self.assertEqual(changed["content"], "change")
+        self.assertNotEqual(changed["catalog_tag"], tag)
+        current = self.listing()["reports"][0]
+        self.assertEqual(current["catalog_tag"], changed["catalog_tag"])
+        self.assertEqual(current["size_bytes"], row["size_bytes"])
+        self.assertEqual(current["modified_at"], row["modified_at"])
+        self.assertNotIn("catalog_tag", self.manifest.read_text(encoding="utf-8"))
+
     def test_restore_rechecks_only_copied_collection_and_preserves_private_manifest(self):
         path = self.report()
         with patch.object(web_app, "load_environment_record"):
@@ -217,11 +244,15 @@ class ReportObservations(unittest.TestCase):
         read = asyncio.run(web_app.get_report(NAME, None))
         self.assertEqual(read["observation"], self.listing()["reports"][0]["observation"])
         self.assertNotIn("revision", read["observation"])
+        self.assertNotIn("catalog_tag", read)
+        self.assertNotIn("catalog_tag", self.listing()["reports"][0])
         path.write_text("updated", encoding="utf-8")
         changed = asyncio.run(web_app.get_report(NAME, None))
         self.assertNotIn("observation", changed)
         self.assertEqual(changed["content"], "updated")
-        self.assertNotIn("observation", self.listing()["reports"][0])
+        current = self.listing()["reports"][0]
+        self.assertNotIn("observation", current)
+        self.assertEqual(changed["catalog_tag"], current["catalog_tag"])
 
     def test_empty_and_reconstructed_legacy_catalog_never_write_or_infer_observation(self):
         self.assertEqual(self.listing(), {"reports": [], "sessions": []})

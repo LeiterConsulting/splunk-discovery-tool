@@ -8399,13 +8399,7 @@ def _build_artifact_metadata(file_path: Path, *, session: Optional[Dict[str, Any
         cutoff = report_observations.briefing_cutoff(session.get("briefing_cutoff"))
         if cutoff and session.get("timestamp") and session["timestamp"] == metadata["session_timestamp"]:
             metadata["briefing_cutoff"] = cutoff
-        records = session.get("report_observations")
-        if isinstance(records, dict):
-            observation = _verified_report_observation(
-                records.get(artifact_name), scope_key=scope_key, name=artifact_name, file_stat=info,
-            )
-            if observation:
-                metadata["observation"] = observation
+        metadata.update(_report_binding(session, artifact_name, info))
     return metadata
 
 
@@ -8781,6 +8775,19 @@ def _verified_report_observation(record, *, scope_key, name, file_stat):
     )
 
 
+def _report_binding(session, name, file_stat):
+    """Use the same binding for the listed file and the descriptor actually read."""
+    scope_key = _get_discovery_session_scope_key(session)
+    records = session.get("report_observations")
+    if isinstance(records, dict):
+        observation = _verified_report_observation(
+            records.get(name), scope_key=scope_key, name=name, file_stat=file_stat,
+        )
+        if observation:
+            return {"observation": observation}
+    return {"catalog_tag": report_observations.catalog_tag(scope_key=scope_key, name=name, file_stat=file_stat)}
+
+
 def _public_discovery_session(session: Dict[str, Any]) -> Dict[str, Any]:
     """Stat revisions and unverified source metadata belong only in the private catalog."""
     public = {key: value for key, value in session.items() if key not in ("report_observations", "briefing_cutoff")}
@@ -8923,7 +8930,7 @@ def _build_accessible_report_metadata(
             try:
                 report_path = _resolve_output_artifact_path(safe_report_name, session_scope_key)
                 reports.append(_build_artifact_metadata(report_path, session=session))
-            except (HTTPException, OSError):
+            except (HTTPException, OSError, ValueError):
                 continue
             seen_names.add(safe_report_name)
 
@@ -12753,22 +12760,13 @@ async def get_report(filename: str, request: Request):
         scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
         file_path, session = _resolve_registered_report(filename, scope_key)
 
-        def observation_fields(stream):
-            # The catalog may have changed since the list was rendered. Bind
-            # displayed timing to the descriptor actually read, not a later path lookup.
-            records = session.get("report_observations")
-            if not isinstance(records, dict):
-                return {}
-            receipt = _verified_report_observation(
-                records.get(file_path.name), scope_key=_get_discovery_session_scope_key(session),
-                name=file_path.name, file_stat=os.fstat(stream.fileno()),
-            )
-            return {"observation": receipt} if receipt else {}
+        def report_fields(stream):
+            return _report_binding(session, file_path.name, os.fstat(stream.fileno()))
 
         if file_path.suffix.lower() == ".json":
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = json.load(f)
-                fields = observation_fields(f)
+                fields = report_fields(f)
             return {
                 **fields,
                 **({"evidence_brief": evidence_brief(content)} if re.fullmatch(
@@ -12782,7 +12780,7 @@ async def get_report(filename: str, request: Request):
             image_format = 'jpeg' if file_path.suffix.lower() == '.jpg' else file_path.suffix[1:].lower()
             with file_path.open("rb") as f:
                 encoded = base64.b64encode(f.read()).decode('ascii')
-                fields = observation_fields(f)
+                fields = report_fields(f)
             return {
                 **fields,
                 "type": "image",
@@ -12792,7 +12790,7 @@ async def get_report(filename: str, request: Request):
         else:
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = f.read()
-                fields = observation_fields(f)
+                fields = report_fields(f)
             return {
                 **fields,
                 "content": content,

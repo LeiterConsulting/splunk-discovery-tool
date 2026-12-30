@@ -93,7 +93,8 @@ def definition_coverage(report):
         scoped = inspected = both = 0
         for row in rows:
             has_app = application_name(row) not in (None, "(unassigned)")
-            read = row.get("inspected") is True and row.get("inspection", "inspected") == "inspected"
+            read = (row.get("inspected") is True and row.get("inspection", "inspected") == "inspected"
+                    and row.get("reason") is None)
             scoped += has_app
             inspected += read
             both += has_app and read

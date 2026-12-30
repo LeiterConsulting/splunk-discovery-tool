@@ -90,6 +90,12 @@ def _revision(info: stat_result) -> list[int]:
     return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
 
 
+def catalog_tag(*, scope_key: str, name: str, file_stat: stat_result) -> str:
+    """Expose an equality check for an untimed report without exposing its stat fields."""
+    identity = ["report-catalog-v1", scope_key, name, _revision(file_stat)]
+    return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+
+
 def _collection_digest(path: Path, original: dict, expected: list[int]) -> str:
     """Bind bytes and original provenance together. The private catalog must be trusted."""
     digest = hashlib.sha256(json.dumps(original, sort_keys=True, separators=(",", ":")).encode())

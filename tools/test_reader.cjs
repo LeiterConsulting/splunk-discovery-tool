@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -135,6 +135,45 @@ test('a new catalog revision invalidates read markers and private paths never en
     assert.equal(readerRevision(entry),readerRevision({name:'file.txt',size:0,modified:'yesterday'}))
     for(const change of [{size_bytes:1},{modified_at:'today'},{name:'other.txt'}])
         assert.notEqual(readerRevision(entry),readerRevision({...entry,...change}))
+})
+
+test('a tagged untimed report requires a matching descriptor before using its body',()=>{
+    const old={name:'file.txt',size:6,modified:'today'}
+    const file={...old,catalog_tag:'a'.repeat(64)}
+    const body={type:'text',content:'source'}
+    const observation={kind:'observation',source_scope:'Team A',time_utc:'12:05'}
+    assert.equal(readerMatchesResponse(file,{...body,catalog_tag:file.catalog_tag}),true)
+    assert.equal(readerMatchesResponse(file,{...body,catalog_tag:'b'.repeat(64)}),false)
+    assert.equal(readerMatchesResponse(file,body),false)
+    assert.equal(readerMatchesResponse(old,{...body,catalog_tag:file.catalog_tag}),false)
+    assert.equal(readerMatchesResponse(file,{...body,observation}),false)
+    assert.equal(readerMatchesResponse(old,body),true)
+    assert.equal(readerMatchesResponse({...old,observation},{...body,observation}),true)
+    assert.equal(readerMatchesResponse({...old,observation},{...body,catalog_tag:file.catalog_tag}),false)
+    assert.equal(readerMatchesResponse({...old,observation},{...body,observation:{...observation,time_utc:'12:06'}}),false)
+    const malformed={...old,catalog_tag:'/private/path'}
+    assert.equal(readerMatchesResponse(malformed,{...body,catalog_tag:malformed.catalog_tag}),false)
+    assert.equal(readerRevision(malformed),readerRevision(old))
+})
+
+test('same-size untimed replacements cannot inherit coverage, marks or a reviewed handoff',()=>{
+    const file={name:'A1_search_definition.txt',size:6,modified:'today',catalog_tag:'a'.repeat(64)}
+    const replacement={...file,catalog_tag:'b'.repeat(64)}
+    const opened=readerRemember(new Map(),readerRevision(file),{type:'text',content:'source'},[{coverage:{heading:'A'}}])
+    const inspect=(f,marks)=>readerProgress(readerQuestions([f]).questions,opened,'',marks).items[0].assessment
+    const marks={definition:{key:inspect(file).key,value:'supported'}}
+    const refs=f=>readerReferences([f],opened,[])
+    const draft={decision:'Use',finding:'Evidence [A1]'}
+    draft.bindings=readerHandoff(draft,refs(file),'').pins
+    assert.equal(inspect(file,marks).value,'supported')
+    assert.equal(inspect(replacement,marks),null)
+    assert.equal(refs(replacement).size,0)
+    opened.set(readerRevision(replacement),{gaps:0})
+    assert.equal(inspect(replacement,marks).value,'')
+    assert.equal(refs(replacement).get('A1').coverage,undefined)
+    const result=readerHandoff(draft,refs(replacement),'')
+    assert.equal(result.changed,true)
+    assert.equal(result.text,'')
 })
 
 test('automatic cutoff requires a single explicitly dated brief and manual clear is sticky',()=>{

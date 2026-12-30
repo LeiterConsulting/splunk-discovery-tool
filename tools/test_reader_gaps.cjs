@@ -114,6 +114,15 @@ test('count saved rows per kind separately from full reads, original totals and 
     assert.deepEqual(json({object_dependencies:{sources:graph.sources,objects:[]}}),[])
 })
 
+test('a view shell reason conflicts with a positive full inspection flag',()=>{
+    const row={kind:'views',inspection:'inspected',inspected:true,reason:'view_shell'}
+    const check=objects=>json({object_dependencies:{objects}})
+    assert.deepEqual(check([row])[0].coverage.facts,[['Views','1 listed · inspection status unknown']])
+    assert.deepEqual(check([row,{...row,reason:null}])[0].coverage.facts,
+        [['Views','2 listed · 1 confirmed fully inspected · 1 unknown']])
+    assert.deepEqual(check([{...row,reason:null}]),[])
+})
+
 test('handoff coverage follows the opened revision without touching the authored finding',()=>{
     const {readerRemember,readerRevision,readerReferences,readerHandoff}=require('../src/discovery_four/reader.js')
     const file={name:'X1_view.txt',size:50,modified:1}

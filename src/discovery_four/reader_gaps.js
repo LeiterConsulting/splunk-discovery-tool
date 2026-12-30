@@ -17,6 +17,12 @@ function readerShellCoverage(body) {
     }
 }
 
+// Match the saved-report brief. Companion failure reasons conflict with a
+// positive inspection flag, even when a legacy report lost its status field.
+function readerFullyInspected(row) {
+    return row.inspected===true&&[undefined,'inspected'].includes(row.inspection)&&row.reason==null
+}
+
 // Count rows of each kind in this file only. A partial result may contain
 // references. Missing or contradictory flags cannot establish a completed read.
 function readerRowCoverage(objects) {
@@ -26,7 +32,7 @@ function readerRowCoverage(objects) {
         if(!rows.length) continue
         let full=0,unknown=0
         for(const o of rows) {
-            if(o.inspected===true&&[undefined,'inspected'].includes(o.inspection)) full++
+            if(readerFullyInspected(o)) full++
             else if(o.inspected!==false||![undefined,'partial','limited','unavailable'].includes(o.inspection)) unknown++
         }
         const complete=unknown===rows.length?'inspection status unknown':
@@ -127,7 +133,7 @@ function readerGaps(reportContent) {
             'Compare the source inventories and check caller access before ruling out consumers.')
     const objects=Array.isArray(graph?.objects)?graph.objects:[]
     const incomplete=objects.filter(o=>['views','macros','saved_searches','alerts','data_models'].includes(o?.kind) &&
-        (o.inspected!==true||![undefined,'inspected'].includes(o.inspection))).length
+        !readerFullyInspected(o)).length
     const unresolved=objects.filter(o=>o?.app==='(unassigned)'||
         values(o?.bindings).some(b=>['unverified','not_visible','ambiguous'].includes(b))).length
     if(incomplete||unresolved) add('Definitions need review',
