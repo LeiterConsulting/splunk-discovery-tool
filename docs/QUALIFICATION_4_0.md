@@ -14,6 +14,26 @@
 
 ### Latest blind reader result
 
+On 30 December 2026 at `dce1b13`, six new independent analyst agents used the 4.0 browser reader through a text adapter. Each worked six archived or synthetic cases in separate authenticated workspaces. The test preserved the earlier briefs, record bodies, control order and scoring rules. The analysts did not receive the read budget. All six sealed handoffs passed the transcript, source and preview checks.
+
+* **Decision quality.** 36/36 final decisions matched, with 96/96 required records opened and cited. Independent reviewers found 34 fully supported first drafts and 36 fully supported final handoffs. One initial explanation omitted a missing historical lookup. Another treated the absence of a migration record in one observation as a broader absence. Both authors corrected their statements before sealing. All 17 holds included an actionable next step.
+* **Cost.** The outgoing shift used 153 distinct reads, 156 body requests and 271 actions. The 57 additional reads included 12 inside the question groups and 45 outside. Three reads went uncited. All distinct reads occurred by the first reviewed draft. Nobody saved a provisional finding. The previous cohort used 156 distinct reads. Neither run met the 134-read limit.
+* **Independent handoff.** Six fresh incoming analysts received the exact sealed text and used separate workspaces. They reached 36/36 correct decisions and opened and cited all 96 required records in 154 distinct reads, 160 body requests and 322 actions. Reviewers marked 35/36 handoffs fully documented. The remaining analyst correctly identified the wrong search predicate but left the dashboard’s active status implicit. No outgoing read was credited to the incoming shift. These were matched cases with sound outgoing decisions. The exercise does not show how often an incoming analyst will detect an incorrect handoff.
+
+### Live checks and isolated fixes
+
+On the same frozen build, two temporary analyst assignments exercised separate TLS-verified MCP profiles. The latest Knowledge Base profile on each matched its own Report Library artifact and dimensions. Six stale-workspace checks per profile rejected access. Constellation offered creation and inspection on one host. The other lacked creation. No dashboard was submitted.
+
+For each connection, the client discarded a successful Index Freshness Start response and recovered through Recent requests and Status. Native Splunk confirmed one submit and one execution per request. A second trial on each connection also agreed with native counts, latest event time and the one-hour bounds. Chat SPL card counts matched the second trials. These checks used the real HTTP endpoints. They did not test model-generated answers.
+
+The original comparison omitted `splunk_server=local`. On one host the count agreed but the latest timestamp differed by a fraction of a second. Native job results and the Companion receipt agreed. The corrected comparison now checks the same local scope, with no rounding allowance. Both original windows matched on retest.
+
+In the keyboard review all 19 Recheck activations lost focus on the frozen build. The isolated fix preserves focus during the request and blocks repeated activation. It also labels earlier and later values for each index and removes a redundant link to the open screen. Nine Chromium journeys passed 287 checks, including a failed request and retry. A repeated Enter while busy sent only one request. A separate screen sweep covered 192 combinations of view, theme and width without detecting overflow, nested controls or text contrast failures in the sampled regions. Keyboard and accessibility tree checks do not qualify screen-reader behavior.
+
+Keep the blind findings tied to the tested revision. Full live workflow parity, new cases, the timed comparison with 3.9, assistive technology and hosted platform checks remain outstanding. RC1 is on hold.
+
+### Earlier blind reader result
+
 At `d42839a`, six independent analysts using the same browser controls through a text adapter completed 36 controlled investigations on port 8004. Reviewers accepted 36 final decisions and 96 required citations. One first draft omitted the scope of inventory totals. The analyst corrected it before sealing. Replaying the submitted inputs reproduced the results.
 
 **156 distinct reads exceeded the limit of 134.** The previous cohort used 163. The new run included 159 body requests, 284 actions, 96 required reads, 12 other reads in the question groups and 48 outside them. All 48 outside reads came from the directory and were cited. No one saved a provisional finding. All six appearances of a suggested source button came during full draft review. No wrong-environment catalog suggestion appeared. These results describe archived and synthetic cases. They do not establish a causal effect or qualify a later build.

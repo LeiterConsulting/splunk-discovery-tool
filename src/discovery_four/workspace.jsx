@@ -268,10 +268,12 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                 </div>
             </header>
             {ready&&focus&&<div className="d4-case">
-                <button type="button" title="Return to the current investigation" onClick={()=>go(home?'records':screen)}>
+                {home&&screen==='records'?<div>
+                    <I n="book"/><b>{focus.index}</b>{focus.question&&<span>{focus.question}</span>}
+                </div>:<button type="button" title="Return to the current investigation" onClick={()=>go(home?'records':screen)}>
                     <I n="book"/><b>{focus.index}</b>
                     <span>{home?focus.question||'View supporting records':<>Return to investigation<span className="d4-wide-label"> · {focus.question||pair.map(label).join(' → ')}</span></>}</span>
-                </button>
+                </button>}
                 <small>{focus.timing}</small>
             </div>}
             <div className="d4-scope" hidden={!home} onKeyDown={e=>{

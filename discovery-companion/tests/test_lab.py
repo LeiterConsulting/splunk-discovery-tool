@@ -4,13 +4,31 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier, Lock
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from discovery_access import matches
 from discovery_freshness import FreshnessService, dispatch_fields, request_spec, utc
 from discovery_lab import LabError, Ledger
 from discovery_submit import submit_once
+from lab52 import independent_aggregate
+
+
+class NativeComparisonTests(TestCase):
+    def test_native_check_matches_local_scope_and_preserves_fractional_time(self):
+        client = Mock()
+        client.post.return_value.json.return_value = {
+            "results": [{"event_count": "2", "latest_event_at": "1704067200.125001"}],
+        }
+        args = {"index": "main", "earliest_utc": "2024-01-01T00:00:00Z", "latest_utc": "2024-01-01T01:00:00Z"}
+        result = independent_aggregate(client, args)
+        request = client.post.call_args.kwargs["data"]
+        self.assertEqual(request["search"].split("|")[0].strip(), 'search index="main" splunk_server=local')
+        self.assertEqual((request["earliest_time"], request["latest_time"]), (1704067200, 1704070800))
+        self.assertEqual(result["latest_event_at"], "2024-01-01T00:00:00.125001Z")
+        with self.assertRaises(ValueError):
+            independent_aggregate(client, dict(args, index="*"))
+        client.post.assert_called_once()
 
 
 class NativeFixture:

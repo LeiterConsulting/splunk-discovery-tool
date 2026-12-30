@@ -65,7 +65,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
     const controller = useRef(null)
     useEffect(()=>()=>controller.current?.abort(),[])
     async function verify() {
-        controller.current?.abort()
+        if(controller.current || busy) return
         const current = new AbortController()
         controller.current=current
         patch(i,{state:'busy',rating:'',returned:'',attempts:(check.attempts||0)+1})
@@ -77,6 +77,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
             })
             if(response.ok) payload=await response.json()
         } catch { /* A failed read says nothing about the count. */ }
+        controller.current=null
         if(current.signal.aborted) return
         const result=assessRecord(claim,payload)
         const returned=!payload?'No record received':payload.workspace!==claim.workspace?'Different workspace · details withheld':
@@ -94,7 +95,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
         <p><b>Returned</b> · {check.returned||'Reopen the registered file to check this record.'}</p>
         <small>Recheck attempts · {check.attempts||0} · one saved record requested per attempt</small>
         <div className="d4-spread">
-            <Action icon="search" disabled={busy} onClick={verify}>Recheck {when[i].toLowerCase()} record</Action>
+            <Action icon="search" aria-disabled={busy} aria-busy={busy} onClick={verify}>Recheck {when[i].toLowerCase()} record</Action>
             <span role="status" className={'d4-tag '+(state==='matched'?'d4-good':'')}>{outcomes[state]}</span>
         </div>
         <label>Support for the {when[i].toLowerCase()} event count

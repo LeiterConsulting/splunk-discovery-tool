@@ -5434,6 +5434,7 @@
         {
           className: "d4-list",
           key: r.name,
+          "aria-label": r.name + " · Earlier " + count(r, 0) + " · Later " + count(r, 1),
           onClick: () => {
             select(r);
             inspect();
@@ -5688,8 +5689,7 @@
         return (_a = controller.current) == null ? void 0 : _a.abort();
       }, []);
       async function verify() {
-        var _a;
-        (_a = controller.current) == null ? void 0 : _a.abort();
+        if (controller.current || busy) return;
         const current = new AbortController();
         controller.current = current;
         patch(i, { state: "busy", rating: "", returned: "", attempts: (check.attempts || 0) + 1 });
@@ -5704,6 +5704,7 @@
           if (response.ok) payload = await response.json();
         } catch {
         }
+        controller.current = null;
         if (current.signal.aborted) return;
         const result = assessRecord(claim, payload);
         const returned = !payload ? "No record received" : payload.workspace !== claim.workspace ? "Different workspace · details withheld" : [
@@ -5716,7 +5717,7 @@
         ].join(" · ");
         patch(i, { state: result, returned });
       }
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, count(row, i), row.v[i] !== null ? " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, savedFields(claim) ? JSON.stringify(savedFields(claim), null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(claim.file) }, claim.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", disabled: busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement("select", { value: check.rating || "", disabled: busy, onChange: (e) => patch(i, { rating: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Your assessment…"), judgment.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, disabled: v === "Supported" && state !== "matched" }, v)))), /* @__PURE__ */ React.createElement("small", null, "Support requires a matching numeric count. A recheck clears this assessment."));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, count(row, i), row.v[i] !== null ? " events" : ""), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, savedFields(claim) ? JSON.stringify(savedFields(claim), null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: () => open(claim.file) }, claim.file, " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", "aria-disabled": busy, "aria-busy": busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement("select", { value: check.rating || "", disabled: busy, onChange: (e) => patch(i, { rating: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Your assessment…"), judgment.map((v) => /* @__PURE__ */ React.createElement("option", { key: v, disabled: v === "Supported" && state !== "matched" }, v)))), /* @__PURE__ */ React.createElement("small", null, "Support requires a matching numeric count. A recheck clears this assessment."));
     }
     function Review({ onEditing, sources, row, workspace, workspaceName, synthetic, request, open, go, ask, handoff, revisions, visible, independent, context, question, setQuestion, references }) {
       var _a, _b;
@@ -6954,7 +6955,7 @@
           "aria-label": !home || needsChoice ? "Hand off briefing" : "Hand off"
         },
         /* @__PURE__ */ React.createElement("span", null, "Hand off", (!home || needsChoice) && /* @__PURE__ */ React.createElement("span", { className: "d4-wide-label" }, " briefing"))
-      ))), ready && focus && /* @__PURE__ */ React.createElement("div", { className: "d4-case" }, /* @__PURE__ */ React.createElement("button", { type: "button", title: "Return to the current investigation", onClick: () => go(home ? "records" : screen) }, /* @__PURE__ */ React.createElement(I, { n: "book" }), /* @__PURE__ */ React.createElement("b", null, focus.index), /* @__PURE__ */ React.createElement("span", null, home ? focus.question || "View supporting records" : /* @__PURE__ */ React.createElement(React.Fragment, null, "Return to investigation", /* @__PURE__ */ React.createElement("span", { className: "d4-wide-label" }, " · ", focus.question || pair.map(label).join(" → "))))), /* @__PURE__ */ React.createElement("small", null, focus.timing)), /* @__PURE__ */ React.createElement("div", { className: "d4-scope", hidden: !home, onKeyDown: (e) => {
+      ))), ready && focus && /* @__PURE__ */ React.createElement("div", { className: "d4-case" }, home && screen === "records" ? /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(I, { n: "book" }), /* @__PURE__ */ React.createElement("b", null, focus.index), focus.question && /* @__PURE__ */ React.createElement("span", null, focus.question)) : /* @__PURE__ */ React.createElement("button", { type: "button", title: "Return to the current investigation", onClick: () => go(home ? "records" : screen) }, /* @__PURE__ */ React.createElement(I, { n: "book" }), /* @__PURE__ */ React.createElement("b", null, focus.index), /* @__PURE__ */ React.createElement("span", null, home ? focus.question || "View supporting records" : /* @__PURE__ */ React.createElement(React.Fragment, null, "Return to investigation", /* @__PURE__ */ React.createElement("span", { className: "d4-wide-label" }, " · ", focus.question || pair.map(label).join(" → "))))), /* @__PURE__ */ React.createElement("small", null, focus.timing)), /* @__PURE__ */ React.createElement("div", { className: "d4-scope", hidden: !home, onKeyDown: (e) => {
         var _a2;
         if (picker && e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();

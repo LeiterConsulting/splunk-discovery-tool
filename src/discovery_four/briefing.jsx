@@ -120,6 +120,7 @@ function Comparison({data, sources, current, select, inspect, review, ask, trace
             </div>
             <div className="d4-list d4-label"><span>Index</span><span>Earlier</span><span>Later</span></div>
             {visible.slice(page*15,page*15+15).map(r=><button className="d4-list" key={r.name}
+                aria-label={r.name+' · Earlier '+count(r,0)+' · Later '+count(r,1)}
                 onClick={()=>{select(r); inspect()}}><b>{r.name}</b><span>{count(r,0)}</span><span>{count(r,1)}</span></button>)}
             {!visible.length&&<p>No matching indexes. Try a different name or filter.</p>}
             <Pages {...{page,turn}} total={visible.length} size={15}/>

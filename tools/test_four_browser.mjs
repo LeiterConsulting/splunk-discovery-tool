@@ -121,6 +121,8 @@ try {
     await click('Previous');
     await page.getByLabel('Find an index').fill('edge_proxy');
     await see('Index records · 1');
+    await button('edge_proxy · Earlier 851 · Later Count unknown').waitFor();
+    await button('edge_proxy View supporting records').waitFor();
     await click('Trace dependencies');
     await see('Via Edge request rate');
     await see('1 of 2 views');
@@ -130,10 +132,37 @@ try {
     await see('Inspection incomplete');
     await see('Coverage is incomplete.');
     await click('Review the counts');
-    await click('Recheck earlier record');
+    const strip=page.locator('.d4-case');
+    await strip.getByText('edge_proxy',{exact:true}).waitFor();
+    assert((await strip.locator('small').innerText()).trim());
+    assert.equal(await strip.locator('button,a').count(),0,'Supporting records should not link to itself');
+    const path='**/api/discovery/compare/record';
+    const recheck=button('Recheck earlier record');
+    await recheck.and(page.locator(':enabled')).waitFor(); // The initial journal read disables the fieldset.
+    let releaseRead,reads=0;
+    const holdRead=new Promise(resolve=>{releaseRead=resolve});
+    const holdRecord=async route=>{reads++;await holdRead;await route.continue()};
+    await page.route(path,holdRecord);
+    try {
+        const pending=page.waitForRequest(path);
+        await recheck.press('Enter');
+        await pending;
+        await see('Reopening report…');
+        assert.equal(await recheck.getAttribute('aria-busy'),'true');
+        assert.equal(await recheck.getAttribute('aria-disabled'),'true');
+        assert(await recheck.evaluate(el=>el===document.activeElement));
+        await page.keyboard.press('Enter');
+    } finally { releaseRead() }
     await see('Saved count matches');
-    await click('Recheck later record');
+    await page.unroute(path,holdRecord);
+    assert.equal(reads,1,'A second Enter while busy must not submit a second read');
+    assert(await recheck.isEnabled());
+    assert(await recheck.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Tab');
+    assert(await page.getByLabel('Support for the earlier event count').evaluate(el=>el===document.activeElement));
+    await button('Recheck later record').press('Enter');
     await see('Entry matches · count unknown');
+    assert(await button('Recheck later record').evaluate(el=>el===document.activeElement));
     assert.equal(await page.getByText('Recheck attempts · 1').count(),2);
     const earlier=page.getByLabel('Support for the earlier event count');
     const later=page.getByLabel('Support for the later event count');
@@ -201,7 +230,6 @@ try {
     await independent.goto(other+'&run=20261024_090000');
     await independent.getByRole('heading',{name:'A selected report is unavailable'}).waitFor();
     await independent.close();
-    const path='**/api/discovery/compare/record';
     await page.route(path,route=>route.fulfill({json:{...receipt,timestamp:'20240101_100000'}}),{times:1});
     await click('Recheck earlier record');
     await see('Earlier run returned');
@@ -215,8 +243,12 @@ try {
     await see('Different workspace · details withheld');
     assert(!(await page.locator('body').innerText()).includes('foreign-detail'));
     await page.route(path,route=>route.fulfill({status:404,json:{}}),{times:1});
-    await click('Recheck earlier record');
+    await recheck.press('Enter');
     await see('Record unavailable');
+    assert(await recheck.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    await see('Saved count matches');
+    assert(await recheck.evaluate(el=>el===document.activeElement));
     await click('Back to briefing');
     await click('Inspect saved records');
     await click('v2_intelligence_blueprint_20261003_090000.json');

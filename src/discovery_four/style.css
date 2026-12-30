@@ -16,7 +16,7 @@
 .d4 button:not(:where(.d4-embedded *)),.d4 input:not(:where(.d4-embedded *)),.d4 textarea:not(:where(.d4-embedded *)),.d4 select:not(:where(.d4-embedded *)){color:inherit;font:inherit}
 .d4 button:not(:where(.d4-embedded *)){cursor:pointer}
 .d4 button:not(:where(.d4-embedded *)):disabled{cursor:default;opacity:.9}
-.d4 button.d4-button:disabled{background:var(--well);color:var(--muted);border-color:var(--line);opacity:1}
+.d4 button.d4-button:is(:disabled,[aria-disabled=true]){background:var(--well);color:var(--muted);border-color:var(--line);opacity:1;cursor:default}
 .d4-finder{background:var(--card);padding:22px;border:1px solid var(--line);border-radius:16px}
 .d4-finder input{border:1px solid var(--line);color:var(--ink);background:var(--paper);padding:8px 12px;max-width:100%;border-radius:9px}
 .d4-finder h2{font-size:21px;font-weight:600}
@@ -75,7 +75,7 @@
 .d4-section{padding:clamp(16px,2cqw,28px);margin:16px 0}
 .d4-section>.d4-button,.d4-section>.d4-link{margin-top:14px}
 .d4 .d4-button{display:inline-flex;justify-content:center;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:10px 14px;font-size:14px;font-weight:600;line-height:1.4}
-.d4 .d4-button:hover:not(:disabled){background:var(--well);border-color:var(--green)}
+.d4 .d4-button:hover:not(:disabled,[aria-disabled=true]){background:var(--well);border-color:var(--green)}
 .d4 .d4-primary{background:var(--solid);border-color:var(--solid);color:var(--on-solid)}
 .d4 .d4-primary:hover:not(:disabled){background:#075340}
 .d4-comparison{display:grid;grid-template-columns:minmax(0,1.77fr) minmax(310px,1fr)}
@@ -258,7 +258,7 @@
 .d4-stage>header .d4-inline:last-child{margin-left:auto;gap:10px}
 .d4-account-tools [data-testid=header-incognito]{max-width:none}
 .d4-case{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding:7px clamp(16px,3vw,44px);background:var(--well);color:var(--green);font-size:14px}
-.d4-case button{display:flex;align-items:center;gap:9px;min-width:0;flex:1;max-width:100%;text-align:left}
+.d4-case button,.d4-case>div{display:flex;align-items:center;gap:9px;min-width:0;flex:1;max-width:100%;text-align:left}
 .d4-case button:hover span{text-decoration:underline}
 .d4-case b,.d4-case span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .d4-case b{max-width:40%;flex:none;color:var(--ink)}

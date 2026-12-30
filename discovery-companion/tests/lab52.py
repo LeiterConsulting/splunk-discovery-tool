@@ -9,8 +9,6 @@ from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
 
-import httpx
-
 PREFIX = "discovery_companion_lab_"
 VERSION = {"schema_version": "1"}
 SID = re.compile(r"discovery_freshness_[0-9a-f]{40}")
@@ -70,6 +68,8 @@ class MCP:
         assert body["result"]["isError"] and error_code(body) == code, error_code(body)
 
     async def lost_start(self, args):
+        import httpx
+
         delivered = None
         original_post = httpx.AsyncClient.post
 
@@ -98,7 +98,11 @@ class MCP:
 
 
 def independent_aggregate(client, args):
-    search = f'search index="{args["index"]}" | stats count AS event_count max(_time) AS latest_event_at'
+    # Companion measures local events. A distributed search can agree on count
+    # and still return a different latest event for the same time window.
+    if not re.fullmatch(r"[a-z0-9_][a-z0-9_-]{0,79}", args["index"], re.ASCII):
+        raise ValueError("Expected a single local index")
+    search = f'search index="{args["index"]}" splunk_server=local | stats count AS event_count max(_time) AS latest_event_at'
     response = client.post("/services/search/jobs", params={"output_mode": "json"}, data={
         "exec_mode": "oneshot", "search": search, "earliest_time": epoch(args["earliest_utc"]),
         "latest_time": epoch(args["latest_utc"]), "max_time": "15", "allow_partial_results": "false",
