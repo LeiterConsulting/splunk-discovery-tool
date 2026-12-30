@@ -105,21 +105,24 @@ function readerProgress(questions,opened,cutoff,marks) {
 
 // The catalog checks file revision and workspace. Neither session ID nor
 // modification time tells us when an observation took place.
+const readerLabel=value=>typeof value==='string'&&value.trim()&&value.length<=160&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():''
 function readerProvenance(file,cutoff='') {
-    const raw=file.observation
-    const label=value=>typeof value==='string'&&value.trim()&&value.length<=160&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():''
-    const unknown={scope:label(file.workspace_label)?'Library · '+label(file.workspace_label):'Scope unavailable',
+    const workspace=readerLabel(file.workspace_label)
+    return readerObservation(file,cutoff)||{scope:workspace?'Library · '+workspace:'Scope unavailable',
         time:'Observation time unavailable',warning:''}
-    if(!label(raw?.source_scope)||!['observation','collection'].includes(raw.kind)) return unknown
-    const scope=label(raw.source_scope)
+}
+function readerObservation(file,cutoff='') {
+    const raw=file.observation
+    const scope=readerLabel(raw?.source_scope)
+    if(!scope||!['observation','collection'].includes(raw.kind)) return null
     if(raw.kind==='observation'&&!raw.start&&!raw.end) {
-        if(!raw.time_utc) return {...unknown,scope}
+        if(!raw.time_utc) return {scope,time:'Observation time unavailable',warning:''}
         if(typeof raw.time_utc==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.time_utc))
             return {scope,time:raw.time_utc+' UTC · date unavailable',warning:''}
-        return unknown
+        return null
     }
     const start=readerInstant(raw.start),end=raw.end==null&&raw.kind==='observation'?start:readerInstant(raw.end)
-    if(start===null||end===null||end<start||raw.time_utc) return unknown
+    if(start===null||end===null||end<start||raw.time_utc) return null
     const limit=readerInstant(cutoff+':00Z')
     const stamp=t=>t.replace(/0+$/,'').replace(/\.$/,'').replace('T',' ')
     const from=stamp(start),to=stamp(end)
@@ -131,39 +134,71 @@ function readerProvenance(file,cutoff='') {
 // date, caller or conclusion. Keep author text and source bodies out of labels.
 const readerChecks=[
     {name:/\b(training|example|mirror|preview)\b/,ask:/\b(training|example|mirror|preview)\b/,
-        hint:'Example or preview · does it match the actual deployment and revision?'},
+        hint:'Example or preview · Compare the expected behavior. Verify the deployed revision separately.'},
     // A UI lookup establishes which names appeared, not how a saved
     // search computed its results. Keep it out of definition suggestions.
     {name:/\b((ui|interface|title|name|object|dashboard) search|search by (name|title)|(name|title) lookup)\b/,
         ask:/\b((ui|interface|title|name|object|dashboard) search|search by (name|title)|same (name|title)|similar (name|title)|title match)\b/,
         hint:'Name lookup · which object appeared? A matching title cannot verify the calculation or binding.'},
     {name:/\b(dependency|dependencies|projection)\b/,ask:/\b(dependenc(y|ies)|projection|reference[sd]?)\b/,
-        topics:['definition'],hint:'References · does the summary include the disputed filter, or only the source name?'},
+        topics:['definition'],hint:'References · Trace the source a panel names. Check its definition for the actual filters.'},
     {name:/\b(bookmark|endpoint|path|view read|url)\b/,ask:/\b(bookmark|endpoint|path|url|link|404|route)\b/,
         topics:['location'],hint:'Location · did that exact link open for this caller? A failed path alone cannot prove removal.'},
     {name:/\b(request|access|permission|grant|acl)\b/,ask:/\b(access|denied|403|permissions?|grants?|acl|authorized)\b/,
-        topics:['access'],hint:'Access · did the caller reach the object, or was access denied before lookup?'},
+        topics:['access'],hint:'Access · Check what this caller could retrieve. A denial leaves the content unknown.'},
     {name:/\b(archive policy|retention)\b/,ask:/\b(archive|retention|retained|recover(y|able)?|restore)\b/,
-        topics:['pages'],hint:'Recovery · can the archive supply the missing snapshot?'},
+        topics:['pages'],hint:'Recovery · Check whether the archive could retain the original run. Verify the missing pages separately.'},
+    {name:/\b(chat archive|shift log)\b/,ask:/\b(chat|shift|log|handoff)\b/,
+        hint:'Prior account · Trace an earlier explanation. Check the underlying record before relying on it.'},
     {name:/\b(archive|prior|previous|earlier|history|baseline|historical)\b/,ask:/\b(archive|prior|previous|earlier|history|historical|baseline)\b/,
-        topics:['inventory','identity'],hint:'History · does this version cover the missing interval?'},
+        topics:['inventory','identity'],hint:'History · Check an earlier version. Confirm it was still effective at the time in question.'},
     {name:/\b(calendar|task|plan)\b/,ask:/\b(calendar|task|plan|planned|schedule)\b/,
-        topics:['actions'],hint:'Intent · was the planned action actually completed?'},
-    {name:/\b(catalog|migration|replacement)\b/,ask:/\b(catalog|migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
-        topics:['location','identity'],hint:'Catalog · is there a functional match beyond a similar name?'},
+        topics:['actions'],hint:'Intent · Check what was planned. Confirm completion in an audit or lifecycle record.'},
+    {name:/\b(migration|replacement)\b/,ask:/\b(migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
+        topics:['location','identity'],hint:'Migration · Check the mapping from original to successor. Verify that the destination serves the same function.'},
+    {name:/\bcatalog\b/,ask:/\b(catalog|migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
+        topics:['location','identity'],hint:'Catalog · Look for candidate destinations. Listed names alone cannot establish a functional replacement.'},
     {name:/\b(inventory|pages?|cursor)\b/,ask:/\b(inventory|pages?|pagination|cursor|visibility|coverage)\b/,
-        topics:['pages','inventory','access','observations'],hint:'Visibility · does this inventory cover the requested caller and time, including any missing pages?'},
+        topics:['pages','inventory','access','observations'],hint:'Visibility · Check what this run listed. A different run cannot fill missing pages in the original.'},
     {name:/\b(shared library|namespace|binding)\b/,ask:/\b(namespace|binding|bound|revision|version|build)\b/,
-        topics:['definition'],hint:'Binding · is this the exact app and version referenced?'},
+        topics:['definition'],hint:'Binding · Compare the app, namespace and revision. A shared name alone cannot identify the bound search.'},
     {name:/\b(panel|definition|pipeline|search|spl)\b/,ask:/\b(panel|definitions?|pipeline|search|spl|filters?|predicates?|calculation)\b/,
-        topics:['definition','context'],hint:'Logic · does the effective calculation include the disputed condition?'}
+        topics:['definition','context'],hint:'Logic · Inspect the calculation and filters. Match the revision to the active panel before relying on it.'}
 ]
 function readerCheckKind(file) {
     const words=readerWords(file)
     return readerChecks.find(check=>check.name.test(words))
 }
 function readerPurpose(file) {
-    return readerCheckKind(file)?.hint||'Context · which open question could this resolve?'
+    return readerCheckKind(file)?.hint||'Context · The filename gives no clear indication of which claim this record could resolve.'
+}
+
+// Use the current question set, never a majority vote or an optional record.
+// Treat the whole source label (including caller) as opaque. A workspace
+// mismatch excludes a candidate, but agreement cannot prove source identity.
+function readerScope(items) {
+    const files=items.flatMap(({q})=>(q.files||[]).filter(file=>
+        q.id!=='inventory'||/\b(comparison|delta)\b/.test(readerWords(file))))
+    const labels=new Set(files.map(f=>readerObservation(f)?.scope).filter(Boolean))
+    const libraries=new Set(files.map(f=>readerLabel(f.workspace_label)).filter(Boolean))
+    return {source:[...labels][0],workspace:[...libraries][0],conflict:labels.size>1||libraries.size>1,
+        unanchored:items.length>0&&!labels.size}
+}
+function readerGuidance(file,cutoff,scope) {
+    const observation=readerObservation(file,cutoff)
+    const workspace=readerLabel(file.workspace_label)
+    const different=(scope.workspace&&workspace&&scope.workspace!==workspace)||
+        (scope.source&&observation&&scope.source!==observation.scope)
+    const unknown=!scope.source||!observation
+    const warning=observation?.warning
+    const late=warning==='After cutoff'||warning==='Spans cutoff'
+    const label=scope.conflict?'Conflicting source scopes · Context only':
+        different?'Different scope · Context only':unknown?'Scope unverified':'Same source scope'
+    const timing=late?'Cannot isolate the cutoff':cutoff&&!warning?'Date unverified':''
+    const compatible=!scope.conflict&&!different&&(!scope.source||!!observation)&&!(scope.unanchored&&observation)
+    return {purpose:[label,timing,readerPurpose(file)].filter(Boolean).join(' · '),compatible,
+        eligible:compatible&&!late,
+        rank:warning==='At cutoff'?2:warning==='Earlier than cutoff'?1:0}
 }
 
 // Keep only complete, short lines of displayed text in this tab. Never
@@ -215,12 +250,13 @@ function readerTerms(text) {
     return new Set(tokens.filter(t=>!readerNoise.has(t)).map(t=>t.replace(/^(grant|filter|panel|bookmark|permission|page|link|view)s$/,'$1')))
 }
 
-function readerOpenedCheck(ask,sources,opened,cutoff) {
+function readerOpenedCheck(ask,sources,opened,cutoff,reference={}) {
     const terms=readerTerms(ask.slice(0,800))
     const matches=[]
     if(!terms.size||!sources||!opened) return {matches,defer:false}
     for(const source of sources.values()) {
         const {file,revision,gaps,mark}=source
+        if(!readerGuidance(file,cutoff,reference).compatible) continue
         const {time,scope,warning}=readerProvenance(file,cutoff)
         const limited=gaps>0||mark==='gap'||mark==='disputed'||time.includes('unavailable')||
             (!!cutoff&&warning!=='At cutoff')||/\b(preview|training|example|mirror)\b/.test(readerWords(file))
@@ -242,14 +278,14 @@ function readerOpenedCheck(ask,sources,opened,cutoff) {
     return {matches:matches.slice(0,2),defer:!!matches[0]?.strong}
 }
 
-function readerInquiry(items,more,opened,draft,cutoff,sources) {
+function readerInquiry(items,more,opened,draft,cutoff,sources,reference=readerScope(items)) {
     const initial=items.length>0 && items.every(item=>item.assessment) && !draft.finding?.trim()
     const unresolved=items.filter(({assessment})=>['gap','disputed'].includes(assessment?.value))
         .map(({q})=>q)
     const ask=(draft.next||'').replace(/\[[^\[\]]*\]/g,' ').trim().toLowerCase()
     const result={initial,unresolved,checking:!!ask}
     if(!ask&&!unresolved.length) return result
-    result.review=readerOpenedCheck(ask||unresolved[0].title||'',sources,opened,cutoff)
+    result.review=readerOpenedCheck(ask||unresolved[0].title||'',sources,opened,cutoff,reference)
     if(!ask) result.review.defer=false
     if(result.review.defer) return result
     // Match only the analyst's stated check, or their explicitly marked
@@ -260,9 +296,10 @@ function readerInquiry(items,more,opened,draft,cutoff,sources) {
         if(!kind) continue
         const claim=unresolved.find(q=>kind.topics?.includes(q.id))
         if(ask?!kind.ask.test(ask):!claim) continue
-        const time=readerProvenance(file,cutoff).warning
-        const score=Number(!!claim)+Number(!!time&&time!=='After cutoff'&&time!=='Spans cutoff')
-        candidates.push({file,score,hint:kind.hint})
+        const {eligible,rank,purpose}=readerGuidance(file,cutoff,reference)
+        if(!eligible) {result.outside=true;continue}
+        const score=Number(!!claim)+rank*2
+        candidates.push({file,score,hint:purpose})
     }
     // Stick with the same lead once opened. Do not suggest an endless
     // succession of optional records for an unchanged question.
@@ -273,7 +310,9 @@ function readerInquiry(items,more,opened,draft,cutoff,sources) {
 
 // Selection is local. A matching filename is only a reason to ask a question.
 // Use current assessments and the analyst's own next check, never the unseen body.
-function readerSelectionContext(file,items,draft,sources,cutoff) {
+function readerSelectionContext(file,items,draft,sources,cutoff,reference) {
+    const {purpose,eligible}=readerGuidance(file,cutoff,reference)
+    if(!eligible) return {question:'',refs:'',next:'',purpose}
     const kind=readerCheckKind(file)
     const relevant=items.filter(({q})=>kind?.topics?.includes(q.id))
     const marked=relevant.find(({assessment})=>['gap','disputed'].includes(assessment?.value))
@@ -285,18 +324,18 @@ function readerSelectionContext(file,items,draft,sources,cutoff) {
     const applicable=next&&kind?.ask.test(next.toLowerCase())&&!readerHandoff(draft,sources,cutoff).changed
     const question=marked?(marked.assessment.value==='gap'?'Gap':'Disputed')+' · '+marked.q.title:
         supported?'You marked the related evidence supported. Which part would you challenge?':''
-    return {question,refs,next:applicable?next:'',purpose:readerPurpose(file)}
+    return {question,refs,next:applicable?next:'',purpose}
 }
 
-function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],draft={}) {
+function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],draft={},reference=readerScope(items)) {
     const text=intent.text||''
     const claim=/[\p{L}\p{N}]/u.test(text)
     const mode=claim?'claim':'ask'
     const selected=more.find(file=>file.name===intent.name&&!opened?.has(readerRevision(file)))
-    const context=selected&&readerSelectionContext(selected,items,draft,sources,cutoff)
+    const context=selected&&readerSelectionContext(selected,items,draft,sources,cutoff,reference)
     const ask=claim?text:context?.next
-    const {lead,review}=ask?readerInquiry([],more,opened,{next:ask},cutoff,sources):{}
-    return {text,mode,lead,selected,review,context}
+    const {lead,review,outside}=ask?readerInquiry([],more,opened,{next:ask},cutoff,sources,reference):{}
+    return {text,mode,lead,selected,review,context,outside}
 }
 
 const readerDecisions={

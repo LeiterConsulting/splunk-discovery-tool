@@ -40,6 +40,12 @@ For saved dependency rows, **Definition coverage in this file** shows how many v
 
 #### Check a claim before opening another record
 
+Read the hint beside each additional record. A catalog can identify possible replacements. To verify that one does the same job, compare the bound definitions or look for a migration record. A recovery policy can indicate where to look for missing pages. Only the original run can establish what it returned.
+
+Discovery compares the full source label on current observations, including the caller when recorded. A prior inventory can describe a different snapshot. It does not set the current scope. Conflicting current labels, a different workspace or source, and observations after or spanning the cutoff rule out an automatic suggestion. A record without a usable source label cannot match a known scope. Older runs with no source labels can still show filename hints marked **Scope unverified**. A matching label alone cannot establish identity, access or coverage.
+
+**Different scope** records stay available for comparison. Opening one leaves the current scope unchanged. Its passages cannot suppress a suggestion for the current investigation. Use **All files** to inspect any record directly.
+
 In a dated run, select an unread additional record from **More sources for other claims**, **All files** or a handoff suggestion. Discovery shows a question beside that record before fetching it. The filename suggests what it might test. Where relevant, the reader shows a gap or dispute you marked, your **Next check** and references you already opened. Decide what missing fact could change your action, explanation or next step.
 
 You can type an optional question to compare it with passages from records you opened in this run. **Next check** uses the same comparison. Check the quotation, reference, observation time, scope and limits. A matching passage can contradict the claim. Only you can decide what it establishes.

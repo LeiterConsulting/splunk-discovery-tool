@@ -436,7 +436,7 @@ const reviewFile={name:'A12_registry.txt',observation:{
     kind:'observation',start:reviewCutoff+':00Z',source_scope:'East · on call'}}
 const otherFile={name:'B07_bookmark.txt'}
 test('selection connects a marked claim to the current opened sources without making a decision',()=>{
-    const file={name:'K18_archive_policy.txt'}
+    const file={name:'K18_archive_policy.txt',observation:reviewFile.observation}
     const source={...reviewFile,name:'S10_inventory_start.txt'}
     const files=[source,reviewFile,file]
     const {questions,more}=readerQuestions(files)
@@ -591,4 +591,69 @@ test('provisional findings survive more reads while stale pins and scope require
     assert.equal(position(refs(a),'').saved,false)
     assert.equal(position(refs({...a,modified:2})).saved,false)
     assert.equal(position(refs(b)).saved,false)
+})
+
+test('both claim checks and marked gaps use the current observation, never catalog order or the historical baseline',()=>{
+    const file=(name,source_scope)=>({name,workspace_label:'Shared',observation:{kind:'observation',source_scope},
+        get content(){throw Error('No speculative read')}})
+    const local='West · snapshot · operator'
+    const main=[file('view_read.txt',local),file('prior_views.txt','West · baseline · operator'),file('inventory_comparison.txt',local)]
+    const catalog=file('native_catalog.txt',local)
+    const foreign=file('other_catalog.txt','East · snapshot · operator')
+    const other=[foreign,file('guest_catalog.txt','West · snapshot · guest'),
+        Object.assign(file('elsewhere_catalog.txt',local),{workspace_label:'Other'}), {name:'West_operator_catalog.txt'}]
+    const {questions}=readerQuestions(main)
+    const items=questions.map(q=>({q,assessment:{value:'gap'}}))
+    const next='Check the catalog for a replacement'
+    const opened=new Map()
+    const draft={next}
+    for(const more of [[...other,catalog],[catalog,...other]]) {
+        for(const ask of [draft,{}]) {
+            const {lead}=readerInquiry(items,more,opened,ask,'')
+            assert.equal(lead.file,catalog)
+            assert.match(lead.hint,/Same source scope.*functional replacement/)
+        }
+        const selected=readerClaimCheck({name:foreign.name,text:next},more,opened,'',new Map(),items,draft)
+        assert.equal(selected.selected,foreign)
+        assert.equal(selected.lead.file,catalog)
+        assert.equal(selected.context.next,'')
+        assert.match(selected.context.purpose,/Different scope.*functional replacement/)
+    }
+    const miss=readerInquiry(items,other,opened,draft,'')
+    assert.equal(miss.lead,undefined)
+    assert.equal(miss.outside,true)
+    assert.equal(opened.size,0)
+})
+
+test('a manually inspected unrelated source cannot settle a claim or change the reference scope',()=>{
+    const local={...reviewFile,name:'D02_view_response.txt'}
+    const other={...reviewFile,name:'T09_catalog.txt',observation:{...reviewFile.observation,source_scope:'West · on call'}}
+    const bookmark={...reviewFile,name:'B03_bookmark.txt'}
+    const items=[{q:{id:'location',files:[local]}}]
+    const opened=readerRemember(new Map(),readerRevision(other),{type:'text',content:'The cobalt bookmark works.'},0)
+    const sources=readerReferences([local,other,bookmark],opened,items)
+    const result=readerInquiry(items,[other,bookmark],opened,{next:'cobalt bookmark works'},reviewCutoff,sources)
+    assert.deepEqual(result.review,{matches:[],defer:false})
+    assert.equal(result.lead.file,bookmark)
+    assert.equal(sources.get('T09').file,other)
+})
+
+test('ambiguous scope, invalid metadata and late collections remain manual choices',()=>{
+    const local={...reviewFile,name:'B03_bookmark.txt'}
+    const next='Check bookmark'
+    const wrong={...local,observation:{...local.observation,source_scope:'Other'}}
+    const late={...local,observation:{...local.observation,end:'2026-12-15T10:05:00Z'}}
+    const unknown={...local,observation:{...local.observation,start:'invalid'}}
+    for(const [core,candidate,reason] of [
+        [[reviewFile,reviewFile,wrong],local,/Conflicting/],
+        [[reviewFile],late,/Cannot isolate/],
+        [[reviewFile],unknown,/Scope unverified/],
+        [[{name:'panel.txt',workspace_label:local.observation.source_scope}],local,/Scope unverified/]
+    ]) {
+        const items=[{q:{id:'location',files:core}}]
+        const selected=readerClaimCheck({name:candidate.name,text:next},[candidate],new Map(),reviewCutoff,new Map(),items)
+        assert.equal(selected.selected,candidate)
+        assert.match(selected.context.purpose,reason)
+        assert.equal(selected.lead,undefined)
+    }
 })

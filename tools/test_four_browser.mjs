@@ -839,6 +839,19 @@ async function checkConflictingDates(browser) {
     const provisionalFiles=['P35_panel_definition','S78_saved_search','B52_bookmark'].map(kind=>({
         ...rows[1],name:kind+'_'+provisionalRun+'.txt',session_timestamp:provisionalRun,
     }));
+    // Only observation scope distinguishes these catalog candidates. Both decoys
+    // precede the relevant file, with the same workspace and exact cutoff.
+    const scopeRun='20261227_100000';
+    const west='West node · current · operator';
+    const scopeFiles=[
+        ['view_response',west],
+        ['A_catalog','East node · current · operator'],
+        ['B_catalog','West node · current · guest'],
+        ['C_catalog',west],
+    ].map(([kind,source_scope])=>({
+        ...rows[1],name:kind+'_'+scopeRun+'.txt',session_timestamp:scopeRun,workspace_label:'Shared library',
+        observation:{...rows[1].observation,source_scope},
+    }));
     const migration='D870 records a failed migration from Copper to Cedar in the archive.';
     const relay='T541 logged a cobalt relay interruption on Thursday.';
     const bookmarkBody='Synthetic source · '+bookmark+'\n'+relay;
@@ -855,13 +868,13 @@ async function checkConflictingDates(browser) {
             catalogReads++;
             const response=await route.fetch();
             const data=await response.json();
-            data.reports.push(...rows,...disagreement,...records,...provisionalFiles);
+            data.reports.push(...rows,...disagreement,...records,...provisionalFiles,...scopeFiles);
             return route.fulfill({response,json:data});
         }
         if(target.startsWith(url+'/reports/')) {
             const name=target.slice((url+'/reports/').length);
             reads.push(name);
-            const file=[...rows,...records,...provisionalFiles].find(f=>f.name===name);
+            const file=[...rows,...records,...provisionalFiles,...scopeFiles].find(f=>f.name===name);
             if(!file) return route.fulfill({status:404,json:{}});
             return route.fulfill({json:{type:'text',observation:file.observation,
                 content:bodies.get(name)??'Synthetic source · '+name}});
@@ -1472,7 +1485,58 @@ async function checkConflictingDates(browser) {
     assert.equal(await preview.textContent(),revised.replace(/^Hold/,'Exclude'));
     assert.deepEqual(references(await checkpoint.innerText()),['[P35]','[P35]']);
     assert.deepEqual(reads.slice(beforeProvisional),[definition,extra]);
+
+    // Draft and optional claim must agree on scope without fetching any candidate.
+    const [core,east,guest,localCatalog]=scopeFiles;
+    const beforeScope=reads.length;
+    const scoped=run(scopeRun);
+    await button(page,'All saved runs').click();
+    await button(scoped,'4 files').click();
+    await scoped.locator('[data-file="'+core.name+'"]').click();
+    await rail.getByText('1 of 4 opened').waitFor();
+    await field('toggle').click();
+    const catalogCheck='Check the catalog for a replacement';
+    await next.fill(catalogCheck);
+    assert.equal(await lookup.getAttribute('data-name'),localCatalog.name);
+    const purpose=async(container,file)=>{
+        const element=container.getByTestId(container===prompt?'selection-purpose':'source-purpose');
+        await element.waitFor();
+        const text=await element.innerText();
+        assert((await container.innerText()).includes(file.observation.source_scope),file.name);
+        assert.match(text,/functional|equivalent|replacement|successor/i);
+        assert.equal(text.includes('Different scope'),file!==localCatalog,text);
+    };
+    await selectRecord(rail,localCatalog.name,lookup);
+    await purpose(prompt,localCatalog);
+    await cancel.click();
+    for(const file of [east,guest,localCatalog]) {
+        const row=extraRow(rail,file.name);
+        await purpose(row,file);
+        await row.getByTestId('source-stamp').filter({hasText:'At cutoff'}).waitFor();
+    }
+    for(const file of [east,guest]) {
+        await selectRecord(rail,file.name);
+        await purpose(prompt,file);
+        await input.fill(catalogCheck);
+        await purpose(prompt,file);
+        assert.equal(await rail.locator('[data-check="match"]').getAttribute('data-file'),localCatalog.name);
+        assert.equal(await lookup.getAttribute('data-name'),localCatalog.name);
+        await cancel.click();
+    }
+    assert.deepEqual(reads.slice(beforeScope),[core.name]);
+    assert.deepEqual(await offered(),[core.name]);
+    // Cross-scope context remains accessible one record at a time by explicit choice.
+    const requested=[core.name];
+    for(const file of [east,guest,localCatalog]) {
+        await selectRecord(rail,file.name);
+        await openSelected.click();
+        requested.push(file.name);
+        await rail.getByText(requested.length+' of 4 opened').waitFor();
+        await page.getByText('Synthetic source · '+file.name,{exact:true}).waitFor();
+        assert.deepEqual(reads.slice(beforeScope),requested);
+        assert.equal(await next.inputValue(),catalogCheck);
+    }
     assert.equal(catalogReads,initialCatalogReads);
     await page.close();
-    console.log('Conflicting UTC dates, provisional findings, cited handoffs, cutoff resets and explicit additional reads passed');
+    console.log('Conflicting UTC dates, provisional findings, cited handoffs, cutoff resets and scope-aware additional reads passed');
 }

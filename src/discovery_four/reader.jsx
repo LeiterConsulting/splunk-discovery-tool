@@ -36,11 +36,12 @@ function SourceStamp({file,cutoff}) {
 
 function RecordCheck({files,opened,current,cutoff}) {
     const {questions}=readerQuestions(files)
+    const file=files.find(f=>f.name===current)
     const q=questions.find(q=>q.files.some(f=>f.name===current))
     return <div className="d4-record-check" data-testid="record-check">
-        <SourceStamp file={files.find(f=>f.name===current)} cutoff={cutoff}/>
+        <SourceStamp file={file} cutoff={cutoff}/>
         {q ? <><strong>{q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
-            <>Corroboration · {readerPurpose({name:current})}</>}
+            file&&<>{readerGuidance(file,cutoff,readerScope(questions.map(q=>({q})))).purpose}</>}
     </div>
 }
 
@@ -120,11 +121,12 @@ function OpenedCheck({review}) {
 
 function ClaimPrompt({check,change,heading,display,read,cancel,cutoff}) {
     const {text,mode,lead,selected,review,context}=check
-    const {warning}=readerProvenance(selected,cutoff)
+    const {scope,warning}=readerProvenance(selected,cutoff)
     const timing=!cutoff?'':!warning?'Observation date unknown. Verify the effective time.':
         warning==='After cutoff'||warning==='Spans cutoff'?
             warning+' · Look for an explicit record of the earlier state.':''
     const hint=review?.defer?'If the opened passage settles it, keep your finding. What remains uncertain?':
+        mode==='claim'&&!lead&&check.outside?'No matching suggestion fits the source scope and cutoff.':
         mode==='claim'&&!lead?'No clear filename match. Check that this source can answer the question.':
         mode==='claim'&&lead?.file!==selected?
             (lead.seen?'Another filename matches an opened record · ':'Another possible filename match · ')+lead.file.name:
@@ -139,7 +141,8 @@ function ClaimPrompt({check,change,heading,display,read,cancel,cutoff}) {
         <OpenedCheck review={review}/>
         {context.question&&<p><strong>{context.question}</strong></p>}
         {context.next&&mode==='ask'&&<p data-testid="selection-next">Your next check · {context.next}</p>}
-        <p>Suggested by the filename · {context.purpose}</p>
+        <p>Source · <bdi>{scope}</bdi></p>
+        <p data-testid="selection-purpose">{context.purpose}</p>
         {timing&&<p className="d4-selection-time">{timing}</p>}
         {context.refs&&<p>Related records already open · {context.refs}</p>}
         <p aria-live="polite">{hint}</p>
@@ -193,7 +196,8 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const canCheck=stamp!=='other'&&more.length>0
     const scope=canCheck?JSON.stringify([stamp,cutoff,filter,files.map(f=>[readerRevision(f),!!seen(f)])]):''
     const sources=readerReferences(files,opened,items)
-    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff,sources,items,view.handoffs?.[stamp])
+    const reference=readerScope(items)
+    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff,sources,items,view.handoffs?.[stamp],reference)
     const prepare=patch=>change({...patch,scope})
     useEffect(()=>{change({})},[scope])
     const cancel=()=>{
@@ -221,7 +225,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <strong>{display(r.name)}</strong>
             {check.lead?.file===r&&<small>Filename match · {status?'already opened':'check the scope'}</small>}
             <SourceStamp file={r} cutoff={cutoff}/>
-            {additional.has(r)&&<span className="d4-file-purpose">{readerPurpose(r)}</span>}
+            {additional.has(r)&&<span className="d4-file-purpose" data-testid="source-purpose">{readerGuidance(r,cutoff,reference).purpose}</span>}
             {(all||filter)&&<span className="d4-source-name">{r.name}</span>}
             <span className="d4-file-meta">{r.name.split('.').pop().toUpperCase()}
                 {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}

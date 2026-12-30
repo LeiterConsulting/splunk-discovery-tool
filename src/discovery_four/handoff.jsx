@@ -13,7 +13,9 @@ function ReaderFollowups({inquiry,cutoff,select,stale}) {
                     <span>Check <bdi>{lead.file.name}</bdi></span>
                     <SourceStamp file={lead.file} cutoff={cutoff}/>
                 </button>}
-        </div>:checking||unresolved.length?
+        </div>:inquiry.outside?
+            <small>No matching suggestion fits the source scope and cutoff. You can inspect every record in More sources.</small>:
+            checking||unresolved.length?
             <small>No clear filename match. Name the evidence you still need. All files remain available.</small>:
             <small>If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding.</small>}
     </div>

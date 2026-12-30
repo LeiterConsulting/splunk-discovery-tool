@@ -3859,24 +3859,27 @@
       });
       return { items, counts };
     }
+    const readerLabel = (value) => typeof value === "string" && value.trim() && value.length <= 160 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : "";
     function readerProvenance(file, cutoff = "") {
-      const raw = file.observation;
-      const label2 = (value) => typeof value === "string" && value.trim() && value.length <= 160 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : "";
-      const unknown = {
-        scope: label2(file.workspace_label) ? "Library · " + label2(file.workspace_label) : "Scope unavailable",
+      const workspace = readerLabel(file.workspace_label);
+      return readerObservation(file, cutoff) || {
+        scope: workspace ? "Library · " + workspace : "Scope unavailable",
         time: "Observation time unavailable",
         warning: ""
       };
-      if (!label2(raw == null ? void 0 : raw.source_scope) || !["observation", "collection"].includes(raw.kind)) return unknown;
-      const scope = label2(raw.source_scope);
+    }
+    function readerObservation(file, cutoff = "") {
+      const raw = file.observation;
+      const scope = readerLabel(raw == null ? void 0 : raw.source_scope);
+      if (!scope || !["observation", "collection"].includes(raw.kind)) return null;
       if (raw.kind === "observation" && !raw.start && !raw.end) {
-        if (!raw.time_utc) return { ...unknown, scope };
+        if (!raw.time_utc) return { scope, time: "Observation time unavailable", warning: "" };
         if (typeof raw.time_utc === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.time_utc))
           return { scope, time: raw.time_utc + " UTC · date unavailable", warning: "" };
-        return unknown;
+        return null;
       }
       const start = readerInstant(raw.start), end = raw.end == null && raw.kind === "observation" ? start : readerInstant(raw.end);
-      if (start === null || end === null || end < start || raw.time_utc) return unknown;
+      if (start === null || end === null || end < start || raw.time_utc) return null;
       const limit = readerInstant(cutoff + ":00Z");
       const stamp = (t) => t.replace(/0+$/, "").replace(/\.$/, "").replace("T", " ");
       const from = stamp(start), to = stamp(end);
@@ -3888,7 +3891,7 @@
       {
         name: /\b(training|example|mirror|preview)\b/,
         ask: /\b(training|example|mirror|preview)\b/,
-        hint: "Example or preview · does it match the actual deployment and revision?"
+        hint: "Example or preview · Compare the expected behavior. Verify the deployed revision separately."
       },
       // A UI lookup establishes which names appeared, not how a saved
       // search computed its results. Keep it out of definition suggestions.
@@ -3901,7 +3904,7 @@
         name: /\b(dependency|dependencies|projection)\b/,
         ask: /\b(dependenc(y|ies)|projection|reference[sd]?)\b/,
         topics: ["definition"],
-        hint: "References · does the summary include the disputed filter, or only the source name?"
+        hint: "References · Trace the source a panel names. Check its definition for the actual filters."
       },
       {
         name: /\b(bookmark|endpoint|path|view read|url)\b/,
@@ -3913,49 +3916,60 @@
         name: /\b(request|access|permission|grant|acl)\b/,
         ask: /\b(access|denied|403|permissions?|grants?|acl|authorized)\b/,
         topics: ["access"],
-        hint: "Access · did the caller reach the object, or was access denied before lookup?"
+        hint: "Access · Check what this caller could retrieve. A denial leaves the content unknown."
       },
       {
         name: /\b(archive policy|retention)\b/,
         ask: /\b(archive|retention|retained|recover(y|able)?|restore)\b/,
         topics: ["pages"],
-        hint: "Recovery · can the archive supply the missing snapshot?"
+        hint: "Recovery · Check whether the archive could retain the original run. Verify the missing pages separately."
+      },
+      {
+        name: /\b(chat archive|shift log)\b/,
+        ask: /\b(chat|shift|log|handoff)\b/,
+        hint: "Prior account · Trace an earlier explanation. Check the underlying record before relying on it."
       },
       {
         name: /\b(archive|prior|previous|earlier|history|baseline|historical)\b/,
         ask: /\b(archive|prior|previous|earlier|history|historical|baseline)\b/,
         topics: ["inventory", "identity"],
-        hint: "History · does this version cover the missing interval?"
+        hint: "History · Check an earlier version. Confirm it was still effective at the time in question."
       },
       {
         name: /\b(calendar|task|plan)\b/,
         ask: /\b(calendar|task|plan|planned|schedule)\b/,
         topics: ["actions"],
-        hint: "Intent · was the planned action actually completed?"
+        hint: "Intent · Check what was planned. Confirm completion in an audit or lifecycle record."
       },
       {
-        name: /\b(catalog|migration|replacement)\b/,
+        name: /\b(migration|replacement)\b/,
+        ask: /\b(migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
+        topics: ["location", "identity"],
+        hint: "Migration · Check the mapping from original to successor. Verify that the destination serves the same function."
+      },
+      {
+        name: /\bcatalog\b/,
         ask: /\b(catalog|migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
         topics: ["location", "identity"],
-        hint: "Catalog · is there a functional match beyond a similar name?"
+        hint: "Catalog · Look for candidate destinations. Listed names alone cannot establish a functional replacement."
       },
       {
         name: /\b(inventory|pages?|cursor)\b/,
         ask: /\b(inventory|pages?|pagination|cursor|visibility|coverage)\b/,
         topics: ["pages", "inventory", "access", "observations"],
-        hint: "Visibility · does this inventory cover the requested caller and time, including any missing pages?"
+        hint: "Visibility · Check what this run listed. A different run cannot fill missing pages in the original."
       },
       {
         name: /\b(shared library|namespace|binding)\b/,
         ask: /\b(namespace|binding|bound|revision|version|build)\b/,
         topics: ["definition"],
-        hint: "Binding · is this the exact app and version referenced?"
+        hint: "Binding · Compare the app, namespace and revision. A shared name alone cannot identify the bound search."
       },
       {
         name: /\b(panel|definition|pipeline|search|spl)\b/,
         ask: /\b(panel|definitions?|pipeline|search|spl|filters?|predicates?|calculation)\b/,
         topics: ["definition", "context"],
-        hint: "Logic · does the effective calculation include the disputed condition?"
+        hint: "Logic · Inspect the calculation and filters. Match the revision to the active panel before relying on it."
       }
     ];
     function readerCheckKind(file) {
@@ -3964,7 +3978,38 @@
     }
     function readerPurpose(file) {
       var _a;
-      return ((_a = readerCheckKind(file)) == null ? void 0 : _a.hint) || "Context · which open question could this resolve?";
+      return ((_a = readerCheckKind(file)) == null ? void 0 : _a.hint) || "Context · The filename gives no clear indication of which claim this record could resolve.";
+    }
+    function readerScope(items) {
+      const files = items.flatMap(({ q }) => (q.files || []).filter((file) => q.id !== "inventory" || /\b(comparison|delta)\b/.test(readerWords(file))));
+      const labels = new Set(files.map((f) => {
+        var _a;
+        return (_a = readerObservation(f)) == null ? void 0 : _a.scope;
+      }).filter(Boolean));
+      const libraries = new Set(files.map((f) => readerLabel(f.workspace_label)).filter(Boolean));
+      return {
+        source: [...labels][0],
+        workspace: [...libraries][0],
+        conflict: labels.size > 1 || libraries.size > 1,
+        unanchored: items.length > 0 && !labels.size
+      };
+    }
+    function readerGuidance(file, cutoff, scope) {
+      const observation = readerObservation(file, cutoff);
+      const workspace = readerLabel(file.workspace_label);
+      const different = scope.workspace && workspace && scope.workspace !== workspace || scope.source && observation && scope.source !== observation.scope;
+      const unknown = !scope.source || !observation;
+      const warning = observation == null ? void 0 : observation.warning;
+      const late = warning === "After cutoff" || warning === "Spans cutoff";
+      const label2 = scope.conflict ? "Conflicting source scopes · Context only" : different ? "Different scope · Context only" : unknown ? "Scope unverified" : "Same source scope";
+      const timing = late ? "Cannot isolate the cutoff" : cutoff && !warning ? "Date unverified" : "";
+      const compatible = !scope.conflict && !different && (!scope.source || !!observation) && !(scope.unanchored && observation);
+      return {
+        purpose: [label2, timing, readerPurpose(file)].filter(Boolean).join(" · "),
+        compatible,
+        eligible: compatible && !late,
+        rank: warning === "At cutoff" ? 2 : warning === "Earlier than cutoff" ? 1 : 0
+      };
     }
     function readerRemember(previous, revision, body, limits, grouped = false) {
       var _a, _b, _c;
@@ -4012,13 +4057,14 @@
       const tokens = text.toLowerCase().match(/[\p{L}\p{N}_]+(?:[.:=-][\p{L}\p{N}_]+)*/gu) || [];
       return new Set(tokens.filter((t) => !readerNoise.has(t)).map((t) => t.replace(/^(grant|filter|panel|bookmark|permission|page|link|view)s$/, "$1")));
     }
-    function readerOpenedCheck(ask, sources, opened, cutoff) {
+    function readerOpenedCheck(ask, sources, opened, cutoff, reference = {}) {
       var _a, _b;
       const terms = readerTerms(ask.slice(0, 800));
       const matches = [];
       if (!terms.size || !sources || !opened) return { matches, defer: false };
       for (const source of sources.values()) {
         const { file, revision, gaps, mark } = source;
+        if (!readerGuidance(file, cutoff, reference).compatible) continue;
         const { time, scope, warning } = readerProvenance(file, cutoff);
         const limited = gaps > 0 || mark === "gap" || mark === "disputed" || time.includes("unavailable") || !!cutoff && warning !== "At cutoff" || /\b(preview|training|example|mirror)\b/.test(readerWords(file));
         let best;
@@ -4036,14 +4082,14 @@
       matches.sort((a, b) => Number(b.strong) - Number(a.strong) || b.score - a.score);
       return { matches: matches.slice(0, 2), defer: !!((_b = matches[0]) == null ? void 0 : _b.strong) };
     }
-    function readerInquiry(items, more, opened, draft, cutoff, sources) {
+    function readerInquiry(items, more, opened, draft, cutoff, sources, reference = readerScope(items)) {
       var _a;
       const initial = items.length > 0 && items.every((item) => item.assessment) && !((_a = draft.finding) == null ? void 0 : _a.trim());
       const unresolved = items.filter(({ assessment }) => ["gap", "disputed"].includes(assessment == null ? void 0 : assessment.value)).map(({ q }) => q);
       const ask = (draft.next || "").replace(/\[[^\[\]]*\]/g, " ").trim().toLowerCase();
       const result = { initial, unresolved, checking: !!ask };
       if (!ask && !unresolved.length) return result;
-      result.review = readerOpenedCheck(ask || unresolved[0].title || "", sources, opened, cutoff);
+      result.review = readerOpenedCheck(ask || unresolved[0].title || "", sources, opened, cutoff, reference);
       if (!ask) result.review.defer = false;
       if (result.review.defer) return result;
       const candidates = [];
@@ -4055,16 +4101,22 @@
           return (_a2 = kind.topics) == null ? void 0 : _a2.includes(q.id);
         });
         if (ask ? !kind.ask.test(ask) : !claim) continue;
-        const time = readerProvenance(file, cutoff).warning;
-        const score = Number(!!claim) + Number(!!time && time !== "After cutoff" && time !== "Spans cutoff");
-        candidates.push({ file, score, hint: kind.hint });
+        const { eligible, rank, purpose } = readerGuidance(file, cutoff, reference);
+        if (!eligible) {
+          result.outside = true;
+          continue;
+        }
+        const score = Number(!!claim) + rank * 2;
+        candidates.push({ file, score, hint: purpose });
       }
       const lead = candidates.sort((a, b) => b.score - a.score)[0];
       if (lead) result.lead = { ...lead, seen: !!(opened == null ? void 0 : opened.has(readerRevision(lead.file))) };
       return result;
     }
-    function readerSelectionContext(file, items, draft, sources, cutoff) {
+    function readerSelectionContext(file, items, draft, sources, cutoff, reference) {
       var _a;
+      const { purpose, eligible } = readerGuidance(file, cutoff, reference);
+      if (!eligible) return { question: "", refs: "", next: "", purpose };
       const kind = readerCheckKind(file);
       const relevant = items.filter(({ q }) => {
         var _a2;
@@ -4078,17 +4130,17 @@
       const next = (_a = draft.next) == null ? void 0 : _a.trim();
       const applicable = next && (kind == null ? void 0 : kind.ask.test(next.toLowerCase())) && !readerHandoff(draft, sources, cutoff).changed;
       const question = marked ? (marked.assessment.value === "gap" ? "Gap" : "Disputed") + " · " + marked.q.title : supported ? "You marked the related evidence supported. Which part would you challenge?" : "";
-      return { question, refs, next: applicable ? next : "", purpose: readerPurpose(file) };
+      return { question, refs, next: applicable ? next : "", purpose };
     }
-    function readerClaimCheck(intent, more, opened, cutoff, sources = /* @__PURE__ */ new Map(), items = [], draft = {}) {
+    function readerClaimCheck(intent, more, opened, cutoff, sources = /* @__PURE__ */ new Map(), items = [], draft = {}, reference = readerScope(items)) {
       const text = intent.text || "";
       const claim = /[\p{L}\p{N}]/u.test(text);
       const mode = claim ? "claim" : "ask";
       const selected = more.find((file) => file.name === intent.name && !(opened == null ? void 0 : opened.has(readerRevision(file))));
-      const context = selected && readerSelectionContext(selected, items, draft, sources, cutoff);
+      const context = selected && readerSelectionContext(selected, items, draft, sources, cutoff, reference);
       const ask = claim ? text : context == null ? void 0 : context.next;
-      const { lead, review } = ask ? readerInquiry([], more, opened, { next: ask }, cutoff, sources) : {};
-      return { text, mode, lead, selected, review, context };
+      const { lead, review, outside } = ask ? readerInquiry([], more, opened, { next: ask }, cutoff, sources, reference) : {};
+      return { text, mode, lead, selected, review, context, outside };
     }
     const readerDecisions = {
       pages: "If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.",
@@ -5952,7 +6004,7 @@
         },
         /* @__PURE__ */ React.createElement("span", null, "Check ", /* @__PURE__ */ React.createElement("bdi", null, lead.file.name)),
         /* @__PURE__ */ React.createElement(SourceStamp, { file: lead.file, cutoff })
-      )) : checking || unresolved.length ? /* @__PURE__ */ React.createElement("small", null, "No clear filename match. Name the evidence you still need. All files remain available.") : /* @__PURE__ */ React.createElement("small", null, "If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding."));
+      )) : inquiry.outside ? /* @__PURE__ */ React.createElement("small", null, "No matching suggestion fits the source scope and cutoff. You can inspect every record in More sources.") : checking || unresolved.length ? /* @__PURE__ */ React.createElement("small", null, "No clear filename match. Name the evidence you still need. All files remain available.") : /* @__PURE__ */ React.createElement("small", null, "If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding."));
     }
     function EvidenceCheckpoint({ section, roles, sources, cutoff, focus }) {
       const rows = [
@@ -6236,8 +6288,9 @@
     }
     function RecordCheck({ files, opened, current, cutoff }) {
       const { questions } = readerQuestions(files);
+      const file = files.find((f) => f.name === current);
       const q = questions.find((q2) => q2.files.some((f) => f.name === current));
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file: files.find((f) => f.name === current), cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened })) : /* @__PURE__ */ React.createElement(React.Fragment, null, "Corroboration · ", readerPurpose({ name: current })));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened })) : file && /* @__PURE__ */ React.createElement(React.Fragment, null, readerGuidance(file, cutoff, readerScope(questions.map((q2) => ({ q: q2 })))).purpose));
     }
     function PairNotice({ pair, reports, opened, open }) {
       const baseline = readerPairBaseline(pair, reports, opened);
@@ -6280,9 +6333,9 @@
     }
     function ClaimPrompt({ check, change, heading, display, read, cancel, cutoff }) {
       const { text, mode, lead, selected, review, context } = check;
-      const { warning } = readerProvenance(selected, cutoff);
+      const { scope, warning } = readerProvenance(selected, cutoff);
       const timing = !cutoff ? "" : !warning ? "Observation date unknown. Verify the effective time." : warning === "After cutoff" || warning === "Spans cutoff" ? warning + " · Look for an explicit record of the earlier state." : "";
-      const hint = (review == null ? void 0 : review.defer) ? "If the opened passage settles it, keep your finding. What remains uncertain?" : mode === "claim" && !lead ? "No clear filename match. Check that this source can answer the question." : mode === "claim" && (lead == null ? void 0 : lead.file) !== selected ? (lead.seen ? "Another filename matches an opened record · " : "Another possible filename match · ") + lead.file.name : "Which unresolved claim could change your decision, explanation or next step?";
+      const hint = (review == null ? void 0 : review.defer) ? "If the opened passage settles it, keep your finding. What remains uncertain?" : mode === "claim" && !lead && check.outside ? "No matching suggestion fits the source scope and cutoff." : mode === "claim" && !lead ? "No clear filename match. Check that this source can answer the question." : mode === "claim" && (lead == null ? void 0 : lead.file) !== selected ? (lead.seen ? "Another filename matches an opened record · " : "Another possible filename match · ") + lead.file.name : "Which unresolved claim could change your decision, explanation or next step?";
       React.useLayoutEffect(() => {
         var _a, _b, _c;
         (_a = heading.current) == null ? void 0 : _a.focus({ preventScroll: true });
@@ -6307,7 +6360,8 @@
         /* @__PURE__ */ React.createElement(OpenedCheck, { review }),
         context.question && /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("strong", null, context.question)),
         context.next && mode === "ask" && /* @__PURE__ */ React.createElement("p", { "data-testid": "selection-next" }, "Your next check · ", context.next),
-        /* @__PURE__ */ React.createElement("p", null, "Suggested by the filename · ", context.purpose),
+        /* @__PURE__ */ React.createElement("p", null, "Source · ", /* @__PURE__ */ React.createElement("bdi", null, scope)),
+        /* @__PURE__ */ React.createElement("p", { "data-testid": "selection-purpose" }, context.purpose),
         timing && /* @__PURE__ */ React.createElement("p", { className: "d4-selection-time" }, timing),
         context.refs && /* @__PURE__ */ React.createElement("p", null, "Related records already open · ", context.refs),
         /* @__PURE__ */ React.createElement("p", { "aria-live": "polite" }, hint),
@@ -6369,7 +6423,8 @@
       const canCheck = stamp !== "other" && more.length > 0;
       const scope = canCheck ? JSON.stringify([stamp, cutoff, filter, files.map((f) => [readerRevision(f), !!seen(f)])]) : "";
       const sources = readerReferences(files, opened, items);
-      const check = readerClaimCheck(intent.scope === scope ? intent : {}, more, opened, cutoff, sources, items, (_b = view.handoffs) == null ? void 0 : _b[stamp]);
+      const reference = readerScope(items);
+      const check = readerClaimCheck(intent.scope === scope ? intent : {}, more, opened, cutoff, sources, items, (_b = view.handoffs) == null ? void 0 : _b[stamp], reference);
       const prepare = (patch) => change({ ...patch, scope });
       useEffect2(() => {
         change({});
@@ -6410,7 +6465,7 @@
           /* @__PURE__ */ React.createElement("strong", null, display(r.name)),
           ((_b2 = check.lead) == null ? void 0 : _b2.file) === r && /* @__PURE__ */ React.createElement("small", null, "Filename match · ", status ? "already opened" : "check the scope"),
           /* @__PURE__ */ React.createElement(SourceStamp, { file: r, cutoff }),
-          additional.has(r) && /* @__PURE__ */ React.createElement("span", { className: "d4-file-purpose" }, readerPurpose(r)),
+          additional.has(r) && /* @__PURE__ */ React.createElement("span", { className: "d4-file-purpose", "data-testid": "source-purpose" }, readerGuidance(r, cutoff, reference).purpose),
           (all || filter) && /* @__PURE__ */ React.createElement("span", { className: "d4-source-name" }, r.name),
           /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
         ), check.selected === r && /* @__PURE__ */ React.createElement(ClaimPrompt, { change: prepare, ...{ check, heading, display, read, cancel, cutoff } }));
