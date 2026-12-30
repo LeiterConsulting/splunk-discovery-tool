@@ -312,33 +312,38 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
         if(action && dest!=='Settings'){actions.closeDock();action()}
         else go('brief')
     }
-    useEffect(()=>{
+    React.useLayoutEffect(()=>{
         if(!active) return
         const log=visits.current
         log.id=crypto.randomUUID?.()||String(performance.timeOrigin+performance.now());log.routes.clear();log.next=0;log.back=false
+        log.restoring=null
         const back=e=>{
             const spot=e.state?.discovery
             if(!spot||spot.id!==log.id||!log.routes.has(spot.n)||location.hash) return
             const entry=log.routes.get(spot.n)
             log.back=true
-            log.restoring=entry.route==='reader' && entry.file ? entry.file : null
+            log.restoring=entry
             routeTo.current(entry)
             requestAnimationFrame(()=>{log.back=false})
         }
         window.addEventListener('popstate',back)
         return ()=>window.removeEventListener('popstate',back)
     },[active,workspace,identity])
-    useEffect(()=>{
+    React.useLayoutEffect(()=>{
         // Following a citation passes through an empty library while the record loads.
         // Back should return to the citing page in one step.
         if(!active || location.hash || openingReport) return
         const log=visits.current
-        const restored=log.restoring && reading && actions.currentFile===log.restoring
+        const entry={route:modulePage?'Modules':route,
+            file:reading?actions.currentFile:null,stamp:name==='Summary'?selectedRuns[0]:null}
+        // Back/Forward can finish rendering after the first animation frame.
+        // Re-adding the restored entry would discard the Forward stack.
+        const target=log.restoring
+        const restored=target && target.route===entry.route && target.file===entry.file && target.stamp===entry.stamp
         log.restoring=null
         if(log.back||restored){log.back=false;return}
         const n=log.next++
-        log.routes.set(n,{route:modulePage?'Modules':route,
-            file:reading?actions.currentFile:null,stamp:name==='Summary'?selectedRuns[0]:null})
+        log.routes.set(n,entry)
         history[n?'pushState':'replaceState']({...history.state,discovery:{id:log.id,n}},'')
     },[active,workspace,identity,route,openingReport,reading?actions.currentFile:null])
     return <div ref={page} hidden={!active} className={'d4 '+(synthetic?'d4-synthetic ':'')+(dark?'d4-dark ':'')+(menu?'d4-open':'')}>

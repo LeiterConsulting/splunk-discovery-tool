@@ -7497,7 +7497,7 @@
           action();
         } else go("brief");
       };
-      useEffect2(() => {
+      React.useLayoutEffect(() => {
         var _a2;
         if (!active) return;
         const log = visits.current;
@@ -7505,13 +7505,14 @@
         log.routes.clear();
         log.next = 0;
         log.back = false;
+        log.restoring = null;
         const back = (e) => {
           var _a3;
           const spot = (_a3 = e.state) == null ? void 0 : _a3.discovery;
           if (!spot || spot.id !== log.id || !log.routes.has(spot.n) || location.hash) return;
           const entry = log.routes.get(spot.n);
           log.back = true;
-          log.restoring = entry.route === "reader" && entry.file ? entry.file : null;
+          log.restoring = entry;
           routeTo.current(entry);
           requestAnimationFrame(() => {
             log.back = false;
@@ -7520,21 +7521,23 @@
         window.addEventListener("popstate", back);
         return () => window.removeEventListener("popstate", back);
       }, [active, workspace, identity]);
-      useEffect2(() => {
+      React.useLayoutEffect(() => {
         if (!active || location.hash || openingReport) return;
         const log = visits.current;
-        const restored = log.restoring && reading && actions2.currentFile === log.restoring;
+        const entry = {
+          route: modulePage ? "Modules" : route,
+          file: reading ? actions2.currentFile : null,
+          stamp: name === "Summary" ? selectedRuns[0] : null
+        };
+        const target2 = log.restoring;
+        const restored = target2 && target2.route === entry.route && target2.file === entry.file && target2.stamp === entry.stamp;
         log.restoring = null;
         if (log.back || restored) {
           log.back = false;
           return;
         }
         const n = log.next++;
-        log.routes.set(n, {
-          route: modulePage ? "Modules" : route,
-          file: reading ? actions2.currentFile : null,
-          stamp: name === "Summary" ? selectedRuns[0] : null
-        });
+        log.routes.set(n, entry);
         history[n ? "pushState" : "replaceState"]({ ...history.state, discovery: { id: log.id, n } }, "");
       }, [active, workspace, identity, route, openingReport, reading ? actions2.currentFile : null]);
       return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, active && (replacement == null ? void 0 : replacement.key) === reviewKey && /* @__PURE__ */ React.createElement(
