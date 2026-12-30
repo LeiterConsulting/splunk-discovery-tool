@@ -16,12 +16,19 @@ function HistoryNotice({files,opened,display,open,current}) {
     </div>
 }
 
-function QuestionCheck({question,opened}) {
+function QuestionCheck({question,opened,countsOnly=false}) {
     const {count,total,limited,next}=readerCheck(question,opened)
     return <div className="d4-question-check" data-testid="question-check">
         <strong>{count} of {total} opened{limited>0&&<span> · {limited} with limits</span>}</strong>
-        <div>{question.hint}</div>
-        {next}
+        {!countsOnly&&<> · {next||question.hint}</>}
+    </div>
+}
+
+function HistoricalAttribution() {
+    return <div className="d4-attribution" data-testid="historical-attribution">
+        <strong>Check attribution</strong> · A matching revision shows what it contained.
+        An earlier author’s source remains unknown without a citation or audit trail.
+        Check the binding at the time to verify the active definition.
     </div>
 }
 
@@ -38,10 +45,12 @@ function RecordCheck({files,opened,current,cutoff}) {
     const {questions}=readerQuestions(files)
     const file=files.find(f=>f.name===current)
     const q=questions.find(q=>q.files.some(f=>f.name===current))
+    const history=file&&readerHistorical(file)
     return <div className="d4-record-check" data-testid="record-check">
         <SourceStamp file={file} cutoff={cutoff}/>
-        {q ? <><strong>Suggested by filename · {q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
-            file&&<>{readerGuidance(file,cutoff,readerScope(questions.map(q=>({q})))).purpose}</>}
+        {q ? <><strong>Suggested by filename · {q.title}</strong> <QuestionCheck question={q} opened={opened} countsOnly/></> :
+            file&&readerGuidance(file,cutoff,readerScope(questions.map(q=>({q})))).purpose}
+        {(history||['definition','context','files'].includes(q?.id))&&<HistoricalAttribution/>}
     </div>
 }
 
@@ -69,7 +78,7 @@ function CutoffControl({files,deadline,choose}) {
             Use briefing cutoff</button>}
         <small>{conflict&&<b>Briefing times disagree or are incomplete. Choose a cutoff. </b>}
             {brief&&<b>Briefing · {brief.replace('T',' ')} UTC{value===brief?' applied':''}. </b>}
-            Labels observation times only. All files stay available. Check the effective date inside historical records.
+            Compares observation times only. Check effective dates in the records.
             {unknown>0&&<b> Cannot compare {unknown} of {files.length} without a dated observation.</b>}
         </small>
     </div>
@@ -79,13 +88,12 @@ function DecisionProgress({counts}) {
     return <div className="d4-evidence-route" data-testid="decision-progress">
         <strong>Suggested questions from filenames</strong>
         <div role="status" className="d4-review-totals">
-            {Object.entries({pending:'with unopened files',unrated:'unassessed',supported:'supported',gap:'gaps',disputed:'disputed'})
+            {Object.entries({pending:'with unopened files',unrated:'unassessed',supported:'supported',gap:counts.gap===1?'gap':'gaps',disputed:'disputed'})
                 .map(([key,label])=>counts[key]>0?<span key={key} data-status={key}>{counts[key]} {label}</span>:null)}
         </div>
-        <small>{counts.disputed?'Resolve the conflict or explain what would distinguish the accounts.':
-            counts.gap?'A documented gap can justify a hold. Cite the limit and name the missing check.':
-            'Choose the evidence each claim needs. Other files may be essential.'}</small>
-        <small>Opened means inspected. To say a person used a specific record, cite their link or audit trail. Otherwise leave the source unknown.</small>
+        <small>{counts.disputed?'Explain what would resolve the conflict.':
+            counts.gap?'Cite the limit and name the missing check.':
+            'Opening a file does not establish support.'}</small>
     </div>
 }
 
@@ -222,14 +230,16 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             data-file={r.name} title={r.name} aria-current={active?'true':undefined}
             data-check={check.selected===r?'selected':check.lead?.file===r?'match':undefined}
             onClick={()=>read(r)}>
-            <strong>{display(r.name)}</strong>
+            <span className="d4-file-heading">
+                <strong>{display(r.name)}</strong>
+                <span className="d4-file-meta">{r.name.split('.').pop().toUpperCase()}
+                    {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}
+                    {status?.gaps>0&&<b> · {status.gaps} {status.gaps===1?'limit':'limits'}</b>}</span>
+            </span>
             {check.lead?.file===r&&<small>Filename match · {status?'already opened':'check the scope'}</small>}
             <SourceStamp file={r} cutoff={cutoff}/>
             {guidance&&<span className="d4-file-purpose" data-testid="source-purpose" data-context-only={!guidance.eligible}>{guidance.purpose}</span>}
             {(all||filter)&&<span className="d4-source-name">{r.name}</span>}
-            <span className="d4-file-meta">{r.name.split('.').pop().toUpperCase()}
-                {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}
-                {status?.gaps>0&&<b> · {status.gaps} {status.gaps===1?'limit':'limits'}</b>}</span>
         </button>
         {offerCheck&&<button type="button" data-testid="claim-check" data-name={r.name}
             aria-label={'Check a claim · '+display(r.name)} aria-expanded={check.selected===r}
@@ -254,13 +264,15 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                     <I n="layers" size={15}/> Compare findings and summary · 2 files
                 </button>}
             {items.map(({q,assessment})=><section className="d4-question" key={q.id}>
-                <h4>{q.title}</h4>
+                <div className="d4-spread">
+                    <h4>{q.title}</h4>
+                    {review && readerBundle(q.files) &&
+                        <button type="button" data-testid="read-question" className="d4-pair-action"
+                            aria-label={'Read '+q.files.length+' sources together · '+q.title} onClick={()=>review(q)}>
+                            <I n="layers" size={15}/> Read together · {q.files.length} files
+                        </button>}
+                </div>
                 <QuestionCheck question={q} opened={opened}/>
-                {review && readerBundle(q.files) &&
-                    <button type="button" data-testid="read-question" className="d4-pair-action"
-                        aria-label={'Read '+q.files.length+' sources together · '+q.title} onClick={()=>review(q)}>
-                        <I n="layers" size={15}/> Read together · {q.files.length} files
-                    </button>}
                 {rows(q.files)}
                 <ClaimAssessment question={q} assessment={assessment}
                     mark={value=>choose({marks:{...marks,[q.id]:{key:assessment.key,value}}})}/>
@@ -337,6 +349,9 @@ function QuestionReview({question,display,open,back,cutoff}) {
     question.results.forEach((item,i)=>{
         if(!item.failed) checked.set(readerRevision(question.files[i]),{gaps:item.gaps.length})
     })
+    const firstRead=question.files.find(f=>checked.has(readerRevision(f)))
+    const explainOnce=['definition','context','files'].includes(question.id)&&
+        !question.files.some(f=>readerHistorical(f)&&checked.has(readerRevision(f)))
     useEffect(()=>{heading.current?.focus()},[question.title])
     return <section aria-label="Read together" className="d4-together d4-card d4-section">
         <button type="button" className="d4-link" onClick={back}><I n="left" size={16}/> All saved runs</button>
@@ -356,6 +371,7 @@ function QuestionReview({question,display,open,back,cutoff}) {
                 {!item ? <p role="status">Opening source…</p> : item.failed ?
                     <p className="d4-reader-gaps" role="alert">Source unavailable. Check the file and access before relying on this comparison. <bdi className="d4-limit-file">{file.name}</bdi></p> :
                     <>
+                        {(readerHistorical(file)||(explainOnce&&file===firstRead))&&<HistoricalAttribution/>}
                         <ReaderGaps gaps={item.gaps} file={file.name}/>
                         {item.body.type==='json'?
                             <QuestionJson body={item.body}/>:

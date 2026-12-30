@@ -178,8 +178,17 @@ try {
     await page.getByLabel('Reason and next check').fill('Check original cutoff and source type.');
     if(process.env.FOUR_TEST_SAVES==='1') {
         assert.notEqual(new URL(url).port,'8004','Use a disposable preview for write tests.');
+        const desktop=page.viewportSize();
+        await page.setViewportSize({width:402,height:874});
+        const preview=button('Preview handoff');
+        await preview.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        const before=await preview.boundingBox();
         await page.getByRole('button',{name:/^Save (decision|amendment)$/}).click();
         await see('Saved · revision');
+        const after=await preview.boundingBox();
+        assert(Math.abs(before.x-after.x)<2&&Math.abs(before.y-after.y)<2,'Saving moved the mobile preview button');
+        assert(await preview.evaluate((el,b)=>el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),before));
+        await page.setViewportSize(desktop);
     }
     await page.route('**/chat/stream',r=>r.abort('failed'),{times:1});
     await click('Challenge in Chat');
@@ -208,9 +217,16 @@ try {
     await click('Beside evidence');
     await click('Close chat');
     await click('Preview handoff');
+    const journalState=process.env.FOUR_TEST_SAVES==='1'?'Saved · revision':'Draft · unsaved decision edits';
+    assert((await page.locator('#d4-handoff .d4-decision-state').innerText()).includes(journalState));
     const got=page.waitForEvent('download');
     await click('Save synthetic handoff');
-    const text=await readFile(await (await got).path(),'utf8');
+    const handoffFile=await got;
+    const text=await readFile(await handoffFile.path(),'utf8');
+    const handoffStatus=page.locator('#d4-handoff .d4-download-status');
+    assert(text.includes('Journal · '+journalState));
+    await handoffStatus.filter({hasText:'Download requested'}).waitFor();
+    assert((await handoffStatus.innerText()).includes(handoffFile.suggestedFilename()));
     for(const t of ['Synthetic example','Should we escalate edge delivery?','views inspected','Keep monitoring','851 events','Count unknown','Incomplete',...stamps]) assert(text.includes(t));
     const independent=await browser.newPage();
     independent.setDefaultTimeout(6500);
@@ -602,14 +618,22 @@ try {
     assert.match(shared,/Evidence gaps/);
     assert.match(shared,/Next check/);
     assert.match(shared,/\[1\] Activity/);
+    assert.match(shared,/\[2\] Missing event count/);
+    assert.match(shared,/idx_\d+.*?\[2\]/);
+    assert(!shared.includes('edge_proxy'),'An index leaked into the prepared copy');
     const transfer=page.waitForEvent('download');
     await button('Download summary',share).click();
-    assert.equal((await readFile(await (await transfer).path(),'utf8')).trim(),shared.trim());
+    const summaryFile=await transfer;
+    assert.equal((await readFile(await summaryFile.path(),'utf8')).trim(),shared.trim());
+    const requested=share.locator('.d4-download-status');
+    await requested.filter({hasText:'Download requested'}).waitFor();
+    assert((await requested.innerText()).includes(summaryFile.suggestedFilename()));
     await page.keyboard.press('Escape');
     await share.waitFor({state:'hidden'});
     await savedProduct.getByText('Check the evidence used for this interpretation').click();
     await savedProduct.getByText('[1] Activity',{exact:true}).waitFor();
-    await savedProduct.getByRole('button',{name:/Inspect Activity · Recorded findings · entry 1/}).click();
+    await savedProduct.getByText('[2] Missing event count',{exact:true}).waitFor();
+    await savedProduct.getByRole('button',{name:/Inspect Missing event count · Recorded findings · entry 1/}).click();
     await see('/finding_ledger/0/data');
     assert.equal(await page.locator('.d4-pointer').innerText(),'/finding_ledger/0/data');
     await page.goBack();
@@ -783,14 +807,31 @@ try {
         else await panel.getByRole('heading',{level:1,name,exact:true}).waitFor();
         assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' scrolls horizontally');
     }
+    await page.getByTestId('header-incognito').click();
+    const privacyPanel=page.getByTestId('incognito-popover');
+    assert.equal(await page.getByTestId('incognito-provider-status').innerText(),'Offline preview · AI is off');
+    assert.match(await privacyPanel.innerText(),/no AI provider or live Splunk searches/);
+    assert.match(await privacyPanel.innerText(),/can miss names in free text/);
+    assert.doesNotMatch(await privacyPanel.innerText(),/cloud service|on your own network/i);
+    await button('Close incognito mode details',privacyPanel).click();
+    const providerRequests=[];
+    page.on('request',r=>{
+        const path=new URL(r.url()).pathname;
+        if(/^\/api\/(llm|credentials)(\/|$)/.test(path)) providerRequests.push(path);
+    });
     await mobileNav('Settings');
     await click('Add MCP Server');
     await page.locator('#mcp-url').fill('https://example.invalid/services/mcp');
     await click('AI models');
-    await click('Add AI Model');
-    await page.locator('#llm-provider').waitFor();
+    const aiPanel=page.getByTestId('ai-provider-status');
+    await aiPanel.waitFor();
+    assert.match(await aiPanel.innerText(),/Offline preview · AI is off/);
+    assert.match(await aiPanel.innerText(),/Do not enter credentials/);
+    assert.equal(await button('Add AI Model').count(),0);
+    assert.equal(await page.locator('#llm-provider,#llm-api-key,#llm-model,#llm-test-results').count(),0);
+    assert.equal(await page.getByTestId('llm-test-connection').count(),0);
     await click('Memory');
-    assert(!await page.locator('#llm-provider').isVisible());
+    assert(!await aiPanel.isVisible());
     await click('MCP servers');
     assert.equal(await page.locator('#mcp-url').inputValue(),'https://example.invalid/services/mcp');
     assert.equal(await button('Review settings').count(),0);
@@ -800,8 +841,16 @@ try {
     await page.keyboard.press('Escape');
     await click('AI models');
     assert.equal(await button('Review settings').count(),0);
-    await button('Save Connection').waitFor();
+    assert.equal(await button('Save Connection').count(),0);
+    await page.getByTestId('settings-tab-troubleshoot').click();
+    await page.getByTestId('settings-troubleshooter').waitFor();
+    assert.equal(await page.getByTestId('troubleshoot-kind-llm').count(),0);
+    assert.equal(await page.locator('#troubleshoot-llm-api-key').count(),0);
+    assert.deepEqual(providerRequests,[]);
     await page.getByTestId('settings-tab-access').click();
+    await click('Incognito');
+    assert.equal(await page.getByTestId('settings-incognito-provider').innerText(),'Offline preview · AI is off');
+    await click('Sign-in & API');
     await click('Review settings');
     await page.locator('.d4-settings-review').waitFor();
     await button('Save access settings').waitFor();
@@ -895,6 +944,39 @@ try {
     assert.equal(await reader.getByTestId('settings-tab-packages').count(),0);
     assert.equal(configReads,0);
     await reader.close();
+    // Only the displayed status changes. No provider is configured or contacted.
+    const statusPage=await browser.newPage();
+    statusPage.setDefaultTimeout(6000);
+    statusPage.on('pageerror',e=>failures.push(e.message));
+    await statusPage.addInitScript(()=>localStorage.setItem('dt4sms_welcome_splash_dismissed_v1','1'));
+    let configured,provider_kind;
+    await statusPage.route('**/*',route=>{
+        const target=route.request().url();
+        if(!target.startsWith(url+'/')) return route.abort();
+        if(target===url+'/connection-info') return route.fulfill({json:{
+            ...info,synthetic_preview:false,status:configured?'partial':'disconnected',
+            llm:{configured,provider:'CUSTOM',model:configured?'example':''},
+        }});
+        if(target===url+'/api/incognito/status') return route.fulfill({json:{state:{active:false,provider_kind}}});
+        return route.continue();
+    });
+    for(const [enabled,kind,expected] of [
+        [false,'cloud',/No AI model configured/],
+        [true,undefined,/AI location unknown/],
+        [true,'local',/Local AI endpoint/],
+        [true,'cloud',/Cloud AI/],
+    ]) {
+        configured=enabled;
+        provider_kind=kind;
+        await statusPage.goto(url+'/?ui=4');
+        await statusPage.getByTestId('header-incognito').click();
+        assert.match(await statusPage.getByTestId('incognito-provider-status').innerText(),expected);
+        const details=await statusPage.getByTestId('incognito-popover').innerText();
+        assert.match(details,/earlier messages/);
+        assert.match(details,/retain reports and chat history/);
+        assert.match(details,/real search terms/);
+    }
+    await statusPage.close();
     await page.goto(url+'/?ui=3');
     await page.getByTestId('workspace-tab-knowledge-base').waitFor();
     assert.equal(await page.locator('.d4').count(),0);
@@ -1033,6 +1115,10 @@ async function checkConflictingDates(browser) {
     const current=page.getByTestId('record-check').getByTestId('source-stamp');
     await current.filter({hasText:examples[6][2]}).waitFor();
     await page.getByText(history,{exact:true}).waitFor();
+    const attribution=scope=>scope.getByTestId('historical-attribution');
+    const cue=attribution(page.getByTestId('record-check'));
+    await cue.waitFor();
+    assert.match(await cue.innerText(),/contained.*author.*audit trail.*binding.*active definition/s);
     await checkStamp(rail,6);
     await clock(rail).fill('2026-12-22T00:00');
     await current.filter({hasText:'Earlier than cutoff'}).waitFor();
@@ -1070,6 +1156,7 @@ async function checkConflictingDates(browser) {
     const together=page.getByRole('region',{name:'Read together'});
     await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
     for(const i of [0,1]) await checkStamp(together,i);
+    assert.equal(await attribution(together.getByTestId('question-record')).count(),1);
     await assessment.selectOption('disputed');
     assert.equal(await assessment.inputValue(),'disputed');
     assert.deepEqual(await offered(),[0,1,6].map(i=>rows[i].name).sort());
@@ -1098,6 +1185,7 @@ async function checkConflictingDates(browser) {
         assert(!text.includes(file.name),file.name);
     }
     await assessment.selectOption('gap');
+    assert.equal(await rail.getByTestId('decision-progress').locator('[data-status="gap"]').innerText(),'1 gap');
     assert.equal(await preview.count(),0);
     assert.equal(await field('reconfirm').count(),0);
     await review.click();
@@ -1119,6 +1207,7 @@ async function checkConflictingDates(browser) {
     assert.equal(await rail.getByTestId('discovery-report-row').count(),rows.length);
     await button(rail,'Use briefing cutoff').click();
     for(const i of [0,1]) await checkStamp(together,i);
+    assert.equal(await attribution(together.getByTestId('question-record')).count(),1);
     assert.equal(await preview.count(),0);
     assert(await review.isDisabled());
     await button(together,'All saved runs').click();

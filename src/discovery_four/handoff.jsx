@@ -2,9 +2,9 @@ function ReaderFollowups({inquiry,cutoff,open,stale}) {
     const {lead,unresolved,checking,review}=inquiry
     return <div className="d4-followups" data-testid="reader-followups">
         {stale&&<strong role="status">Evidence changed. Check your finding and review again.</strong>}
-        {unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b> {q.hint}</div>)}
+        {unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b></div>)}
         <OpenedCheck review={review}/>
-        {review?.defer?<small>If this settles the claim, cite the record in your finding. For a gap, refine Next check or inspect another file.</small>:lead?<div>
+        {review?.defer?<small>Cite the record if it resolves your claim. Otherwise refine Next check.</small>:lead?<div>
             <strong>{review?.matches.length?'If a gap remains':checking?'Your next check':'Possible check'} · {lead.seen?'already opened':'filename match'}</strong>
             <p>{lead.hint}</p>
             {lead.seen?<small><bdi>{lead.file.name}</bdi> · Cite what it establishes or describe what is still unknown.</small>:
@@ -17,13 +17,13 @@ function ReaderFollowups({inquiry,cutoff,open,stale}) {
             <small>No matching suggestion fits the source scope and cutoff. All files remain available.</small>:
             checking||unresolved.length?
             <small>No clear filename match. Name the evidence you still need. All files remain available.</small>:
-            <small>If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding.</small>}
+            <small>Use Next check to look for a source.</small>}
     </div>
 }
 
 function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
     const rows=[
-        ['decision','Decision-critical evidence','finding','A matching record shows what it contains. Cite a direct link or audit trail to show who used it.'],
+        ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
         ['detail','Supporting detail','detail',roles.detail.size?'Would the decision stand without this context?':'Optional. Leave out context that adds nothing to the handoff.'],
         ['next','Next check','next','Open another record if it could resolve a specific claim or change the decision.']
@@ -146,7 +146,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
     const stale=!!draft.reviewed&&!ready
     const canDraft=!expanded&&sources.size>0&&!changed&&!stale&&!ready
     const provisionalOpen=canDraft&&!!draft.provisionalOpen
-    const showChecks=!changed&&(stale||inquiry.checking||inquiry.unresolved.length>0||!!finding.trim())
+    const showChecks=!changed&&(stale||inquiry.checking||inquiry.unresolved.length>0)
     const save=patch=>update(v=>({...v,handoffs:{...v.handoffs,[stamp]:{...v.handoffs?.[stamp],...patch}}}))
     const start=()=>{
         save({expanded:true})
@@ -203,8 +203,8 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 </select>
             </label>
             <label>Finding · decision-critical evidence
-                <small>Separate what the record says from what you infer. To say someone used a particular revision, cite the link to it.</small>
-                <textarea data-testid="handoff-finding" rows={5} ref={fields.finding} value={finding}
+                <small>Separate what the record says from what you infer.</small>
+                <textarea data-testid="handoff-finding" rows={3} ref={fields.finding} value={finding}
                     placeholder="Explain the action. Challenge the preliminary explanation and cite each claim."
                     onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
             </label>

@@ -3734,55 +3734,55 @@
       [
         "observations",
         "What did Discovery measure?",
-        "Check the recorded scope, collection limits and original fields.",
+        "Verify scope, units and collection limits.",
         /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/
       ],
       [
         "pages",
         "Did collection reach the last page?",
-        "Check which file starts the inventory. Match the run and cursor through the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.",
+        "Trace one run from the first page to the final receipt. Match cursors and count distinct IDs on returned pages.",
         /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt|pagination|(?:first|initial|last|final) page|page ?(?:\d+|one|two|three))\b/
       ],
       [
         "schedule",
         "Which searches were scheduled?",
-        "Match inventory IDs and enabled states to schedules at the time. Verify execution separately.",
+        "Match IDs and enabled states at the time. Verify execution separately.",
         /\b(schedules?|scheduled|cron|crontab)\b/
       ],
       [
         "inventory",
         "What changed in the inventory?",
-        "Match caller, scope and coverage across both snapshots. A missing entry alone cannot prove removal.",
+        "Compare caller, scope and coverage. A missing entry alone cannot prove removal.",
         /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/
       ],
       [
         "identity",
         "Which object was active?",
-        "Match the original ID and effective time through the cutoff. A title can be reused.",
+        "Match the original ID and effective time. Titles can be reused.",
         /\b(object history|object lifecycle|audit history|current identity|custodian response|object registry|registry record|lifecycle history)\b/
       ],
       [
         "access",
         "What could the caller see?",
-        "Check the principal, grant and effective time. Limited visibility leaves content unverified.",
+        "Check caller, grant and effective time. Unreadable content remains unverified.",
         /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/
       ],
       [
         "location",
         "What happened at the original path?",
-        "A path response and file history answer different questions. Neither establishes a replacement.",
+        "Check the response and file history. Verify a replacement separately.",
         /\b(view read|file history|path history|file audit|view response|endpoint response)\b/
       ],
       [
         "definition",
         "What does the calculation include?",
-        "Follow the panel binding to the effective search version. Verify the data source and filters in both layers.",
+        "Trace the panel to its bound search version. Check sources and filters in both.",
         /\b(panel|search definition|saved search|dashboard definition|linked search|spl definition|search pipeline)\b/
       ],
       [
         "context",
         "How was it interpreted?",
-        "Check each interpretation against the source findings. Look for a citation or audit trail before attributing it to a specific revision.",
+        "Check each interpretation against the cited findings.",
         /\b(ai summary|executive summary|insights brief|summary infographic|data classification)\b/
       ],
       [
@@ -4184,18 +4184,10 @@
       const { lead, review, outside } = ask ? readerInquiry([], more, opened, { next: ask }, cutoff, sources, reference) : {};
       return { text, mode, lead, selected, review, context, outside };
     }
-    const readerDecisions = {
-      pages: "If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.",
-      schedule: "A schedule shows intent. Check run history before claiming execution.",
-      identity: "Once identity and lifecycle settle reuse, compare another object only if substitution is an option.",
-      access: "Separate what exists from what the caller can read. Check another access record if it changes the recovery step.",
-      location: "Verify a proposed destination through its function or a migration record. A second list of names cannot settle that.",
-      inventory: "Cite both inventories. Look beyond them for evidence of cause only if that affects the action.",
-      definition: "If the effective binding is missing, test any proposed substitute for the exact predicates and version. Otherwise cite the binding.",
-      observations: "Use the measured field with its units and limitations. Verify another source if the scope or denominator is in doubt.",
-      context: "Keep only claims backed by the original records. Name any interpretation that still needs testing.",
-      actions: "Separate a suggested next step from evidence that someone completed it."
-    };
+    function readerHistorical(file) {
+      const words = readerWords(file);
+      return /\b(archive[ds]?|prior|previous|earlier|history|historical|baseline|revision|version|snapshot|old)\b/.test(words) && !/\b(archive policy|retention policy)\b/.test(words);
+    }
     function readerCheck(question, opened) {
       const files = question.files;
       const inspected = files.filter((f) => opened == null ? void 0 : opened.has(readerRevision(f)));
@@ -4204,15 +4196,9 @@
         return ((_a = opened.get(readerRevision(f))) == null ? void 0 : _a.gaps) > 0;
       });
       const history2 = question.id === "inventory" ? readerHistory(files, opened) : null;
-      let next;
+      let next = "";
       if (history2 && !history2.prior.length) next = "Find the original baseline before claiming a change.";
-      else if (history2 == null ? void 0 : history2.unopened.length) next = "The earlier record still needs inspection.";
-      else if (!inspected.length) next = "";
-      else if (inspected.length < files.length) next = "Check for missing links in this claim before drawing a conclusion.";
-      else {
-        const check = readerDecisions[question.id] || "Check another source only if it could change the decision.";
-        next = (limited.length ? "If a limit matters, cite the gap and how to resolve it. " : "If the records support your claim, cite them. ") + check;
-      }
+      else if (history2 == null ? void 0 : history2.unopened.length) next = "Inspect the earlier record before claiming a change.";
       return { count: inspected.length, total: files.length, limited: limited.length, next };
     }
     function readerHistory(files, opened) {
@@ -5218,11 +5204,35 @@
     }
     function briefFile(name, text, type = "text/plain") {
       const url = URL.createObjectURL(new Blob([text], { type }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      }
+    }
+    function TextDownload({ filename, text, children, ...props }) {
+      const [receipt, record] = useState2(null);
+      const status = useRef2(null);
+      useEffect2(() => {
+        record(null);
+      }, [filename, text]);
+      useEffect2(() => {
+        var _a;
+        if (receipt) (_a = status.current) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+      }, [receipt]);
+      function download() {
+        let requested = false;
+        try {
+          briefFile(filename, text, "text/plain;charset=utf-8");
+          requested = true;
+        } catch {
+        }
+        record((last) => ({ attempt: ((last == null ? void 0 : last.attempt) || 0) + 1, requested }));
+      }
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(Action, { ...props, icon: "download", onClick: download }, children), /* @__PURE__ */ React.createElement("div", { ref: status, className: "d4-download-status", role: "status", "aria-atomic": "true" }, receipt && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, receipt.requested ? "Download requested" : "Could not request download", receipt.attempt > 1 ? " · attempt " + receipt.attempt : ""), /* @__PURE__ */ React.createElement("div", null, filename), receipt.requested ? "Check your browser’s downloads." : "Try again or check browser permissions.")));
     }
     function SummaryPurpose({ design }) {
       if (!validBrief(design)) return null;
@@ -5447,7 +5457,7 @@
         /* @__PURE__ */ React.createElement("p", null, "Discovery replaces recognized names with stand-ins locally. Check for sensitive details before sharing. This copy includes the summary and references only. It grants no access to the report."),
         result && /* @__PURE__ */ React.createElement("pre", { tabIndex: 0, "aria-label": "Summary with stand-ins" }, result),
         /* @__PURE__ */ React.createElement("p", { role: "status" }, status || (!result ? "Preparing a copy with stand-ins…" : "")),
-        result && /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: async () => notify(await copy(result) ? "Summary copied." : "Could not copy. Select the text or download the file.") }, "Copy summary"), /* @__PURE__ */ React.createElement(Action, { icon: "download", onClick: () => briefFile("summary-" + stamp + "-stand-ins.txt", result) }, "Download summary"))
+        result && /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: async () => notify(await copy(result) ? "Summary copied." : "Could not copy. Select the text or download the file.") }, "Copy summary"), /* @__PURE__ */ React.createElement(TextDownload, { filename: "summary-" + stamp + "-stand-ins.txt", text: result }, "Download summary"))
       ));
     }
     const { useState: useState2, useRef: useRef2, useEffect: useEffect2, useMemo } = React;
@@ -5777,7 +5787,7 @@
       });
       return lines.join("\n");
     }
-    function handoffPreview({ claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next }) {
+    function handoffPreview({ claims, audit, workspaceName, synthetic, row, decision, decisionState, note, link, question, observations, prior, next }) {
       const [heading, explanation] = describeIndex(row);
       const finding = row.name + " · " + heading;
       const results = claims.map((claim, i) => when[i] + " report · " + label(claim.timestamp) + " · " + countWithUnit(row, i));
@@ -5810,6 +5820,7 @@
         timing,
         "Next check · " + next,
         "Decision · " + (decision || "Unassessed"),
+        "Journal · " + decisionState,
         "Analyst note · " + (note || "None"),
         "",
         details,
@@ -5894,7 +5905,6 @@
         edit(true);
         setLive({ ...result, previousConflict: difference ? observations.split("\n").filter((line) => line.includes("live · COUNT DIFFERS")).join(" / ") : live == null ? void 0 : live.previousConflict });
       };
-      const preview = handoffPreview({ claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next });
       const needed = [
         ...audit.map((check, i) => check.state === "busy" ? "Finish the " + when[i].toLowerCase() + " recheck" : !check.rating && "Assess the " + when[i].toLowerCase() + " count"),
         !decision && "Choose a decision",
@@ -6034,18 +6044,13 @@
         flight.current = new AbortController();
         journal("initial", flight.current.signal);
       }, [visible]);
-      const history2 = independent ? /* @__PURE__ */ React.createElement("p", null, "Independent review · saved decisions stay hidden. This review is temporary.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-spread d4-save" }, /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "save", disabled: !authoring, onClick: () => journal("save") }, pending === "save" ? "Saving…" : version ? "Save amendment" : "Save decision"), /* @__PURE__ */ React.createElement("span", { role: "status" }, pending ? "Checking journal…" : dirty ? "Unsaved decision edits" : version ? "Saved · revision " + version : "No saved decision")), /* @__PURE__ */ React.createElement("small", null, "Saving keeps your decision and reason in this workspace. It sends nothing to the next shift. Recheck attempts are temporary. Amendments keep earlier versions. Notes stay out of Chat and the Knowledge Base."), changed && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts."), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("compare") }, "Compare versions")), conflict && /* @__PURE__ */ React.createElement("article", { className: "d4-well", role: "alert" }, /* @__PURE__ */ React.createElement("b", null, "Newer decision · revision ", conflict.revision), /* @__PURE__ */ React.createElement("p", null, conflict.action, " · ", conflict.note), /* @__PURE__ */ React.createElement("p", null, "Earlier · ", conflict.ratings[0], " · Later · ", conflict.ratings[1]), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => restore(conflict) }, "Use saved version"), /* @__PURE__ */ React.createElement(Action, { onClick: () => {
+      const decisionState = independent ? "Temporary draft · independent review" : pending === "save" ? "Saving decision…" : pending ? "Checking journal…" : blocked || conflict ? "Draft · check saved versions" : changed ? "Draft · reassess changed evidence" : dirty ? "Draft · unsaved decision edits" : version ? "Saved · revision " + version : "Draft · no saved decision";
+      const preview = handoffPreview({ claims, audit, workspaceName, synthetic, row, decision, decisionState, note, link, question, observations, prior, next });
+      const history2 = independent ? /* @__PURE__ */ React.createElement("small", null, "Saved decisions stay hidden. This review is temporary.") : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("small", null, "Saving keeps your decision and reason in this workspace. It sends nothing to the next shift. Earlier versions stay available. Recheck attempts are temporary. Notes stay out of Chat and the Knowledge Base."), changed && /* @__PURE__ */ React.createElement("p", { role: "alert" }, "The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts."), error && /* @__PURE__ */ React.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("compare") }, "Compare versions")), conflict && /* @__PURE__ */ React.createElement("article", { className: "d4-well", role: "alert" }, /* @__PURE__ */ React.createElement("b", null, "Newer decision · revision ", conflict.revision), /* @__PURE__ */ React.createElement("p", null, conflict.action, " · ", conflict.note), /* @__PURE__ */ React.createElement("p", null, "Earlier · ", conflict.ratings[0], " · Later · ", conflict.ratings[1]), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(Action, { onClick: () => restore(conflict) }, "Use saved version"), /* @__PURE__ */ React.createElement(Action, { onClick: () => {
         setVersion(conflict.revision);
         resolve(null);
         edit(true);
       } }, "Keep my draft for review"))), !!entries.length && /* @__PURE__ */ React.createElement("details", { className: "d4-history" }, /* @__PURE__ */ React.createElement("summary", null, "Decision history · ", latest.revision, " ", latest.revision === 1 ? "version" : "versions"), entries.map((entry) => /* @__PURE__ */ React.createElement("article", { key: entry.revision }, /* @__PURE__ */ React.createElement("small", null, "Revision ", entry.revision, " · ", entry.saved, " · ", sameEvidence(entry) ? "Same evidence" : "Earlier evidence"), entry.question && /* @__PURE__ */ React.createElement("b", null, entry.question), entry.observations && /* @__PURE__ */ React.createElement("p", null, "Analyst observations · recheck independently", /* @__PURE__ */ React.createElement("br", null), entry.observations), /* @__PURE__ */ React.createElement("h3", null, entry.action), /* @__PURE__ */ React.createElement("p", null, entry.note), entry.records.map((record, i) => /* @__PURE__ */ React.createElement("div", { key: i }, when[i], " · ", record.metric_points != null ? number(record.metric_points) + " metric points" : record.state === "not_checked" ? "Not checked" : record.count === null ? "Count unknown" : number(record.count) + " events", " · ", entry.ratings[i], /* @__PURE__ */ React.createElement("small", null, " · ", record.timestamp, " · ", windowLabel2(record.window)))))), entries.at(-1).revision > 1 && /* @__PURE__ */ React.createElement(Action, { disabled: !!pending, onClick: () => journal("older") }, "Earlier revisions")));
-      function download() {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob([preview.text], { type: "text/plain;charset=utf-8" }));
-        a.download = "Discovery-synthetic-handoff.txt";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
-      }
       return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, handoff ? "Shift handoff" : "Supporting records", " · saved evidence"), /* @__PURE__ */ React.createElement("h1", null, row.name), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, describeIndex(row).join(". ")), /* @__PURE__ */ React.createElement("p", null, "These checks verify the saved fields. The original Splunk caller and search permissions are unverified."), /* @__PURE__ */ React.createElement("fieldset", { ref: fields, disabled: !!pending, className: "d4-fields" }, /* @__PURE__ */ React.createElement("label", null, "Investigation question", /* @__PURE__ */ React.createElement(
         "textarea",
         {
@@ -6083,7 +6088,7 @@
             write(e.target.value);
           }
         }
-      )), guidance(3), history2, !handoff && /* @__PURE__ */ React.createElement(Action, { primary: true, onClick: () => go("handoff") }, "Preview handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })))), handoff && /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", id: "d4-handoff", tabIndex: -1, "aria-labelledby": "d4-handoff-heading" }, /* @__PURE__ */ React.createElement("h2", { id: "d4-handoff-heading" }, "Handoff preview"), /* @__PURE__ */ React.createElement("small", null, synthetic ? "Synthetic example" : "Saved reports", " · ", workspaceName), unsettled && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "d4-disagreement" }, "Live and saved counts have disagreed. Include the discrepancy in the decision."), /* @__PURE__ */ React.createElement("h3", null, preview.finding), /* @__PURE__ */ React.createElement("p", null, preview.explanation), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, preview.results.map((result) => /* @__PURE__ */ React.createElement("div", { key: result }, result)), /* @__PURE__ */ React.createElement("small", null, preview.timing)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Next check"), " · ", next), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Decision"), " · ", decision || "Unassessed"), /* @__PURE__ */ React.createElement("p", { className: "d4-handoff-note" }, /* @__PURE__ */ React.createElement("b", null, "Analyst note"), " · ", note || "None"), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Question, saved fields, assessments and checks"), /* @__PURE__ */ React.createElement("pre", null, preview.details)), !ready && /* @__PURE__ */ React.createElement("div", { className: "d4-needed" }, /* @__PURE__ */ React.createElement("b", null, "Still needed"), " · ", remaining, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: (e) => focusHandoff(e.currentTarget.closest("main")) }, "Go to first incomplete field")), synthetic ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Download this synthetic example as plain text, including your note. Keep private data out of the file. The link works only on this computer while the local preview is running."), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "Reopen independently ↗"), /* @__PURE__ */ React.createElement(Action, { primary: true, disabled: !ready, icon: "download", onClick: download }, "Save synthetic handoff"))) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "This preview stays on screen. To share a source report, open it and choose ", /* @__PURE__ */ React.createElement("b", null, "Export with Stand-ins"), " if available. Check the masked copy before sharing it with an authorized recipient. The report excludes your decision and note."), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Action, { key: claim.file, onClick: () => open(claim.file) }, "Open ", when[i].toLowerCase(), " report ", /* @__PURE__ */ React.createElement(I, { n: "out" })))))));
+      )), guidance(3), /* @__PURE__ */ React.createElement("div", { className: "d4-save" }, !independent && /* @__PURE__ */ React.createElement(Action, { primary: true, icon: "save", disabled: !authoring, onClick: () => journal("save") }, pending === "save" ? "Saving…" : version ? "Save amendment" : "Save decision"), !handoff && /* @__PURE__ */ React.createElement(Action, { primary: independent, onClick: () => go("handoff") }, "Preview handoff ", /* @__PURE__ */ React.createElement(I, { n: "arrow" })), /* @__PURE__ */ React.createElement("span", { role: "status" }, decisionState)), history2)), handoff && /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section", id: "d4-handoff", tabIndex: -1, "aria-labelledby": "d4-handoff-heading" }, /* @__PURE__ */ React.createElement("h2", { id: "d4-handoff-heading" }, "Handoff preview"), /* @__PURE__ */ React.createElement("small", null, synthetic ? "Synthetic example" : "Saved reports", " · ", workspaceName), /* @__PURE__ */ React.createElement("div", { className: "d4-decision-state" }, "Decision · ", decisionState), unsettled && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "d4-disagreement" }, "Live and saved counts have disagreed. Include the discrepancy in the decision."), /* @__PURE__ */ React.createElement("h3", null, preview.finding), /* @__PURE__ */ React.createElement("p", null, preview.explanation), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, preview.results.map((result) => /* @__PURE__ */ React.createElement("div", { key: result }, result)), /* @__PURE__ */ React.createElement("small", null, preview.timing)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Next check"), " · ", next), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Decision"), " · ", decision || "Unassessed"), /* @__PURE__ */ React.createElement("p", { className: "d4-handoff-note" }, /* @__PURE__ */ React.createElement("b", null, "Analyst note"), " · ", note || "None"), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Question, saved fields, assessments and checks"), /* @__PURE__ */ React.createElement("pre", null, preview.details)), !ready && /* @__PURE__ */ React.createElement("div", { className: "d4-needed" }, /* @__PURE__ */ React.createElement("b", null, "Still needed"), " · ", remaining, /* @__PURE__ */ React.createElement("button", { className: "d4-link", onClick: (e) => focusHandoff(e.currentTarget.closest("main")) }, "Go to first incomplete field")), synthetic ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Download this synthetic example as plain text, including your note. Keep private data out of the file. The link works only on this computer while the local preview is running."), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "Reopen independently ↗"), /* @__PURE__ */ React.createElement(TextDownload, { primary: true, disabled: !ready || !!pending, filename: "Discovery-synthetic-handoff.txt", text: preview.text }, "Save synthetic handoff"))) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "This preview stays on screen. To share a source report, open it and choose ", /* @__PURE__ */ React.createElement("b", null, "Export with Stand-ins"), " if available. Check the masked copy before sharing it with an authorized recipient. The report excludes your decision and note."), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, claims.map((claim, i) => /* @__PURE__ */ React.createElement(Action, { key: claim.file, onClick: () => open(claim.file) }, "Open ", when[i].toLowerCase(), " report ", /* @__PURE__ */ React.createElement(I, { n: "out" })))))));
     }
     function Decisions({ request, workspace, stamps, open }) {
       const [page, turn] = useState2(0);
@@ -6179,7 +6184,7 @@
     }
     function ReaderFollowups({ inquiry, cutoff, open, stale }) {
       const { lead, unresolved, checking, review } = inquiry;
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-followups", "data-testid": "reader-followups" }, stale && /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Evidence changed. Check your finding and review again."), unresolved.map((q) => /* @__PURE__ */ React.createElement("div", { key: q.id }, /* @__PURE__ */ React.createElement("b", null, "Unresolved · ", q.title), " ", q.hint)), /* @__PURE__ */ React.createElement(OpenedCheck, { review }), (review == null ? void 0 : review.defer) ? /* @__PURE__ */ React.createElement("small", null, "If this settles the claim, cite the record in your finding. For a gap, refine Next check or inspect another file.") : lead ? /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, (review == null ? void 0 : review.matches.length) ? "If a gap remains" : checking ? "Your next check" : "Possible check", " · ", lead.seen ? "already opened" : "filename match"), /* @__PURE__ */ React.createElement("p", null, lead.hint), lead.seen ? /* @__PURE__ */ React.createElement("small", null, /* @__PURE__ */ React.createElement("bdi", null, lead.file.name), " · Cite what it establishes or describe what is still unknown.") : /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-followups", "data-testid": "reader-followups" }, stale && /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Evidence changed. Check your finding and review again."), unresolved.map((q) => /* @__PURE__ */ React.createElement("div", { key: q.id }, /* @__PURE__ */ React.createElement("b", null, "Unresolved · ", q.title))), /* @__PURE__ */ React.createElement(OpenedCheck, { review }), (review == null ? void 0 : review.defer) ? /* @__PURE__ */ React.createElement("small", null, "Cite the record if it resolves your claim. Otherwise refine Next check.") : lead ? /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, (review == null ? void 0 : review.matches.length) ? "If a gap remains" : checking ? "Your next check" : "Possible check", " · ", lead.seen ? "already opened" : "filename match"), /* @__PURE__ */ React.createElement("p", null, lead.hint), lead.seen ? /* @__PURE__ */ React.createElement("small", null, /* @__PURE__ */ React.createElement("bdi", null, lead.file.name), " · Cite what it establishes or describe what is still unknown.") : /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -6189,11 +6194,11 @@
         },
         /* @__PURE__ */ React.createElement("span", null, "Open ", /* @__PURE__ */ React.createElement("bdi", null, lead.file.name)),
         /* @__PURE__ */ React.createElement(SourceStamp, { file: lead.file, cutoff })
-      )) : inquiry.outside ? /* @__PURE__ */ React.createElement("small", null, "No matching suggestion fits the source scope and cutoff. All files remain available.") : checking || unresolved.length ? /* @__PURE__ */ React.createElement("small", null, "No clear filename match. Name the evidence you still need. All files remain available.") : /* @__PURE__ */ React.createElement("small", null, "If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding."));
+      )) : inquiry.outside ? /* @__PURE__ */ React.createElement("small", null, "No matching suggestion fits the source scope and cutoff. All files remain available.") : checking || unresolved.length ? /* @__PURE__ */ React.createElement("small", null, "No clear filename match. Name the evidence you still need. All files remain available.") : /* @__PURE__ */ React.createElement("small", null, "Use Next check to look for a source."));
     }
     function EvidenceCheckpoint({ section, roles, sources, cutoff, focus }) {
       const rows = [
-        ["decision", "Decision-critical evidence", "finding", "A matching record shows what it contains. Cite a direct link or audit trail to show who used it."],
+        ["decision", "Decision-critical evidence", "finding", "What links a cited revision to the author or the active definition?"],
         ["unknown", "Still unknown", "unknown", roles.unknown.size ? "Check each limit against the scope of the cited record." : "Have you separated what you observed from what remains uncertain?"],
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
         ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
@@ -6315,7 +6320,7 @@
       const stale = !!draft.reviewed && !ready;
       const canDraft = !expanded && sources.size > 0 && !changed && !stale && !ready;
       const provisionalOpen = canDraft && !!draft.provisionalOpen;
-      const showChecks = !changed && (stale || inquiry.checking || inquiry.unresolved.length > 0 || !!finding.trim());
+      const showChecks = !changed && (stale || inquiry.checking || inquiry.unresolved.length > 0);
       const save = (patch) => update((v) => {
         var _a2;
         return { ...v, handoffs: { ...v.handoffs, [stamp]: { ...(_a2 = v.handoffs) == null ? void 0 : _a2[stamp], ...patch } } };
@@ -6380,11 +6385,11 @@
         },
         provisionalOpen ? "Hide provisional finding" : draft.provisional ? "View provisional finding" : "Draft a provisional finding",
         /* @__PURE__ */ React.createElement(I, { n: provisionalOpen ? "up" : "down", size: 15 })
-      ), provisionalOpen && /* @__PURE__ */ React.createElement(ProvisionalFinding, { ...{ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, items } }), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { ref: fields.decision, "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement("small", null, "Separate what the record says from what you infer. To say someone used a particular revision, cite the link to it."), /* @__PURE__ */ React.createElement(
+      ), provisionalOpen && /* @__PURE__ */ React.createElement(ProvisionalFinding, { ...{ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, items } }), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { ref: fields.decision, "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement("small", null, "Separate what the record says from what you infer."), /* @__PURE__ */ React.createElement(
         "textarea",
         {
           "data-testid": "handoff-finding",
-          rows: 5,
+          rows: 3,
           ref: fields.finding,
           value: finding,
           placeholder: "Explain the action. Challenge the preliminary explanation and cite each claim.",
@@ -6464,9 +6469,12 @@
       if (!history2.unopened.length) return null;
       return /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline", "data-testid": "history-notice" }, /* @__PURE__ */ React.createElement("strong", null, history2.prior.length === 1 ? "Historical baseline unopened" : "Earlier files still unopened"), "Check and cite the earlier record alongside the comparison. Verify what it actually captured.", history2.unopened.map((file) => open ? /* @__PURE__ */ React.createElement("button", { className: "d4-link", key: file.name, type: "button", onClick: () => open(file.name) }, "Open ", display(file.name)) : /* @__PURE__ */ React.createElement("span", { key: file.name }, display(file.name))));
     }
-    function QuestionCheck({ question, opened }) {
+    function QuestionCheck({ question, opened, countsOnly = false }) {
       const { count: count2, total, limited, next } = readerCheck(question, opened);
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-question-check", "data-testid": "question-check" }, /* @__PURE__ */ React.createElement("strong", null, count2, " of ", total, " opened", limited > 0 && /* @__PURE__ */ React.createElement("span", null, " · ", limited, " with limits")), /* @__PURE__ */ React.createElement("div", null, question.hint), next);
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-question-check", "data-testid": "question-check" }, /* @__PURE__ */ React.createElement("strong", null, count2, " of ", total, " opened", limited > 0 && /* @__PURE__ */ React.createElement("span", null, " · ", limited, " with limits")), !countsOnly && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", next || question.hint));
+    }
+    function HistoricalAttribution() {
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-attribution", "data-testid": "historical-attribution" }, /* @__PURE__ */ React.createElement("strong", null, "Check attribution"), " · A matching revision shows what it contained. An earlier author’s source remains unknown without a citation or audit trail. Check the binding at the time to verify the active definition.");
     }
     function SourceStamp({ file, cutoff }) {
       if (!file) return null;
@@ -6477,7 +6485,8 @@
       const { questions } = readerQuestions(files);
       const file = files.find((f) => f.name === current);
       const q = questions.find((q2) => q2.files.some((f) => f.name === current));
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, "Suggested by filename · ", q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened })) : file && /* @__PURE__ */ React.createElement(React.Fragment, null, readerGuidance(file, cutoff, readerScope(questions.map((q2) => ({ q: q2 })))).purpose));
+      const history2 = file && readerHistorical(file);
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, "Suggested by filename · ", q.title), " ", /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened, countsOnly: true })) : file && readerGuidance(file, cutoff, readerScope(questions.map((q2) => ({ q: q2 })))).purpose, (history2 || ["definition", "context", "files"].includes(q == null ? void 0 : q.id)) && /* @__PURE__ */ React.createElement(HistoricalAttribution, null));
     }
     function PairNotice({ pair, reports, opened, open }) {
       const baseline = readerPairBaseline(pair, reports, opened);
@@ -6493,10 +6502,10 @@
       })) return null;
       const change = (cutoff) => choose({ cutoff, basedOn: brief, marks: {} });
       const unknown = value ? files.filter((f) => !readerProvenance(f, value).warning).length : 0;
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-reader-cutoff" }, /* @__PURE__ */ React.createElement("label", null, "Compare with cutoff (UTC)", /* @__PURE__ */ React.createElement("input", { type: "datetime-local", value, onChange: (e) => change(e.target.value) })), brief && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => change(null), disabled: value === brief }, "Use briefing cutoff"), /* @__PURE__ */ React.createElement("small", null, conflict && /* @__PURE__ */ React.createElement("b", null, "Briefing times disagree or are incomplete. Choose a cutoff. "), brief && /* @__PURE__ */ React.createElement("b", null, "Briefing · ", brief.replace("T", " "), " UTC", value === brief ? " applied" : "", ". "), "Labels observation times only. All files stay available. Check the effective date inside historical records.", unknown > 0 && /* @__PURE__ */ React.createElement("b", null, " Cannot compare ", unknown, " of ", files.length, " without a dated observation.")));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-reader-cutoff" }, /* @__PURE__ */ React.createElement("label", null, "Compare with cutoff (UTC)", /* @__PURE__ */ React.createElement("input", { type: "datetime-local", value, onChange: (e) => change(e.target.value) })), brief && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => change(null), disabled: value === brief }, "Use briefing cutoff"), /* @__PURE__ */ React.createElement("small", null, conflict && /* @__PURE__ */ React.createElement("b", null, "Briefing times disagree or are incomplete. Choose a cutoff. "), brief && /* @__PURE__ */ React.createElement("b", null, "Briefing · ", brief.replace("T", " "), " UTC", value === brief ? " applied" : "", ". "), "Compares observation times only. Check effective dates in the records.", unknown > 0 && /* @__PURE__ */ React.createElement("b", null, " Cannot compare ", unknown, " of ", files.length, " without a dated observation.")));
     }
     function DecisionProgress({ counts }) {
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route", "data-testid": "decision-progress" }, /* @__PURE__ */ React.createElement("strong", null, "Suggested questions from filenames"), /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-review-totals" }, Object.entries({ pending: "with unopened files", unrated: "unassessed", supported: "supported", gap: "gaps", disputed: "disputed" }).map(([key, label2]) => counts[key] > 0 ? /* @__PURE__ */ React.createElement("span", { key, "data-status": key }, counts[key], " ", label2) : null)), /* @__PURE__ */ React.createElement("small", null, counts.disputed ? "Resolve the conflict or explain what would distinguish the accounts." : counts.gap ? "A documented gap can justify a hold. Cite the limit and name the missing check." : "Choose the evidence each claim needs. Other files may be essential."), /* @__PURE__ */ React.createElement("small", null, "Opened means inspected. To say a person used a specific record, cite their link or audit trail. Otherwise leave the source unknown."));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route", "data-testid": "decision-progress" }, /* @__PURE__ */ React.createElement("strong", null, "Suggested questions from filenames"), /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-review-totals" }, Object.entries({ pending: "with unopened files", unrated: "unassessed", supported: "supported", gap: counts.gap === 1 ? "gap" : "gaps", disputed: "disputed" }).map(([key, label2]) => counts[key] > 0 ? /* @__PURE__ */ React.createElement("span", { key, "data-status": key }, counts[key], " ", label2) : null)), /* @__PURE__ */ React.createElement("small", null, counts.disputed ? "Explain what would resolve the conflict." : counts.gap ? "Cite the limit and name the missing check." : "Opening a file does not establish support."));
     }
     function ClaimAssessment({ question, assessment, mark }) {
       if (!assessment) return null;
@@ -6649,12 +6658,11 @@
             "data-check": check.selected === r ? "selected" : ((_a2 = check.lead) == null ? void 0 : _a2.file) === r ? "match" : void 0,
             onClick: () => read(r)
           },
-          /* @__PURE__ */ React.createElement("strong", null, display(r.name)),
+          /* @__PURE__ */ React.createElement("span", { className: "d4-file-heading" }, /* @__PURE__ */ React.createElement("strong", null, display(r.name)), /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))),
           ((_b2 = check.lead) == null ? void 0 : _b2.file) === r && /* @__PURE__ */ React.createElement("small", null, "Filename match · ", status ? "already opened" : "check the scope"),
           /* @__PURE__ */ React.createElement(SourceStamp, { file: r, cutoff }),
           guidance && /* @__PURE__ */ React.createElement("span", { className: "d4-file-purpose", "data-testid": "source-purpose", "data-context-only": !guidance.eligible }, guidance.purpose),
-          (all || filter) && /* @__PURE__ */ React.createElement("span", { className: "d4-source-name" }, r.name),
-          /* @__PURE__ */ React.createElement("span", { className: "d4-file-meta" }, r.name.split(".").pop().toUpperCase(), pending === r.name ? " · Opening…" : active ? " · Reading" : status ? " · Opened" : "", (status == null ? void 0 : status.gaps) > 0 && /* @__PURE__ */ React.createElement("b", null, " · ", status.gaps, " ", status.gaps === 1 ? "limit" : "limits"))
+          (all || filter) && /* @__PURE__ */ React.createElement("span", { className: "d4-source-name" }, r.name)
         ), offerCheck && /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -6675,7 +6683,7 @@
         files: paired,
         title: "Does the summary match the findings?",
         hint: "Compare claims with measurements from the same run. Check units, definitions and coverage."
-      }) }, /* @__PURE__ */ React.createElement(I, { n: "layers", size: 15 }), " Compare findings and summary · 2 files"), items.map(({ q, assessment }) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("h4", null, q.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened }), review && readerBundle(q.files) && /* @__PURE__ */ React.createElement(
+      }) }, /* @__PURE__ */ React.createElement(I, { n: "layers", size: 15 }), " Compare findings and summary · 2 files"), items.map(({ q, assessment }) => /* @__PURE__ */ React.createElement("section", { className: "d4-question", key: q.id }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h4", null, q.title), review && readerBundle(q.files) && /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -6688,7 +6696,7 @@
         " Read together · ",
         q.files.length,
         " files"
-      ), rows(q.files), /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened }), rows(q.files), /* @__PURE__ */ React.createElement(
         ClaimAssessment,
         {
           question: q,
@@ -6751,13 +6759,15 @@
       question.results.forEach((item, i) => {
         if (!item.failed) checked.set(readerRevision(question.files[i]), { gaps: item.gaps.length });
       });
+      const firstRead = question.files.find((f) => checked.has(readerRevision(f)));
+      const explainOnce = ["definition", "context", "files"].includes(question.id) && !question.files.some((f) => readerHistorical(f) && checked.has(readerRevision(f)));
       useEffect2(() => {
         var _a;
         (_a = heading.current) == null ? void 0 : _a.focus();
       }, [question.title]);
       return /* @__PURE__ */ React.createElement("section", { "aria-label": "Read together", className: "d4-together d4-card d4-section" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: back }, /* @__PURE__ */ React.createElement(I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("h2", { ref: heading, tabIndex: -1 }, question.title), /* @__PURE__ */ React.createElement(QuestionCheck, { question, opened: checked }), question.files.map((file, i) => {
         const item = question.results[i];
-        return /* @__PURE__ */ React.createElement("article", { "data-testid": "question-record", "data-file": file.name, key: file.name }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, display(file.name)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(file.name) }, (item == null ? void 0 : item.failed) ? "Retry separately" : "Open separately", " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 }))), /* @__PURE__ */ React.createElement("small", null, file.name), /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), !item ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…") : item.failed ? /* @__PURE__ */ React.createElement("p", { className: "d4-reader-gaps", role: "alert" }, "Source unavailable. Check the file and access before relying on this comparison. ", /* @__PURE__ */ React.createElement("bdi", { className: "d4-limit-file" }, file.name)) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ReaderGaps, { gaps: item.gaps, file: file.name }), item.body.type === "json" ? /* @__PURE__ */ React.createElement(QuestionJson, { body: item.body }) : /* @__PURE__ */ React.createElement("pre", null, item.body.content)));
+        return /* @__PURE__ */ React.createElement("article", { "data-testid": "question-record", "data-file": file.name, key: file.name }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h3", null, display(file.name)), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(file.name) }, (item == null ? void 0 : item.failed) ? "Retry separately" : "Open separately", " ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 }))), /* @__PURE__ */ React.createElement("small", null, file.name), /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), !item ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening source…") : item.failed ? /* @__PURE__ */ React.createElement("p", { className: "d4-reader-gaps", role: "alert" }, "Source unavailable. Check the file and access before relying on this comparison. ", /* @__PURE__ */ React.createElement("bdi", { className: "d4-limit-file" }, file.name)) : /* @__PURE__ */ React.createElement(React.Fragment, null, (readerHistorical(file) || explainOnce && file === firstRead) && /* @__PURE__ */ React.createElement(HistoricalAttribution, null), /* @__PURE__ */ React.createElement(ReaderGaps, { gaps: item.gaps, file: file.name }), item.body.type === "json" ? /* @__PURE__ */ React.createElement(QuestionJson, { body: item.body }) : /* @__PURE__ */ React.createElement("pre", null, item.body.content)));
       }));
     }
     function QuestionJson({ body }) {
@@ -10552,8 +10562,18 @@
     }, [investigationKey, incognitoActive, incognitoUnavailable]);
     const headerMcpHost = ((_G = connectionInfo == null ? void 0 : connectionInfo.mcp) == null ? void 0 : _G.host) || "";
     const headerMcpLabel = headerMcpHost ? workspaceLabel : "";
-    const headerLlmDisplayLabel = String(((_H = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _H.display_label) || "").trim() || "Not configured";
-    const summaryModel = ((_I = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _I.configured) ? { provider: connectionInfo.llm.provider, model: connectionInfo.llm.model } : null;
+    const aiState = connectionInfo.synthetic_preview ? "offline" : connectionInfo.status === "error" || typeof ((_H = connectionInfo.llm) == null ? void 0 : _H.configured) !== "boolean" ? "unknown" : !connectionInfo.llm.configured ? "unconfigured" : ["local", "cloud"].includes(incognitoState == null ? void 0 : incognitoState.provider_kind) ? incognitoState.provider_kind : "unknown";
+    const aiStatus = {
+      offline: "Offline preview · AI is off",
+      unconfigured: "No AI model configured",
+      unknown: "AI location unknown",
+      local: "Local AI endpoint · this computer or a private network",
+      cloud: "Cloud AI · treated as an external service"
+    }[aiState];
+    const aiPrivacy = aiState === "offline" ? "Saved examples use no AI provider or live Splunk searches. Discovery can keep saved decisions on this computer. Use example data only." : (aiState === "unknown" ? "Check the provider before sharing sensitive data. " : "") + "AI features can send your question, earlier messages and relevant report, search or Knowledge Base content to the configured model. Splunk receives real search terms. Discovery can retain reports and chat history.";
+    const maskingLimits = "Incognito masks recognized names and addresses in AI requests. It can miss names in free text and does not erase history.";
+    const headerLlmDisplayLabel = aiState === "offline" ? "AI off" : aiState === "unknown" ? aiStatus : aiState === "unconfigured" ? "Not configured" : String(connectionInfo.llm.display_label || connectionInfo.llm.model || aiStatus).trim();
+    const summaryModel = !connectionInfo.synthetic_preview && ((_I = connectionInfo == null ? void 0 : connectionInfo.llm) == null ? void 0 : _I.configured) ? { provider: connectionInfo.llm.provider, model: connectionInfo.llm.model } : null;
     const summaryModelLabel = summaryModel ? formatProviderName(summaryModel.provider) + " · " + summaryModel.model : "Not configured";
     const connectionInfoStatus = String((connectionInfo == null ? void 0 : connectionInfo.status) || "disconnected").toLowerCase();
     const canCollect = !connectionInfo.synthetic_preview && historyAuthorized && !authUnavailable && headerMcpConnected && !switchingMCPProfile;
@@ -14586,7 +14606,7 @@ The names and the change log are removed. Discovery runs you already have are no
       const previewCounts = describeIncognitoCounts(previewResult == null ? void 0 : previewResult.masked_counts);
       const updatedAt = (incognitoPolicy == null ? void 0 : incognitoPolicy.updated_at) ? new Date(incognitoPolicy.updated_at) : null;
       const errorTextClass = isDarkTheme ? "text-red-300" : "text-red-700";
-      return /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-incognito-card", className: `mt-6 rounded-xl border p-5 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { className: "text-base font-semibold text-gray-900" }, "Incognito Mode"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, "The AI model sees stand-ins instead of host names, IP addresses, users, custom indexes, apps, and saved searches. Splunk's own names stay visible. These settings save on their own, not with Save Settings.")), /* @__PURE__ */ React.createElement("div", { className: `flex-shrink-0 rounded-lg px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-950 border border-gray-700 text-gray-300" : "bg-gray-50 border border-gray-200 text-gray-600"}` }, "AI model in use: ", (incognitoState == null ? void 0 : incognitoState.provider_kind) === "local" ? "on your network" : "cloud service")), (incognitoPolicy == null ? void 0 : incognitoPolicy.vault_unreadable) && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-sm" }, "The saved mapping is unreadable. Restore its key or reset stand-ins before using AI."), (incognitoPolicy == null ? void 0 : incognitoPolicy.unreadable) && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-800 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, "AI requests are blocked because the Incognito policy cannot be read. Restore the policy or re-enter all settings, including private terms."), incognitoPolicyState.loading && !incognitoPolicy && /* @__PURE__ */ React.createElement("p", { role: "status", className: "text-sm text-gray-500" }, "Loading incognito settings..."), !incognitoPolicy && !incognitoPolicyState.loading && incognitoPolicyState.error && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `flex flex-wrap items-center gap-2 text-sm ${errorTextClass}` }, /* @__PURE__ */ React.createElement("span", null, incognitoPolicyState.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: loadIncognitoPolicy, className: "font-medium ui-link" }, "Try again")), incognitoPolicy && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 xl:grid-cols-2" }, /* @__PURE__ */ React.createElement("label", { className: `flex items-start justify-between gap-4 rounded-lg border px-4 py-3 ${innerClass}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-semibold text-gray-900" }, "Require Incognito Mode for Cloud AI Models"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "While a cloud AI model is in use, incognito mode stays on and users cannot turn it off.")), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-incognito-card", className: `mt-6 rounded-xl border p-5 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h4", { className: "text-base font-semibold text-gray-900" }, "Incognito Mode"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, aiPrivacy), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-500 mt-1" }, maskingLimits, " Splunk's own names stay visible.")), /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-incognito-provider", className: `rounded-lg px-3 py-2 text-xs ${isDarkTheme ? "bg-gray-950 border border-gray-700 text-gray-300" : "bg-gray-50 border border-gray-200 text-gray-600"}` }, aiStatus)), (incognitoPolicy == null ? void 0 : incognitoPolicy.vault_unreadable) && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-sm" }, "The saved mapping is unreadable. Restore its key or reset stand-ins before using AI."), (incognitoPolicy == null ? void 0 : incognitoPolicy.unreadable) && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `mb-4 rounded-lg border px-4 py-3 text-sm ${isDarkTheme ? "border-amber-800 bg-amber-950 text-amber-100" : "border-amber-200 bg-amber-50 text-amber-900"}` }, "AI requests are blocked because the Incognito policy cannot be read. Restore the policy or re-enter all settings, including private terms."), incognitoPolicyState.loading && !incognitoPolicy && /* @__PURE__ */ React.createElement("p", { role: "status", className: "text-sm text-gray-500" }, "Loading incognito settings..."), !incognitoPolicy && !incognitoPolicyState.loading && incognitoPolicyState.error && /* @__PURE__ */ React.createElement("div", { role: "alert", className: `flex flex-wrap items-center gap-2 text-sm ${errorTextClass}` }, /* @__PURE__ */ React.createElement("span", null, incognitoPolicyState.error), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: loadIncognitoPolicy, className: "font-medium ui-link" }, "Try again")), incognitoPolicy && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "grid gap-4 xl:grid-cols-2" }, /* @__PURE__ */ React.createElement("label", { className: `flex items-start justify-between gap-4 rounded-lg border px-4 py-3 ${innerClass}` }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-semibold text-gray-900" }, "Require Incognito Mode for Cloud AI Models"), /* @__PURE__ */ React.createElement("div", { className: "mt-1 text-xs text-gray-500" }, "While a cloud AI model is in use, incognito mode stays on and users cannot turn it off.")), /* @__PURE__ */ React.createElement(
         "input",
         {
           type: "checkbox",
@@ -16339,6 +16359,7 @@ This deletes the token. Anything using it loses access.`);
       }
     };
     const loadCredentials = async () => {
+      if (connectionInfo.synthetic_preview) return;
       try {
         const response = await fetch2("/api/credentials");
         const credentials = await response.json();
@@ -16431,6 +16452,7 @@ This deletes the token. Anything using it loses access.`);
       }
     };
     window.loadCredentialIntoSettings = async (name) => {
+      if (connectionInfo.synthetic_preview) return;
       try {
         setIsLoadingCredential(true);
         const credList2 = document.getElementById("credentials-list");
@@ -16517,6 +16539,7 @@ This deletes the token. Anything using it loses access.`);
       }
     };
     window.deleteCredential = async (name) => {
+      if (connectionInfo.synthetic_preview) return;
       const confirmed = confirm(`⚠️ Delete Credential
 
 Are you sure you want to delete '${name}'?
@@ -17055,7 +17078,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       if (activeSettingsTab !== "troubleshoot") {
         return null;
       }
-      const kind = troubleshootKind;
+      const kind = connectionInfo.synthetic_preview ? "mcp" : troubleshootKind;
       const draft = troubleshootDrafts[kind] || buildTroubleshootDraftFromSettings(kind);
       const panelClass2 = `rounded-xl border p-4 ${isDarkTheme ? "bg-gray-900 border-gray-700" : "bg-white border-gray-200"}`;
       const inputClass = "w-full px-3 py-2 border border-gray-300 rounded-md";
@@ -17080,7 +17103,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
         /* @__PURE__ */ React.createElement("i", { className: `fas ${icon} mr-2` }),
         label
       );
-      return /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-troubleshooter" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stethoscope mr-2 text-indigo-600", "aria-hidden": "true" }), "Troubleshoot a Connection"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, "Enter the settings that won't connect or won't save. The checks look at the app itself, the values you entered, saving, the network, and the server's reply, and explain what to fix. Nothing is saved.")), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 mb-4" }, kindButton("mcp", "MCP Server", "fa-server"), kindButton("llm", "AI Provider", "fa-brain")), /* @__PURE__ */ React.createElement("div", { className: panelClass2 }, /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: labelClass, htmlFor: "troubleshoot-name" }, kind === "mcp" ? "Configuration name" : "Credential name", /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(optional; a blank ", secretLabel, " uses the one saved under this name)")), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { "data-testid": "settings-troubleshooter" }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-stethoscope mr-2 text-indigo-600", "aria-hidden": "true" }), "Troubleshoot a Connection"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, "Enter the settings that won't connect or won't save. The checks look at the app itself, the values you entered, saving, the network, and the server's reply, and explain what to fix. Nothing is saved.")), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 mb-4" }, kindButton("mcp", "MCP Server", "fa-server"), !connectionInfo.synthetic_preview && kindButton("llm", "AI Provider", "fa-brain")), /* @__PURE__ */ React.createElement("div", { className: panelClass2 }, /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: labelClass, htmlFor: "troubleshoot-name" }, kind === "mcp" ? "Configuration name" : "Credential name", /* @__PURE__ */ React.createElement("span", { className: "ml-2 text-xs text-gray-500" }, "(optional; a blank ", secretLabel, " uses the one saved under this name)")), /* @__PURE__ */ React.createElement(
         "input",
         {
           id: "troubleshoot-name",
@@ -21476,7 +21499,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         "data-testid": "header-incognito",
         className: `dt4sms-shell-action inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm font-medium transition-colors ${incognitoActive ? isDarkTheme ? "border-emerald-700 bg-emerald-950 text-emerald-100 hover:bg-emerald-900" : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : headerButtonClass}`,
         onClick: openIncognitoPopover,
-        title: incognitoActive ? "Incognito mode is on. The AI model sees stand-ins for known names." : "Incognito mode is off. The AI model sees your real names.",
+        title: aiStatus + (incognitoActive ? " · Incognito masks recognized names." : " · Incognito is off."),
         "aria-label": `Incognito ${incognitoActive ? "on" : "off"}${incognitoAdminLock ? ", required by your administrator" : ""}`,
         "aria-haspopup": "dialog",
         "aria-expanded": isIncognitoPopoverOpen,
@@ -21550,7 +21573,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         workspace: workspaceKey,
         synthetic: !!connectionInfo.synthetic_preview,
         workspaceName: connectionInfo.synthetic_preview ? "Bay" : workspaceLabel,
-        privacy: incognitoUnavailable ? "Privacy unknown" : incognitoActive ? "Incognito on" : "Incognito off",
+        privacy: !incognitoState || incognitoUnavailable ? "Privacy unknown" : incognitoActive ? "Incognito on" : "Incognito off",
         request: fetch2,
         stamps: chatReportOptions,
         actions: {
@@ -22582,7 +22605,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       const info = connectionInfo;
       const hasError = !!info && (!!info.error || connectionInfoStatus === "error");
       const mcpConfigured = !!((_a2 = info == null ? void 0 : info.mcp) == null ? void 0 : _a2.configured);
-      const llmConfigured = !!((_b2 = info == null ? void 0 : info.llm) == null ? void 0 : _b2.configured);
+      const llmConfigured = !info.synthetic_preview && !!((_b2 = info == null ? void 0 : info.llm) == null ? void 0 : _b2.configured);
       const mcpEndpoint = String(((_c2 = info == null ? void 0 : info.mcp) == null ? void 0 : _c2.endpoint) || "").trim();
       const llmModel = String(((_d2 = info == null ? void 0 : info.llm) == null ? void 0 : _d2.model) || "").trim();
       const llmSavedAs = String(((_e2 = info == null ? void 0 : info.llm) == null ? void 0 : _e2.display_label) || "").trim();
@@ -22652,7 +22675,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             "fa-brain",
             llmConfigured,
             /* @__PURE__ */ React.createElement(React.Fragment, null, llmSavedAs && llmSavedAs !== llmModel && renderDetailRow("Saved as", llmSavedAs), renderDetailRow("Provider", formatProviderName((_g2 = info == null ? void 0 : info.llm) == null ? void 0 : _g2.provider)), llmModel && renderDetailRow("Model", llmModel, { mono: true }), llmEndpoint && renderDetailRow("Endpoint", llmEndpoint)),
-            mayConfigureConnections ? "Choose a provider and model in Settings for AI analysis." : "Your administrator configures AI providers."
+            info.synthetic_preview ? aiStatus : mayConfigureConnections ? "Choose a provider and model in Settings for AI analysis." : "Your administrator configures AI providers."
           ))),
           /* @__PURE__ */ React.createElement("div", { className: `flex justify-end gap-2 rounded-b-xl border-t px-4 py-3 ${dividerClass}` }, hasError && /* @__PURE__ */ React.createElement(
             "button",
@@ -22678,13 +22701,15 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       const labelClass = isDarkTheme ? "text-gray-400" : "text-gray-600";
       const dividerClass = isDarkTheme ? "border-gray-700" : "border-gray-200";
       const closePopover = () => setIsIncognitoPopoverOpen(false);
-      const providerKind = (incognitoState == null ? void 0 : incognitoState.provider_kind) === "local" ? "local" : "cloud";
       const preference = incognitoStatus == null ? void 0 : incognitoStatus.preference;
       const policyUnreadable = !!((_a2 = incognitoStatus == null ? void 0 : incognitoStatus.policy) == null ? void 0 : _a2.unreadable);
       const switchDisabled = incognitoToggleState.saving || incognitoActive && incognitoLocked;
       const openIncognitoSettings = () => {
         closePopover();
-        openSettings().then(() => setActiveSettingsTab("access"));
+        openSettings().then(() => {
+          setActiveSettingsTab("access");
+          setSecurityPanel("privacy");
+        });
       };
       return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50", onClick: closePopover }, /* @__PURE__ */ React.createElement(
         "div",
@@ -22700,6 +22725,9 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           tabIndex: -1,
           style: {
             width: "21rem",
+            maxWidth: "calc(100vw - 24px)",
+            maxHeight: `calc(100dvh - ${incognitoPopoverPosition.top + 12}px)`,
+            overflowY: "auto",
             top: `${incognitoPopoverPosition.top}px`,
             left: `${incognitoPopoverPosition.left}px`,
             boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)"
@@ -22724,7 +22752,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           },
           /* @__PURE__ */ React.createElement("i", { className: "fas fa-times", "aria-hidden": "true" })
         )),
-        /* @__PURE__ */ React.createElement("div", { className: "space-y-3 px-4 py-3 text-sm" }, /* @__PURE__ */ React.createElement("p", { className: subtextClass }, "Incognito replaces known names and addresses before sending text to AI. Unrecognized names may remain. Splunk still receives real search terms, and Discovery still saves history."), /* @__PURE__ */ React.createElement("div", { className: `flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("span", { id: "incognito-switch-label", className: `font-medium ${headingClass}` }, "Hide my names from the AI model"), /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("div", { className: "space-y-3 px-4 py-3 text-sm" }, /* @__PURE__ */ React.createElement("p", { "data-testid": "incognito-provider-status", className: headingClass }, /* @__PURE__ */ React.createElement("strong", null, aiStatus)), /* @__PURE__ */ React.createElement("p", { className: subtextClass }, aiPrivacy), /* @__PURE__ */ React.createElement("p", { className: subtextClass }, maskingLimits), /* @__PURE__ */ React.createElement("div", { className: `flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, /* @__PURE__ */ React.createElement("span", { id: "incognito-switch-label", className: `font-medium ${headingClass}` }, "Hide my names from the AI model"), /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -22738,7 +22766,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             className: `relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed ${incognitoActive ? "border-emerald-600 bg-emerald-600" : isDarkTheme ? "border-gray-500 bg-gray-700" : "border-gray-400 bg-gray-300"} ${switchDisabled ? "opacity-60" : ""}`
           },
           /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: `inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${incognitoActive ? "translate-x-6" : "translate-x-1"}` })
-        )), /* @__PURE__ */ React.createElement("p", { id: "incognito-switch-reason", className: `flex items-start gap-2 text-xs ${labelClass}` }, incognitoLocked && /* @__PURE__ */ React.createElement("i", { className: "fas fa-lock mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, (incognitoState == null ? void 0 : incognitoState.explanation) || "", " ", providerKind === "cloud" ? "The AI model in use runs on a cloud service." : "The AI model in use runs on your own network.")), preference !== null && preference !== void 0 && !incognitoLocked && /* @__PURE__ */ React.createElement(
+        )), /* @__PURE__ */ React.createElement("p", { id: "incognito-switch-reason", className: `flex items-start gap-2 text-xs ${labelClass}` }, incognitoLocked && /* @__PURE__ */ React.createElement("i", { className: "fas fa-lock mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoAdminLock ? "Your administrator requires masking for cloud or unverified endpoints." : (incognitoState == null ? void 0 : incognitoState.explanation) || "")), preference !== null && preference !== void 0 && !incognitoLocked && /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -23196,7 +23224,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             className: `rounded-full border px-3 py-1 text-xs text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${goalQuestionButtonClass}`
           },
           question
-        )))), incognitoUnavailable && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-xs" }, "Incognito status unavailable. Check it before sending sensitive text."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": "chat-incognito-note", className: `mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? "text-emerald-200" : "text-emerald-800"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-secret mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoState.reason === "policy_unreadable" ? incognitoState.explanation : "Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.")), !chatReport && canRunLiveModules && (chatMessages.length > 0 || activeChatGoal) && /* @__PURE__ */ React.createElement(
+        )))), incognitoUnavailable && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "mb-2 text-xs" }, "Incognito status unavailable. Check it before sending sensitive text."), incognitoActive && /* @__PURE__ */ React.createElement("p", { "data-testid": "chat-incognito-note", className: `mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? "text-emerald-200" : "text-emerald-800"}` }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-user-secret mt-0.5", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, incognitoState.reason === "policy_unreadable" ? incognitoState.explanation : connectionInfo.synthetic_preview ? "Incognito is on. This preview uses no live AI or Splunk searches." : "Incognito masks recognized names in AI requests. Splunk receives real search terms.")), !chatReport && canRunLiveModules && (chatMessages.length > 0 || activeChatGoal) && /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -24665,7 +24693,7 @@ ${querySpl}`,
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
         "Save as New Configuration"
-      )))), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && (connectionPanel !== "model" || showConfigForm) }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-key mr-2 text-indigo-600", "aria-hidden": "true" }), "AI Models"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, "Saved connections to AI model providers.")), (loadedCredentialName || (config == null ? void 0 : config.active_credential_name)) && /* @__PURE__ */ React.createElement("div", { className: "mb-4 bg-amber-50 border-l-4 border-amber-500 rounded-r-lg p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-check-circle text-amber-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold text-gray-900" }, "Active Connection:"), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-gray-800" }, loadedCredentialName || (config == null ? void 0 : config.active_credential_name)))), /* @__PURE__ */ React.createElement(
+      )))), /* @__PURE__ */ React.createElement("section", { hidden: fourActive && connectionPanel !== "model", className: "space-y-2 text-sm", "data-testid": "ai-provider-status" }, /* @__PURE__ */ React.createElement("h3", { className: `font-semibold ${headingClass}` }, aiStatus), /* @__PURE__ */ React.createElement("p", { className: subtextClass }, aiPrivacy), connectionInfo.synthetic_preview ? /* @__PURE__ */ React.createElement("p", { className: subtextClass }, "Provider setup and testing are unavailable. Do not enter credentials.") : /* @__PURE__ */ React.createElement("p", { className: subtextClass }, maskingLimits, " Discovery stores saved API keys in encrypted configuration on this server.")), !connectionInfo.synthetic_preview && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { hidden: fourActive && (connectionPanel !== "model" || showConfigForm) }, /* @__PURE__ */ React.createElement("div", { className: `rounded-lg p-6 border ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "mb-4" }, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-semibold text-gray-900 mb-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-key mr-2 text-indigo-600", "aria-hidden": "true" }), "AI Models"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-gray-600" }, "Saved connections to AI model providers.")), (loadedCredentialName || (config == null ? void 0 : config.active_credential_name)) && /* @__PURE__ */ React.createElement("div", { className: "mb-4 bg-amber-50 border-l-4 border-amber-500 rounded-r-lg p-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("i", { className: "fas fa-check-circle text-amber-600", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold text-gray-900" }, "Active Connection:"), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-gray-800" }, loadedCredentialName || (config == null ? void 0 : config.active_credential_name)))), /* @__PURE__ */ React.createElement(
         "button",
         {
           onClick: () => {
@@ -25106,7 +25134,7 @@ ${querySpl}`,
         },
         /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
         "Save Connection"
-      ))))), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && connectionPanel !== "memory" }, renderEnvironmentMemorySettingsCard()))
+      )))))), /* @__PURE__ */ React.createElement("div", { hidden: fourActive && connectionPanel !== "memory" }, renderEnvironmentMemorySettingsCard()))
     )), !personalSettings && (!fourActive || activeSettingsTab === "access" && securityPanel === "signin") && /* @__PURE__ */ React.createElement("div", { className: `p-6 border-t ${isDarkTheme ? "border-gray-700 bg-gray-900" : "border-gray-200 bg-gray-50"}` }, fourActive && reviewSettings && /* @__PURE__ */ React.createElement("div", { className: "d4-settings-review", role: "status" }, /* @__PURE__ */ React.createElement("strong", null, "Review before saving"), /* @__PURE__ */ React.createElement("dl", { className: "d4-summary-rows" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "Sign-in"), /* @__PURE__ */ React.createElement("dd", null, securityConfig.auth_enabled ? securityConfig.auth_provider === "oidc" ? "OpenID Connect" : "Local account" : "Off · open access")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "Sessions"), /* @__PURE__ */ React.createElement("dd", null, (_Ra = securityConfig.session_timeout_minutes) != null ? _Ra : 480, " minutes")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "Local passwords"), /* @__PURE__ */ React.createElement("dd", null, (_Sa = securityConfig.password_min_length) != null ? _Sa : 12, " characters minimum · first sign-in reset ", securityConfig.require_password_reset_on_first_login ? "required" : "optional")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("dt", null, "External access"), /* @__PURE__ */ React.createElement("dd", null, "API ", securityConfig.external_api_enabled ? "on" : "off", " · MCP ", securityConfig.external_mcp_enabled ? "on" : "off")), ["api", "mcp"].map((kind) => {
       var _a2, _b2;
       return /* @__PURE__ */ React.createElement("div", { key: kind }, /* @__PURE__ */ React.createElement("dt", null, kind.toUpperCase(), " request limit"), /* @__PURE__ */ React.createElement("dd", null, (_a2 = securityConfig["external_" + kind + "_rate_limit_requests"]) != null ? _a2 : "Default", " per ", (_b2 = securityConfig["external_" + kind + "_rate_limit_window_seconds"]) != null ? _b2 : "default interval", " ", securityConfig["external_" + kind + "_rate_limit_window_seconds"] ? "seconds" : ""));
@@ -25149,7 +25177,7 @@ ${querySpl}`,
     ), activeSettingsTab !== "appearance" && activeSettingsTab !== "troubleshoot" && (!fourActive || reviewSettings ? /* @__PURE__ */ React.createElement(React.Fragment, null, fourActive && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => setReviewSettings(false) }, "Back to editing"), /* @__PURE__ */ React.createElement(
       "button",
       {
-        disabled: !!switchingMCPProfile,
+        disabled: !!switchingMCPProfile || !!connectionInfo.synthetic_preview,
         onClick: async () => {
           if (fourActive) {
             await saveSettings({ security: { ...securityConfig } });
@@ -25199,7 +25227,7 @@ ${querySpl}`,
       },
       /* @__PURE__ */ React.createElement("i", { className: "fas fa-save mr-2", "aria-hidden": "true" }),
       fourActive ? "Save access settings" : "Save Settings"
-    )) : /* @__PURE__ */ React.createElement("button", { className: "d4-button d4-confirm", type: "button", onClick: reviewSettingsScope }, "Review settings")))))), renderAuthEnableInfoModal(), renderIncognitoLedgerModal(), fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-notices" }), renderWelcomeSplashModal(), isCredentialModalOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" }, /* @__PURE__ */ React.createElement(
+    )) : /* @__PURE__ */ React.createElement("button", { className: "d4-button d4-confirm", type: "button", onClick: reviewSettingsScope }, "Review settings")))))), renderAuthEnableInfoModal(), renderIncognitoLedgerModal(), fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-notices" }), renderWelcomeSplashModal(), isCredentialModalOpen && !connectionInfo.synthetic_preview && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" }, /* @__PURE__ */ React.createElement(
       "div",
       {
         role: "dialog",

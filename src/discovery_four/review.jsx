@@ -44,7 +44,7 @@ function observationsForShift(claims,live,references) {
     return lines.join('\n')
 }
 
-function handoffPreview({claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next}) {
+function handoffPreview({claims, audit, workspaceName, synthetic, row, decision, decisionState, note, link, question, observations, prior, next}) {
     const [heading,explanation]=describeIndex(row)
     const finding=row.name+' · '+heading
     const results=claims.map((claim,i)=>when[i]+' report · '+label(claim.timestamp)+' · '+countWithUnit(row,i))
@@ -65,7 +65,7 @@ function handoffPreview({claims, audit, workspaceName, synthetic, row, decision,
         })].join('\n')
     const text=['Discovery 4.0 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
         finding,explanation,...results,timing,'Next check · '+next,
-        'Decision · '+(decision||'Unassessed'),'Analyst note · '+(note||'None'),'',details,
+        'Decision · '+(decision||'Unassessed'),'Journal · '+decisionState,'Analyst note · '+(note||'None'),'',details,
         ...(link ? ['Reopen independently on this computer while the local preview is running', link] : [])].join('\n')
     return {finding,explanation,results,timing,details,text}
 }
@@ -153,7 +153,6 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
         edit(true)
         setLive({...result,previousConflict:difference?observations.split('\n').filter(line=>line.includes('live · COUNT DIFFERS')).join(' / '):live?.previousConflict})
     }
-    const preview=handoffPreview({claims,audit,workspaceName,synthetic,row,decision,note,link,question,observations,prior,next})
     const needed=[
         ...audit.map((check,i)=>check.state==='busy'?'Finish the '+when[i].toLowerCase()+' recheck':
             !check.rating&&'Assess the '+when[i].toLowerCase()+' count'),
@@ -266,14 +265,15 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
         flight.current=new AbortController()
         journal('initial',flight.current.signal)
     },[visible])
-    const history=independent?<p>Independent review · saved decisions stay hidden. This review is temporary.</p>:<>
-        <div className="d4-spread d4-save">
-            <Action primary icon="save" disabled={!authoring} onClick={()=>journal('save')}>
-                {pending==='save'?'Saving…':version?'Save amendment':'Save decision'}
-            </Action>
-            <span role="status">{pending?'Checking journal…':dirty?'Unsaved decision edits':version?'Saved · revision '+version:'No saved decision'}</span>
-        </div>
-        <small>Saving keeps your decision and reason in this workspace. It sends nothing to the next shift. Recheck attempts are temporary. Amendments keep earlier versions. Notes stay out of Chat and the Knowledge Base.</small>
+    const decisionState=independent?'Temporary draft · independent review'
+        :pending==='save'?'Saving decision…':pending?'Checking journal…'
+        :blocked||conflict?'Draft · check saved versions'
+        :changed?'Draft · reassess changed evidence'
+        :dirty?'Draft · unsaved decision edits'
+        :version?'Saved · revision '+version:'Draft · no saved decision'
+    const preview=handoffPreview({claims,audit,workspaceName,synthetic,row,decision,decisionState,note,link,question,observations,prior,next})
+    const history=independent?<small>Saved decisions stay hidden. This review is temporary.</small>:<>
+        <small>Saving keeps your decision and reason in this workspace. It sends nothing to the next shift. Earlier versions stay available. Recheck attempts are temporary. Notes stay out of Chat and the Knowledge Base.</small>
         {changed&&<p role="alert">The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts.</p>}
         {error&&<p role="alert">{error} <Action disabled={!!pending} onClick={()=>journal('compare')}>Compare versions</Action></p>}
         {conflict&&<article className="d4-well" role="alert">
@@ -300,13 +300,6 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
             {entries.at(-1).revision>1&&<Action disabled={!!pending} onClick={()=>journal('older')}>Earlier revisions</Action>}
         </details>}
     </>
-    function download(){
-        const a=document.createElement('a')
-        a.href=URL.createObjectURL(new Blob([preview.text],{type:'text/plain;charset=utf-8'}))
-        a.download='Discovery-synthetic-handoff.txt'
-        a.click()
-        setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-    }
     return <>
         <div className="d4-label">{handoff?'Shift handoff':'Supporting records'} · saved evidence</div>
         <h1>{row.name}</h1>
@@ -332,13 +325,21 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
                 aria-describedby={handoff&&first===3?'d4-handoff-needed':undefined}
                 value={note} maxLength={1600} onChange={e=>{edit(true);write(e.target.value)}}/></label>
             {guidance(3)}
+            {/* Keep both tap targets ahead of the status and newly inserted history. */}
+            <div className="d4-save">
+                {!independent&&<Action primary icon="save" disabled={!authoring} onClick={()=>journal('save')}>
+                    {pending==='save'?'Saving…':version?'Save amendment':'Save decision'}
+                </Action>}
+                {!handoff&&<Action primary={independent} onClick={()=>go('handoff')}>Preview handoff <I n="arrow"/></Action>}
+                <span role="status">{decisionState}</span>
+            </div>
             {history}
-            {!handoff && <Action primary onClick={()=>go('handoff')}>Preview handoff <I n="arrow"/></Action>}
         </section>
         </fieldset>
         {handoff&&<section className="d4-card d4-section" id="d4-handoff" tabIndex={-1} aria-labelledby="d4-handoff-heading">
             <h2 id="d4-handoff-heading">Handoff preview</h2>
             <small>{synthetic?'Synthetic example':'Saved reports'} · {workspaceName}</small>
+            <div className="d4-decision-state">Decision · {decisionState}</div>
             {unsettled&&<p role="alert" className="d4-disagreement">Live and saved counts have disagreed. Include the discrepancy in the decision.</p>}
             <h3>{preview.finding}</h3>
             <p>{preview.explanation}</p>
@@ -359,7 +360,7 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
             {synthetic?<><p>Download this synthetic example as plain text, including your note. Keep private data out of the file. The link works only on this computer while the local preview is running.</p>
                 <div className="d4-spread">
                     <a href={link} target="_blank" rel="noopener noreferrer">Reopen independently ↗</a>
-                    <Action primary disabled={!ready} icon="download" onClick={download}>Save synthetic handoff</Action>
+                    <TextDownload primary disabled={!ready||!!pending} filename="Discovery-synthetic-handoff.txt" text={preview.text}>Save synthetic handoff</TextDownload>
                 </div></>:<>
                 <p>This preview stays on screen. To share a source report, open it and choose <b>Export with Stand-ins</b> if available. Check the masked copy before sharing it with an authorized recipient. The report excludes your decision and note.</p>
                 <div className="d4-spread">

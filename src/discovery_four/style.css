@@ -258,8 +258,15 @@
 #d4-handoff details{border-block:1px solid var(--line);padding-block:12px}
 #d4-handoff details pre{max-height:none}
 .d4-handoff-note{white-space:pre-wrap}
-.d4-save{margin:20px 0 10px}
-.d4-save span{font-size:14px;color:var(--green)}
+.d4-save{display:grid;grid-template-columns:repeat(2,minmax(0,12rem));gap:10px;margin:20px 0 10px}
+.d4-save .d4-button{min-height:46px}
+.d4-save span,.d4-decision-state{grid-column:1/-1;font-size:14px;font-weight:600;color:var(--green)}
+.d4-decision-state{margin-top:10px}
+@container(max-width:500px){
+    .d4-save{grid-template-columns:1fr}
+    .d4 .d4-fields :is(select,textarea){font-size:16px;width:100%}
+    #d4-handoff .d4-spread :is(a,button){display:flex;align-items:center;justify-content:center;min-height:46px;width:100%}
+}
 .d4-history{margin:18px 0;border-top:1px solid var(--line);padding:14px 0 0}
 .d4-history article{padding:16px 0;font-size:14px}
 .d4-history h3{margin-top:8px}

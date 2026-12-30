@@ -1,23 +1,23 @@
 // Directory hints only. Never accept source text, a verdict, or a list of required IDs.
 // Match words from report kinds, retaining original order within each question.
 const readerTopics = [
-    ['observations', 'What did Discovery measure?', 'Check the recorded scope, collection limits and original fields.',
+    ['observations', 'What did Discovery measure?', 'Verify scope, units and collection limits.',
         /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/],
-    ['pages', 'Did collection reach the last page?', 'Check which file starts the inventory. Match the run and cursor through the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.',
+    ['pages', 'Did collection reach the last page?', 'Trace one run from the first page to the final receipt. Match cursors and count distinct IDs on returned pages.',
         /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt|pagination|(?:first|initial|last|final) page|page ?(?:\d+|one|two|three))\b/],
-    ['schedule', 'Which searches were scheduled?', 'Match inventory IDs and enabled states to schedules at the time. Verify execution separately.',
+    ['schedule', 'Which searches were scheduled?', 'Match IDs and enabled states at the time. Verify execution separately.',
         /\b(schedules?|scheduled|cron|crontab)\b/],
-    ['inventory', 'What changed in the inventory?', 'Match caller, scope and coverage across both snapshots. A missing entry alone cannot prove removal.',
+    ['inventory', 'What changed in the inventory?', 'Compare caller, scope and coverage. A missing entry alone cannot prove removal.',
         /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/],
-    ['identity', 'Which object was active?', 'Match the original ID and effective time through the cutoff. A title can be reused.',
+    ['identity', 'Which object was active?', 'Match the original ID and effective time. Titles can be reused.',
         /\b(object history|object lifecycle|audit history|current identity|custodian response|object registry|registry record|lifecycle history)\b/],
-    ['access', 'What could the caller see?', 'Check the principal, grant and effective time. Limited visibility leaves content unverified.',
+    ['access', 'What could the caller see?', 'Check caller, grant and effective time. Unreadable content remains unverified.',
         /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/],
-    ['location', 'What happened at the original path?', 'A path response and file history answer different questions. Neither establishes a replacement.',
+    ['location', 'What happened at the original path?', 'Check the response and file history. Verify a replacement separately.',
         /\b(view read|file history|path history|file audit|view response|endpoint response)\b/],
-    ['definition', 'What does the calculation include?', 'Follow the panel binding to the effective search version. Verify the data source and filters in both layers.',
+    ['definition', 'What does the calculation include?', 'Trace the panel to its bound search version. Check sources and filters in both.',
         /\b(panel|search definition|saved search|dashboard definition|linked search|spl definition|search pipeline)\b/],
-    ['context', 'How was it interpreted?', 'Check each interpretation against the source findings. Look for a citation or audit trail before attributing it to a specific revision.',
+    ['context', 'How was it interpreted?', 'Check each interpretation against the cited findings.',
         /\b(ai summary|executive summary|insights brief|summary infographic|data classification)\b/],
     ['actions', 'What should we do next?', 'Check prerequisites and who owns the next step.',
         /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/]
@@ -358,17 +358,12 @@ function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],d
     return {text,mode,lead,selected,review,context,outside}
 }
 
-const readerDecisions={
-    pages:'If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.',
-    schedule:'A schedule shows intent. Check run history before claiming execution.',
-    identity:'Once identity and lifecycle settle reuse, compare another object only if substitution is an option.',
-    access:'Separate what exists from what the caller can read. Check another access record if it changes the recovery step.',
-    location:'Verify a proposed destination through its function or a migration record. A second list of names cannot settle that.',
-    inventory:'Cite both inventories. Look beyond them for evidence of cause only if that affects the action.',
-    definition:'If the effective binding is missing, test any proposed substitute for the exact predicates and version. Otherwise cite the binding.',
-    observations:'Use the measured field with its units and limitations. Verify another source if the scope or denominator is in doubt.',
-    context:'Keep only claims backed by the original records. Name any interpretation that still needs testing.',
-    actions:'Separate a suggested next step from evidence that someone completed it.'
+// Filename hints locate the provenance reminder only. Never infer an
+// effective version or a person's source from a filename or a text match.
+function readerHistorical(file) {
+    const words=readerWords(file)
+    return /\b(archive[ds]?|prior|previous|earlier|history|historical|baseline|revision|version|snapshot|old)\b/.test(words)
+        && !/\b(archive policy|retention policy)\b/.test(words)
 }
 
 // An inspection is the extent of our knowledge. Do not turn a directory match
@@ -378,16 +373,9 @@ function readerCheck(question,opened) {
     const inspected=files.filter(f=>opened?.has(readerRevision(f)))
     const limited=inspected.filter(f=>opened.get(readerRevision(f))?.gaps>0)
     const history=question.id==='inventory'?readerHistory(files,opened):null
-    let next
+    let next=''
     if(history && !history.prior.length) next='Find the original baseline before claiming a change.'
-    else if(history?.unopened.length) next='The earlier record still needs inspection.'
-    else if(!inspected.length) next=''
-    else if(inspected.length<files.length) next='Check for missing links in this claim before drawing a conclusion.'
-    else {
-        const check=readerDecisions[question.id]||'Check another source only if it could change the decision.'
-        next=(limited.length?'If a limit matters, cite the gap and how to resolve it. ':
-            'If the records support your claim, cite them. ')+check
-    }
+    else if(history?.unopened.length) next='Inspect the earlier record before claiming a change.'
     return {count:inspected.length,total:files.length,limited:limited.length,next}
 }
 // Within a dated directory, names can suggest a baseline but cannot prove a pairing.
@@ -518,4 +506,4 @@ function readerProvisional(draft,sources,cutoff) {
     return {...result,saved,recheck:saved&&draft.provisional!==result.signature}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}
+if (typeof module !== 'undefined') module.exports = {readerHistorical,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

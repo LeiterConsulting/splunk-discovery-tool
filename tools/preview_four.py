@@ -65,12 +65,16 @@ def seed():
             summary = {
                 "schema_version": "2", "timestamp": stamp, "trend_signals": {},
                 "risk_register": [], "recursive_investigations": [], "admin_tasks": [],
-                "ai_summary": "## Executive Summary\nSynthetic example · 15 of 169 checked indexes reported events. "
-                              "The activity check did not record an event count for edge_proxy. [1]\n\n"
+                "ai_summary": "## Executive Summary\nSynthetic example · 15 of 169 checked indexes reported events. [1] "
+                              "The activity check did not record an event count for edge_proxy. [2]\n\n"
                               "This count measures index membership. [1]\n\n"
-                              "## Next Check\n\nCompare the same indexes across runs before drawing conclusions about volume. [1]",
+                              "## Next Check\n\nCompare the same indexes across runs before drawing conclusions about volume. [1] [2]",
                 "summary_records": [{"title": "Activity", "text": "15 of 169 checked names had events.",
-                                     "paths": [["discovery_metrics", "freshness"], ["finding_ledger", 0, "data"]]}],
+                                     "paths": [["discovery_metrics", "freshness"]]},
+                                    {"title": "Missing event count",
+                                     "text": "The stale list includes edge_proxy. Its event count is absent from "
+                                             "the saved counts. That leaves the count unknown.",
+                                     "paths": [["finding_ledger", 0, "data"]]}],
                 "coverage_gaps": [{"gap": "Exact historical search times and index types are unavailable."}],
             }
             paths.append(f"v2_ai_summary_{stamp}.json")

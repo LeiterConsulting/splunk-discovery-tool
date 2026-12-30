@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+const {readerHistorical,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -36,6 +36,16 @@ test('suggested uses rely only on filenames',()=>{
     assert.match(purpose('report.txt'),/Context/)
 })
 
+test('historical hints do not depend on group, record content or identifiers',()=>{
+    for(const name of ['prior_snapshot.csv','archived_search_definition.md','revision.json','object_history.txt']) {
+        const file={name,get content(){throw Error('No body reads')}}
+        assert.equal(readerHistorical(file),true)
+    }
+    for(const name of ['archive_policy.txt','overview.csv','search_definition.txt']) {
+        assert.equal(readerHistorical({name,content:'historical'}),false)
+    }
+})
+
 test('question checks count only matching revisions and keep inspection separate from a conclusion',()=>{
     const files=['search_definition.txt','panel_definition.txt','other.txt'].map(name=>({
         name,modified:1,get content(){throw Error('Never fetch while listing')}
@@ -48,11 +58,12 @@ test('question checks count only matching revisions and keep inspection separate
     assert.equal(partial.count,1)
     assert.equal(partial.limited,1)
     assert.equal(partial.total,2)
-    assert.match(partial.next,/missing links/)
+    assert.equal(partial.next,'')
     opened.set(readerRevision(files[1]),{gaps:0})
-    assert.match(readerCheck(q,opened).next,/limit matters/)
+    assert.equal(readerCheck(q,opened).limited,1)
     opened.set(readerRevision(files[0]),{gaps:0})
-    assert.match(readerCheck(q,opened).next,/If the records support/)
+    assert.equal(readerCheck(q,opened).limited,0)
+    assert.equal(readerCheck(q,opened).next,'')
     files[0].modified=2
     assert.equal(readerCheck(q,opened).count,1)
 })
@@ -65,7 +76,8 @@ test('comparison checks distinguish a missing baseline from an unopened or limit
     files.push({name:'earlier_snapshot.csv'})
     assert.match(check().next,/earlier record/)
     opened.set(readerRevision(files[1]),{gaps:1})
-    assert.match(check().next,/limit matters/)
+    assert.equal(check().limited,1)
+    assert.equal(check().next,'')
 })
 
 test('a comparison does not stand in for an unopened historical file',()=>{

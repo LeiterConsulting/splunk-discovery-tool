@@ -5869,8 +5869,27 @@
             }, [investigationKey, incognitoActive, incognitoUnavailable]);
             const headerMcpHost = connectionInfo?.mcp?.host || '';
             const headerMcpLabel = headerMcpHost ? workspaceLabel : '';
-            const headerLlmDisplayLabel = String(connectionInfo?.llm?.display_label || '').trim() || 'Not configured';
-            const summaryModel = connectionInfo?.llm?.configured
+            // Incognito can classify an unset endpoint as cloud to enforce masking. That is not a connection.
+            const aiState = connectionInfo.synthetic_preview ? 'offline' :
+                connectionInfo.status === 'error' || typeof connectionInfo.llm?.configured !== 'boolean' ? 'unknown' :
+                !connectionInfo.llm.configured ? 'unconfigured' :
+                ['local','cloud'].includes(incognitoState?.provider_kind) ? incognitoState.provider_kind : 'unknown';
+            const aiStatus = {
+                offline: 'Offline preview · AI is off',
+                unconfigured: 'No AI model configured',
+                unknown: 'AI location unknown',
+                local: 'Local AI endpoint · this computer or a private network',
+                cloud: 'Cloud AI · treated as an external service',
+            }[aiState];
+            const aiPrivacy = aiState === 'offline'
+                ? 'Saved examples use no AI provider or live Splunk searches. Discovery can keep saved decisions on this computer. Use example data only.'
+                : (aiState === 'unknown' ? 'Check the provider before sharing sensitive data. ' : '') +
+                  'AI features can send your question, earlier messages and relevant report, search or Knowledge Base content to the configured model. Splunk receives real search terms. Discovery can retain reports and chat history.';
+            const maskingLimits = 'Incognito masks recognized names and addresses in AI requests. It can miss names in free text and does not erase history.';
+            const headerLlmDisplayLabel = aiState === 'offline' ? 'AI off' :
+                aiState === 'unknown' ? aiStatus : aiState === 'unconfigured' ? 'Not configured' :
+                String(connectionInfo.llm.display_label || connectionInfo.llm.model || aiStatus).trim();
+            const summaryModel = !connectionInfo.synthetic_preview && connectionInfo?.llm?.configured
                 ? {provider:connectionInfo.llm.provider,model:connectionInfo.llm.model} : null;
             const summaryModelLabel = summaryModel
                 ? formatProviderName(summaryModel.provider)+' · '+summaryModel.model : 'Not configured';
@@ -11009,10 +11028,11 @@
                         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-4">
                             <div>
                                 <h4 className="text-base font-semibold text-gray-900">Incognito Mode</h4>
-                                <p className="text-xs text-gray-500 mt-1">The AI model sees stand-ins instead of host names, IP addresses, users, custom indexes, apps, and saved searches. Splunk's own names stay visible. These settings save on their own, not with Save Settings.</p>
+                                <p className="text-xs text-gray-500 mt-1">{aiPrivacy}</p>
+                                <p className="text-xs text-gray-500 mt-1">{maskingLimits} Splunk's own names stay visible.</p>
                             </div>
-                            <div className={`flex-shrink-0 rounded-lg px-3 py-2 text-xs ${isDarkTheme ? 'bg-gray-950 border border-gray-700 text-gray-300' : 'bg-gray-50 border border-gray-200 text-gray-600'}`}>
-                                AI model in use: {incognitoState?.provider_kind === 'local' ? 'on your network' : 'cloud service'}
+                            <div data-testid="settings-incognito-provider" className={`rounded-lg px-3 py-2 text-xs ${isDarkTheme ? 'bg-gray-950 border border-gray-700 text-gray-300' : 'bg-gray-50 border border-gray-200 text-gray-600'}`}>
+                                {aiStatus}
                             </div>
                         </div>
 
@@ -14406,6 +14426,7 @@
             };
 
             const loadCredentials = async () => {
+                if (connectionInfo.synthetic_preview) return;
                 try {
                     const response = await fetch('/api/credentials');
                     const credentials = await response.json();
@@ -14512,6 +14533,7 @@
             };
 
             window.loadCredentialIntoSettings = async (name) => {
+                if (connectionInfo.synthetic_preview) return;
                 try {
                     // Set flag to prevent clearing during load
                     setIsLoadingCredential(true);
@@ -14619,6 +14641,7 @@
             };
 
             window.deleteCredential = async (name) => {
+                if (connectionInfo.synthetic_preview) return;
                 // Custom confirmation dialog
                 const confirmed = confirm(`⚠️ Delete Credential\n\nAre you sure you want to delete '${name}'?\n\nThis action cannot be undone.`);
                 if (!confirmed) return;
@@ -15283,7 +15306,7 @@
                 if (activeSettingsTab !== 'troubleshoot') {
                     return null;
                 }
-                const kind = troubleshootKind;
+                const kind = connectionInfo.synthetic_preview ? 'mcp' : troubleshootKind;
                 const draft = troubleshootDrafts[kind] || buildTroubleshootDraftFromSettings(kind);
                 const panelClass = `rounded-xl border p-4 ${isDarkTheme ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`;
                 const inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-md';
@@ -15322,7 +15345,7 @@
                             </div>
                             <div className="flex gap-2 mb-4">
                                 {kindButton('mcp', 'MCP Server', 'fa-server')}
-                                {kindButton('llm', 'AI Provider', 'fa-brain')}
+                                {!connectionInfo.synthetic_preview && kindButton('llm', 'AI Provider', 'fa-brain')}
                             </div>
                             <div className={panelClass}>
                                 <div className="space-y-3">
@@ -21265,9 +21288,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 ? (isDarkTheme ? 'border-emerald-700 bg-emerald-950 text-emerald-100 hover:bg-emerald-900' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100')
                                                 : headerButtonClass}`}
                                             onClick={openIncognitoPopover}
-                                            title={incognitoActive
-                                                ? 'Incognito mode is on. The AI model sees stand-ins for known names.'
-                                                : 'Incognito mode is off. The AI model sees your real names.'}
+                                            title={aiStatus + (incognitoActive ? ' · Incognito masks recognized names.' : ' · Incognito is off.')}
                                             aria-label={`Incognito ${incognitoActive ? 'on' : 'off'}${incognitoAdminLock ? ', required by your administrator' : ''}`}
                                             aria-haspopup="dialog"
                                             aria-expanded={isIncognitoPopoverOpen}
@@ -21344,7 +21365,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         session={headerAuthVisible ? {role:currentAuthUser.role, summary:headerAuthSummary, signOut:handleAuthLogout} : null}
                         workspace={workspaceKey} synthetic={!!connectionInfo.synthetic_preview}
                         workspaceName={connectionInfo.synthetic_preview ? 'Bay' : workspaceLabel}
-                        privacy={incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}
+                        privacy={!incognitoState || incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}
                         request={fetch} stamps={chatReportOptions}
                         actions={{
                             investigation,
@@ -22905,7 +22926,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         const info = connectionInfo;
                         const hasError = !!info && (!!info.error || connectionInfoStatus === 'error');
                         const mcpConfigured = !!info?.mcp?.configured;
-                        const llmConfigured = !!info?.llm?.configured;
+                        const llmConfigured = !info.synthetic_preview && !!info?.llm?.configured;
                         const mcpEndpoint = String(info?.mcp?.endpoint || '').trim();
                         const llmModel = String(info?.llm?.model || '').trim();
                         const llmSavedAs = String(info?.llm?.display_label || '').trim();
@@ -23027,7 +23048,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     {llmModel && renderDetailRow('Model', llmModel, { mono: true })}
                                                     {llmEndpoint && renderDetailRow('Endpoint', llmEndpoint)}
                                                 </>,
-                                            mayConfigureConnections ? 'Choose a provider and model in Settings for AI analysis.' : 'Your administrator configures AI providers.'
+                                            info.synthetic_preview ? aiStatus : mayConfigureConnections ? 'Choose a provider and model in Settings for AI analysis.' : 'Your administrator configures AI providers.'
                                             )}
                                         </>
                                     )}
@@ -23062,13 +23083,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         const labelClass = isDarkTheme ? 'text-gray-400' : 'text-gray-600';
                         const dividerClass = isDarkTheme ? 'border-gray-700' : 'border-gray-200';
                         const closePopover = () => setIsIncognitoPopoverOpen(false);
-                        const providerKind = incognitoState?.provider_kind === 'local' ? 'local' : 'cloud';
                         const preference = incognitoStatus?.preference;
                         const policyUnreadable = !!incognitoStatus?.policy?.unreadable;
                         const switchDisabled = incognitoToggleState.saving || (incognitoActive && incognitoLocked);
                         const openIncognitoSettings = () => {
                             closePopover();
-                            openSettings().then(() => setActiveSettingsTab('access'));
+                            openSettings().then(() => { setActiveSettingsTab('access'); setSecurityPanel('privacy'); });
                         };
                         return (
                         <div className="fixed inset-0 z-50" onClick={closePopover}>
@@ -23084,6 +23104,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 tabIndex={-1}
                                 style={{
                                     width: '21rem',
+                                    maxWidth: 'calc(100vw - 24px)',
+                                    maxHeight: `calc(100dvh - ${incognitoPopoverPosition.top + 12}px)`,
+                                    overflowY: 'auto',
                                     top: `${incognitoPopoverPosition.top}px`,
                                     left: `${incognitoPopoverPosition.left}px`,
                                     boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)'
@@ -23115,9 +23138,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 </div>
 
                                 <div className="space-y-3 px-4 py-3 text-sm">
-                                    <p className={subtextClass}>
-                                        Incognito replaces known names and addresses before sending text to AI. Unrecognized names may remain. Splunk still receives real search terms, and Discovery still saves history.
-                                    </p>
+                                    <p data-testid="incognito-provider-status" className={headingClass}><strong>{aiStatus}</strong></p>
+                                    <p className={subtextClass}>{aiPrivacy}</p>
+                                    <p className={subtextClass}>{maskingLimits}</p>
                                     <div className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${isDarkTheme ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'}`}>
                                         <span id="incognito-switch-label" className={`font-medium ${headingClass}`}>Hide my names from the AI model</span>
                                         <button
@@ -23139,11 +23162,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     <p id="incognito-switch-reason" className={`flex items-start gap-2 text-xs ${labelClass}`}>
                                         {incognitoLocked && <i className="fas fa-lock mt-0.5" aria-hidden="true"></i>}
                                         <span>
-                                            {incognitoState?.explanation || ''}
-                                            {' '}
-                                            {providerKind === 'cloud'
-                                                ? 'The AI model in use runs on a cloud service.'
-                                                : 'The AI model in use runs on your own network.'}
+                                            {incognitoAdminLock ? 'Your administrator requires masking for cloud or unverified endpoints.' : incognitoState?.explanation || ''}
                                         </span>
                                     </p>
                                     {preference !== null && preference !== undefined && !incognitoLocked && (
@@ -23877,7 +23896,9 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     {incognitoActive && (
                                         <p data-testid="chat-incognito-note" className={`mb-2 flex items-start gap-2 text-xs ${isDarkTheme ? 'text-emerald-200' : 'text-emerald-800'}`}>
                                             <i className="fas fa-user-secret mt-0.5" aria-hidden="true"></i>
-                                            <span>{incognitoState.reason === 'policy_unreadable' ? incognitoState.explanation : 'Incognito mode is on. AI sees stand-ins for known names. Splunk receives real search terms.'}</span>
+                                            <span>{incognitoState.reason === 'policy_unreadable' ? incognitoState.explanation :
+                                                connectionInfo.synthetic_preview ? 'Incognito is on. This preview uses no live AI or Splunk searches.' :
+                                                'Incognito masks recognized names in AI requests. Splunk receives real search terms.'}</span>
                                         </p>
                                     )}
                                         {!chatReport && canRunLiveModules && (chatMessages.length > 0 || activeChatGoal) && <button type="button" disabled={isTyping}
@@ -26894,6 +26915,15 @@ ${querySpl}`,
                                         </div>
                                     )}
 
+                                    <section hidden={fourActive && connectionPanel!=='model'} className="space-y-2 text-sm" data-testid="ai-provider-status">
+                                        <h3 className={`font-semibold ${headingClass}`}>{aiStatus}</h3>
+                                        <p className={subtextClass}>{aiPrivacy}</p>
+                                        {connectionInfo.synthetic_preview
+                                            ? <p className={subtextClass}>Provider setup and testing are unavailable. Do not enter credentials.</p>
+                                            : <p className={subtextClass}>{maskingLimits} Discovery stores saved API keys in encrypted configuration on this server.</p>}
+                                    </section>
+
+                                    {!connectionInfo.synthetic_preview && <>
                                     {/* LLM Credential Vault - Show First */}
                                     <div hidden={fourActive && (connectionPanel!=='model'||showConfigForm)}>
                                         <div className={`rounded-lg p-6 border ${isDarkTheme ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}>
@@ -27514,6 +27544,7 @@ ${querySpl}`,
                                         </div>
                                     )}
 
+                                    </>}
                                     <div hidden={fourActive && connectionPanel!=='memory'}>{renderEnvironmentMemorySettingsCard()}</div>
                                     </div>}
                                 </div>
@@ -27578,7 +27609,7 @@ ${querySpl}`,
                                         <>
                                         {fourActive && <button type="button" className="d4-link" onClick={()=>setReviewSettings(false)}>Back to editing</button>}
                                         <button
-                                            disabled={!!switchingMCPProfile}
+                                            disabled={!!switchingMCPProfile || !!connectionInfo.synthetic_preview}
                                             onClick={async () => {
                                                 if (fourActive) {
                                                     await saveSettings({security:{...securityConfig}});
@@ -27645,7 +27676,7 @@ ${querySpl}`,
                     {renderWelcomeSplashModal()}
 
                     {/* Credential Save Modal */}
-                    {isCredentialModalOpen && (
+                    {isCredentialModalOpen && !connectionInfo.synthetic_preview && (
                         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
                             <div
                                 role="dialog"

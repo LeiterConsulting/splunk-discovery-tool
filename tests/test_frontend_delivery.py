@@ -237,7 +237,11 @@ class FrontendDeliveryTests(unittest.TestCase):
 
         self.assertIn("setSelectedModel(data.llm.model || '');", template_source)
         self.assertIn("const headerMcpConnected = !!connectionInfo?.mcp?.configured;", template_source)
-        self.assertIn("const headerLlmDisplayLabel = String(connectionInfo?.llm?.display_label || '').trim() || 'Not configured';", template_source)
+        label = template_source.split("const headerLlmDisplayLabel =", 1)[1].split(";", 1)[0]
+        self.assertIn("aiState === 'offline' ? 'AI off'", label)
+        self.assertIn("aiState === 'unknown' ? aiStatus", label)
+        self.assertIn("aiState === 'unconfigured' ? 'Not configured'", label)
+        self.assertIn("connectionInfo.llm.display_label || connectionInfo.llm.model || aiStatus", label)
         self.assertIn("await loadConnectionInfo();", template_source)
         self.assertIn("{headerLlmDisplayLabel}", template_source)
         self.assertNotIn("await loadCredentialIntoSettings(data.active_credential_name);", template_source)

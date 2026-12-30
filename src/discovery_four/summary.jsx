@@ -19,11 +19,37 @@ function validBrief(d) {
 }
 function briefFile(name,text,type='text/plain'){
     const url=URL.createObjectURL(new Blob([text],{type}))
-    const link=document.createElement('a')
-    link.href=url
-    link.download=name
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(url),1000)
+    try{
+        const link=document.createElement('a')
+        link.href=url
+        link.download=name
+        link.click()
+    }finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+}
+// An anchor click hands off to the browser. It cannot confirm a file was saved.
+function TextDownload({filename,text,children,...props}){
+    const [receipt,record]=useState(null)
+    const status=useRef(null)
+    useEffect(()=>{record(null)},[filename,text])
+    useEffect(()=>{
+        if(receipt)status.current?.scrollIntoView({block:'nearest'})
+    },[receipt])
+    function download(){
+        let requested=false
+        try{
+            briefFile(filename,text,'text/plain;charset=utf-8')
+            requested=true
+        }catch{ /* Do not include browser errors or file contents in the receipt. */ }
+        record(last=>({attempt:(last?.attempt||0)+1,requested}))
+    }
+    return <>
+        <Action {...props} icon="download" onClick={download}>{children}</Action>
+        <div ref={status} className="d4-download-status" role="status" aria-atomic="true">
+            {receipt&&<><strong>{receipt.requested?'Download requested':'Could not request download'}{receipt.attempt>1?' · attempt '+receipt.attempt:''}</strong>
+                <div>{filename}</div>
+                {receipt.requested?'Check your browser’s downloads.':'Try again or check browser permissions.'}</>}
+        </div>
+    </>
 }
 function SummaryPurpose({design}){
     if(!validBrief(design)) return null
@@ -249,7 +275,7 @@ function SummaryShare({stamp,workspace,synthetic,sections,records,gaps,request,c
             <p role="status">{status||(!result?'Preparing a copy with stand-ins…':'')}</p>
             {result&&<div className="d4-inline">
                 <Action primary onClick={async()=>notify(await copy(result)?'Summary copied.':'Could not copy. Select the text or download the file.')}>Copy summary</Action>
-                <Action icon="download" onClick={()=>briefFile('summary-'+stamp+'-stand-ins.txt',result)}>Download summary</Action>
+                <TextDownload filename={'summary-'+stamp+'-stand-ins.txt'} text={result}>Download summary</TextDownload>
             </div>}
         </dialog>}
     </>

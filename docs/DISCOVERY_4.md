@@ -179,6 +179,12 @@ The shared [presentation components](../src/discovery_four/surfaces.jsx) receive
 
 The preview uses three synthetic discoveries and one saved synthetic summary. Model calls, live searches, changes to Splunk, provider setup and dashboard creation remain off. Report questions use the existing saved-report engine. Goal planning uses local starter questions. Preview goals, preferences and Chat settings are disposable. Chat history uses the existing browser storage rules. The independent synthetic handoff is a local demonstration, accessible to anyone with the file and preview. It is not an authenticated sharing mechanism. Private reports keep the existing protected export path.
 
+### Checking a finding before sharing
+
+- Check the AI status and open Incognito for the data path. The offline preview disables provider setup and live queries. In a configured installation, a model may receive earlier messages and relevant evidence. Incognito can miss names in free text. It leaves stored history intact and Splunk receives real search terms.
+- An archived definition shows what that revision contained. Cite a dated binding to establish which revision was active. To say an earlier analyst used it, look for their source reference or an audit record. If either link is missing, state which one is unknown.
+- Check the journal status in **Preview handoff**. Save decision edits separately if the next shift should find them in the journal. After requesting a download, use the suggested filename to verify the file in the browser. Review the contents before sharing.
+
 ### Saving decisions
 
 - Save explicitly before changing reports, index or connection, refreshing or reloading. Unsaved edits are temporary. The journal lists the latest action for each report pair and index and retains earlier versions. Independent handoff links skip the journal. Notes are excluded from Chat, report generation and Knowledge Base ingestion.
