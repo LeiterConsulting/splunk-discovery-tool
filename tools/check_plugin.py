@@ -139,6 +139,13 @@ def boot(stage):
                     timeout=90,
                 )
             finally:
+                # Playwright can exit before the server receives connection_lost
+                # on Windows. Let the peer's close handshake finish so Uvicorn
+                # doesn't send a second close frame during fixture shutdown.
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + 5
+                while server.server_state.connections and loop.time() < deadline:
+                    await asyncio.sleep(0.05)
                 server.should_exit = True
                 await app
 
