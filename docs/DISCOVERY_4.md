@@ -5,12 +5,12 @@ P4.18 closed exploratory research. Starting with P5, test the working applicatio
 **Discovery 4.x is an upgrade from 3.x and is not fully reversible.** The [isolated rehearsal](QUALIFICATION_4_0.md#what-survived-the-version-switch) started with 3.9.0 and synthetic data. The 4.0 decision journal survived the rollback, but 3.9 could neither display nor edit its history. Take a [full backup](QUALIFICATION_4_0.md#preserve-the-runtime) before upgrading and a separate one before rolling back. Restoring the first backup omits all changes made since then. Preserve the newer runtime and its key so you can recover those changes.
 
 The [4.1 roadmap](OPTIONAL_CAPABILITIES_ARCHITECTURE.md#41-roadmap)
-keeps the Teaching Library, portable examples and additional MCP providers
+keeps the guided demo, Teaching Library, portable examples and additional MCP providers
 separate from the 4.0 release criteria.
 
 ## 4.0 feature freeze
 
-**4.0.0-p7 is a local qualification build.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. [Final P7](QUALIFICATION_4_0.md#final-p7-build) must close before starting RC1.
+**4.0.0-p7 is a qualification build on `qualification/4.0-p7`.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. [Final P7](QUALIFICATION_4_0.md#final-p7-build) must close before starting RC1.
 
 ## Briefing cutoffs and evidence checks
 

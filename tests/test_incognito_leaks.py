@@ -462,6 +462,58 @@ class IncognitoLeakSuite(unittest.TestCase):
         self.assert_nothing_identifying_sent()
         self.assert_clean_afterwards()
 
+    def test_task_history_keeps_legacy_file_and_only_compares_graded_pairs(self):
+        timestamp = self.run_discovery()
+        legacy = self.report_dir / f"verification_task0_{timestamp}.json"
+        original = '{"status": "failed", "timestamp": "2026-12-01T10:00:00"}'
+        legacy.write_text(original, encoding="utf-8")
+        route = f"/verification-history/{timestamp}/0"
+        self.assertEqual(self.http.get(route).json()["improvement_trend"], "insufficient_data")
+        for minute, (status, trend) in enumerate([
+            ("partial", "improving"), ("failed", "declining"), ("unknown", "insufficient_data"),
+            ("success", "insufficient_data"), ("success", "stable"),
+        ], start=1):
+            outcome = {"status": status, "timestamp": f"2026-12-01T10:0{minute}:00"}
+            web_app._save_task_attempt(self.report_dir, "verification", timestamp, 0, outcome)
+            history = self.http.get(route).json()
+            self.assertEqual(history["total_attempts"], minute + 1)
+            self.assertEqual(history["improvement_trend"], trend)
+        self.assertEqual(legacy.read_text(encoding="utf-8"), original)
+        self.assertEqual(history["time_to_success"], "4 minutes")
+
+    def test_repeated_attempts_survive_with_separate_remediations(self):
+        timestamp = self.run_discovery()
+        route = f"/verification-history/{timestamp}/0"
+        payload = {
+            "session_id": timestamp, "task_index": 0, "verification_spl": "index=contoso_prod | stats count",
+            "expected_outcome": "Confirm delivery",
+        }
+
+        async def splunk(_call, _config):
+            return {"result": {"structuredContent": {"results": [dict(row) for row in ROWS]}}}
+
+        with mock.patch.object(web_app, "execute_mcp_tool_call", splunk):
+            for i in range(2):
+                verification = self.http.post("/verify-task", json=payload).json()
+                self.assertEqual(verification["status"], "partial")
+                remediation = self.http.post("/get-remediation", json={
+                    "session_id": timestamp, "task_index": 0, "verification_result": verification,
+                    "task_details": {"title": "Check delivery", "priority": "HIGH"},
+                }).json()
+                self.assertNotIn("history_warning", remediation)
+                history = self.http.get(route).json()
+                self.assertEqual(history["total_attempts"], i + 1)
+                self.assertEqual(history["improvement_trend"], "stable" if i else "insufficient_data")
+                for group in ("verifications", "remediations"):
+                    self.assertEqual(len({v["filename"] for v in history[group]}), i + 1)
+            with mock.patch.object(web_app, "_publish_json_once", side_effect=OSError("private failure details")):
+                failed = self.http.post("/verify-task", json=payload).json()
+            self.assertEqual(failed["status"], "partial")
+            self.assertIn("could not be saved", failed["history_warning"])
+            self.assertNotIn("private failure details", failed["history_warning"])
+            self.assertEqual(self.http.get(route).json(), history)
+            self.assertEqual(self.http.get(f"/verification-history/{timestamp}/1").json()["total_attempts"], 0)
+
     def test_m26_14_advisory(self):
         self.run_discovery()
         self.model.requests.clear()

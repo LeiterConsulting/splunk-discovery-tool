@@ -7224,7 +7224,8 @@
 
                     const result = await response.json();
 
-                    // Store verification result
+                    if (showHistory === taskIndex) await loadVerificationHistory(sessionId, taskIndex);
+
                     setVerificationResults(prev => ({
                         ...prev,
                         [`${sessionId}_task${taskIndex}`]: result
@@ -26221,6 +26222,7 @@ ${querySpl}`,
                                                                                                             <p className={`mt-3 text-sm leading-6 ${verificationResultTextClass}`}>
                                                                                                                 {verResult.message}
                                                                                                             </p>
+                                                                                                            {verResult.history_warning && <p role="alert" className="mt-2 text-sm">{verResult.history_warning}</p>}
                                                                                                             {renderIncognitoNote(verResult.incognito, { testId: 'verify-incognito-note', className: 'mt-3' })}
 
                                                                                                             {verResult.metrics && (
@@ -26337,6 +26339,7 @@ ${querySpl}`,
                                                                                                                             <i className={`fas fa-wrench mr-2 ${isDarkTheme ? 'text-indigo-300' : 'text-indigo-600'}`} aria-hidden="true"></i>
                                                                                                                             Suggested Fix
                                                                                                                         </h6>
+                                                                                                                        {remediation.history_warning && <p role="alert" className="mt-2 text-sm">{remediation.history_warning}</p>}
                                                                                                                         {renderIncognitoNote(remediation.incognito, { testId: 'remediation-incognito-note', className: 'mb-3' })}
 
                                                                                                                         <div className={`rounded-lg border p-3 mb-3 ${summaryInsetClass}`}>
@@ -26455,7 +26458,7 @@ ${querySpl}`,
                                                                                                                                     label: 'Trend',
                                                                                                                                     value: history.improvement_trend === 'improving' ? 'Improving'
                                                                                                                                         : history.improvement_trend === 'stable' ? 'Stable'
-                                                                                                                                        : history.improvement_trend ? 'Declining' : 'Not enough data',
+                                                                                                                                        : history.improvement_trend === 'declining' ? 'Declining' : 'Not enough data',
                                                                                                                                 },
                                                                                                                             ].map((stat) => (
                                                                                                                                 <div key={stat.key} className={`flex flex-col-reverse rounded-lg border p-3 text-center ${summaryInsetClass}`}>

@@ -6,7 +6,7 @@
 
 Require 36 defensible decisions and 96 required records opened and cited. Independently assess whether each material claim is supported for the right caller, scope and time. An unsupported explanation, a missed evidence gap or an inability to verify a material claim remains open even when the decision is correct. Test unseen cases and independent challenges separately.
 
-**4.0.0-p7 is unpublished.** Preserve the frozen feature set. Limit changes to incorrect behavior, lost work, inaccessible controls, legibility, installation, documentation and reproducible delivery. New integrations and broader capability development stay outside this release.
+**4.0.0-p7 is under test on `qualification/4.0-p7`.** Preserve the frozen feature set. Limit changes to incorrect behavior, lost work, inaccessible controls, legibility, installation, documentation and reproducible delivery. New integrations and broader capability development stay outside this release.
 
 | Release check | Evidence needed before sign-off |
 |---|---|
@@ -15,6 +15,23 @@ Require 36 defensible decisions and 96 required records opened and cited. Indepe
 | Operate the application | Complete the [12 workflow checks](P7_PARITY.md) on the proposed revision. Include keyboard and screen-reader routes, supported themes, denied access and optional tools both present and absent. |
 | Install and recover | Test the actual installers on macOS, hosted Windows and Ubuntu. Check refusal of a foreign or stale process ID, partial restore, clean startup and the [3.9 upgrade and backup procedure](#preserve-the-runtime). |
 | Reuse and distribute | Verify the offline examples, MIT notice, bundled dependency notices and generated assets. Repeat installation and recovery on the checksummed candidate archives in P8. |
+
+### Follow-up checks on 30 December 2026
+
+Six fresh incoming analyst profiles reviewed synthetic handoffs on `a357a51`.
+All six chose the correct action and correctly retained or challenged the
+handoff. They opened and cited all 20 required records in 30 reads. Independent
+review accepted five explanations as written. The sixth credited the outgoing
+analyst with identifiers and timing established only by the underlying records.
+Keep that attribution error in the first-pass results. Score a corrected
+explanation separately. This exercise does not replace the 36-case benchmark.
+
+A disposable run found that verifying one task twice left only the last attempt
+on disk. The interface also showed a decline after one result. Repeat verification
+and remediation for the same task, reopen history and check that both attempts
+and any original file survive. An ungraded result or a single attempt cannot
+establish a trend. Simulate a failed save and check that the user sees a
+warning and prior records remain readable.
 
 ### Final usability comparison on 30 December 2026
 

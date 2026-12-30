@@ -6,6 +6,32 @@ The [M-26-14 Evidence Advisor](M-26-14/README.md) now uses a pinned local plugin
 
 ## 4.1 roadmap
 
+### Guided demo for How It Works
+
+The proposed 4.1 tour follows a finding from discovery through a challenge
+in Chat to a handoff another person can check. Viewers practice reading a
+summary. Analysts inspect citations and try a counterexample. Operators check
+coverage, access and recovery. Developers trace an MCP request to the response
+and a reusable example. Each stop explains what the evidence establishes and
+what remains unknown. Keep contextual help and the standalone MIT examples
+available independently of the tour.
+
+* Start with isolated synthetic records. The tour must work offline and leave
+  real reports, Chat, the Knowledge Base and connection settings unchanged.
+* Offer a separate, explicitly selected walkthrough of an authorized workspace.
+  Identify the connection, report and time window throughout. Preview each live
+  read and require confirmation. Never run a search, send data to a provider
+  or create a dashboard just because someone advanced a slide. Exit the live
+  walkthrough on loss of access or a change of connection.
+* In Settings, let each person show or hide the demo. An administrator can
+  leave that choice to users, hide it installation-wide or require it to be
+  visible. Retain personal preferences while an override is active. Visibility
+  never changes permissions or starts a tour.
+
+Before enabling this feature, test each audience path, cancellation and return
+to the original page, keyboard access, the settings overrides and isolation of
+sample data. These checks belong to 4.1.
+
 ### Teaching Library and additional MCP connections
 
 This is optional work after [4.0 qualification](DISCOVERY_4.md#acceptance-gates-for-rc1).

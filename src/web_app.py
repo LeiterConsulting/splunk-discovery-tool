@@ -18007,11 +18007,11 @@ async def _handle_summary_background_request(
     return result
 
 
-def _publish_summary(path: Path, summary: Dict[str, Any]) -> None:
+def _publish_json_once(path: Path, payload: Dict[str, Any]) -> None:
     """Publish a complete file once, even if two workers finish at the same time."""
     from tempfile import NamedTemporaryFile
 
-    encoded = json.dumps(summary, indent=2)
+    encoded = json.dumps(payload, indent=2)
     # Neither the catalog (v2_*) nor the indexer sees staged data as a report.
     staged = NamedTemporaryFile(dir=path.parent, prefix=".summary-", suffix=".tmp", delete=False)
     try:
@@ -18034,7 +18034,7 @@ async def _save_summary_and_index(
 ) -> Optional[str]:
     summary_file = _summary_artifact_path(session_id, scope_key)
     try:
-        _publish_summary(summary_file, summary)
+        _publish_json_once(summary_file, summary)
     except FileExistsError:
         raise HTTPException(409, detail="A summary was already saved. Review the existing summary.") from None
     except (OSError, TypeError, ValueError, RecursionError) as exc:
@@ -19228,6 +19228,37 @@ async def summarize_session(request: Dict[str, Any], http_request: Request):
     )
 
 
+def _save_task_attempt(directory: Path, kind: str, session_id: str, task_index: Optional[int],
+                       result: Dict[str, Any]) -> None:
+    """Keep each completed attempt, including ungraded results, in its original workspace."""
+    result.pop("history_warning", None)
+    if task_index is None:
+        result["history_warning"] = "No task was selected. This result was not saved to task history."
+        return
+    # The original unsuffixed file sorts first and stays intact. A unique suffix
+    # separates requests that finish on the same clock tick.
+    suffix = f"{time.time_ns():020d}_{secrets.token_hex(8)}"
+    path = directory / f"{kind}_task{task_index}_{session_id}_{suffix}.json"
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        _publish_json_once(path, result)
+    except (OSError, TypeError, ValueError):
+        result["history_warning"] = "This result could not be saved. Check the report directory before retrying."
+
+
+def _task_trend(attempts: List[Dict[str, Any]]) -> str:
+    """Compare the last two outcomes only when both were graded."""
+    rank = {"failed": 0, "partial": 1, "success": 2}
+    if len(attempts) < 2:
+        return "insufficient_data"
+    previous, latest = (rank.get(str(a.get("status"))) for a in attempts[-2:])
+    if previous is None or latest is None:
+        return "insufficient_data"
+    if previous == latest:
+        return "stable"
+    return "improving" if latest > previous else "declining"
+
+
 @app.post("/verify-task")
 async def verify_task(request: Dict[str, Any], http_request: Request = None):
     config = resolve_effective_runtime_config(request=http_request)
@@ -19406,17 +19437,7 @@ Return ONLY the JSON object, no other text."""
             "timestamp": datetime.now().isoformat()
         }
         
-        # Save verification result - use session timestamp to group with other reports
-        output_dir = discovery_dir
-        verification_file = output_dir / f"verification_task{task_index}_{session_id}.json"
-        try:
-            output_dir.mkdir(parents=True, exist_ok=True)
-            with open(verification_file, 'w', encoding='utf-8') as f:
-                json.dump(response, f, indent=2)
-            print(f"Saved verification result to {verification_file}")
-        except Exception as e:
-            print(f"Error saving verification: {e}")
-        
+        _save_task_attempt(discovery_dir, "verification", safe_session_id, safe_task_index, response)
         return response
         
     except Exception as e:
@@ -19577,20 +19598,10 @@ Return ONLY the JSON object."""
         
         # Add metadata
         remediation['session_id'] = session_id
-        remediation['task_index'] = task_index
+        remediation['task_index'] = safe_task_index
         remediation['timestamp'] = datetime.now().isoformat()
         
-        # Save remediation
-        output_dir = discovery_dir
-        remediation_file = output_dir / f"remediation_task{task_index}_{session_id}.json"
-        try:
-            output_dir.mkdir(parents=True, exist_ok=True)
-            with open(remediation_file, 'w', encoding='utf-8') as f:
-                json.dump(remediation, f, indent=2)
-            print(f"Saved remediation to {remediation_file}")
-        except Exception as e:
-            print(f"Error saving remediation: {e}")
-        
+        _save_task_attempt(discovery_dir, "remediation", safe_session_id, safe_task_index, remediation)
         return remediation
         
     except Exception as e:
@@ -19614,7 +19625,7 @@ async def get_verification_history(session_id: str, task_index: int, request: Re
         "success_rate": 0.75,
         "total_attempts": 4,
         "time_to_success": "2 hours",
-        "improvement_trend": "improving|stable|declining"
+        "improvement_trend": "improving|stable|declining|insufficient_data"
     }
     """
     session_id = validate_session_id(session_id)
@@ -19656,18 +19667,8 @@ async def get_verification_history(session_id: str, task_index: int, request: Re
         successful = sum(1 for v in verifications if v.get('status') == 'success')
         success_rate = successful / total_attempts if total_attempts > 0 else 0
         
-        # Determine improvement trend
-        if total_attempts >= 2:
-            recent_status = [v.get('status') for v in verifications[-3:]]
-            if recent_status[-1] == 'success':
-                trend = "improving"
-            elif all(s == recent_status[0] for s in recent_status):
-                trend = "stable"
-            else:
-                trend = "declining"
-        else:
-            trend = "insufficient_data"
-        
+        trend = _task_trend(verifications)
+
         # Calculate time to success
         time_to_success = None
         if successful > 0:

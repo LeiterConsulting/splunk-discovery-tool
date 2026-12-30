@@ -274,6 +274,7 @@ async function createOperatorFixtureSession() {
 
     const blueprintPayload = buildOperatorFixtureBlueprint(timestamp, createdAt);
     const summaryPayload = buildOperatorFixtureSummary(timestamp);
+    summaryPayload.admin_tasks[0].verification_spl = '| makeresults';
     const insightsMarkdown = [
         '# Intelligence Brief',
         '',
@@ -1093,6 +1094,35 @@ async function runWorkspaceSmoke(baseUrl) {
     }
 }
 
+async function checkVerificationTrend(page, timestamp) {
+    // Stub execution only. The local history endpoint computes both trends from the temporary run.
+    const tasks = page.locator('#summary-tabpanel-tasks');
+    const prefix = path.join(runtime, 'output', `verification_task0_${timestamp}`);
+    const failure = { status: 'failed', timestamp: '2026-05-22T01:10:00Z', message: 'Synthetic check failed.' };
+    await page.route('**/verify-task', route => route.fulfill({ json: failure }));
+    await writeFile(`${prefix}_2.json`, JSON.stringify(failure));
+    await tasks.getByText('Task Details', { exact: true }).click();
+    await tasks.getByRole('button', { name: 'Run Verification', exact: true }).click();
+
+    const history = tasks.getByRole('button', { name: 'History', exact: true });
+    const trend = tasks.locator('dt:text-is("Trend") + dd');
+    for (const [count, code, label] of [[1, 'insufficient_data', 'Not enough data'], [2, 'declining', 'Declining']]) {
+        if (count === 2) {
+            await tasks.getByRole('button', { name: 'Close verification history' }).click();
+            await writeFile(`${prefix}_1.json`, JSON.stringify({ status: 'success', timestamp: OPERATOR_FIXTURE_CREATED_AT }));
+        }
+        const [response] = await Promise.all([
+            page.waitForResponse(r => r.url().endsWith(`/verification-history/${timestamp}/0`)),
+            history.click(),
+        ]);
+        const payload = await response.json();
+        assert(payload.improvement_trend === code, `Expected history trend ${code}, got ${payload.improvement_trend}.`);
+        await tasks.locator(`dt:text-is("Attempts") + dd:text-is("${count}")`).waitFor({ state: 'visible' });
+        const actual = await trend.innerText();
+        assert(actual === label, `History trend ${code} displayed "${actual}" instead of "${label}".`);
+    }
+}
+
 async function runOperatorWorkflowRegression(baseUrl, seededRuntimeState) {
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
@@ -1209,6 +1239,7 @@ async function runOperatorWorkflowRegression(baseUrl, seededRuntimeState) {
         await page.locator('#summary-tabpanel-queries').waitFor({ state: 'visible' });
         await page.locator('#summary-tab-tasks').click();
         await page.locator('#summary-tabpanel-tasks').waitFor({ state: 'visible' });
+        await checkVerificationTrend(page, seededRuntimeState.latestSession.timestamp);
         assert(dialogMessages.length === 0, `Expected first-party summary flow without native dialogs, but received: ${dialogMessages.join(' | ')}`);
 
         assert(pageErrors.length === 0, `Operator workflow regression encountered page errors: ${pageErrors.join(' | ')}`);
