@@ -3730,6 +3730,7 @@
       const n = Math.abs(seconds);
       return (seconds > 0 ? "Overlap" : "Gap") + " · " + Math.floor(n / 3600) + "h " + Math.floor(n % 3600 / 60) + "m " + n % 60 + "s";
     }
+    const readerAccessNames = /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/;
     const readerTopics = [
       [
         "observations",
@@ -3765,7 +3766,7 @@
         "access",
         "What could the caller see?",
         "Check caller, grant and effective time. Unreadable content remains unverified.",
-        /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/
+        readerAccessNames
       ],
       [
         "location",
@@ -3795,6 +3796,16 @@
     const readerWords = (file) => file.name.toLowerCase().replace(/[^a-z0-9]+/g, " ");
     const readerAttributionRules = [
       [
+        /\b(?:no|without)(?:[ \t]+[\w-]+){0,5}?[ \t]+(?:grants?|permissions?|access)\b/gi,
+        "Which permission was absent, for whom, where and at what time? A missing read grant at cutoff says nothing about other permissions. Separate an access gap from its possible effects.",
+        "access"
+      ],
+      [
+        /\b(?:theory|hypothesis|explanation|assumption|argument|claim|conclusion)\s+(?:relies on|relied on|rests on|rested on|(?:was |is )?based on|cites?|cited|uses?|used|assumes?|assumed)\b/i,
+        "Did the earlier explanation actually cite this reason? Describe its stated basis first. Report any plan or other evidence you found separately.",
+        "rationale"
+      ],
+      [
         /\b(?:preliminary (?:analysis|assessment|explanation|claim)|(?:prior|earlier|previous|outgoing|original) (?:analyst|shift|handoff)|the analyst)\s+(?:(?:correctly|incorrectly|also)\s+)?(?:reports?|reported|says?|said|notes?|noted|claims?|claimed|used|relies on|relied on|confirmed|verified|saw|identified|cites?|cited)\b/i,
         "Which words came from the earlier analyst? Cite any numbers, versions or limits you found in a separate sentence."
       ],
@@ -3807,13 +3818,43 @@
         "Does a record name who performed the action? A readback establishes state. Visibility alone cannot establish what someone opened."
       ]
     ];
-    function readerAttributionChecks(draft) {
+    function readerAttributionLines(sentence, kind, { sources, opened, cutoff, scope }) {
+      if (!(scope == null ? void 0 : scope.source) || !sources || !opened) return [];
+      const cited = /* @__PURE__ */ new Map();
+      for (const [, ids] of sentence.matchAll(/\[([^\[\]]+)\]/g)) {
+        for (const token of ids.split(",")) {
+          const id = token.trim().toUpperCase(), source = sources.get(id);
+          if (!source) continue;
+          const hint = readerGuidance(source.file, cutoff, scope);
+          if (!hint.eligible || cutoff && !hint.rank) continue;
+          cited.set(id, source);
+        }
+      }
+      const topic = kind === "access" ? /\b(grants?|permissions?|access|role)\b/i : /\b(plan(?:ned)?|calendar|proposed|scheduled|retirement|intent)\b/i;
+      return readerOpenedCheck(sentence, cited, opened, cutoff, scope).matches.filter((m) => topic.test(m.line)).map(({ ref, line, time, scope: scope2 }) => ({ ref, line, time, scope: scope2 }));
+    }
+    function readerUnqualifiedAccess(value, pattern) {
+      for (const match of value.matchAll(pattern)) {
+        if (!/\b(read|write|edit|delete|admin|execute)\b/i.test(match[0])) return match;
+        const end = match.index + match[0].length;
+        const after = value.slice(end, end + 120).split(/[.!?]\s+|\n/, 1)[0];
+        if (!/\b(?:at (?:the )?cutoff|as of|at \d\d?:\d\d)\b/i.test(after)) return match;
+      }
+    }
+    function readerAttributionChecks(draft, context = {}) {
       const checks = [];
-      for (const [pattern, prompt] of readerAttributionRules) {
+      for (const [pattern, prompt, kind] of readerAttributionRules) {
         for (const field of ["finding", "detail", "unknown"]) {
-          const match = pattern.exec(draft[field] || "");
+          const value = draft[field] || "";
+          const match = kind === "access" ? readerUnqualifiedAccess(value, pattern) : pattern.exec(value);
           if (!match) continue;
-          checks.push({ field, start: match.index, phrase: match[0], prompt });
+          if (checks.some((c) => c.field === field && match.index < c.start + c.phrase.length && match.index + match[0].length > c.start)) continue;
+          const check = { field, start: match.index, phrase: match[0], prompt };
+          if (kind) {
+            const sentence = value.slice(0, match.index).split(/[.!?]\s+|\n/).pop() + value.slice(match.index).split(/[.!?]\s+|\n/, 1)[0];
+            check.lines = readerAttributionLines(sentence, kind, context);
+          }
+          checks.push(check);
           break;
         }
       }
@@ -3822,6 +3863,9 @@
     function readerScopePrompts(records) {
       const names = records.map(({ file }) => readerWords(file));
       const prompts = [];
+      if (names.some((name) => readerAccessNames.test(name))) {
+        prompts.push("Keep the caller, resource, permission and cutoff together. The time a role changed can differ from the time access was checked.");
+      }
       if (names.some((name) => /\b(inventory (comparison|delta|reconciliation)|native comparison|repeated inventory)\b/.test(name))) {
         prompts.push("Which check was repeated? Separate the inventory run from the comparison with native Splunk. Give a count for each only if the record supplies it.");
       }
@@ -6422,15 +6466,15 @@
     function ScopePrompts({ prompts }) {
       return prompts.map((prompt) => /* @__PURE__ */ React.createElement("p", { className: "d4-attribution", "data-testid": "scope-prompt", key: prompt }, prompt));
     }
-    function EvidenceCheckpoint({ section, roles, sources, assessments, cutoff, focus, records, draft }) {
-      const checks = readerAttributionChecks(draft);
+    function EvidenceCheckpoint({ section, roles, sources, assessments, cutoff, focus, records, draft, opened, items }) {
+      const checks = readerAttributionChecks(draft, { sources, opened, cutoff, scope: readerScope(items) });
       const rows = [
         ["decision", "Decision-critical evidence", "finding", "What links a cited revision to the author or the active definition?"],
         ["unknown", "Still unknown", "unknown", roles.unknown.size ? "Check each limit against the scope of the cited record." : "Have you separated what you observed from what remains uncertain?"],
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
         ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
       ];
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), !!checks.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "attribution-review" }, /* @__PURE__ */ React.createElement("strong", null, "Check the wording"), checks.map(({ field, start, phrase, prompt }) => /* @__PURE__ */ React.createElement("p", { className: "d4-attribution", key: prompt }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => focus(field, start, phrase.length) }, "Review “", /* @__PURE__ */ React.createElement("bdi", null, phrase), "”"), " · ", prompt))), /* @__PURE__ */ React.createElement(ScopePrompts, { prompts: readerScopePrompts(records) }), assessments.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-question-assessments", "data-testid": "question-assessments" }, /* @__PURE__ */ React.createElement("strong", null, "Your question assessments"), assessments.map(({ id, title, value }) => /* @__PURE__ */ React.createElement("div", { key: id }, title, " ", /* @__PURE__ */ React.createElement("b", { "data-status": value }, readerAssessmentLabels[value])))), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), !!checks.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "attribution-review" }, /* @__PURE__ */ React.createElement("strong", null, "Check the wording"), checks.map(({ field, start, phrase, prompt, lines }) => /* @__PURE__ */ React.createElement("div", { className: "d4-attribution", key: prompt }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => focus(field, start, phrase.length) }, "Review “", /* @__PURE__ */ React.createElement("bdi", null, phrase), "”"), " · ", prompt, lines == null ? void 0 : lines.map(({ ref, line, scope, time }) => /* @__PURE__ */ React.createElement("blockquote", { key: ref, "data-testid": "attribution-source" }, /* @__PURE__ */ React.createElement("small", null, "Compare with [", ref, "] · ", /* @__PURE__ */ React.createElement("bdi", null, scope), " · ", time), /* @__PURE__ */ React.createElement("bdi", null, line)))))), /* @__PURE__ */ React.createElement(ScopePrompts, { prompts: readerScopePrompts(records) }), assessments.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-question-assessments", "data-testid": "question-assessments" }, /* @__PURE__ */ React.createElement("strong", null, "Your question assessments"), assessments.map(({ id, title, value }) => /* @__PURE__ */ React.createElement("div", { key: id }, title, " ", /* @__PURE__ */ React.createElement("b", { "data-status": value }, readerAssessmentLabels[value])))), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
         const { coverage } = sources.get(id);
         return coverage && /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: id, coverage, citation: id });
       }), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
@@ -6612,7 +6656,7 @@
         },
         provisionalOpen ? "Hide provisional finding" : draft.provisional ? "View provisional finding" : "Draft a provisional finding",
         /* @__PURE__ */ React.createElement(I, { n: provisionalOpen ? "up" : "down", size: 15 })
-      ), provisionalOpen && /* @__PURE__ */ React.createElement(ProvisionalFinding, { ...{ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, items } }), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { ref: fields.decision, "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement("small", null, "State the earlier claim in its own words. Cite what you verified separately, then explain your conclusion."), /* @__PURE__ */ React.createElement(
+      ), provisionalOpen && /* @__PURE__ */ React.createElement(ProvisionalFinding, { ...{ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, items } }), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { ref: fields.decision, "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement("small", null, "What did the earlier account actually say? Cite what you verified separately. Name an actor or a reason only when the record identifies one."), /* @__PURE__ */ React.createElement(
         "textarea",
         {
           "data-testid": "handoff-finding",
@@ -6687,7 +6731,7 @@
           }
         },
         "Review handoff"
-      ), (draft.attempted || changed) && !!errors.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-errors", role: "alert", className: "d4-handoff-alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), ready && /* @__PURE__ */ React.createElement(EvidenceCheckpoint, { ...{ section, roles, sources, assessments, cutoff, focus, records, draft } }), showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale, ready } }), ready && /* @__PURE__ */ React.createElement("div", { "aria-live": "polite" }, /* @__PURE__ */ React.createElement("strong", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", { "data-testid": "handoff-text" }, text), /* @__PURE__ */ React.createElement("small", null, "References checked against opened records. Verify each claim yourself.")), (ready || changed) && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-sources" }, /* @__PURE__ */ React.createElement("strong", null, "Cited records · ", records.length), /* @__PURE__ */ React.createElement("small", null, cutoff ? "Cutoff · " + cutoff.replace("T", " ") + " UTC" : "No cutoff applied"), records.map(({ file, ref, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, className: "d4-handoff-source" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "[", ref, "] ", /* @__PURE__ */ React.createElement("bdi", null, file.name)), /* @__PURE__ */ React.createElement(SourceStamp, { ...{ file, cutoff } }), gaps > 0 && /* @__PURE__ */ React.createElement("small", null, gaps, " ", gaps === 1 ? "limit" : "limits", " found in the record"))))), provisionalOpen && showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }));
+      ), (draft.attempted || changed) && !!errors.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-errors", role: "alert", className: "d4-handoff-alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), ready && /* @__PURE__ */ React.createElement(EvidenceCheckpoint, { ...{ section, roles, sources, assessments, cutoff, focus, records, draft, opened, items } }), showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale, ready } }), ready && /* @__PURE__ */ React.createElement("div", { "aria-live": "polite" }, /* @__PURE__ */ React.createElement("strong", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", { "data-testid": "handoff-text" }, text), /* @__PURE__ */ React.createElement("small", null, "References checked against opened records. Verify each claim yourself.")), (ready || changed) && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-sources" }, /* @__PURE__ */ React.createElement("strong", null, "Cited records · ", records.length), /* @__PURE__ */ React.createElement("small", null, cutoff ? "Cutoff · " + cutoff.replace("T", " ") + " UTC" : "No cutoff applied"), records.map(({ file, ref, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, className: "d4-handoff-source" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "[", ref, "] ", /* @__PURE__ */ React.createElement("bdi", null, file.name)), /* @__PURE__ */ React.createElement(SourceStamp, { ...{ file, cutoff } }), gaps > 0 && /* @__PURE__ */ React.createElement("small", null, gaps, " ", gaps === 1 ? "limit" : "limits", " found in the record"))))), provisionalOpen && showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }));
     }
     function HistoryNotice({ files, opened, display, open, current }) {
       const history2 = readerHistory(files, opened);

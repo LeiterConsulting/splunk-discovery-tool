@@ -25,8 +25,8 @@ function ScopePrompts({prompts}) {
     return prompts.map(prompt=><p className="d4-attribution" data-testid="scope-prompt" key={prompt}>{prompt}</p>)
 }
 
-function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,records,draft}) {
-    const checks=readerAttributionChecks(draft)
+function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,records,draft,opened,items}) {
+    const checks=readerAttributionChecks(draft,{sources,opened,cutoff,scope:readerScope(items)})
     const rows=[
         ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
@@ -37,11 +37,15 @@ function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,reco
         <strong>Evidence review</strong>
         {!!checks.length&&<div data-testid="attribution-review">
             <strong>Check the wording</strong>
-            {checks.map(({field,start,phrase,prompt})=><p className="d4-attribution" key={prompt}>
+            {checks.map(({field,start,phrase,prompt,lines})=><div className="d4-attribution" key={prompt}>
                 <button type="button" className="d4-link" onClick={()=>focus(field,start,phrase.length)}>
                     Review “<bdi>{phrase}</bdi>”
                 </button> · {prompt}
-            </p>)}
+                {lines?.map(({ref,line,scope,time})=><blockquote key={ref} data-testid="attribution-source">
+                    <small>Compare with [{ref}] · <bdi>{scope}</bdi> · {time}</small>
+                    <bdi>{line}</bdi>
+                </blockquote>)}
+            </div>)}
         </div>}
         <ScopePrompts prompts={readerScopePrompts(records)}/>
         {assessments.length>0&&<div className="d4-question-assessments" data-testid="question-assessments">
@@ -227,7 +231,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 </select>
             </label>
             <label>Finding · decision-critical evidence
-                <small>State the earlier claim in its own words. Cite what you verified separately, then explain your conclusion.</small>
+                <small>What did the earlier account actually say? Cite what you verified separately. Name an actor or a reason only when the record identifies one.</small>
                 <textarea data-testid="handoff-finding" rows={3} ref={fields.finding} value={finding}
                     placeholder="Explain the action. Challenge the preliminary explanation and cite each claim."
                     onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
@@ -270,7 +274,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 <div data-testid="handoff-errors" role="alert" className="d4-handoff-alert">
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
-            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus,records,draft}}/>}
+            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus,records,draft,opened,items}}/>}
             {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale,ready}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>

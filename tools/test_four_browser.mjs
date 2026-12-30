@@ -1383,7 +1383,10 @@ async function checkConflictingDates(browser) {
     const migration='D870 records a failed migration from Copper to Cedar in the archive.';
     const relay='T541 logged a cobalt relay interruption on Thursday.';
     const bookmarkBody='Synthetic source · '+bookmark+'\n'+relay;
+    const permission='Rae lost team_reader at 13:30. No alternative read grant for billing at cutoff.';
+    const calendar='Planned migration of accounts. No completion record.';
     const bodies=new Map([[rows[6].name,history],[panel,migration],[bookmark,bookmarkBody],
+        [rows[0].name,calendar],[rows[1].name,permission],
         [corrections[0].name,'Copper ledger total 50.'],
         [corrections[1].name,'First correction gives 42.'],
         [corrections[2].name,'Second correction gives 47. Timeout before page 2.']]);
@@ -1539,6 +1542,21 @@ async function checkConflictingDates(browser) {
     assert.equal(await finding.evaluate(el=>document.activeElement===el&&el.value.slice(el.selectionStart,el.selectionEnd)),'earlier analyst reported');
     assert.equal(await finding.inputValue(),attributed);
     assert((await preview.innerText()).includes(attributed));
+    const readCount=reads.length;
+    const overclaim='The theory relies on a planned migration '+panelRef+'. Rae had no other billing grant '+refs[1]+'.';
+    await finding.fill(overclaim);
+    await review.click();
+    const evidenceLines=wording.getByTestId('attribution-source');
+    assert.equal(await evidenceLines.count(),2);
+    assert((await evidenceLines.filter({hasText:permission}).innerText()).includes(refs[1]));
+    assert((await evidenceLines.filter({hasText:calendar}).innerText()).includes(panelRef));
+    await wording.getByRole('button',{name:/no other billing grant/}).click();
+    assert.equal(await finding.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'no other billing grant');
+    assert((await preview.innerText()).includes(overclaim));
+    await finding.fill('The calendar shows a plan '+panelRef+'. Rae had no other read grant for billing at cutoff '+refs[1]+'.');
+    await review.click();
+    assert.equal(await wording.count(),0);
+    assert.equal(reads.length,readCount);
     await finding.fill(both);
     await review.click();
     assert.equal(await wording.count(),0);
@@ -1881,7 +1899,7 @@ async function checkConflictingDates(browser) {
     assert(!(await notes.innerText()).includes(bookmark));
     await cancel.click();
     await noSelection();
-    assert.equal(requests.length,afterOpen);
+    assert.deepEqual(requests.slice(afterOpen),[]);
     await selectRecord(rail,archive);
     await input.fill('  \n ');
     assert.equal(await prompt.getAttribute('data-mode'),'ask');

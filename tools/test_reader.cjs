@@ -533,6 +533,48 @@ const reviewCutoff='2026-12-15T10:00'
 const reviewFile={name:'A12_registry.txt',observation:{
     kind:'observation',start:reviewCutoff+':00Z',source_scope:'East · on call'}}
 const otherFile={...reviewFile,name:'B07_bookmark.txt'}
+test('missing grants retain permission and cutoff, separate from the time a role changed',()=>{
+    const full='Jules had no alternate write permission for claims at 14:00 [G7].'
+    assert.deepEqual(readerAttributionChecks({finding:full}),[])
+    const partial='Jules lost membership at 09:30 and had no other claims grant [G7].'
+    const draft=Object.freeze({finding:full+' '+partial,unknown:'No remaining permissions [G7].'})
+    const [check]=readerAttributionChecks(draft)
+    assert.equal(check.phrase,'no other claims grant')
+    assert.equal(check.start,draft.finding.indexOf(check.phrase))
+    assert.match(check.prompt,/permission.*at what time/)
+    assert.equal(readerAttributionChecks({detail:'Without any other read grant [G7].'}).length,1)
+    assert.deepEqual(readerAttributionChecks({finding:'Lee had no alternative read grant for billing at cutoff [G7].'}),[])
+    const records=['effective_grants','role-assignments'].map(name=>({file:{name}}))
+    const prompts=readerScopePrompts(records)
+    assert.equal(prompts.length,1)
+    assert.match(prompts[0],/caller, resource, permission and cutoff/)
+})
+
+test('an attributed explanation can be compared only with its own opened citations',()=>{
+    const scope={source:reviewFile.observation.source_scope}
+    const calendar='Planned migration of inventory records. No change outcome supplied.'
+    const grant='Lee lost the billing role at 09:15. No alternative read grant for billing at cutoff.'
+    const draft={finding:'The transfer theory relies on a planned migration [A12]. Lee had no other billing grant [B07].'}
+    const check=(file=otherFile,context={})=>{
+        let opened=readerRemember(new Map(),readerRevision(reviewFile),{type:'text',content:calendar},0)
+        opened=readerRemember(opened,readerRevision(file),{type:'text',content:grant},0)
+        const sources=readerReferences([reviewFile,file],opened)
+        return readerAttributionChecks(draft,{sources,opened,cutoff:reviewCutoff,scope,...context})
+    }
+    const [access,rationale]=check()
+    assert.deepEqual(access.lines.map(m=>[m.ref,m.line]),[['B07',grant]])
+    assert.deepEqual(rationale.lines.map(m=>[m.ref,m.line]),[['A12',calendar]])
+    assert.equal(rationale.phrase,'theory relies on')
+    assert.equal(readerAttributionChecks({finding:'The earlier explanation relied on an inventory.'}).length,1)
+    for(const observation of [{source_scope:'Other caller'},{start:'2026-12-15T11:00:00Z'},{start:null}]) {
+        assert.deepEqual(check({...otherFile,observation:{...reviewFile.observation,...observation}})[0].lines,[])
+    }
+    assert.deepEqual(check(otherFile,{opened:new Map()})[0].lines,[])
+    assert.deepEqual(check(otherFile,{scope:{...scope,conflict:true}})[0].lines,[])
+    draft.finding='Lee had no other billing grant [A12]. Separately, see [B07].'
+    assert.deepEqual(check()[0].lines,[])
+})
+
 test('selection connects a marked claim to the current opened sources without making a decision',()=>{
     const file={name:'K18_archive_policy.txt',observation:reviewFile.observation}
     const source={...reviewFile,name:'S10_inventory_start.txt'}

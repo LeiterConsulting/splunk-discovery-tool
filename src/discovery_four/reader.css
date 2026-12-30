@@ -22,6 +22,8 @@
 .d4-record-check .d4-question-check {display:inline}
 .d4-attribution{border-inline-start:3px solid var(--green);padding-inline-start:9px;margin-top:6px;color:var(--ink);font-size:14px;line-height:1.45}
 .d4-attribution strong{color:var(--green);font-weight:650}
+.d4-attribution blockquote{margin:6px 0;padding:8px 10px;background:var(--cream);color:var(--ink);border-radius:6px;overflow-wrap:anywhere}
+.d4-attribution blockquote small{display:block;margin-bottom:3px}
 .d4-file-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0 6px}
 .d4-file-heading strong{color:var(--ink)}
 .d4-limit-file {display:block;font-size:13px;overflow-wrap:anywhere;color:var(--ink);font-weight:600}

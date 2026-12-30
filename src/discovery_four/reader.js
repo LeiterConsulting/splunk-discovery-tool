@@ -1,5 +1,6 @@
 // Directory hints only. Never accept source text, a verdict, or a list of required IDs.
 // Match words from report kinds, retaining original order within each question.
+const readerAccessNames=/\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/
 const readerTopics = [
     ['observations', 'What did Discovery measure?', 'Verify scope, units and collection limits.',
         /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/],
@@ -12,7 +13,7 @@ const readerTopics = [
     ['identity', 'Which object was active?', 'Match the original ID and effective time. Titles can be reused.',
         /\b(object history|object lifecycle|audit history|current identity|custodian response|object registry|registry record|lifecycle history)\b/],
     ['access', 'What could the caller see?', 'Check caller, grant and effective time. Unreadable content remains unverified.',
-        /\b(effective grants|effective permissions|access history|role assignments|object permissions|access control|grant history)\b/],
+        readerAccessNames],
     ['location', 'What happened at the original path?', 'Check the response and file history. Verify a replacement separately.',
         /\b(view read|file history|path history|file audit|view response|endpoint response)\b/],
     ['definition', 'What does the calculation include?', 'Trace the panel to its bound search version. Check sources and filters in both.',
@@ -26,6 +27,10 @@ const readerWords=file=>file.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')
 
 // Questions about the draft, never a verdict on the records. Keep this local.
 const readerAttributionRules = [
+    [/\b(?:no|without)(?:[ \t]+[\w-]+){0,5}?[ \t]+(?:grants?|permissions?|access)\b/gi,
+        'Which permission was absent, for whom, where and at what time? A missing read grant at cutoff says nothing about other permissions. Separate an access gap from its possible effects.','access'],
+    [/\b(?:theory|hypothesis|explanation|assumption|argument|claim|conclusion)\s+(?:relies on|relied on|rests on|rested on|(?:was |is )?based on|cites?|cited|uses?|used|assumes?|assumed)\b/i,
+        'Did the earlier explanation actually cite this reason? Describe its stated basis first. Report any plan or other evidence you found separately.','rationale'],
     [/\b(?:preliminary (?:analysis|assessment|explanation|claim)|(?:prior|earlier|previous|outgoing|original) (?:analyst|shift|handoff)|the analyst)\s+(?:(?:correctly|incorrectly|also)\s+)?(?:reports?|reported|says?|said|notes?|noted|claims?|claimed|used|relies on|relied on|confirmed|verified|saw|identified|cites?|cited)\b/i,
         'Which words came from the earlier analyst? Cite any numbers, versions or limits you found in a separate sentence.'],
     [/\b(?:title|listing|listed|visible|entry|row|label|inventory)\b[^.!?\n]{0,90}\b(?:identifies|explains|belongs to|proves|matches|fails|as|same (?:id|object))\b|\bexplains why\b[^.!?\n]{0,70}\b(?:title|listing)\b/i,
@@ -33,13 +38,47 @@ const readerAttributionRules = [
     [/\b(?:(?:registry|inventory|audit log|history|catalog) (?:committed|moved|deleted|removed|renamed|changed)|(?:saw|opened|viewed) (?:(?:both|the|all|these|those) )?(?:inventory )?(?:entries|rows|listing|dashboard|view|link))\b/i,
         'Does a record name who performed the action? A readback establishes state. Visibility alone cannot establish what someone opened.']
 ]
-function readerAttributionChecks(draft) {
+// Compare only the sentence being edited with its own currently opened citations.
+// Match displayed text, never a generated paraphrase or an uncited record.
+function readerAttributionLines(sentence,kind,{sources,opened,cutoff,scope}) {
+    if(!scope?.source||!sources||!opened) return []
+    const cited=new Map()
+    for(const [,ids] of sentence.matchAll(/\[([^\[\]]+)\]/g)) {
+        for(const token of ids.split(',')) {
+            const id=token.trim().toUpperCase(), source=sources.get(id)
+            if(!source) continue
+            const hint=readerGuidance(source.file,cutoff,scope)
+            if(!hint.eligible||(cutoff&&!hint.rank)) continue
+            cited.set(id,source)
+        }
+    }
+    const topic=kind==='access'?/\b(grants?|permissions?|access|role)\b/i:/\b(plan(?:ned)?|calendar|proposed|scheduled|retirement|intent)\b/i
+    return readerOpenedCheck(sentence,cited,opened,cutoff,scope).matches
+        .filter(m=>topic.test(m.line))
+        .map(({ref,line,time,scope})=>({ref,line,time,scope}))
+}
+function readerUnqualifiedAccess(value,pattern) {
+    for(const match of value.matchAll(pattern)) {
+        if(!/\b(read|write|edit|delete|admin|execute)\b/i.test(match[0])) return match
+        const end=match.index+match[0].length
+        const after=value.slice(end,end+120).split(/[.!?]\s+|\n/,1)[0]
+        if(!/\b(?:at (?:the )?cutoff|as of|at \d\d?:\d\d)\b/i.test(after)) return match
+    }
+}
+function readerAttributionChecks(draft,context={}) {
     const checks=[]
-    for(const [pattern,prompt] of readerAttributionRules) {
+    for(const [pattern,prompt,kind] of readerAttributionRules) {
         for(const field of ['finding','detail','unknown']) {
-            const match=pattern.exec(draft[field]||'')
+            const value=draft[field]||''
+            const match=kind==='access'?readerUnqualifiedAccess(value,pattern):pattern.exec(value)
             if(!match) continue
-            checks.push({field,start:match.index,phrase:match[0],prompt})
+            if(checks.some(c=>c.field===field&&match.index<c.start+c.phrase.length&&match.index+match[0].length>c.start)) continue
+            const check={field,start:match.index,phrase:match[0],prompt}
+            if(kind) {
+                const sentence=value.slice(0,match.index).split(/[.!?]\s+|\n/).pop()+value.slice(match.index).split(/[.!?]\s+|\n/,1)[0]
+                check.lines=readerAttributionLines(sentence,kind,context)
+            }
+            checks.push(check)
             break
         }
     }
@@ -51,6 +90,9 @@ function readerAttributionChecks(draft) {
 function readerScopePrompts(records) {
     const names=records.map(({file})=>readerWords(file))
     const prompts=[]
+    if(names.some(name=>readerAccessNames.test(name))) {
+        prompts.push('Keep the caller, resource, permission and cutoff together. The time a role changed can differ from the time access was checked.')
+    }
     if(names.some(name=>/\b(inventory (comparison|delta|reconciliation)|native comparison|repeated inventory)\b/.test(name))) {
         prompts.push('Which check was repeated? Separate the inventory run from the comparison with native Splunk. Give a count for each only if the record supplies it.')
     }
