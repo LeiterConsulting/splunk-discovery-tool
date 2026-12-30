@@ -134,7 +134,9 @@ try {
     await recovery.waitForFunction(()=>document.activeElement?.textContent==='Comparison unavailable');
     assert(await focusedHeading('Comparison unavailable'));
     await retryComparison.press('Enter');
+    await recovery.waitForFunction(()=>document.activeElement?.textContent==='Index activity');
     assert(await focusedHeading('Index activity'));
+    await recovery.getByRole('status').filter({hasText:'Index activity loaded for the selected reports.'}).waitFor();
     await recovery.reload();
     await retryComparison.press('Enter');
     const differentControl=button('Report Library',recovery);

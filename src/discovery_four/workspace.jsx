@@ -24,11 +24,15 @@ function Pair({pair,workspace,request,actions,workspaceName,synthetic,screen,go,
             })
         return ()=>controller.abort()
     },[attempt]) // A new workspace, refresh or report pair mounts a fresh request.
-    React.useLayoutEffect(()=>{
+    useEffect(()=>{
         // A retry removes its own button. Restore context unless the analyst moved on.
-        if(!attempt || !result || !content.current?.getClientRects().length) return
-        if(document.activeElement!==document.body && document.activeElement!==content.current.closest('main')) return
-        content.current.querySelector('h1')?.focus()
+        if(!attempt || !result) return
+        const frame=requestAnimationFrame(()=>{
+            if(!content.current?.getClientRects().length) return
+            if(document.activeElement!==document.body && document.activeElement!==content.current.closest('main')) return
+            content.current.querySelector('h1')?.focus()
+        })
+        return ()=>cancelAnimationFrame(frame)
     },[attempt,result])
     const row=result?.ok?(name?result.rows.find(r=>r.name===name):result.focus):null
     const [trace,setTrace]=useState(false)
@@ -46,7 +50,11 @@ function Pair({pair,workspace,request,actions,workspaceName,synthetic,screen,go,
         },
         ask:text=>setQuestion(q=>q||text.slice(0,1600))
     }:null)
-    if(!result) return <div className="d4-content" role="status">Opening saved reports…</div>
+    // Keep the same live region mounted when the comparison replaces its loading state.
+    const progress=<span role="status" aria-atomic="true" className={result?'sr-only':undefined}>
+        {!result?'Opening saved reports…':attempt && row?'Index activity loaded for the selected reports.':''}
+    </span>
+    if(!result) return <div className="d4-content">{progress}</div>
     if(!result.ok) return <div ref={content} className="d4-content"><h1 tabIndex={-1}>Comparison unavailable</h1>
         <p role="alert">{result.reason}</p>
         <Action aria-label={'Retry comparison. '+result.reason} onClick={()=>{
@@ -63,6 +71,7 @@ function Pair({pair,workspace,request,actions,workspaceName,synthetic,screen,go,
     }
     const shared={row,sources:result.sources,revisions:result.revisions,request,workspace,open:actions.report,ask,inspect,question,setQuestion,references,setReferences}
     return <div ref={content} className="d4-content">
+                {progress}
                 <div hidden={screen!=='brief'}>
                     {result.missing && !name && <p role="status">{preferred} is outside this pair. Showing {row.name} instead.</p>}
                     <Comparison {...shared} data={result} current={row} review={()=>go('handoff')} trace={()=>go('map')}

@@ -7029,11 +7029,15 @@
         });
         return () => controller.abort();
       }, [attempt]);
-      React.useLayoutEffect(() => {
-        var _a, _b;
-        if (!attempt || !result || !((_a = content.current) == null ? void 0 : _a.getClientRects().length)) return;
-        if (document.activeElement !== document.body && document.activeElement !== content.current.closest("main")) return;
-        (_b = content.current.querySelector("h1")) == null ? void 0 : _b.focus();
+      useEffect2(() => {
+        if (!attempt || !result) return;
+        const frame = requestAnimationFrame(() => {
+          var _a, _b;
+          if (!((_a = content.current) == null ? void 0 : _a.getClientRects().length)) return;
+          if (document.activeElement !== document.body && document.activeElement !== content.current.closest("main")) return;
+          (_b = content.current.querySelector("h1")) == null ? void 0 : _b.focus();
+        });
+        return () => cancelAnimationFrame(frame);
       }, [attempt, result]);
       const row = (result == null ? void 0 : result.ok) ? name ? result.rows.find((r) => r.name === name) : result.focus : null;
       const [trace, setTrace] = useState2(false);
@@ -7061,7 +7065,8 @@
         },
         ask: (text) => setQuestion((q) => q || text.slice(0, 1600))
       } : null);
-      if (!result) return /* @__PURE__ */ React.createElement("div", { className: "d4-content", role: "status" }, "Opening saved reports…");
+      const progress = /* @__PURE__ */ React.createElement("span", { role: "status", "aria-atomic": "true", className: result ? "sr-only" : void 0 }, !result ? "Opening saved reports…" : attempt && row ? "Index activity loaded for the selected reports." : "");
+      if (!result) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, progress);
       if (!result.ok) return /* @__PURE__ */ React.createElement("div", { ref: content, className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", { tabIndex: -1 }, "Comparison unavailable"), /* @__PURE__ */ React.createElement("p", { role: "alert" }, result.reason), /* @__PURE__ */ React.createElement(Action, { "aria-label": "Retry comparison. " + result.reason, onClick: () => {
         go("brief");
         receive(null);
@@ -7075,7 +7080,7 @@
         return sent;
       };
       const shared = { row, sources: result.sources, revisions: result.revisions, request, workspace, open: actions2.report, ask, inspect, question, setQuestion, references, setReferences };
-      return /* @__PURE__ */ React.createElement("div", { ref: content, className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { ref: content, className: "d4-content" }, progress, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
         Comparison,
         {
           ...shared,
