@@ -25,7 +25,8 @@ function ScopePrompts({prompts}) {
     return prompts.map(prompt=><p className="d4-attribution" data-testid="scope-prompt" key={prompt}>{prompt}</p>)
 }
 
-function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,records}) {
+function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,records,draft}) {
+    const checks=readerAttributionChecks(draft)
     const rows=[
         ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
@@ -34,7 +35,14 @@ function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,reco
     ]
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
-        <p>Could a colleague defend the action and challenge the explanation using the finding alone?</p>
+        {!!checks.length&&<div data-testid="attribution-review">
+            <strong>Check the wording</strong>
+            {checks.map(({field,start,phrase,prompt})=><p className="d4-attribution" key={prompt}>
+                <button type="button" className="d4-link" onClick={()=>focus(field,start,phrase.length)}>
+                    Review “<bdi>{phrase}</bdi>”
+                </button> · {prompt}
+            </p>)}
+        </div>}
         <ScopePrompts prompts={readerScopePrompts(records)}/>
         {assessments.length>0&&<div className="d4-question-assessments" data-testid="question-assessments">
             <strong>Your question assessments</strong>
@@ -150,7 +158,11 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
     const section=useRef(null)
     const citationCaret=useRef(null)
     const [target,setTarget]=useState('finding')
-    const focus=name=>fields[name]?.current?.focus()
+    const focus=(name,start,length)=>{
+        const input=fields[name]?.current
+        input?.focus()
+        if(start!=null) input?.setSelectionRange(start,start+length)
+    }
     const draft=view.handoffs?.[stamp]||{}
     const {expanded=false,decision='',finding='',unknown='',detail='',next=''}=draft
     const {text,records,roles,assessments,errors,signature,changed,pins,firstInvalid}=readerHandoff(draft,sources,cutoff,{items})
@@ -215,7 +227,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 </select>
             </label>
             <label>Finding · decision-critical evidence
-                <small>Separate what the record says from what you infer.</small>
+                <small>State the earlier claim in its own words. Cite what you verified separately, then explain your conclusion.</small>
                 <textarea data-testid="handoff-finding" rows={3} ref={fields.finding} value={finding}
                     placeholder="Explain the action. Challenge the preliminary explanation and cite each claim."
                     onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
@@ -258,7 +270,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 <div data-testid="handoff-errors" role="alert" className="d4-handoff-alert">
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
-            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus,records}}/>}
+            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus,records,draft}}/>}
             {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale,ready}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>

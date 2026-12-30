@@ -24,6 +24,28 @@ const readerTopics = [
 ]
 const readerWords=file=>file.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')
 
+// Questions about the draft, never a verdict on the records. Keep this local.
+const readerAttributionRules = [
+    [/\b(?:preliminary (?:analysis|assessment|explanation|claim)|(?:prior|earlier|previous|outgoing|original) (?:analyst|shift|handoff)|the analyst)\s+(?:(?:correctly|incorrectly|also)\s+)?(?:reports?|reported|says?|said|notes?|noted|claims?|claimed|used|relies on|relied on|confirmed|verified|saw|identified|cites?|cited)\b/i,
+        'Which words came from the earlier analyst? Cite any numbers, versions or limits you found in a separate sentence.'],
+    [/\b(?:title|listing|listed|visible|entry|row|label|inventory)\b[^.!?\n]{0,90}\b(?:identifies|explains|belongs to|proves|matches|fails|as|same (?:id|object))\b|\bexplains why\b[^.!?\n]{0,70}\b(?:title|listing)\b/i,
+        'Does the listing show the same app and object ID? If only the title matches, describe the link as possible.'],
+    [/\b(?:(?:registry|inventory|audit log|history|catalog) (?:committed|moved|deleted|removed|renamed|changed)|(?:saw|opened|viewed) (?:(?:both|the|all|these|those) )?(?:inventory )?(?:entries|rows|listing|dashboard|view|link))\b/i,
+        'Does a record name who performed the action? A readback establishes state. Visibility alone cannot establish what someone opened.']
+]
+function readerAttributionChecks(draft) {
+    const checks=[]
+    for(const [pattern,prompt] of readerAttributionRules) {
+        for(const field of ['finding','detail','unknown']) {
+            const match=pattern.exec(draft[field]||'')
+            if(!match) continue
+            checks.push({field,start:match.index,phrase:match[0],prompt})
+            break
+        }
+    }
+    return checks
+}
+
 // These prompts describe common attribution errors. A filename suggests a
 // question. It cannot establish what the caller verified or how often.
 function readerScopePrompts(records) {
@@ -524,4 +546,4 @@ function readerProvisional(draft,sources,cutoff,items) {
     return {...result,saved,recheck:saved&&draft.provisional!==result.signature}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerScopePrompts,readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}
+if (typeof module !== 'undefined') module.exports = {readerAttributionChecks,readerScopePrompts,readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

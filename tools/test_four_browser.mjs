@@ -1488,7 +1488,17 @@ async function checkConflictingDates(browser) {
     assert.equal(refs.length,2);
     assert.notEqual(refs[1],panelRef);
     assert.equal(both.replace(/\s+/g,' '),'Compare the panel '+panelRef+' with the saved search '+refs[1]);
+    const attributed='The earlier analyst reported two revisions '+panelRef;
+    const wording=page.getByTestId('attribution-review');
+    await finding.fill(attributed);
     await review.click();
+    await wording.getByRole('button',{name:/earlier analyst reported/}).click();
+    assert.equal(await finding.evaluate(el=>document.activeElement===el&&el.value.slice(el.selectionStart,el.selectionEnd)),'earlier analyst reported');
+    assert.equal(await finding.inputValue(),attributed);
+    assert((await preview.innerText()).includes(attributed));
+    await finding.fill(both);
+    await review.click();
+    assert.equal(await wording.count(),0);
     const text=await preview.innerText();
     for(const detail of [both,action,'Hold']) assert(text.includes(detail),detail);
     const sources=await notes.innerText();
@@ -1602,7 +1612,7 @@ async function checkConflictingDates(browser) {
     assert.equal(await rail.getByTestId('claim-assessment').inputValue(),'');
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
     await field('toggle').click();
-    await draft.getByText(/Separate what the record says from what you infer/).waitFor();
+    await draft.getByText(/Cite what you verified separately/).waitFor();
     assert.equal(await decision.inputValue(),'');
     assert.equal(await finding.inputValue(),'');
     assert.equal(await detail.inputValue(),'');

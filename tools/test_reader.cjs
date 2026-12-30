@@ -1,6 +1,25 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerScopePrompts,readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+const {readerAttributionChecks,readerScopePrompts,readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+
+test('review distinguishes earlier claims, uncertain identity and observed activity without changing the draft',()=>{
+    const draft=Object.freeze({
+        finding:'The preliminary analysis correctly reports a drop from 900 to 500 [A10].',
+        detail:'The visible entry fails both requirements [B09].',
+        unknown:'The registry committed the move [C31].',
+        next:'Did the analyst verify the result?'
+    })
+    const checks=readerAttributionChecks(draft)
+    assert.deepEqual(checks.map(c=>c.field),['finding','detail','unknown'])
+    for(const {field,start,phrase} of checks) assert.equal(draft[field].slice(start,start+phrase.length),phrase)
+    for(const finding of ['The earlier analyst relied on a particular export','The title identifies the dashboard',
+        'Title reuse explains the listing','That explains why Sam saw the title',
+        'The reader saw both inventory entries','The visible row fails this test']) {
+        assert.equal(readerAttributionChecks({finding,detail:finding}).length,1)
+    }
+    assert.deepEqual(readerAttributionChecks({finding:'The count fell [A10]. The entry was visible [B09].',
+        detail:'A registry readback confirmed the destination [C31].',next:'Find which record the analyst used.'}),[])
+})
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
