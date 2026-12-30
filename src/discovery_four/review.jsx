@@ -6,7 +6,17 @@ const outcomes = {
 }
 const judgment = ['Supported','Incomplete','Contradicted']
 const actions = ['Keep monitoring','Pause pending verification','Escalate for review']
-const openCheck = 'Confirm the index type, search access and exact windows. Recheck the original windows if retained data permits. A current count cannot fill a historical gap.'
+const openCheck = 'Confirm the index type, search access and exact search times. Repeat the original searches if the data is still available. A current count cannot fill a historical gap.'
+
+// Entry from the header and the form follows the same incomplete field, including on a repeat visit.
+function focusHandoff(root) {
+    const preview=root?.querySelector('#d4-handoff')
+    if(!preview||preview.closest('[hidden]')||document.activeElement?.closest('dialog,[role=dialog],.d4-pick')) return
+    const target=root.querySelector('[aria-describedby="d4-handoff-needed"]')||preview
+    if(target.matches(':disabled')) return
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:target===preview?'start':'center'})
+}
 
 function observationsForShift(claims,live,references) {
     const checks=live?.checks||[]
@@ -34,34 +44,41 @@ function observationsForShift(claims,live,references) {
     return lines.join('\n')
 }
 
-function handoffText({claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next}) {
-    return ['Discovery 4.0 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
+function handoffPreview({claims, audit, workspaceName, synthetic, row, decision, note, link, question, observations, prior, next}) {
+    const [heading,explanation]=describeIndex(row)
+    const finding=row.name+' · '+heading
+    const results=claims.map((claim,i)=>when[i]+' report · '+label(claim.timestamp)+' · '+countWithUnit(row,i))
+    const timing='Report times use the server clock. '+windowRelation(claims)+'.'
+    const details=[
         'Question · '+(question.trim()||'Did the recorded event count change for '+row.name+'?'),
-        'Index · '+row.name,windowRelation(claims),observations,
+        'Index · '+row.name,observations,
         ...(prior && prior!==observations?['Prior analyst observations · recheck independently',prior]:[]),
-        'Static matches identify possible consumers. Execution and the original caller’s permissions remain unverified.',
-        'Decision · '+(decision||'Unassessed'), 'Analyst note · '+(note||'None'),
-        'Comparison · '+describeIndex(row).join('. '), '',
+        'Static matches identify possible consumers. Execution and the original caller’s permissions remain unverified.', '',
         ...claims.flatMap((claim,i)=>{
             const check=audit[i]
-            return [when[i]+' · '+count(row,i)+(row.v[i]===null?'':' events'),
+            return [when[i]+' · '+countWithUnit(row,i),
                 'Requested · '+claim.file+' · '+claim.index+' · '+windowLabel(claim.window),
                 'Saved fields · '+JSON.stringify(savedFields(claim)),
                 'Returned · '+(check?.returned||'No response recorded'),
                 'Recheck · '+outcomes[check?.state||'waiting']+' · attempts '+(check.attempts||0),
                 'Analyst assessment · '+(check?.rating||'Unassessed'), '']
-        }), 'Next check · '+next,
-        ...(link ? ['', 'Reopen independently on this preview while it is running', link] : [])].join('\n')
+        })].join('\n')
+    const text=['Discovery 4.0 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
+        finding,explanation,...results,timing,'Next check · '+next,
+        'Decision · '+(decision||'Unassessed'),'Analyst note · '+(note||'None'),'',details,
+        ...(link ? ['Reopen independently on this computer while the local preview is running', link] : [])].join('\n')
+    return {finding,explanation,results,timing,details,text}
 }
 
 function savedFields(claim) {
     return claim.metric_points!=null ? {recent_metric_points:{[claim.index]:claim.metric_points}} : claim.fields
 }
 
-function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
+function Claim({claim, row, i, audit, patch, request, open, workspaceName, guidance}) {
     const check = audit[i] || {}
     const state = check.state || 'waiting'
     const busy = state==='busy'
+    const fileBreak=claim.file.indexOf(claim.timestamp)
     const controller = useRef(null)
     useEffect(()=>()=>controller.current?.abort(),[])
     async function verify() {
@@ -87,10 +104,12 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
     }
     return <section className="d4-card d4-section">
         <div className="d4-label">{when[i]} · {label(claim.timestamp)}</div>
-        <h2>{count(row,i)}{row.v[i]!==null?' events':''}</h2>
+        <h2>{countWithUnit(row,i)}</h2>
         <div className="d4-well"><div className="d4-label">Saved fields</div>
             <pre>{savedFields(claim)?JSON.stringify(savedFields(claim),null,2):'No entry for this index in this check.'}</pre></div>
-        <button className="d4-link" onClick={()=>open(claim.file)}>{claim.file} <I n="out"/></button>
+        <button className="d4-link" aria-label={claim.file} onClick={()=>open(claim.file)}>
+            <span>{claim.file.slice(0,fileBreak)}<wbr/>{claim.file.slice(fileBreak)}</span> <I n="out"/>
+        </button>
         <p><b>Requested</b> · {workspaceName} · {claim.timestamp} · {claim.index} · {windowLabel(claim.window)}</p>
         <p><b>Returned</b> · {check.returned||'Reopen the registered file to check this record.'}</p>
         <small>Recheck attempts · {check.attempts||0} · one saved record requested per attempt</small>
@@ -99,11 +118,13 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName}) {
             <span role="status" className={'d4-tag '+(state==='matched'?'d4-good':'')}>{outcomes[state]}</span>
         </div>
         <label>Support for the {when[i].toLowerCase()} event count
-            <select value={check.rating||''} disabled={busy} onChange={e=>patch(i,{rating:e.target.value})}>
+            <select value={check.rating||''} disabled={busy} aria-describedby={guidance?'d4-handoff-needed':undefined}
+                onChange={e=>patch(i,{rating:e.target.value})}>
                 <option value="">Your assessment…</option>{judgment.map(v=>
                     <option key={v} disabled={v==='Supported' && state!=='matched'}>{v}</option>)}
             </select></label>
         <small>Support requires a matching numeric count. A recheck clears this assessment.</small>
+        {guidance}
     </section>
 }
 
@@ -113,7 +134,8 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
     const [note,write]=useState('')
     const claims=sources.map((s,i)=>({...expectedRecord(workspace,s,row,i),revision:revisions?.[i]}))
     const patch=(i,delta)=>{
-        edit(true)
+        // A read alone is temporary. Clearing a previous assessment does change the draft.
+        if (Object.hasOwn(delta,'rating') && delta.rating!==(audit[i].rating||'')) edit(true)
         setAudit(prev=>prev.map((v,n)=>n===i?{...v,...delta}:v))
     }
     const params=new URLSearchParams(sources.map(s=>['run',s.timestamp]))
@@ -124,17 +146,33 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
     const observations=observationsForShift(claims,live,references)
     const difference=live?.checks?.some(v=>v.state==='different')
     const unsettled=difference || live?.previousConflict || prior.includes('COUNT DIFFERS')
-    const next=unsettled?'Resolve the replay discrepancy. Compare ingestion times, retention and access over the original bounds.':
+    const next=unsettled?'Resolve the replay discrepancy. Compare ingestion times, retention and access over the original search times.':
         live?.checks?.length===2&&live.checks.every(v=>v.state==='matched')
             ?'Both counts reproduced. Check expected arrival cadence and dependency execution before assigning a cause.':openCheck
     const show=result=>{
         edit(true)
         setLive({...result,previousConflict:difference?observations.split('\n').filter(line=>line.includes('live · COUNT DIFFERS')).join(' / '):live?.previousConflict})
     }
-    const text=handoffText({claims,audit,workspaceName,synthetic,row,decision,note,link,question,observations,prior,next})
-    const ready=decision && note.trim() && audit.every(v=>v.rating && v.state!=='busy')
+    const preview=handoffPreview({claims,audit,workspaceName,synthetic,row,decision,note,link,question,observations,prior,next})
+    const needed=[
+        ...audit.map((check,i)=>check.state==='busy'?'Finish the '+when[i].toLowerCase()+' recheck':
+            !check.rating&&'Assess the '+when[i].toLowerCase()+' count'),
+        !decision&&'Choose a decision', !note.trim()&&'Add a reason and next check'
+    ]
+    const first=needed.findIndex(Boolean)
+    const ready=first===-1
+    const remaining=needed.filter(Boolean).join(' · ')
+    const guidance=i=>handoff&&i===first?<div className="d4-needed" role="status" id="d4-handoff-needed">
+        <b>Still needed</b> · {remaining}</div>:null
     const [entries,setEntries]=useState([])
     const [pending,setPending]=useState(independent?'':'initial')
+    const fields=useRef(null)
+    const initialLoad=pending==='initial'
+    useEffect(()=>{
+        if(!handoff||initialLoad) return
+        const frame=requestAnimationFrame(()=>focusHandoff(fields.current?.closest('main')))
+        return ()=>cancelAnimationFrame(frame)
+    },[handoff,initialLoad])
     const [error,fail]=useState('')
     const [dirty,edit]=useState(false)
     useEffect(()=>{onEditing(dirty)},[dirty,onEditing])
@@ -233,9 +271,9 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
             <Action primary icon="save" disabled={!authoring} onClick={()=>journal('save')}>
                 {pending==='save'?'Saving…':version?'Save amendment':'Save decision'}
             </Action>
-            <span role="status">{pending?'Checking journal…':dirty?'Unsaved changes':version?'Saved · revision '+version:'No saved decision'}</span>
+            <span role="status">{pending?'Checking journal…':dirty?'Unsaved decision edits':version?'Saved · revision '+version:'No saved decision'}</span>
         </div>
-        <small>Save explicitly to keep your assessment and reason in this workspace. Each amendment retains the previous version. Notes stay out of Chat and the Knowledge Base.</small>
+        <small>Saving keeps your decision and reason in this workspace. It sends nothing to the next shift. Recheck attempts are temporary. Amendments keep earlier versions. Notes stay out of Chat and the Knowledge Base.</small>
         {changed&&<p role="alert">The evidence changed since this decision. The previous action and reason are shown for review. Reassess both counts.</p>}
         {error&&<p role="alert">{error} <Action disabled={!!pending} onClick={()=>journal('compare')}>Compare versions</Action></p>}
         {conflict&&<article className="d4-well" role="alert">
@@ -264,7 +302,7 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
     </>
     function download(){
         const a=document.createElement('a')
-        a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+        a.href=URL.createObjectURL(new Blob([preview.text],{type:'text/plain;charset=utf-8'}))
         a.download='Discovery-synthetic-handoff.txt'
         a.click()
         setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -274,35 +312,61 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
         <h1>{row.name}</h1>
         <p className="d4-intro">{describeIndex(row).join('. ')}</p>
         <p>These checks verify the saved fields. The original Splunk caller and search permissions are unverified.</p>
-        <fieldset disabled={!!pending} className="d4-fields">
+        <fieldset ref={fields} disabled={!!pending} className="d4-fields">
         <label>Investigation question<textarea rows={2} maxLength={1600} value={question}
             placeholder={'Did the recorded event count change for '+row.name+'?'}
             onChange={e=>{edit(true);setQuestion(e.target.value)}}/></label>
         {prior&&<details open={prior.includes('COUNT DIFFERS')}><summary>Prior analyst observations · recheck independently</summary><pre>{prior}</pre></details>}
         <div className="d4-columns">{claims.map((claim,i)=>
-            <Claim key={i} {...{claim,i,row,audit,patch,request,open,workspaceName}}/>)}</div>
+            <Claim key={i} guidance={guidance(i)} {...{claim,i,row,audit,patch,request,open,workspaceName}}/>)}</div>
         {!synthetic&&context&&<LiveCheck result={live} show={show} {...{context,claims,workspace,workspaceName,request}}/>}
         <section className="d4-card d4-section">
             <div className="d4-spread"><h2>What should the next shift do?</h2>
                 <Action icon="chat" onClick={()=>ask('What evidence could challenge this finding?',true)}>Challenge in Chat</Action></div>
             <p>{windowRelation(claims)}. {next}</p>
-            <label>Decision<select value={decision} onChange={e=>{edit(true);decide(e.target.value)}}>
+            <label>Decision<select value={decision} aria-describedby={handoff&&first===2?'d4-handoff-needed':undefined}
+                onChange={e=>{edit(true);decide(e.target.value)}}>
                 <option value="">Choose an action…</option>{actions.map(v=><option key={v}>{v}</option>)}</select></label>
+            {guidance(2)}
             <label>Reason and next check<textarea rows={3} placeholder="What would settle the open question?"
+                aria-describedby={handoff&&first===3?'d4-handoff-needed':undefined}
                 value={note} maxLength={1600} onChange={e=>{edit(true);write(e.target.value)}}/></label>
+            {guidance(3)}
             {history}
             {!handoff && <Action primary onClick={()=>go('handoff')}>Preview handoff <I n="arrow"/></Action>}
         </section>
         </fieldset>
-        {handoff&&<section className="d4-card d4-section" id="d4-handoff">
-            <h2>Handoff preview</h2>
+        {handoff&&<section className="d4-card d4-section" id="d4-handoff" tabIndex={-1} aria-labelledby="d4-handoff-heading">
+            <h2 id="d4-handoff-heading">Handoff preview</h2>
+            <small>{synthetic?'Synthetic example':'Saved reports'} · {workspaceName}</small>
             {unsettled&&<p role="alert" className="d4-disagreement">Live and saved counts have disagreed. Include the discrepancy in the decision.</p>}
-            <pre>{text}</pre>
-            {!ready&&<p>Assess both counts independently, choose an action and add your reasoning.</p>}
-            {synthetic?<div className="d4-spread">
-                <a href={link} target="_blank" rel="noopener noreferrer">Reopen independently ↗</a>
-                <Action primary disabled={!ready} icon="download" onClick={download}>Save synthetic handoff</Action></div>:
-                <small>On-screen review only. Use the existing protected report export for sharing.</small>}
+            <h3>{preview.finding}</h3>
+            <p>{preview.explanation}</p>
+            <div className="d4-well">
+                {preview.results.map(result=><div key={result}>{result}</div>)}
+                <small>{preview.timing}</small>
+            </div>
+            <p><b>Next check</b> · {next}</p>
+            <p><b>Decision</b> · {decision||'Unassessed'}</p>
+            <p className="d4-handoff-note"><b>Analyst note</b> · {note||'None'}</p>
+            <details>
+                <summary>Question, saved fields, assessments and checks</summary>
+                <pre>{preview.details}</pre>
+            </details>
+            {!ready&&<div className="d4-needed"><b>Still needed</b> · {remaining}
+                <button className="d4-link" onClick={e=>focusHandoff(e.currentTarget.closest('main'))}>Go to first incomplete field</button>
+            </div>}
+            {synthetic?<><p>Download this synthetic example as plain text, including your note. Keep private data out of the file. The link works only on this computer while the local preview is running.</p>
+                <div className="d4-spread">
+                    <a href={link} target="_blank" rel="noopener noreferrer">Reopen independently ↗</a>
+                    <Action primary disabled={!ready} icon="download" onClick={download}>Save synthetic handoff</Action>
+                </div></>:<>
+                <p>This preview stays on screen. To share a source report, open it and choose <b>Export with Stand-ins</b> if available. Check the masked copy before sharing it with an authorized recipient. The report excludes your decision and note.</p>
+                <div className="d4-spread">
+                    {claims.map((claim,i)=><Action key={claim.file} onClick={()=>open(claim.file)}>
+                        Open {when[i].toLowerCase()} report <I n="out"/></Action>)}
+                </div>
+            </>}
         </section>}
     </>
 }

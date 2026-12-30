@@ -39,9 +39,11 @@ Open the URL printed by the installer. New installations prefer `http://127.0.0.
 
 ### Connect to Splunk
 
+On an empty 4.0 **Briefing**, choose **Trace a sample dashboard** to follow a dashboard through its saved search to an index. The sample works offline. An administrator can use **Set up connection** for the first live collection. Discovery reads what the Splunk token owner is permitted to see. An AI provider is optional for collection.
+
 Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/7931) endpoint and an authorized bearer token. With sign-in enabled, administrators manage connections and assign them to accounts. Analysts and administrators can check tools and collect evidence. If you already have an assigned connection, start at step 3.
 
-1. Choose **Set Up Connections** on the welcome screen or open **Settings → Connections**. Under **MCP servers**, choose **Add MCP Server**. Enter the endpoint (for example `https://splunk.example.org:8089/services/mcp`) and token. Enable **Verify SSL Certificate**. For a private CA, set **CA Bundle File** to the PEM file on the Discovery host.
+1. Choose **Set Up Connections** on the welcome screen or open **Settings → Connections**. Under **MCP servers**, choose **Add MCP Server**. Enter the endpoint (for example `https://splunk.example.org:8089/services/mcp`) and token. Keep **Verify SSL Certificate** enabled. For a private CA, set **CA Bundle File** to the PEM file on the Discovery host.
 2. Select **Test Connection**, then **Save as New Configuration**. Name the profile, choose to use it after saving and confirm. A profile has its own reports and imported knowledge, even if two profiles share a host.
 3. Open **Connections → Check MCP tools** to verify the active Splunk identity and catalog without searching events. A listed tool can still require additional permissions. If the check fails, open **Settings → Troubleshoot**.
 
@@ -49,9 +51,9 @@ Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/79
 
 1. In **Discovery**, choose **Collect without AI** and confirm **Collect evidence**. This runs read-only collection through MCP and uses local rules. **Run Discovery** can send evidence to a configured model.
 2. In **Report Library**, open the run and choose **Read findings**. Check the time window, caller and limits in the saved record. The [report guide](docs/REPORT_PRODUCTS_4.md) explains the findings, insights brief, operator runbook and developer handoff.
-3. With two runs on the same connection, open **Briefing** and choose the pair. Compare the same indexes across both runs. A lower share of active indexes can result from a change in coverage. Check the actual event counts before inferring a drop in volume.
+3. With two runs on the same connection, open **Briefing** and choose the pair. Start with **Indexes checked both times**. A lower share of active indexes can result from a change in coverage. Check the actual event counts before inferring a drop in volume.
 4. Select an index and choose **Inspect saved records**. Recheck each saved record before rating its count as supported. A missing count stays unknown. **Recheck in Splunk** runs a separate live check where the original bounds and index type allow it. **Trace dependencies** shows possible consumers. A reference alone cannot establish execution.
-5. Rate both counts, choose an action, enter your reason and next check, then select **Save decision**. Reopen it in **Decisions** to amend it. A [shift handoff](docs/DISCOVERY_4.md#prepare-a-shift-handoff) drafted in the report reader stays in that tab and clears on reload. Use the protected report export for sharing.
+5. Rate both counts, choose an action, enter your reason and next check, then select **Save decision**. Reopen it in **Decisions** to amend it. A [shift handoff](docs/DISCOVERY_4.md#prepare-a-shift-handoff) drafted in the report reader stays in that tab and clears on reload. Use the protected report export for sharing. **Share summary** prepares a separate masked copy for review. Check for sensitive details before sharing it.
 
 See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. **Appearance** at the foot of the sidebar saves **Light**, **Dark**, **Neo** or **System** in this browser. **Open classic · 3.9** changes the layout for this session. The 4.0 server and data stay in place. Choose **Back to briefing** to return.
 
@@ -225,7 +227,7 @@ These images show the earlier layout, available from **Appearance → Open class
 - Read-only external RAG REST API and inbound MCP access with scoped tokens and rate limiting
 - Chat goals and saved chats are kept per user when sign-in is on
 - Protect `config.encrypted` and its key, `.config.key`, together with local accounts, reports and backups. Review diagnostic reports before sharing them.
-- Configurable SSL verification and CA bundle support
+- New MCP profiles verify server certificates by default. Saving an existing connection preserves its explicit setting.
 - Host/CORS protections available via server settings
 - Knowledge library downloads are off until an admin turns them on, and reach only four allowed HTTPS hosts
 - Incognito mode replaces recognized names with stand-ins before model calls. Admins can require it while a cloud AI model is in use
@@ -349,7 +351,7 @@ Use your organization's approved PowerShell policy for local scripts. Confirm th
 ### MCP connection errors
 
 - Run **Settings > Troubleshoot** with the URL and token
-- For private certificate chains, enable **Verify SSL Certificate** and enter the path of a trusted PEM bundle on the Discovery host in **CA Bundle File**. Check that the endpoint hostname matches the certificate.
+- For private certificate chains, keep **Verify SSL Certificate** enabled and enter the path of a trusted PEM bundle on the Discovery host in **CA Bundle File**. Check that the endpoint hostname matches the certificate.
 
 ### AI provider certificate errors
 

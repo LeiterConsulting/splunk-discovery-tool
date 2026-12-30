@@ -23,11 +23,13 @@
 .d4-source-questions summary{cursor:pointer;color:var(--green);font-weight:600;font-size:14px}
 .d4-source-questions details[open] summary{margin-bottom:5px}
 .d4-app .d4-source-questions .d4-products {display:grid;gap:6px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+.d4-products .d4-file {display:grid;grid-template-rows:1fr auto;min-width:0;gap:3px}
 .d4-app .d4-source-questions .d4-products button {
     display:grid;gap:4px;padding:10px 12px;background:var(--paper);color:var(--ink);border-radius:9px;
     min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:left;border:1px solid transparent
 }
 .d4-app .d4-source-questions .d4-products button[aria-current=true] {border-color:var(--green);background:var(--tint);box-shadow:inset 3px 0 var(--green)}
+.d4-app .d4-source-questions .d4-products [data-testid=claim-check] {justify-self:start;padding:5px 10px;font-size:13px;font-weight:600;background:var(--card);color:var(--green);border-color:var(--line)}
 .d4-source-questions strong{font-size:14px;font-weight:580}
 .d4-source-questions .d4-file-meta{font-size:13px;color:var(--muted)}
 .d4-source-questions .d4-file-meta b{color:var(--amber)}
@@ -86,6 +88,7 @@
 .d4-handoff{margin:12px 0;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
 .d4-handoff>[data-testid=handoff-toggle]{width:100%;display:flex;align-items:center;gap:7px;text-align:start;background:var(--tint);padding:10px;border-radius:9px;color:var(--green);font-size:14px;font-weight:650}
 .d4-handoff>[data-testid=handoff-toggle] small{margin-inline-start:auto;font-weight:500}
+.d4-handoff>[data-testid=provisional-toggle]{width:100%;display:flex;align-items:center;justify-content:space-between;gap:7px;padding:8px 10px;color:var(--green);font-size:13px;font-weight:600;text-align:start}
 :is(.d4-handoff-body,.d4-provisional),:is(.d4-handoff-body,.d4-provisional) label{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;font-size:14px;line-height:1.5}
 :is(.d4-handoff-body,.d4-provisional) label{padding:0;gap:4px;font-weight:600}
 :is(.d4-handoff-body,.d4-provisional) :is(select,textarea,pre){white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;width:100%;border:1px solid var(--line);background:var(--paper);border-radius:7px;font-family:inherit;font-size:14px;font-weight:400;color:var(--ink);padding:8px;margin:0;min-width:0}
@@ -109,10 +112,9 @@
 .d4-handoff-chips button{display:flex;gap:5px;align-items:center;padding:4px 6px;max-width:100%;font-size:13px;background:var(--tint);border-radius:6px;color:var(--green)}
 .d4-handoff-chips span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:24ch;color:var(--ink)}
 .d4-handoff-alert{border-radius:6px;padding:8px;background:var(--cream);color:var(--amber)}
-.d4-first-finding,.d4-followups{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);padding:12px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
-.d4-first-finding strong,.d4-followups strong{color:var(--green)}
-.d4-first-finding p,.d4-followups p{margin:0;line-height:1.5;font-size:inherit}
-.d4-first-finding .d4-pair-action{margin:2px 0;justify-self:start}
+.d4-followups{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);padding:12px;line-height:1.5;overflow-wrap:anywhere}
+.d4-followups strong{color:var(--green)}
+.d4-followups p{margin:0;line-height:1.5;font-size:inherit}
 .d4-finding-limits{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);border-inline-start:3px solid var(--amber);padding-inline-start:10px}
 .d4-finding-limits .d4-definition-coverage{margin:0}
 .d4-followups{font-size:13px;background:var(--paper);border-radius:8px}

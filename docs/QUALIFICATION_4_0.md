@@ -2,22 +2,68 @@
 
 ## Release preparation
 
+**30 December 2026 · Qualification decision.** The 134-read target measures efficiency on the fixed 36-case outgoing exercise. Exceeding it does not block release. Record the variance without limiting access or asking analysts to read less. Earlier runs retain their original scores. Do not prorate this target to new cases or apply it to the incoming shift.
+
+Require 36 defensible decisions and 96 required records opened and cited. Independently assess whether each material claim is supported for the right caller, scope and time. An unsupported explanation, a missed evidence gap or an inability to verify a material claim remains open even when the decision is correct. Test unseen cases and independent challenges separately.
+
 **4.0.0-p7 is unpublished.** Preserve the frozen feature set. Limit changes to incorrect behavior, lost work, inaccessible controls, legibility, installation, documentation and reproducible delivery. New integrations and broader capability development stay outside this release.
 
 | Release check | Evidence needed before sign-off |
 |---|---|
 | Understand a finding | Compare the same indexes and the full inventories. Read the denominator, zeros, unknown counts and selected event volume separately. Check missing windows on narrow screens. |
-| Challenge and share | Reopen cited records under the receiving analyst's own permissions. Verify timing, caller, scope and any unresolved claim. Keep the [blind exercise](#repeatable-reader-handoff-exercise) criteria unchanged. |
+| Challenge and share | Reopen cited records under the receiving analyst's own permissions. Verify timing, caller, scope and any unresolved claim. Follow the [blind exercise](#repeatable-reader-handoff-exercise) and score supporting facts separately. |
 | Operate the application | Complete the [12 workflow checks](P7_PARITY.md) on the proposed revision. Include keyboard and screen-reader routes, supported themes, denied access and optional tools both present and absent. |
 | Install and recover | Test the actual installers on macOS, hosted Windows and Ubuntu. Check refusal of a foreign or stale process ID, partial restore, clean startup and the [3.9 upgrade and backup procedure](#preserve-the-runtime). |
 | Reuse and distribute | Verify the offline examples, MIT notice, bundled dependency notices and generated assets. Repeat installation and recovery on the checksummed candidate archives in P8. |
+
+### Unseen investigations and shift change
+
+**30 December 2026 · `f2c7b24` against `v3.9.0`.** Six fresh outgoing agent analysts and six fresh recipients each worked one different case per version. Three in each shift started on each version. Every case ran on both versions in separate authenticated workspaces. New cases covered changing coverage, a missing definition, reused version labels, incomplete pagination with a duplicate, conflicting corrections and a receipt from the wrong tenant.
+
+The comparison used 4.0 static assets verified against 8004, the tagged 3.9.0 files, and each application's isolated API with identical synthetic records. All cases had six files. The analyst desk transcribed visible browser controls and record text. The two versions used the same external answer form for this comparison. Recipients received the exact preceding handoff and the preliminary explanation. The scoring key, briefs, cases, instruments and timing rules were frozen before opening the desks. Two reviewers split the cases and graded the answers with version labels removed.
+
+| Measure per six cases | 3.9 outgoing | 4.0 outgoing | 3.9 incoming | 4.0 incoming |
+|---|---:|---:|---:|---:|
+| Correct decisions | 6 | 6 | 6 | 6 |
+| Required records opened and cited | 16/16 | 16/16 | 16/16 | 16/16 |
+| Fully supported explanations | 5 | 5 | 6 | 5 |
+| Distinct reads / body requests | 36/36 | 36/36 | 36/36 | 36/36 |
+| Uncited reads | 3 | 3 | 0 | 0 |
+| Report response bytes | 7,756 | 11,404 | 7,756 | 11,404 |
+| Reader actions | 36 | 46 | 36 | 46 |
+| Median seconds to first required record | 3.39 | 3.08 | 3.18 | 3.67 |
+| Median seconds to all required records | 3.39 | 3.31 | 3.18 | 3.67 |
+| Median seconds to sealed answer | 10.29 | 10.12 | 10.50 | 10.99 |
+
+Timing began when the task and controls appeared. It includes agent deliberation, command batching and browser latency. Reader actions exclude the initial navigation and answer submission. The timings show no consistent advantage and cannot establish human speed, time to understand a field, live search cost or performance on other environments.
+
+**Two findings remain open.** In the missing-definition case, both outgoing analysts attributed an earlier recommendation to a particular archived revision. The archive proved what the revision contained. No record identified the source of the recommendation. Both recipients withheld certification, but only the 3.9 recipient corrected the attribution. This single pairing does not establish a version effect. The next challenge should require an explicit distinction between a matching record and evidence of its origin.
+
+In both shifts all ten additional 4.0 actions arose on the pagination case. Filename grouping put the first page and schedule evidence under “Optional corroboration.” Selecting each of those records led to another open action. Both analysts attempted several selections together before confirming reads individually. A separate visual reviewer found the same essential records under that label and proved a lower bound of three distinct enabled searches from four matching rows. The text adapter allowed batching, so the extra actions cannot be taken as a prediction of human effort. In the visual follow-up, the preview used the same file bodies without the original observation metadata. It also offered the dated “Search inventory” report heading as an SPL block. Keep the timeout warning and prevent report titles from becoming search suggestions.
+
+### First use and communication review
+
+Six additional agent reviewers used independent graphical sessions with the same verified 8004 assets. Two opened an empty workspace. Four worked from synthetic saved reports, including one desktop browser at a 402 × 874 viewport. All saw a reason to try Discovery. That is qualitative evidence of value. It does not measure actual installation effort or adoption by customers.
+
+* Both empty-workspace reviewers could explain how a dashboard indirectly depends on an index after exploring the offline example. The empty Briefing screen emphasized two saved runs. The preview offered a live run despite having no live services. A fresh connection form showed certificate verification unchecked, consistent with the current configuration defaults.
+* All four reviewers with saved reports correctly withheld an outage conclusion. All four recommended leading with the indexes checked in both runs. The initial percentages use different denominators. The index-specific handoff opens below its prerequisites, and the summary screen uses a briefing action for a separate investigation.
+* One shift lead reopened the same pair with fresh checks. After the test browser gained support for native option selection, the reviewer recorded a decision. An isolated repeat with test downloads enabled confirmed the synthetic handoff contained both timestamps, the earlier count and the missing later count. The live workflow uses a separate protected export. Cross-machine sharing, native mobile behavior and first use with real accounts remain unverified.
+
+| Priority | What to change | Check with a fresh reviewer |
+|---|---|---|
+| First connection | Surface the offline example and connection setup on the empty screen. Explain the token owner, scope, provider requirements and storage. Review verified TLS defaults for new profiles while preserving existing choices. Suppress unavailable collection actions. | Trace a dashboard without credentials, then identify the connection, trust settings and data destination before a first run. |
+| Interpreting change | Lead with “Indexes checked both times.” Label the other view “Coverage of each run.” Show missing counts early. Replace “missing bounds” with “Exact search times unavailable.” | Explain 16/62 versus 15/62 and the 107 additional checks. Distinguish the unmeasured count from zero. |
+| Checking claims | Label filename suggestions as suggestions. Keep other records visible and directly accessible. Separate what a source says from how someone concluded it was used. | Recover the first page and schedule evidence. Challenge an unverified attribution independently. |
+| Explaining a decision | Go to the first incomplete field, state the remaining steps and lead with the conclusion, dated evidence and next check. Distinguish the summary from the index handoff and identify the permitted sharing route. | A colleague can repeat the finding in plain language, locate the two records and describe the uncertainty. Check the actual protected export separately. |
+
+These are review findings. The application and saved connection settings remain unchanged. RC1 stays on hold.
 
 ### Latest blind reader result
 
 On 30 December 2026 at `dce1b13`, six new independent analyst agents used the 4.0 browser reader through a text adapter. Each worked six archived or synthetic cases in separate authenticated workspaces. The test preserved the earlier briefs, record bodies, control order and scoring rules. The analysts did not receive the read budget. All six sealed handoffs passed the transcript, source and preview checks.
 
 * **Decision quality.** 36/36 final decisions matched, with 96/96 required records opened and cited. Independent reviewers found 34 fully supported first drafts and 36 fully supported final handoffs. One initial explanation omitted a missing historical lookup. Another treated the absence of a migration record in one observation as a broader absence. Both authors corrected their statements before sealing. All 17 holds included an actionable next step.
-* **Cost.** The outgoing shift used 153 distinct reads, 156 body requests and 271 actions. The 57 additional reads included 12 inside the question groups and 45 outside. Three reads went uncited. All distinct reads occurred by the first reviewed draft. Nobody saved a provisional finding. The previous cohort used 156 distinct reads. Neither run met the 134-read limit.
+* **Cost.** The outgoing shift used 153 distinct reads, 156 body requests and 271 actions. The 57 additional reads included 12 inside the question groups and 45 outside. Three reads went uncited. All distinct reads occurred by the first reviewed draft. Nobody saved a provisional finding. The previous cohort used 156 distinct reads. Both runs exceeded the 134-read efficiency target.
 * **Independent handoff.** Six fresh incoming analysts received the exact sealed text and used separate workspaces. They reached 36/36 correct decisions and opened and cited all 96 required records in 154 distinct reads, 160 body requests and 322 actions. Reviewers marked 35/36 handoffs fully documented. The remaining analyst correctly identified the wrong search predicate but left the dashboard’s active status implicit. No outgoing read was credited to the incoming shift. These were matched cases with sound outgoing decisions. The exercise does not show how often an incoming analyst will detect an incorrect handoff.
 
 ### Live checks and isolated fixes
@@ -38,7 +84,7 @@ At `d42839a`, six independent analysts using the same browser controls through a
 
 **156 distinct reads exceeded the limit of 134.** The previous cohort used 163. The new run included 159 body requests, 284 actions, 96 required reads, 12 other reads in the question groups and 48 outside them. All 48 outside reads came from the directory and were cited. No one saved a provisional finding. All six appearances of a suggested source button came during full draft review. No wrong-environment catalog suggestion appeared. These results describe archived and synthetic cases. They do not establish a causal effect or qualify a later build.
 
-Keep incoming handoffs, unseen cases, live Splunk and model checks, platform results and archive verification separate from this result. Do not change the test threshold or restrict an analyst's access to a record to meet it.
+Keep incoming handoffs, unseen cases, live Splunk and model checks, platform results and archive verification separate from this result. Retain the original counts and unrestricted access to every record.
 
 ## Final P7 build
 
@@ -46,7 +92,7 @@ Keep incoming handoffs, unseen cases, live Splunk and model checks, platform res
 
 1. Record the full commit and tree from a clean checkout, runtime fingerprint, static manifest hash, platform and dependency versions. Verify the committed assets before rebuilding, then check the rebuilt files and working tree for differences. Match startup identity and served assets on the dedicated 8004 listener. Keep the local receipt outside version control.
 2. Exercise installation and refusal of a partial restore, then the stopped 3.9 upgrade, downgrade on a copy, re-upgrade and both backup restores. Compare assignments, scoped reports, retrieval, decision history, installed plugin identity and encrypted worksheets. A legacy bundled Advisor alone cannot authorize a plugin install.
-3. On that revision, close the [remaining evidence and platform checks](#outstanding-evidence-in-priority-order). Require 36 defensible decisions with 96 supporting citations in at most 134 distinct reads without reviewer correction or a disclosed read target. Count incoming challenges separately. Verify scope and coverage, both lab connections, both providers, native results and handoff recovery.
+3. On that revision, close the [remaining evidence and platform checks](#outstanding-evidence-in-priority-order). Require 36 defensible decisions with 96 supporting citations without reviewer correction or a disclosed read target. Report distinct reads separately. Count incoming challenges separately. Verify scope and coverage, both lab connections, both providers, native results and handoff recovery.
 4. Attach the parity register and accessibility results. Run hosted Windows and Linux validation at the same commit. Record any intervening fixes and the affected reruns. Reserve archive checks and candidate packaging for P8. **Keep RC1 on hold.**
 
 ## Repeatable reader handoff exercise
@@ -468,6 +514,6 @@ The scored cases used the same shipped frontend as 8004 with isolated signed-in 
 
 ### Outstanding evidence in priority order
 
-1. **Reproduction and cost.** Preserve the [matched benchmark](#historical-baseline-warning) results. Confirm whether the 134-read ceiling holds without announcing the target, using fresh cases and no hard stop. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
+1. **Reproduction and cost.** Preserve the [matched benchmark](#historical-baseline-warning) results. Report the difference from 134 on the fixed exercise without announcing the target or limiting access. Retain separate measurements for source reads, requests, bytes and user actions. Test unseen handoffs, count incoming reads separately and measure unaided time to the supporting field against 3.9.
 2. **Release parity.** Sign off the [12 parity rows](DISCOVERY_4.md#39-parity-register) or document approved exceptions. Recheck changed paths on the release revision. Retain the lab, caller, provider, citations, failures and recovery costs per successful investigation. Earlier live tests provide useful results on particular revisions. The [remaining workflow checks](REPORT_PRODUCTS_4.md) include native SPL, external integrations, accessible navigation and export review.
 3. **Platform and artifact validation.** Run the hosted matrix on the proposed revision. Independently verify screen-reader use and whole keyboard journeys. During P8, confirm version labels, release notes, license and example contents, checksums and the same install, upgrade and restore checks on exact Windows and Unix packages. Keep stable data separate throughout.

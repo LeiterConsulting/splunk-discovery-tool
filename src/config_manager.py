@@ -98,7 +98,7 @@ class MCPConfig:
     """MCP Server configuration"""
     url: str = "https://splunk:8089/services/mcp"
     token: str = ""
-    verify_ssl: bool = False
+    verify_ssl: bool = True
     ca_bundle_path: Optional[str] = None
 
 @dataclass
@@ -122,7 +122,7 @@ class MCPCredential:
     name: str
     url: str
     token: str
-    verify_ssl: bool = False
+    verify_ssl: bool = True
     ca_bundle_path: Optional[str] = None
     description: Optional[str] = None  # User-friendly description
 
@@ -756,8 +756,17 @@ class ConfigManager:
         }
     
     # MCP Configuration Vault Management
+    def resolve_mcp_verification(self, name: Optional[str], url: str, verify_ssl: Optional[bool]) -> bool:
+        """Only reuse a saved TLS exception for the same named connection."""
+        if verify_ssl is not None:
+            return verify_ssl is not False
+        saved = self.get_mcp_config(str(name or "").strip())
+        if saved and _same_endpoint(url, saved.url):
+            return saved.verify_ssl is not False
+        return True
+
     def save_mcp_config(self, name: str, url: str, token: str, 
-                       verify_ssl: bool = False, ca_bundle_path: Optional[str] = None,
+                       verify_ssl: Optional[bool] = None, ca_bundle_path: Optional[str] = None,
                        description: Optional[str] = None, activate: bool = False,
                        *, fallback_profile: Optional[str] = None) -> bool:
         """Save a named MCP configuration.
@@ -776,7 +785,7 @@ class ConfigManager:
             name=name,
             url=url,
             token=token,
-            verify_ssl=verify_ssl,
+            verify_ssl=self.resolve_mcp_verification(name, url, verify_ssl),
             ca_bundle_path=ca_bundle_path,
             description=description
         )

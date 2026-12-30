@@ -19,7 +19,7 @@ def _four_components() -> str:
     logic = "\n".join((FOUR / filename).read_text(encoding="utf-8").partition("if (typeof module")[0]
                       for filename in ("evidence.js", "reader.js", "reader_gaps.js"))
     body = logic + "\n".join((FOUR / filename).read_text(encoding="utf-8") for filename in sources)
-    return "const DiscoveryFour = (() => {\nconst summaryContract=" + json.dumps(CONTRACT) + ";\n" + body + "\nreturn Object.assign(Workspace, {SummaryDesigner, SummaryPurpose, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, RecordCheck, ReaderGaps, readerGaps, readerRevision, readerMatchesResponse, readerRemember, readerCutoff, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark});\n})();"
+    return "const DiscoveryFour = (() => {\nconst summaryContract=" + json.dumps(CONTRACT) + ";\n" + body + "\nreturn Object.assign(Workspace, {SummaryDesigner, SummaryPurpose, SummaryShare, ReportFinder, SourceRail, QuestionReview, HistoryNotice, PairNotice, readerBundle, RecordCheck, ReaderGaps, readerGaps, readerRevision, readerMatchesResponse, readerRemember, readerCutoff, windowRelation, ConversationTitle, ConversationStart, PreferencesMenu, ThemeChoice, ReportSections, SwitchBar, ScopeSummary, PackageList, ModalFocus, WorkflowNav, DashboardEditor, ConfirmAction, UserDirectory, TokenDirectory, ModuleVersions, I, Mark});\n})();"
 
 
 @lru_cache(maxsize=1)

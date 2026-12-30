@@ -5651,7 +5651,8 @@
             const [chatFocus, setChatFocus] = useState(null);
             const investigation = useRef(null);
             const [failedReportTurn, setFailedReportTurn] = useState(null);
-            const personalSettings = fourActive && !isCapabilityAdmin;
+            const mayConfigureConnections = authStatus?.auth_enabled === false || (headerAuthVisible && isCapabilityAdmin);
+            const personalSettings = fourActive && !mayConfigureConnections;
             const isBriefing = fourActive && workspaceTab === 'briefing4';
             const libraryOnly = fourActive && workspaceTab === 'reports4';
             const isMissionTab = workspaceTab === 'mission';
@@ -5841,10 +5842,17 @@
                 : 0;
             const effectiveMcp = config?.effective_mcp || config?.mcp;
             const effectiveMcpName = connectionInfo?.mcp?.profile_name || effectiveMcp?.name || '';
+            // An active connection can have a private CA or a deliberate verification exception.
+            // Start a new profile independently and keep edits to the loaded profile intact.
+            const addingMcp = showMCPConfigForm && !loadedMCPConfigName;
+            const mcpDefaults = addingMcp ? {url:'',verify_ssl:true,ca_bundle_path:''} : effectiveMcp;
             const orderedMCPConfigs = Object.values(savedMCPConfigs).sort((a, b) => (
                 Number(b.name === effectiveMcpName) - Number(a.name === effectiveMcpName) || a.name.localeCompare(b.name)
             ));
             const headerMcpConnected = !!connectionInfo?.mcp?.configured;
+            const mcpTrust = !connectionInfo.mcp?.endpoint?.startsWith('https://') ? 'HTTP without TLS' :
+                connectionInfo.mcp.verify_ssl === false ? 'TLS certificate verification off' :
+                connectionInfo.mcp.verify_ssl === true ? 'TLS certificate verification on' : 'TLS settings unknown';
             const workspaceLabel = connectionInfo.synthetic_preview ? 'Bay · synthetic' : connectionInfo?.workspace?.scope_label || '';
             const investigationKey = storageScope ? 'dt-investigation:' + storageScope : '';
             // A missing account response is not confirmation of standalone mode.
@@ -5867,6 +5875,15 @@
             const summaryModelLabel = summaryModel
                 ? formatProviderName(summaryModel.provider)+' · '+summaryModel.model : 'Not configured';
             const connectionInfoStatus = String(connectionInfo?.status || 'disconnected').toLowerCase();
+            const canCollect = !connectionInfo.synthetic_preview && historyAuthorized && !authUnavailable &&
+                headerMcpConnected && !switchingMCPProfile;
+            const canCollectWithModel = canCollect && !!summaryModel;
+            const discoverySetup = connectionInfo.synthetic_preview ? 'Offline preview' :
+                authUnavailable || connectionInfoStatus === 'error' ? 'Setup unavailable' :
+                !authStatus || switchingMCPProfile ? 'Checking access' :
+                !historyAuthorized ? 'Read-only access' :
+                !headerMcpConnected ? 'Connect Splunk' :
+                !fourActive && !summaryModel ? 'Choose an AI model' : '';
             const canUseSplunkDeeplinks = !!deeplinkCapability?.resolved_web_base_url && !!deeplinkCapability?.installed
                 && !!deeplinkCapability?.enabled
                 && !deeplinkCapability?.restart_required
@@ -6199,9 +6216,9 @@
                     case 'idle':
                     default:
                         return {
-                            label: 'Discovery ready',
-                            shortValue: 'Ready',
-                            bannerTitle: 'Ready to run discovery',
+                            label: discoverySetup || 'Discovery ready',
+                            shortValue: discoverySetup || 'Ready',
+                            bannerTitle: discoverySetup ? 'Before your first run' : 'Ready to run discovery',
                             statusBadgeClass: isDarkTheme
                                 ? 'bg-gray-900 text-gray-100 border border-gray-700'
                                 : 'bg-gray-50 text-gray-800 border border-gray-200',
@@ -6231,6 +6248,14 @@
                 if (discoveryStatusNormalized === 'aborted') {
                     return 'Discovery was stopped before it finished. Check the log or start a new run.';
                 }
+                if (connectionInfo.synthetic_preview) return 'Live collection is off. You can explore a sample or review the setup with example values.';
+                if (authUnavailable || connectionInfoStatus === 'error') return 'Connection or account settings could not be checked. Refresh to try again.';
+                if (!authStatus || switchingMCPProfile) return 'Checking your connection and access…';
+                if (!historyAuthorized) return 'An analyst or administrator can collect evidence. Open a saved report or try the sample.';
+                if (!headerMcpConnected) return mayConfigureConnections ?
+                    'Add the HTTPS URL and token for a Splunk MCP server, then select the saved connection.' :
+                    'Ask your administrator to assign a Splunk MCP connection.';
+                if (!fourActive && !summaryModel) return 'A full run requires a configured AI provider and model.';
                 return 'Start a run here. You can switch tabs while it runs.';
             })();
             const missionDiscoveryMonitorCard = (() => {
@@ -7744,6 +7769,7 @@
             };
 
             const executeDiscoveryStart = async (evidenceOnly = false) => {
+                if (isMissionDiscoveryActive || !(evidenceOnly ? canCollect : canCollectWithModel)) return;
                 setDiscoveryStatus('starting');
                 setMessages([]);
                 setProgress({ percentage: 0, current_step: 0, total_steps: 0, description: 'Initializing...', eta_seconds: null, eta_method: 'stage_calibrated' });
@@ -7792,6 +7818,7 @@
             };
 
             const startDiscovery = async () => {
+                if (!canCollectWithModel || isMissionDiscoveryActive) return;
                 // Check if using local LLM by examining endpoint URL
                 // Local = localhost, 127.0.0.1, or credential name hints
                 const endpointUrl = config?.llm?.endpoint_url?.toLowerCase() || '';
@@ -11398,16 +11425,18 @@
 
                 const splashSteps = [
                     {
-                        title: personalSettings ? 'Check your connection' : 'Connect',
-                        description: personalSettings ? 'Open Connections to see the Splunk server assigned to you. Ask your administrator if you need access to another server.' : 'In Settings, add the URL and token for your Splunk MCP server and an AI model, such as OpenAI or a local Ollama model.',
+                        title: personalSettings ? 'Check your connection' : 'Connect Splunk',
+                        description: personalSettings ? 'Open Connections to check the Splunk server assigned to you. Ask your administrator if you need a different connection.' :
+                            'In Settings, add a Splunk MCP server with its HTTPS address and token. Keep certificate verification on. Splunk uses the token owner’s permissions.',
                     },
                     {
-                        title: 'Run discovery',
-                        description: 'Start a run from the Discovery tab. It surveys your indexes, sourcetypes, hosts, and settings, and saves reports.',
+                        title: 'Choose how to collect evidence',
+                        description: fourActive ? 'In Discovery, collect without AI or use a configured model for analysis. The Discovery server saves reports for this connection.' :
+                            'A full run needs an AI model. Choose one in Settings, then open Discovery. The Discovery server saves reports for this connection.',
                     },
                     {
                         title: 'Review and act',
-                        description: 'Overview shows the next steps, Findings lists coverage gaps and evidence, and Chat answers follow-up questions.',
+                        description: 'Read the findings and coverage gaps from one saved run. Compare two runs on the same connection to see what changed.',
                     },
                 ];
 
@@ -11470,7 +11499,9 @@
                                             ))}
                                         </ol>
                                         <p className={`mt-6 text-sm ${mutedTextClass}`}>
-                                            {fourActive ? 'Choose optional tools in Capabilities. Open How it works to explore an example with synthetic data.' : 'Optional features, such as the Knowledge Base, are on the Capabilities tab.'}
+                                            {fourActive ? <a className="ui-link" href="/static/show-how-it-works.html#discover" target="_blank" rel="noreferrer">
+                                                Trace a sample dashboard without credentials (opens in a new tab)
+                                            </a> : 'Optional features, such as the Knowledge Base, are on the Capabilities tab.'}
                                         </p>
                                     </div>
 
@@ -11497,7 +11528,7 @@
                                                         data-testid="welcome-splash-open-settings"
                                                         onClick={() => {
                                                             closeWelcomeSplash();
-                                                            openSettings();
+                                                        openSettings('mcp');
                                                         }}
                                                         className={`rounded-lg border px-4 py-2 text-sm font-medium ${secondaryButtonClass}`}
                                                     >
@@ -13776,6 +13807,7 @@
                     setIsSettingsOpen(true);
                     return;
                 }
+                if (section === 'mcp' || section === 'model') chooseConnectionPanel(section);
                 await loadConfig();
                 setActiveSettingsTab(section === 'appearance' ? section : 'connections');
                 setIsSettingsOpen(true);
@@ -14633,10 +14665,10 @@
                 setMCPSaveDraft({
                     mode: name ? 'update' : 'new',
                     activate: Boolean(name || (!fourActive && !headerMcpConnected)),
-                    url: String(urlEl?.value || effectiveMcp?.url || '').trim(),
+                    url: String(urlEl?.value ?? mcpDefaults?.url ?? '').trim(),
                     token: tokenEl?.value || '',
-                    verify_ssl: verifySslEl ? verifySslEl.checked : Boolean(effectiveMcp?.verify_ssl),
-                    ca_bundle_path: String(caBundleEl ? caBundleEl.value : (effectiveMcp?.ca_bundle_path || '')).trim(),
+                    verify_ssl: !name && loadedMCPConfigName ? true : (verifySslEl?.checked ?? mcpDefaults?.verify_ssl ?? true),
+                    ca_bundle_path: String(caBundleEl?.value ?? mcpDefaults?.ca_bundle_path ?? '').trim(),
                 });
                 setMCPConfigName(name);
                 setMCPConfigDescription(name ? (savedMCPConfigs?.[name]?.description || '') : '');
@@ -14860,11 +14892,11 @@
             const buildTroubleshootDraftFromSettings = (kind) => {
                 if (kind === 'mcp') {
                     return {
-                        name: loadedMCPConfigName || effectiveMcpName,
-                        url: effectiveMcp?.url || '',
+                        name: addingMcp ? '' : loadedMCPConfigName || effectiveMcpName,
+                        url: mcpDefaults?.url || '',
                         token: '',
-                        verify_ssl: Boolean(effectiveMcp?.verify_ssl),
-                        ca_bundle_path: effectiveMcp?.ca_bundle_path || '',
+                        verify_ssl: mcpDefaults?.verify_ssl ?? true,
+                        ca_bundle_path: mcpDefaults?.ca_bundle_path || '',
                     };
                 }
                 return {
@@ -14978,6 +15010,7 @@
             };
 
             const runSettingsTroubleshooter = async (kind, draftOverride) => {
+                if (connectionInfo.synthetic_preview) return;
                 const draft = draftOverride || troubleshootDrafts[kind] || buildTroubleshootDraftFromSettings(kind);
                 setTroubleshootRunning(true);
                 setTroubleshootResult(null);
@@ -15330,6 +15363,7 @@
                                                 <input
                                                     id="troubleshoot-mcp-token"
                                                     data-testid="troubleshoot-mcp-token"
+                                                    disabled={!!connectionInfo.synthetic_preview}
                                                     type="password"
                                                     autoComplete="off"
                                                     placeholder="Leave blank to use the saved token"
@@ -15344,7 +15378,7 @@
                                                     data-testid="troubleshoot-mcp-verify-ssl"
                                                     type="checkbox"
                                                     className="mr-2"
-                                                    checked={Boolean(draft.verify_ssl)}
+                                                    checked={draft.verify_ssl ?? true}
                                                     onChange={(e) => updateTroubleshootDraft('mcp', 'verify_ssl', e.target.checked)}
                                                 />
                                                 <label htmlFor="troubleshoot-mcp-verify-ssl" className="text-sm text-gray-700">Verify SSL Certificate</label>
@@ -15449,7 +15483,7 @@
                                         <button
                                             type="button"
                                             data-testid="troubleshoot-run"
-                                            disabled={troubleshootRunning || nothingToCheck}
+                                        disabled={!!connectionInfo.synthetic_preview || troubleshootRunning || nothingToCheck}
                                             onClick={() => runSettingsTroubleshooter(kind, draft)}
                                             className="flex-1 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-medium shadow-md transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                                         >
@@ -19733,9 +19767,9 @@
                                                                         <div className={`mt-1 text-xs ${isDarkTheme ? 'text-gray-400' : 'text-gray-600'}`}>{getReadinessLabel(readinessScore)}</div>
                                                                     </div>
                                                                     <div className={`rounded-lg border p-4 ${summaryCardClass}`}>
-                                                                        <div className={`text-xs uppercase tracking-wide ${summaryLabelClass}`}>Open Risks</div>
+                                                                        <div className={`text-xs uppercase tracking-wide ${summaryLabelClass}`}>Recorded risks</div>
                                                                         <div className={`mt-2 text-2xl font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>{summaryData.risk_register?.length ?? summaryData.v2_context?.risk_register ?? 'N/A'}</div>
-                                                                        <div className={`mt-1 text-xs ${isDarkTheme ? 'text-gray-400' : 'text-gray-600'}`}>Risks to address</div>
+                                                                        <div className={`mt-1 text-xs ${isDarkTheme ? 'text-gray-400' : 'text-gray-600'}`}>From the risk register</div>
                                                                     </div>
                                                                     <div className={`rounded-lg border p-4 ${summaryCardClass}`}>
                                                                         <div className={`text-xs uppercase tracking-wide ${summaryLabelClass}`}>Coverage Gaps</div>
@@ -19745,7 +19779,7 @@
                                                                     <div className={`rounded-lg border p-4 ${summaryCardClass}`}>
                                                                         <div className={`text-xs uppercase tracking-wide ${summaryLabelClass}`}>Admin Tasks</div>
                                                                         <div className={`mt-2 text-2xl font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>{summaryData.admin_tasks?.length ?? 'N/A'}</div>
-                                                                        <div className={`mt-1 text-xs ${isDarkTheme ? 'text-gray-400' : 'text-gray-600'}`}>Ready to start</div>
+                                                                        <div className={`mt-1 text-xs ${isDarkTheme ? 'text-gray-400' : 'text-gray-600'}`}>Tasks in this run</div>
                                                                     </div>
                                                                 </div>
                                                             </div>
@@ -19791,14 +19825,15 @@
                                                                             <i className={`fas fa-bullseye ${summaryIconClass}`} aria-hidden="true"></i>
                                                                             <h4 className={`text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Priority Actions</h4>
                                                                         </div>
-                                                                        <ol className="space-y-3">
-                                                                            {summaryPoints(priorityActionsSection,'This summary lists no priority actions.').map((item, idx) => (
+                                                                        {summaryPoints(priorityActionsSection).length ? <ol className="space-y-3">
+                                                                            {summaryPoints(priorityActionsSection).map((item, idx) => (
                                                                                 <li key={idx} className={`flex items-start gap-3 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
                                                                                     <span className={`mt-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${isDarkTheme ? 'bg-indigo-950 text-indigo-200' : 'bg-indigo-50 text-indigo-700'}`}>{idx + 1}</span>
                                                                                     <span className="leading-6">{item}</span>
                                                                                 </li>
                                                                             ))}
-                                                                        </ol>
+                                                                        </ol> :
+                                                                            <p className={`text-sm ${summaryLabelClass}`}>This summary lists no priority actions.</p>}
                                                                     </div>
 
                                                                     <div className={`rounded-lg border p-5 ${isDarkTheme ? 'bg-gray-950 border-gray-800' : 'bg-white border-gray-200'}`}>
@@ -19806,14 +19841,15 @@
                                                                             <i className={`fas fa-bolt ${summaryIconClass}`} aria-hidden="true"></i>
                                                                             <h4 className={`text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Quick Wins</h4>
                                                                         </div>
-                                                                        <ul className="space-y-3">
-                                                                            {summaryPoints(quickWinsSection,'This summary lists no quick wins.').map((item, idx) => (
+                                                                        {summaryPoints(quickWinsSection).length ? <ul className="space-y-3">
+                                                                            {summaryPoints(quickWinsSection).map((item, idx) => (
                                                                                 <li key={idx} className={`flex items-start gap-3 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
                                                                                     <i className={`fas fa-check-circle mt-1 ${isDarkTheme ? 'text-green-300' : 'text-green-700'}`} aria-hidden="true"></i>
                                                                                     <span className="leading-6">{item}</span>
                                                                                 </li>
                                                                             ))}
-                                                                        </ul>
+                                                                        </ul> :
+                                                                            <p className={`text-sm ${summaryLabelClass}`}>This summary lists no quick wins.</p>}
                                                                     </div>
                                                                 </div>
                                                             </div>
@@ -19852,7 +19888,7 @@
                                                                     )}
                                                                     {(riskPoints.length > 0 || coverageGapItems.length > 0) && (
                                                                         <div className={`mt-4 rounded-lg border px-4 py-3 ${summaryInsetClass}`}>
-                                                                            <div className={`text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}`}>Main Risks</div>
+                                                                            <div className={`text-xs font-semibold uppercase tracking-wide ${summaryLabelClass}`}>{riskPoints.length ? 'Risks described in the summary' : 'Evidence gaps'}</div>
                                                                             <ul className="mt-2 space-y-2">
                                                                                 {(riskPoints.length ? riskPoints : coverageGapItems.map((gap) => gap.gap)).map((item, idx) => (
                                                                                     <li key={idx} className={`text-sm leading-6 ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>{item}</li>
@@ -19867,14 +19903,15 @@
                                                                         <i className={`fas fa-sync-alt ${summaryIconClass}`} aria-hidden="true"></i>
                                                                         <h4 className={`text-lg font-semibold ${isDarkTheme ? 'text-gray-100' : 'text-gray-900'}`}>Next Check</h4>
                                                                     </div>
-                                                                    <ul className="space-y-3">
-                                                                        {summaryPoints(nextLoopSection,'This summary does not say when to check again.').map((item, idx) => (
+                                                                    {summaryPoints(nextLoopSection).length ? <ul className="space-y-3">
+                                                                        {summaryPoints(nextLoopSection).map((item, idx) => (
                                                                             <li key={idx} className={`flex items-start gap-3 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-700'}`}>
                                                                                 <i className={`fas fa-arrow-rotate-right mt-1 ${summaryLabelClass}`} aria-hidden="true"></i>
                                                                                 <span className="leading-6">{item}</span>
                                                                             </li>
                                                                         ))}
-                                                                    </ul>
+                                                                    </ul> :
+                                                                        <p className={`text-sm ${summaryLabelClass}`}>This summary does not say when to check again.</p>}
                                                                     {summaryData.recursive_investigations && summaryData.recursive_investigations.length > 0 && (
                                                                         <div className="mt-4 space-y-2">
                                                                             {summaryData.recursive_investigations.slice(0, 2).map((loop, idx) => (
@@ -20658,9 +20695,11 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     throw Error('Could not verify the selected run. Reopen the report and retry.');
                 return value;
             };
+            const summaryEvidence = Array.isArray(summaryData?.summary_records) ? summaryData.summary_records :
+                Array.isArray(summaryData?.evidence_brief) ? summaryData.evidence_brief : [];
             const renderSummaryEvidence = () => {
-                const rows = Array.isArray(summaryData.summary_records) ? summaryData.summary_records : summaryData.evidence_brief;
-                if (!Array.isArray(rows) || !rows.length) return null;
+                const rows = summaryEvidence;
+                if (!rows.length) return null;
                 const file = reportBlueprint(currentSessionId);
                 const available = reportStamp(currentSessionId) && reports.some(report => report.name === file);
                 return <details className="d4-run-products">
@@ -20677,10 +20716,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 {!paths.length && <small>No field reference was saved for this record.</small>}
                                 {paths.map((path, j) => {
                                     const pointer = '/' + path.map(key => String(key).replaceAll('~','~0').replaceAll('/','~1')).join('/');
-                                    return available ? <button key={j} type="button" className="d4-link"
-                                        aria-label={'Inspect ' + row.title + ' · ' + pointer}
-                                        onClick={() => openArtifactInWorkspace(file, path)}>{pointer}</button>
-                                        : <code key={j}>{pointer}</code>;
+                                    const name = pointer==='/discovery_metrics/freshness' ? 'Index activity totals' :
+                                        /^\/finding_ledger\/\d+\/data$/.test(pointer) ? 'Recorded findings · entry '+(Number(path[1])+1) :
+                                        path.filter(key=>typeof key==='string').slice(-2).map(key=>key.replaceAll('_',' ')).join(' · ') || 'Source '+(j+1);
+                                    return available ? <button key={j} type="button" className="d4-link" title={pointer}
+                                        aria-label={'Inspect ' + row.title + ' · ' + name}
+                                        onClick={() => openArtifactInWorkspace(file, path)}>{name}</button>
+                                        : <span key={j}>{name}</span>;
                                 })}
                             </div>
                         </article>;
@@ -20699,6 +20741,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         typeof summaryData.generation_model.model==='string' && summaryData.generation_model.model &&
                         <p>Model used for this summary · {formatProviderName(summaryData.generation_model.provider)} · {summaryData.generation_model.model}</p>}
                     <div className="d4-inline">
+                        {kind==='Summary' && available && executiveNarrativeSection && incognitoStatus && !incognitoUnavailable &&
+                            <DiscoveryFour.SummaryShare key={JSON.stringify([stamp,workspaceKey,currentAuthUser?.id,incognitoActive])}
+                                stamp={stamp} workspace={workspaceLabel} synthetic={connectionInfo.synthetic_preview}
+                                sections={{finding:executiveNarrativeSection,trend:trendStorySection,risk:riskAreasSection,next:nextLoopSection || priorityActionsSection}}
+                                records={summaryEvidence} gaps={Array.isArray(summaryData.coverage_gaps)
+                                    ? summaryData.coverage_gaps.map(gap=>gap?.gap).filter(text=>typeof text==='string'&&text.trim()) : []}
+                                request={fetch} copy={writeTextToClipboard}/>}
                         {available && <button className="d4-button" type="button" onClick={()=>tailorSummary(stamp,
                             kind==='Summary'?summaryData?.summary_design:undefined)}>Tailor summary</button>}
                         {available && kind!=='Findings file' && <button className="d4-button" type="button" onClick={()=>openArtifactInWorkspace(reportBlueprint(stamp))}>Read source report</button>}
@@ -21011,7 +21060,20 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     </div>
                     <div className={`divide-y overflow-x-hidden min-w-0 lg:flex-1 lg:overflow-y-auto ${isDarkTheme ? 'divide-gray-700' : 'divide-gray-200'}`}>
                         {reports.length === 0 ? (
-                            <p className={`p-6 text-sm ${mutedTextClass}`}>No reports yet. Select Run Discovery to create them.</p>
+                            <div className={`p-6 text-sm ${mutedTextClass}`}>
+                                <p>{connectionInfo.synthetic_preview ? 'No saved reports in this preview. Live collection is off.' :
+                                    'No saved reports on this connection. One run shows findings and coverage gaps. Two runs let you compare changes.'}</p>
+                                <div className="mt-3 flex flex-wrap gap-3">
+                                    <a className="ui-link" href="/static/show-how-it-works.html#discover" target="_blank" rel="noreferrer">
+                                        Trace a sample dashboard<span className="sr-only"> (opens in a new tab)</span>
+                                    </a>
+                                    {libraryOnly && canCollect && <button type="button" className="ui-link" onClick={openDiscoveryWorkspace}>Open Discovery</button>}
+                                    {libraryOnly && mayConfigureConnections && !canCollect &&
+                                        <button type="button" className="ui-link" onClick={()=>openSettings('mcp')}>
+                                            {connectionInfo.synthetic_preview?'Review connection setup':'Set up connection'}
+                                        </button>}
+                                </div>
+                            </div>
                         ) : (
                             (() => {
                                 const hierarchy = groupReportsByHierarchy(reports);
@@ -21337,11 +21399,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             knowledge: () => openRagCapabilitiesWorkspace({libraryFilter:'all'}),
                             spl: () => openRagCapabilitiesWorkspace({libraryFilter:'spl_library'}),
                             connections: () => setWorkspaceTab('connections4'),
+                            configured: headerMcpConnected, trust: mcpTrust,
+                            setup: mayConfigureConnections ? () => openSettings('mcp') : null,
                             profileStatus: mcpProfilesStatus,
                             profile: effectiveMcpName, host: headerMcpHost, model: headerLlmDisplayLabel,
-                            access: canRunLiveModules, changing: switchingMCPProfile, busy: isTyping,
-                            profiles: isCapabilityAdmin && mcpProfilesStatus === 'ready' ? orderedMCPConfigs.map(p=>p.name) : [],
-                            switchProfile: isCapabilityAdmin ? loadMCPConfigIntoSettings : null,
+                            access: historyAuthorized, changing: switchingMCPProfile, busy: isTyping,
+                            profiles: mayConfigureConnections && mcpProfilesStatus === 'ready' ? orderedMCPConfigs.map(p=>p.name) : [],
+                            switchProfile: mayConfigureConnections ? loadMCPConfigIntoSettings : null,
                             reportCoverage: ragCapability?.enabled && ragIndexSummary?.report_library,
                             dashboards: () => setWorkspaceTab('dashboards4'),
                             dashboardHistory: dashboardOperations,
@@ -22404,8 +22468,27 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     </span>
                                                     <h2 id="discovery-status-title" className={`mt-3 text-xl font-semibold ${headingClass}`}>{discoveryStatusMeta.bannerTitle}</h2>
                                                     <p className={`mt-2 text-sm leading-6 ${subtextClass}`}>{discoveryNarrative}</p>
-                                                    <div className="mt-2 flex flex-wrap gap-2">{compareReportsButton()}<ExampleLink step="discover" /></div>
-                                                    {fourActive && !isMissionDiscoveryActive && !connectionInfo.synthetic_preview &&
+                                                    {!isMissionDiscoveryActive && canCollect && <div className={`mt-3 text-sm leading-6 break-words ${subtextClass}`}>
+                                                        <p><strong>{workspaceLabel}</strong> · {mcpTrust}</p>
+                                                        <p>Discovery runs read-only checks on indexes, hosts and object definitions visible to the Splunk token owner.
+                                                            The Discovery server saves reports for this connection. Users with access to it can read them.
+                                                            The Knowledge Base indexes reports when enabled.</p>
+                                                        {fourActive && <p><strong>Collect without AI</strong> uses local rules and sends no evidence to a model.</p>}
+                                                        <p>{summaryModel ? <><strong>Run Discovery</strong> sends evidence for analysis to {summaryModelLabel}.</> :
+                                                            'Run Discovery with AI requires a configured provider and model.'}</p>
+                                                    </div>}
+                                                    <div className="mt-2 flex flex-wrap gap-3">
+                                                        {compareReportsButton()}<ExampleLink step="discover" />
+                                                        {!isMissionDiscoveryActive && mayConfigureConnections &&
+                                                            <button type="button" className="ui-link" onClick={()=>openSettings('mcp')}>
+                                                                {connectionInfo.synthetic_preview?'Review connection setup':headerMcpConnected?'Connection settings':'Set up connection'}
+                                                            </button>}
+                                                        {fourActive && !isMissionDiscoveryActive && canCollect &&
+                                                            <button type="button" className="ui-link" onClick={()=>setWorkspaceTab('connections4')}>Check connection and identity</button>}
+                                                        {!isMissionDiscoveryActive && mayConfigureConnections && canCollect && !summaryModel &&
+                                                            <button type="button" className="ui-link" onClick={()=>openSettings('model')}>Set up AI model</button>}
+                                                    </div>
+                                                    {fourActive && !isMissionDiscoveryActive && canCollect &&
                                                         <label className="d4-reader-cutoff">
                                                             Briefing cutoff (UTC, optional)
                                                             <input type="datetime-local" value={briefingDeadline}
@@ -22424,7 +22507,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     )}
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-2 lg:flex-shrink-0 lg:justify-end">
-                                                    {isMissionDiscoveryActive ? (
+                                                    {isMissionDiscoveryActive ? !connectionInfo.synthetic_preview && historyAuthorized && (
                                                         <button
                                                             type="button"
                                                             onClick={abortDiscovery}
@@ -22435,7 +22518,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                         </button>
                                                     ) : (
                                                         <>
-                                                            {discoveryShowsSummaryAction && (
+                                                            {discoveryShowsSummaryAction && (discoverySummaryIsSaved || canCollectWithModel) && (
                                                                 <button
                                                                     type="button"
                                                                     data-testid="discovery-ledger-summary-action"
@@ -22447,7 +22530,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                     {discoverySummaryIsSaved ? 'View Summary' : 'Summarize'}
                                                                 </button>
                                                             )}
-                                                            {fourActive && !connectionInfo.synthetic_preview && canRunLiveModules && headerMcpConnected &&
+                                                            {fourActive && canCollect &&
                                                                 <button type="button" className={'rounded-lg border px-4 py-2 text-sm font-medium '+secondaryButtonClass}
                                                                     onClick={()=>setDiscoveryActionDialog({
                                                                         action:'evidence', tone:'amber', icon:'fa-database', eyebrow:workspaceLabel,
@@ -22457,7 +22540,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                             'The report is saved to this workspace and indexed if the Knowledge Base is enabled.'],
                                                                         confirmLabel:'Collect evidence',cancelLabel:'Cancel'
                                                                     })}>Collect without AI</button>}
-                                                            <button
+                                                            {canCollectWithModel && <button
                                                                 type="button"
                                                                 onClick={startDiscovery}
                                                                 className={discoveryShowsSummaryAction
@@ -22466,7 +22549,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                 title="Start a full discovery run"
                                                             >
                                                                 <i className="fas fa-rocket mr-2" aria-hidden="true"></i>Run Discovery
-                                                            </button>
+                                                            </button>}
                                                         </>
                                                     )}
                                                 </div>
@@ -22930,8 +23013,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                 'Splunk MCP server',
                                                 'fa-server',
                                                 mcpConfigured,
-                                                mcpEndpoint ? renderDetailRow('Address', mcpEndpoint, { mono: true }) : null,
-                                                'Add the server address and token in Settings.'
+                                            mcpEndpoint ? <>{renderDetailRow('Address', mcpEndpoint, { mono: true })}{renderDetailRow('Trust',mcpTrust)}</> : null,
+                                            mayConfigureConnections ? 'Add the server address and token in Settings.' : 'Ask your administrator to assign a connection.'
                                             )}
                                             {renderSection(
                                                 'AI model',
@@ -22943,7 +23026,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                     {llmModel && renderDetailRow('Model', llmModel, { mono: true })}
                                                     {llmEndpoint && renderDetailRow('Endpoint', llmEndpoint)}
                                                 </>,
-                                                'Choose a provider and model in Settings.'
+                                            mayConfigureConnections ? 'Choose a provider and model in Settings for AI analysis.' : 'Your administrator configures AI providers.'
                                             )}
                                         </>
                                     )}
@@ -26540,6 +26623,9 @@ ${querySpl}`,
                                     {fourActive && <DiscoveryFour.SwitchBar label="Connection settings"
                                         current={connectionPanel} choose={chooseConnectionPanel}
                                         items={[['mcp','MCP servers','database'],['model','AI models','spark'],['memory','Memory','layers']]}/>}
+                                    {connectionInfo.synthetic_preview && <p className={`text-sm font-medium ${headingClass}`}>
+                                        Offline preview. Use example values only. Connections cannot be tested or saved here.
+                                    </p>}
                                     {/* Keep the saved-profile lists mounted for existing async updates. */}
                                     <div hidden={fourActive && (connectionPanel!=='mcp'||showMCPConfigForm)}>
                                         <div className={`rounded-lg p-6 border ${isDarkTheme ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}>
@@ -26549,7 +26635,10 @@ ${querySpl}`,
                                                     <i className="fas fa-server mr-2 text-indigo-600" aria-hidden="true"></i>
                                                     MCP Servers
                                                 </h3>
-                                                <p className="text-sm text-gray-600">{authAccountsEnabled ? 'Load switches your account to the selected server immediately.' : 'Load switches Discovery to the selected server immediately.'}</p>
+                                                <p className="text-sm text-gray-600">Splunk uses the MCP token owner’s permissions for read-only checks.
+                                                    Discovery stores saved tokens in encrypted configuration on this server.
+                                                    Reports stay in the connection’s workspace and are visible to users with access to it.</p>
+                                                {!connectionInfo.synthetic_preview && <p className="mt-2 text-sm text-gray-600">{authAccountsEnabled ? 'Load switches your account to the selected server immediately.' : 'Load switches Discovery to the selected server immediately.'}</p>}
                                             </div>
 
                                             {/* Currently Loaded Indicator */}
@@ -26614,7 +26703,8 @@ ${querySpl}`,
                                                                     </div>
                                                                     {profile.description && <p className="break-words text-sm text-gray-600">{profile.description}</p>}
                                                                     <p className="break-all text-sm text-gray-600">{profile.url}</p>
-                                                                    <p className="text-sm text-gray-600">{profile.verify_ssl ? 'Verifies TLS certificates' : 'TLS certificate verification off'}</p>
+                                                                    <p className="text-sm text-gray-600">{!/^https:\/\//i.test(profile.url) ? 'No HTTPS protection' :
+                                                                        profile.verify_ssl ? 'Verifies TLS certificates' : 'TLS certificate verification off'}</p>
                                                                 </div>
                                                                 <div className="flex flex-wrap gap-2">
                                                                     <button type="button" onClick={() => testMCPConfig(profile.name)} className={`${profileButton} bg-indigo-600 hover:bg-indigo-700`}>Test</button>
@@ -26653,12 +26743,18 @@ ${querySpl}`,
                                                     <i className="fas fa-times mr-1" aria-hidden="true"></i>Cancel
                                                 </button>
                                             </div>
+                                            <p className={`mb-3 text-sm leading-6 ${subtextClass}`}>
+                                                Use the HTTPS address that matches the certificate and a Splunk MCP token.
+                                                Checks run with the token owner’s permissions. Discovery encrypts saved tokens on this server.
+                                                {fourActive && ' You can collect without AI. For model analysis, also configure a provider in AI models.'}
+                                            </p>
                                             <div key={`${loadedMCPConfigName || ""}:${effectiveMcp.url}`} className="space-y-3">
                                                 <div>
                                                     <label htmlFor="mcp-url" className="block text-sm font-medium text-gray-700 mb-1">MCP URL</label>
                                                     <input
                                                         type="text"
-                                                        defaultValue={effectiveMcp.url}
+                                                        defaultValue={mcpDefaults.url}
+                                                        placeholder="https://splunk.example.com:8089/services/mcp"
                                                         className="w-full px-3 py-2 border border-gray-300 rounded-md"
                                                         id="mcp-url"
                                                     />
@@ -26667,7 +26763,9 @@ ${querySpl}`,
                                                     <label htmlFor="mcp-token" className="block text-sm font-medium text-gray-700 mb-1">Token</label>
                                                     <input
                                                         type="password"
-                                                        placeholder={mcpTokenPlaceholder}
+                                                        disabled={!!connectionInfo.synthetic_preview}
+                                                        autoComplete="off"
+                                                        placeholder={connectionInfo.synthetic_preview ? 'Unavailable in preview' : mcpTokenPlaceholder}
                                                         className="w-full px-3 py-2 border border-gray-300 rounded-md"
                                                         id="mcp-token"
                                                         onChange={() => setMCPTokenPlaceholder('Enter token')}
@@ -26676,12 +26774,13 @@ ${querySpl}`,
                                                 <div className="flex items-center">
                                                     <input
                                                         type="checkbox"
-                                                        defaultChecked={effectiveMcp.verify_ssl}
+                                                        defaultChecked={mcpDefaults.verify_ssl ?? true}
                                                         className="mr-2"
                                                         id="mcp-verify-ssl"
                                                     />
                                                     <label htmlFor="mcp-verify-ssl" className="text-sm text-gray-700">Verify SSL Certificate</label>
                                                 </div>
+                                                <p className="text-xs text-gray-600">Keep verification on to check the server’s identity. For a private certificate authority, supply its trusted PEM bundle below.</p>
                                                 <div>
                                                     <label htmlFor="mcp-ca-bundle" className="block text-sm font-medium text-gray-700 mb-1">
                                                         CA Bundle File
@@ -26689,7 +26788,7 @@ ${querySpl}`,
                                                     </label>
                                                     <input
                                                         type="text"
-                                                        defaultValue={effectiveMcp.ca_bundle_path || ''}
+                                                        defaultValue={mcpDefaults.ca_bundle_path || ''}
                                                         placeholder="/path/to/splunk-ca.pem"
                                                         className="w-full px-3 py-2 border border-gray-300 rounded-md"
                                                         id="mcp-ca-bundle"
@@ -26700,14 +26799,15 @@ ${querySpl}`,
                                                 <div className="pt-3 border-t border-gray-200 space-y-2">
                                                     <button
                                                         type="button"
+                                                        disabled={!!connectionInfo.synthetic_preview}
                                                         onClick={async (event) => {
                                                             const urlEl = document.getElementById('mcp-url');
                                                             const tokenEl = document.getElementById('mcp-token');
                                                             const verifySslEl = document.getElementById('mcp-verify-ssl');
 
-                                                            const testUrl = urlEl?.value || effectiveMcp.url;
+                                                            const testUrl = String(urlEl?.value ?? mcpDefaults.url).trim();
                                                             const testToken = tokenEl?.value || '';
-                                                            const testVerifySsl = verifySslEl?.checked ?? effectiveMcp.verify_ssl;
+                                                            const testVerifySsl = verifySslEl?.checked ?? mcpDefaults.verify_ssl ?? true;
 
                                                             if (!testUrl) {
                                                                 alert('Please enter an MCP URL');
@@ -26757,6 +26857,7 @@ ${querySpl}`,
                                                     <button
                                                         type="button"
                                                         data-testid="mcp-troubleshoot"
+                                                        disabled={!!connectionInfo.synthetic_preview}
                                                         onClick={() => openSettingsTroubleshooter('mcp', readTroubleshootDraftFromForm('mcp'), { autoRun: true })}
                                                         className={`w-full px-4 py-2 rounded-lg border font-medium transition-colors ${secondaryButtonClass}`}
                                                     >
@@ -27830,13 +27931,17 @@ This replaces its provider, model, API key, endpoint URL, max response length, a
                                         <dl className={`space-y-1 text-sm ${isDarkTheme ? 'text-gray-300' : 'text-gray-600'}`}>
                                             <div className="break-all"><dt className="inline font-medium">URL:</dt> <dd className="inline">{mcpSaveDraft?.url || 'Not set'}</dd></div>
                                             <div><dt className="inline font-medium">Token:</dt> <dd className="inline">{describeMCPDraftToken(mcpSaveDraft, mcpConfigName)}</dd></div>
-                                            <div><dt className="inline font-medium">Verify SSL:</dt> <dd className="inline">{mcpSaveDraft?.verify_ssl ? 'Yes' : 'No'}</dd></div>
+                                            {mcpSaveDraft?.mode === 'new' && loadedMCPConfigName ?
+                                                <div><label><input type="checkbox" checked={mcpSaveDraft.verify_ssl}
+                                                    onChange={e=>setMCPSaveDraft({...mcpSaveDraft,verify_ssl:e.target.checked})}/> Verify SSL Certificate for this copy</label></div> :
+                                                <div><dt className="inline font-medium">Verify SSL:</dt> <dd className="inline">{mcpSaveDraft?.verify_ssl ? 'Yes' : 'No'}</dd></div>}
                                             {mcpSaveDraft?.ca_bundle_path && (
                                                 <div className="break-all"><dt className="inline font-medium">CA bundle:</dt> <dd className="inline">{mcpSaveDraft.ca_bundle_path}</dd></div>
                                             )}
                                         </dl>
                                     </div>
 
+                                    {connectionInfo.synthetic_preview && <p className={`mb-3 text-sm ${headingClass}`}>Offline preview. Saving is unavailable.</p>}
                                     {mcpSaveDraft?.mode === 'new' && (
                                         <label className={`mb-5 flex items-center gap-2 text-sm ${headingClass}`}>
                                             <input
@@ -27894,7 +27999,7 @@ This replaces its MCP URL, token (a blank token keeps the saved one), SSL settin
                                                             name: savedName,
                                                             url: draft.url,
                                                             token: draft.token || '',
-                                                            verify_ssl: Boolean(draft.verify_ssl),
+                                                            verify_ssl: draft.verify_ssl ?? true,
                                                             ca_bundle_path: draft.ca_bundle_path || null,
                                                             description: mcpConfigDescription.trim() || null,
                                                             target: 'current',
@@ -27950,7 +28055,7 @@ This replaces its MCP URL, token (a blank token keeps the saved one), SSL settin
                                                         offerTroubleshootAfterSaveFailure(
                                                             'mcp',
                                                             'Failed to save configuration: ' + describeApiFailure(response, savedData, savedText),
-                                                            { name: savedName, url: draft.url, token: draft.token || '', verify_ssl: Boolean(draft.verify_ssl), ca_bundle_path: draft.ca_bundle_path || '' },
+                                                            { name: savedName, url: draft.url, token: draft.token || '', verify_ssl: draft.verify_ssl ?? true, ca_bundle_path: draft.ca_bundle_path || '' },
                                                             () => setIsMCPSaveModalOpen(false),
                                                         );
                                                     }
@@ -27958,13 +28063,13 @@ This replaces its MCP URL, token (a blank token keeps the saved one), SSL settin
                                                     offerTroubleshootAfterSaveFailure(
                                                         'mcp',
                                                         'Error saving configuration: ' + error.message,
-                                                        { name: savedName, url: draft.url, token: draft.token || '', verify_ssl: Boolean(draft.verify_ssl), ca_bundle_path: draft.ca_bundle_path || '' },
+                                                        { name: savedName, url: draft.url, token: draft.token || '', verify_ssl: draft.verify_ssl ?? true, ca_bundle_path: draft.ca_bundle_path || '' },
                                                         () => setIsMCPSaveModalOpen(false),
                                                     );
                                                 }
                                             }}
                                             type="button"
-                                            disabled={!mcpConfigName.trim()}
+                                            disabled={!!connectionInfo.synthetic_preview || !mcpConfigName.trim()}
                                             className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             {(mcpSaveDraft?.mode === 'update') ? 'Update Configuration' : 'Save Configuration'}

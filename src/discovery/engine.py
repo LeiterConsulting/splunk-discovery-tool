@@ -286,7 +286,7 @@ class DiscoveryEngine:
         mcp_url: str,
         mcp_token: str,
         llm_client,
-        verify_ssl: bool = False,
+        verify_ssl: bool = True,
         ca_bundle_path: Optional[str] = None,
         *,
         available_tools: Optional[Any] = None,
@@ -298,7 +298,7 @@ class DiscoveryEngine:
         self.mcp_url = mcp_url
         self.mcp_token = mcp_token
         self.llm_client = llm_client
-        self.verify_ssl = verify_ssl
+        self.verify_ssl = verify_ssl is not False
         self.ca_bundle_path = ca_bundle_path
         self.discovery_results: List[DiscoveryResult] = []
         self.environment_overview: Optional[EnvironmentOverview] = None

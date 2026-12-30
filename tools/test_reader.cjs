@@ -130,6 +130,38 @@ test('source IDs, contents and ordering cannot change the question assigned to a
         panel_definition:'definition',cursor_checkpoint:'pages',endpoint_response:'location'})
 })
 
+test('first and numbered pages and search schedules are discoverable by filename alone',()=>{
+    const files=['first_page','results-page-1','page02','collection_continuation',
+        'saved_search_schedule','scheduled_searches','cron','preview_first_page','training_schedule','other']
+        .map(kind=>({name:kind+'_20261215_100000.txt',get content(){throw Error('Never request source bodies')}}))
+    const {questions,more}=readerQuestions(files)
+    assert.deepEqual(questions.map(q=>q.id),['pages','schedule'])
+    assert.deepEqual(questions[0].files,files.slice(0,4))
+    assert.match(questions[0].hint,/distinct IDs/)
+    assert.deepEqual(questions[1].files,files.slice(4,7))
+    assert.match(questions[1].hint,/execution separately/)
+    assert.deepEqual(more,files.slice(7))
+})
+
+test('draft validation identifies the first incomplete field, including a bad reference',()=>{
+    const file={name:'F1_archive.md'}
+    const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]),[])
+    const draft={}
+    const incomplete=()=>readerHandoff(draft,sources,'').firstInvalid
+    assert.equal(incomplete(),'decision')
+    Object.assign(draft,{decision:'Hold',unknown:'Unclear [F9]',detail:'Check timestamp.'})
+    assert.equal(incomplete(),'finding')
+    draft.finding='An earlier version matches [F1].'
+    assert.equal(incomplete(),'unknown')
+    draft.unknown='Source of the recommendation unknown [F1].'
+    assert.equal(incomplete(),'detail')
+    draft.detail=''
+    assert.equal(incomplete(),'next')
+    assert.equal(readerProvisional(draft,sources,'').firstInvalid,undefined)
+    draft.next='Check the original recommendation for a citation.'
+    assert.equal(incomplete(),undefined)
+})
+
 test('a new catalog revision invalidates read markers and private paths never enter the key',()=>{
     const entry={name:'file.txt',size_bytes:0,modified_at:'yesterday',path:'/private'}
     assert.equal(readerRevision(entry),readerRevision({name:'file.txt',size:0,modified:'yesterday'}))
@@ -265,21 +297,15 @@ test('draft cannot silently substitute a new revision, filename, cutoff or asses
     assert.equal(disputed.records[0].mark,'disputed')
 })
 
-test('initial finding requires inspection of the current core, independent of assessment or optional files',()=>{
+test('opening every suggested group never generates a follow-up claim by itself',()=>{
     const files=['panel','saved_search','effective_grants','bookmark'].map(name=>({name,modified:1}))
     const {questions,more}=readerQuestions(files)
     const opened=new Map()
-    const status=(finding='')=>readerInquiry(readerProgress(questions,opened,'',{}).items,more,opened,{finding},'')
-    assert.equal(status().initial,false)
-    for(const file of files.slice(0,2)) opened.set(readerRevision(file),{gaps:0})
-    assert.equal(status().initial,false)
-    opened.set(readerRevision(files[2]),{gaps:2})
-    assert.equal(status().initial,true)
-    assert.equal(status().lead,undefined)
-    assert.equal(status('unknown').initial,false)
-    files[0].modified++
-    assert.equal(status().initial,false)
-    assert.equal(readerInquiry([],[],opened,{},'').initial,false)
+    for(const file of files) {
+        opened.set(readerRevision(file),{gaps:2})
+        const {items}=readerProgress(questions,opened,'',{})
+        assert.deepEqual(readerInquiry(items,more,opened,{},''),{unresolved:[],checking:false})
+    }
 })
 
 test('only explicit questions and unresolved assessments guide follow-ups from filenames',()=>{
@@ -311,7 +337,6 @@ test('date ranks a matching lead without declaring it proved or inferring a hist
     const inquiry=readerInquiry([],more,new Map(),draft,'2026-12-19T10:00')
     assert.equal(inquiry.lead.file.name,'inventory')
     assert.equal(inquiry.lead.seen,false)
-    assert.equal(inquiry.initial,false)
     assert.equal(more[0].name,'late_inventory')
 })
 

@@ -6966,7 +6966,7 @@ def _build_mcp_runtime_identity(config: Any) -> Optional[str]:
 
     token = str(getattr(mcp_config, "token", "") or "")
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest() if token else ""
-    verify_ssl = bool(getattr(mcp_config, "verify_ssl", False))
+    verify_ssl = getattr(mcp_config, "verify_ssl", True) is not False
     ca_bundle = str(getattr(mcp_config, "ca_bundle_path", "") or "")
     return f"{current_url}|{token_hash}|{int(verify_ssl)}|{ca_bundle}"
 
@@ -7067,6 +7067,14 @@ def _normalize_extracted_spl_query(candidate: Any) -> str:
 def _looks_like_spl_query_start(candidate: str) -> bool:
     line = _normalize_extracted_spl_query(candidate)
     if not line:
+        return False
+
+    # Report headings can begin with "Search" and list the scope and date
+    # separated by middle dots. Keep literal phrases, predicates and pipes.
+    first = line.partition("\n")[0]
+    if (re.match(r"(?i)^search\s", first) and re.search(r"\s[·•]\s", first)
+            and re.search(r"\b(?:\d{4}|\d{1,2}:\d\d)\b", first)
+            and not re.search(r"""[|="`]|\s'""", first)):
         return False
 
     return bool(
@@ -10782,7 +10790,7 @@ async def discover_mcp_tools(config, force_refresh: bool = False) -> set:
     if config.mcp.token:
         headers["Authorization"] = f"Bearer {config.mcp.token}"
 
-    verify_ssl = config.mcp.verify_ssl
+    verify_ssl = getattr(config.mcp, "verify_ssl", True) is not False
     ca_bundle = getattr(config.mcp, 'ca_bundle_path', None)
     if ca_bundle and verify_ssl:
         ssl_verify = ca_bundle
@@ -12857,6 +12865,7 @@ def _connection_info(request: Request) -> Dict[str, Any]:
             "host": workspace.get("mcp_host", ""),
             "profile_name": workspace["active_mcp_config_name"],
             "configured": mcp_configured,
+            "verify_ssl": config.mcp.verify_ssl if mcp_configured else None,
         }
 
         status = "connected" if llm_configured and mcp_configured else "partial" if llm_configured or mcp_configured else "disconnected"
@@ -12892,7 +12901,7 @@ def _connection_info(request: Request) -> Dict[str, Any]:
 class MCPSettings(BaseModel):
     url: str
     token: Optional[str] = None
-    verify_ssl: bool = False
+    verify_ssl: bool = True
     ca_bundle_path: Optional[str] = None
 
 class MCPProfileSettings(MCPSettings):
@@ -15691,7 +15700,7 @@ class MCPConfigCreate(BaseModel):
     # Blank or "***" keeps the token already stored for this profile (or the active
     # token when the URL matches the active server).
     token: str = ""
-    verify_ssl: bool = False
+    verify_ssl: bool = True
     ca_bundle_path: Optional[str] = None
     description: Optional[str] = None
     # None keeps the default behavior for existing API clients.
@@ -15739,7 +15748,7 @@ async def save_mcp_config(request: Request, mcp_config: MCPConfigCreate):
             name=name,
             url=url,
             token=mcp_config.token,
-            verify_ssl=mcp_config.verify_ssl,
+            verify_ssl=mcp_config.verify_ssl if "verify_ssl" in mcp_config.model_fields_set else None,
             ca_bundle_path=mcp_config.ca_bundle_path,
             description=description,
             activate=update_default,
@@ -15822,7 +15831,9 @@ async def test_mcp_connection(request: Request, request_payload: dict):
         
         url = str(request_payload.get('url') or '').strip()
         token = request_payload.get('token')
-        verify_ssl = bool(request_payload.get('verify_ssl', False))
+        verify_ssl = config_manager.resolve_mcp_verification(
+            request_payload.get("name"), url, request_payload.get("verify_ssl")
+        )
         ca_bundle = str(request_payload.get('ca_bundle_path') or '').strip()
         
         if not url:
@@ -23472,7 +23483,7 @@ async def execute_mcp_tool_call(tool_call, config, *, window_end=None, record_fe
         else:
             debug_log("No MCP token is configured; sending the tool call without Authorization", "warning")
 
-        verify_ssl = bool(getattr(config.mcp, "verify_ssl", False))
+        verify_ssl = getattr(config.mcp, "verify_ssl", True) is not False
         ca_bundle = getattr(config.mcp, "ca_bundle_path", None)
         ssl_verify = ca_bundle if (ca_bundle and verify_ssl) else verify_ssl
 

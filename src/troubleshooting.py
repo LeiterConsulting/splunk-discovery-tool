@@ -770,7 +770,7 @@ def build_mcp_draft(payload: Dict[str, Any], config_manager: Any) -> MCPDraft:
         token=clean_secret(token),
         token_source=source,
         token_raw=raw_token,
-        verify_ssl=bool(payload.get("verify_ssl")),
+        verify_ssl=config_manager.resolve_mcp_verification(name, url, payload.get("verify_ssl")),
         ca_bundle_path=ca_bundle,
         description=str(payload.get("description") or "").strip() or None,
     )

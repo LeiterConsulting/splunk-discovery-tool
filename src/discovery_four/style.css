@@ -80,6 +80,10 @@
 .d4 .d4-primary:hover:not(:disabled){background:#075340}
 .d4-comparison{display:grid;grid-template-columns:minmax(0,1.77fr) minmax(310px,1fr)}
 .d4-matrix,.d4-focus{padding:clamp(18px,2.45cqw,32px);min-width:0}
+.d4-early-gap{display:none}
+.d4-matrix .d4-switch{max-width:100%}
+.d4-matrix .d4-switch button{min-width:0;line-height:1.35;text-wrap:balance}
+.d4-matrix>small{display:block;margin-top:8px}
 .d4-switch{display:flex;border-radius:9px;background:var(--well);padding:4px;gap:2px}
 .d4-switch button{padding:8px 13px;border-radius:7px;font-size:13px;font-weight:600;color:var(--muted)}
 .d4-switch button[aria-pressed=true]{background:var(--card);color:var(--green);box-shadow:0 1px 4px #1925342b}
@@ -142,6 +146,20 @@
     .d4-comparison,.d4-columns:not(.d4-well){grid-template-columns:1fr}
     .d4-focus{border-left:0;border-top:1px solid var(--line)}
     .d4-matrix{max-width:740px;width:100%;margin:auto}
+    .d4-early-gap{display:block;color:var(--amber);background:var(--cream);border-left:3px solid currentColor;
+        border-radius:5px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+}
+@container(max-width:500px){
+    .d4-matrix{padding:14px}
+    .d4-matrix .d4-switch{width:100%}
+    .d4-matrix .d4-switch button{flex:1;padding:8px 5px}
+    .d4-chart .d4-label{letter-spacing:.04em}
+    .d4-chart .d4-label time{letter-spacing:0}
+    .d4-charts{margin:14px 0}
+    .d4 .d4-list{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));padding-inline:0;gap:8px}
+    .d4-list.d4-label{letter-spacing:.03em}
+    .d4-fields .d4-columns{gap:0}
+    .d4-fields .d4-columns>.d4-section{margin-block:8px}
 }
 @media(max-width:1020px){
     .d4-rail{display:none}.d4-hamburger{display:block}
@@ -222,6 +240,15 @@
 }
 
 .d4-fields{min-width:0;border:none;padding:0;margin:0}
+.d4-fields .d4-section>.d4-link{max-width:100%}
+.d4-needed{background:var(--well);border-radius:8px;color:var(--ink);padding:10px 12px;font-size:14px;margin-top:10px}
+.d4-needed button{margin-top:6px}
+#d4-handoff{scroll-margin-block:10px}
+#d4-handoff h3{margin-top:14px}
+#d4-handoff .d4-well{line-height:1.75}
+#d4-handoff details{border-block:1px solid var(--line);padding-block:12px}
+#d4-handoff details pre{max-height:none}
+.d4-handoff-note{white-space:pre-wrap}
 .d4-save{margin:20px 0 10px}
 .d4-save span{font-size:14px;color:var(--green)}
 .d4-history{margin:18px 0;border-top:1px solid var(--line);padding:14px 0 0}
@@ -272,10 +299,25 @@
     .d4-case small{display:block;width:100%;font-size:12px;line-height:1.3}
 }
 @media(max-width:590px){
-    .d4-stage>header .d4-inline:last-child{gap:5px;margin-left:0}
-    .d4-account-tools .dt4sms-shell-action{font-size:12px;padding:5px}
-    .d4-case{padding:5px 12px}
+    .d4-stage>header{min-height:46px;gap:4px 6px;padding:6px 10px}
+    .d4-stage>header .d4-inline:last-child{gap:5px;margin-left:auto}
+    .d4-stage>header .d4-button{padding:6px 8px;font-size:13px}
+    .d4-stage>header .d4-button svg{display:none}
+    .d4-stage>header .d4-link[aria-label="Open Chat"]{justify-content:center;min-width:32px;min-height:32px;font-size:0;gap:0}
+    .d4-account-tools .dt4sms-shell-action{min-width:30px;min-height:30px;justify-content:center;font-size:12px;padding:5px}
+    .d4-case{padding:4px 12px;gap:2px 10px}
+    .d4-scope{padding:3px 12px}
+    .d4-scope .d4-mobile-scope{font-size:12px}
+    .d4-scope>button{min-height:30px;padding:2px 0;gap:6px}
+    .d4-scope>button[aria-expanded=false] .d4-clock{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .d4-pick label{min-width:0;max-width:100%}
+    .d4-content{padding-top:14px}
     .d4-stage .d4-wide-label{display:none}
     .d4-stage>header .d4-inline:first-child{gap:8px}
-    .d4-stage>header button.d4-hamburger,.d4-stage>header button.d4-parent-button{min-height:30px;min-width:26px}
+    .d4-stage>header button.d4-hamburger,.d4-stage>header button.d4-parent-button{min-height:32px;min-width:30px}
+}
+@media(max-width:940px) and (max-height:520px) {
+    .d4-stage{overflow-y:auto}
+    .d4-body{min-height:60dvh}
+    .d4-rail nav{flex:none;overflow-y:visible}
 }

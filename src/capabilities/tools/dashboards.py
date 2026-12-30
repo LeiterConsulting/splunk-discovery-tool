@@ -804,7 +804,7 @@ async def call_tool(mcp: Any, tool_name: str, arguments: Dict[str, Any], timeout
     token = str(getattr(mcp, "token", "") or "")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    verify_ssl = bool(getattr(mcp, "verify_ssl", False))
+    verify_ssl = getattr(mcp, "verify_ssl", True) is not False
     ca_bundle = getattr(mcp, "ca_bundle_path", None)
     ssl_verify: Any = ca_bundle if (ca_bundle and verify_ssl) else verify_ssl
     payload = {

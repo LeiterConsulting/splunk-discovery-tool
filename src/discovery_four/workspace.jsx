@@ -70,6 +70,38 @@ function reviewTarget() {
     return names.length===1 && names[0].trim() ? params : new URLSearchParams()
 }
 
+function FirstReports({actions,stamps,selected,synthetic,retry}) {
+    const single=stamps.length===1
+    return <div className="d4-content">
+        <div className="d4-label">{synthetic?'Offline preview':'Saved discovery reports'}</div>
+        <h1>{selected?'A selected report is unavailable':single?'Start with your first report':'Explore your Splunk environment'}</h1>
+        {selected&&<p role="status">Your selection has not been replaced. {stamps.length>=2?'Choose another report pair.':'Refresh when the missing reports are available.'}</p>}
+        <p className="d4-intro"><strong>One saved run</strong> shows the indexes checked, activity and gaps in coverage. <strong>Two runs on the same connection</strong> let you compare what changed.</p>
+        {single&&<Action primary onClick={()=>actions.report('v2_intelligence_blueprint_'+stamps[0]+'.json')}>Read the report</Action>}
+        {stamps.length<2&&<div className="d4-columns">
+            <article className="d4-card d4-section">
+                <h2>Which index feeds this dashboard?</h2>
+                <p>Follow the dashboard through a saved search to its index. The example uses synthetic data and needs no credentials.</p>
+                <a className="d4-button" href="/static/show-how-it-works.html#discover" target="_blank" rel="noreferrer">
+                    Trace a sample dashboard <I n="out"/><span className="sr-only"> (opens in a new tab)</span>
+                </a>
+            </article>
+            <article className="d4-card d4-section">
+                <h2>{synthetic?'How to connect Splunk':actions.configured?'Review your connection':'Connect Splunk'}</h2>
+                <p>{synthetic?'Live collection is off. You can explore the setup here using example values.':
+                    actions.setup?'Use a Splunk MCP server and token. The token owner’s permissions determine what Discovery can read.':
+                    'Your administrator assigns the Splunk connection. The token owner’s permissions determine which data it can read.'}</p>
+                <div className="d4-inline flex-wrap">
+                    {!synthetic&&actions.configured&&actions.access&&<Action primary onClick={actions.discovery}>Open Discovery</Action>}
+                    {actions.setup?<Action onClick={actions.setup}>{synthetic?'Review connection setup':actions.configured?'Connection settings':'Set up connection'}</Action>:
+                        !synthetic&&<Action onClick={actions.connections}>View connection</Action>}
+                </div>
+            </article>
+        </div>}
+        <Action onClick={retry}>Refresh</Action>
+    </div>
+}
+
 function Workspace({selection,modulePage,reading,openingReport,actions,stamps,workspace,workspaceName,synthetic,dark,request,active,identity,privacy,slots,pageName,chatMode,tools,modules,summaryRuns,account}) {
     // Only the synthetic preview accepts a link. No notes, ratings or evidence are inherited.
     const [review,link]=useState(()=>synthetic ? reviewTarget() : null)
@@ -95,7 +127,7 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
         requestAnimationFrame(()=>{
             const target=page.current?.querySelector('#d4-main')
             if(target) target.scrollTop=positions.current[to]||0
-            if(to==='handoff') page.current?.querySelector('#d4-handoff')?.scrollIntoView({block:'start'})
+            if(to==='handoff') focusHandoff(page.current)
         })
     }
     const retry=()=>{actions.refresh();reload(n=>n+1);go('brief')}
@@ -171,6 +203,7 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
     routeTo.current=({route:dest,file,stamp})=>{
         if(dest==='Summary'){actions.resumeSummary(stamp);return}
         if(dest==='Report Library'){actions.listRuns();return}
+        if(dest==='Connections'&&!synthetic){actions.connections();return}
         if(dest==='reader'){
             if(file && actions.available(file) && actions.currentFile!==file) actions.report(file)
             else if(file && actions.currentFile===file) actions.library()
@@ -232,11 +265,11 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
             </div>
             <button className="d4-workspace" onClick={()=>{
                 dismissMenu()
-                if(synthetic){go('brief');toggle(true);return}
+                if(synthetic){go('brief');toggle(stamps.length>=2);return}
                 actions.closeDock();actions.connections()
             }}>
                 <span className="d4-label">{synthetic?'Synthetic workspace':'Connections'}</span>
-                <span className="d4-spread">{synthetic?workspaceName:actions.profile||workspaceName||'Set up MCP'}<I n={synthetic?'down':'right'}/></span>
+                <span className="d4-spread">{synthetic?workspaceName:actions.profile||(!actions.configured&&actions.setup?'Set up MCP':workspaceName)}<I n={synthetic&&stamps.length>=2?'down':'right'}/></span>
                 {!synthetic&&actions.host&&<small>{actions.host}</small>}
             </button>
             <nav aria-label="Primary">{sections.map(([title,items])=><React.Fragment key={title}>
@@ -262,8 +295,8 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                     {account}
                     {chatMode!=='full'&&<button className="d4-link" aria-label="Open Chat" onClick={openChat}><I n="chat"/> Chat</button>}
                     <Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
-                        aria-label={!home||needsChoice?'Hand off briefing':'Hand off'}>
-                        <span>Hand off{(!home||needsChoice)&&<span className="d4-wide-label"> briefing</span>}</span>
+                        aria-label={!home||needsChoice?'Hand off index':'Hand off'}>
+                        <span>Hand off{(!home||needsChoice)&&' index'}</span>
                     </Action>
                 </div>
             </header>
@@ -280,11 +313,11 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                 if(picker&&e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();toggle(false);pickerButton.current?.focus()}
             }}>
                 <small className="d4-mobile-scope">{workspaceName} · {synthetic?'Synthetic · saved only':privacy}</small>
-                <button ref={pickerButton} aria-expanded={picker} onClick={()=>toggle(!picker)}><I n="book" size={16}/>
+                {stamps.length>=2&&<button ref={pickerButton} aria-expanded={picker} onClick={()=>toggle(!picker)}><I n="book" size={16}/>
                     {ready?<span className="d4-pair-dates">{pair.map((stamp,i)=><React.Fragment key={stamp}>
-                        {i===1&&' → '}<time>{label(stamp)}</time>
-                    </React.Fragment>)}</span>:'Choose reports'} <I n="down" size={15}/></button>
-                {picker&&<div className="d4-pick">
+                        {i===1&&' → '}<time title={label(stamp)}>{date(stamp)}<span className={date(pair[0])===date(pair[1])?'':'d4-clock'}>{label(stamp).slice(10)}</span></time>
+                    </React.Fragment>)}</span>:'Choose reports'} <I n="down" size={15}/></button>}
+                {stamps.length>=2&&picker&&<div className="d4-pick">
                     {when.map((t,i)=><label key={t}>{t} report<select value={pair[i]||''} onChange={e=>{
                         const next=pair.slice()
                         next[i]=e.target.value
@@ -304,16 +337,7 @@ function Workspace({selection,modulePage,reading,openingReport,actions,stamps,wo
                 preferred={preferred} initialName={resume || (review && pair.join()===review.getAll('run').join() ? review.get('index') : '')}
                 {...{pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,onFocus}}
                 independent={!!review && pair.join()===review.getAll('run').join()}/>:
-            <div className="d4-content">
-                <div className="d4-label">Saved discovery reports</div>
-                <h1>{selected?'A selected report is unavailable':stamps.length?'Start with your first report':'Explore your Splunk environment'}</h1>
-                <p className="d4-intro">{selected?'Choose another report pair. Your selection has not been replaced.':
-                    'Compare two saved runs on this connection to see which indexes reported events and what changed.'}</p>
-                <div className="d4-inline">
-                    {stamps.length===1&&<Action primary onClick={()=>actions.report('v2_intelligence_blueprint_'+stamps[0]+'.json')}>Read the report</Action>}
-                    <Action onClick={actions.discovery}>Open Discovery</Action><Action onClick={retry}>Refresh</Action>
-                </div>
-            </div>}
+            <FirstReports {...{actions,stamps,selected,synthetic,retry}}/>}
             </main>
             </div>
             <div id="d4-panels" role="main" tabIndex={-1} aria-label={name} className="d4-panels" data-page={pageName} hidden={home||chatMode==='full'}>
@@ -338,7 +362,7 @@ function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic,reques
     const [page,turn]=useState(0)
     const runs=stamps.filter(s=>label(s).includes(term.trim())||s.includes(term.trim()))
     const examples=[
-        ['Discover','Look for gaps in synthetic web traffic and inspect what was collected.'],
+        ['Discover','Trace a dashboard through a saved search to its index. Check the relationship in the report JSON.'],
         ['Investigate','Follow a suspected change back to the search window and test the explanation.'],
         ['Create','Turn verified evidence into a dashboard outline and inspect the panel searches.'],
     ]

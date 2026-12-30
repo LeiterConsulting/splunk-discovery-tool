@@ -3,8 +3,10 @@
 const readerTopics = [
     ['observations', 'What did Discovery measure?', 'Check the recorded scope, collection limits and original fields.',
         /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/],
-    ['pages', 'Did collection reach the last page?', 'Match the run and cursor. Distinguish pages returned from pages requested. Look for a final receipt.',
-        /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt)\b/],
+    ['pages', 'Did collection reach the last page?', 'Match the run and cursor from the first page to the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.',
+        /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt|pagination|(?:first|initial|last|final) page|page ?(?:\d+|one|two|three))\b/],
+    ['schedule', 'Which searches were scheduled?', 'Match each search ID to its schedule and enabled state at the time. Verify execution separately.',
+        /\b(schedules?|scheduled|scheduler|cron|crontab)\b/],
     ['inventory', 'What changed in the inventory?', 'Match caller, scope and coverage across both snapshots. A missing entry alone cannot prove removal.',
         /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/],
     ['identity', 'Which object was active?', 'Match the original ID and effective time through the cutoff. A title can be reused.',
@@ -15,7 +17,7 @@ const readerTopics = [
         /\b(view read|file history|path history|file audit|view response|endpoint response)\b/],
     ['definition', 'What does the calculation include?', 'Follow the panel binding to the effective search version. Verify the data source and filters in both layers.',
         /\b(panel|search definition|saved search|dashboard definition|linked search|spl definition|search pipeline)\b/],
-    ['context', 'How was it interpreted?', 'Check each interpretation against the source findings.',
+    ['context', 'How was it interpreted?', 'Check each interpretation against the source findings. Look for a citation or audit trail before attributing it to a specific revision.',
         /\b(ai summary|executive summary|insights brief|summary infographic|data classification)\b/],
     ['actions', 'What should we do next?', 'Check prerequisites and who owns the next step.',
         /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/]
@@ -151,7 +153,7 @@ const readerChecks=[
     {name:/\b(chat archive|shift log)\b/,ask:/\b(chat|shift|log|handoff)\b/,
         hint:'Prior account · Trace an earlier explanation. Check the underlying record before relying on it.'},
     {name:/\b(archive|prior|previous|earlier|history|baseline|historical)\b/,ask:/\b(archive|prior|previous|earlier|history|historical|baseline)\b/,
-        topics:['inventory','identity'],hint:'History · Check an earlier version. Confirm it was still effective at the time in question.'},
+        topics:['inventory','identity'],hint:'History · Check what the earlier revision contained. A matching version alone cannot show who used it.'},
     {name:/\b(calendar|task|plan)\b/,ask:/\b(calendar|task|plan|planned|schedule)\b/,
         topics:['actions'],hint:'Intent · Check what was planned. Confirm completion in an audit or lifecycle record.'},
     {name:/\b(migration|replacement)\b/,ask:/\b(migration|moved|destination|replacement|equivalen(ce|t)|successor|redirect)\b/,
@@ -279,11 +281,10 @@ function readerOpenedCheck(ask,sources,opened,cutoff,reference={}) {
 }
 
 function readerInquiry(items,more,opened,draft,cutoff,sources,reference=readerScope(items)) {
-    const initial=items.length>0 && items.every(item=>item.assessment) && !draft.finding?.trim()
     const unresolved=items.filter(({assessment})=>['gap','disputed'].includes(assessment?.value))
         .map(({q})=>q)
     const ask=(draft.next||'').replace(/\[[^\[\]]*\]/g,' ').trim().toLowerCase()
-    const result={initial,unresolved,checking:!!ask}
+    const result={unresolved,checking:!!ask}
     if(!ask&&!unresolved.length) return result
     result.review=readerOpenedCheck(ask||unresolved[0].title||'',sources,opened,cutoff,reference)
     if(!ask) result.review.defer=false
@@ -340,6 +341,7 @@ function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],d
 
 const readerDecisions={
     pages:'If pages are missing, a separate run helps only with evidence for the original snapshot. State what would recover it.',
+    schedule:'A schedule shows intent. Check run history before claiming execution.',
     identity:'Once identity and lifecycle settle reuse, compare another object only if substitution is an option.',
     access:'Separate what exists from what the caller can read. Check another access record if it changes the recovery step.',
     location:'Verify a proposed destination through its function or a migration record. A second list of names cannot settle that.',
@@ -428,30 +430,36 @@ function readerReferences(files,opened,items) {
 function readerHandoff(draft,sources,cutoff,{provisional=false}={}) {
     const {decision='',finding='',unknown='',detail='',next='',bindings={}}=draft
     const errors=new Set(),cited=new Map(),pins={}
+    let firstInvalid
+    const problem=(field,message)=>{
+        firstInvalid??=field
+        errors.add(message)
+    }
     const moved=draft.cutoff!=null&&draft.cutoff!==cutoff
     let changed=!!draft.invalidated||moved
-    if(!['Use','Exclude','Hold'].includes(decision)) errors.add('Choose an action.')
+    if(!['Use','Exclude','Hold'].includes(decision)) problem('decision','Choose an action.')
     // The analyst assigns each reference by citing it in a field. One
     // record can support several roles without becoming several reads.
     const roles={decision:new Set(),unknown:new Set(),detail:new Set(),next:new Set()}
     const parse=(text,role)=>{
+        const invalid=message=>problem(role==='decision'?'finding':role,message)
         const plain=text.replace(/\[([^\[\]]*)\]/g,(_,list)=>{
             for(const token of list.split(',')) {
                 const id=token.trim().toUpperCase()
                 if(!/^[A-Z]{1,10}\d{1,8}$/.test(id)) {
-                    errors.add('Use record IDs in brackets, separated by commas.')
+                    invalid('Use record IDs in brackets, separated by commas.')
                     continue
                 }
                 const source=sources.get(id),old=bindings[id]
                 if(old) pins[id]=old
                 if(!source) {
                     if(old) changed=true
-                    errors.add('['+id+'] is unavailable. Open the record in this run or correct the citation.')
+                    invalid('['+id+'] is unavailable. Open the record in this run or correct the citation.')
                     continue
                 }
                 if(old&&old.name!==source.file.name) {
                     changed=true
-                    errors.add('['+id+'] previously cited '+old.name+'. Remove it before inserting the current reference.')
+                    invalid('['+id+'] previously cited '+old.name+'. Remove it before inserting the current reference.')
                     continue
                 }
                 const pin={name:source.file.name,revision:source.revision}
@@ -462,16 +470,16 @@ function readerHandoff(draft,sources,cutoff,{provisional=false}={}) {
             }
             return ''
         })
-        if(/[\[\]]/.test(plain)) errors.add('Check the brackets around each citation.')
+        if(/[\[\]]/.test(plain)) invalid('Check the brackets around each citation.')
         return /[\p{L}\p{N}]/u.test(plain)
     }
-    if(!parse(finding,'decision')) errors.add('Explain what the evidence establishes in your own words.')
-    if(!roles.decision.size) errors.add('Cite at least one opened record in the finding.')
+    if(!parse(finding,'decision')) problem('finding','Explain what the evidence establishes in your own words.')
+    if(!roles.decision.size) problem('finding','Cite at least one opened record in the finding.')
     if(unknown.trim()&&(!parse(unknown,'unknown')||!roles.unknown.size))
-        errors.add('Describe what remains unknown and cite the record that shows the limit, or leave it out.')
+        problem('unknown','Describe what remains unknown and cite the record that shows the limit, or leave it out.')
     if(detail.trim()&&(!parse(detail,'detail')||!roles.detail.size))
-        errors.add('Explain the supporting detail and cite its opened record, or leave it out.')
-    if(!parse(next,'next')&&decision==='Hold'&&!provisional) errors.add('Name the check that would resolve the hold.')
+        problem('detail','Explain the supporting detail and cite its opened record, or leave it out.')
+    if(!parse(next,'next')&&decision==='Hold'&&!provisional) problem('next','Name the check that would resolve the hold.')
     const records=[...cited.values()]
     // A new record may qualify the finding even if it is never cited.
     const signature=JSON.stringify([cutoff,decision,finding,unknown,detail,next,
@@ -480,7 +488,7 @@ function readerHandoff(draft,sources,cutoff,{provisional=false}={}) {
         (unknown.trim()?'\nStill unknown — '+unknown.trim():'')+
         (detail.trim()?'\nSupporting detail — '+detail.trim():'')+
         (next.trim()?'\nNext check — '+next.trim():'')
-    return {changed,errors:[...errors],records,roles,pins,signature,text}
+    return {changed,errors:[...errors],firstInvalid,records,roles,pins,signature,text}
 }
 
 // Working positions share the handoff's scoped citation pins. Keep optional

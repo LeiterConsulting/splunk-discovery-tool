@@ -1843,6 +1843,22 @@ Verification SPL: | tstats count where index=_internal by sourcetype
         self.assertEqual(queries[0], "search index=main sourcetype=syslog | stats count by host")
         self.assertIn("| tstats count where index=_internal by sourcetype", queries)
 
+    def test_report_headings_do_not_become_search_suggestions(self):
+        title = "Search inventory · Dune · 29 Dec 2026 · 18:00 UTC"
+        body = f"{title}\nPage 2 timed out."
+        self.assertEqual(web_app.extract_spl_queries_from_text(body), [])
+        self.assertEqual(web_app.extract_spl_queries_from_payload({"title": title}), [])
+        queries = [
+            "search timeout",
+            "search service · degraded",
+            "search index=main | stats count",
+            'search "inventory · Dune · 29 Dec 2026 · 18:00 UTC"',
+            'search status="failed · timeout" | head 10',
+            "| makeresults | eval n=1",
+        ]
+        report = "\n\n".join([body, "Search activity • East • 2026-12-30", *queries])
+        self.assertEqual(web_app.extract_spl_queries_from_text(report), queries)
+
     def test_extract_spl_queries_from_payload_walks_nested_report_shapes(self):
         payload = {
             "summary": "No query here.",

@@ -117,11 +117,11 @@ class PluginCaseTests(unittest.TestCase):
         self.assertEqual(self.put(first["revision"], {PACK: fixture()}).status_code, 409)
         self.assertEqual(self.clear(saved["revision"]).status_code, 409)
         self.user["id"] = 3
-        for credential, tls in (("rotated", False), ("synthetic", True)):
+        for credential, tls in (("rotated", True), ("synthetic", False)):
             self.assertTrue(self.config.save_mcp_config("lab", URL, credential, verify_ssl=tls, activate=True))
             self.assertEqual(self.read()["cases"], {})
             self.assertEqual(self.put(first["revision"], {PACK: fixture()}).status_code, 409)
-        self.assertTrue(self.config.save_mcp_config("lab", URL, "synthetic", activate=True))
+        self.assertTrue(self.config.save_mcp_config("lab", URL, "synthetic", verify_ssl=True, activate=True))
         self.assertEqual(self.read(), saved)
         self.assertEqual(self.client.get(API).status_code, 409)
         self.assertEqual(self.client.get(API, headers={"X-Discovery-Workspace": "other"}).status_code, 409)

@@ -263,6 +263,11 @@ async function run(origin) {
     });
     const provisional = (page, name) => page.getByTestId('provisional-finding').getByTestId('provisional-'+name);
     const blank = async page => {
+        const toggle = page.getByTestId('provisional-toggle');
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.getByTestId('provisional-finding').count(), 0);
+        await toggle.click();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
         for (const name of ['decision','finding-input','unknown','next'])
             assert.equal(await provisional(page, name).inputValue(), '');
         assert.equal(await provisional(page, 'text').count(), 0);
@@ -274,6 +279,7 @@ async function run(origin) {
         await provisional(second, 'save').click();
         await provisional(second, 'text').filter({hasText:privateMarker}).waitFor();
     };
+    await blank(second);
     await saveFinding();
     await blank(first);
     assert.notEqual(await exportedHost(second, south, privateMarker), alias);

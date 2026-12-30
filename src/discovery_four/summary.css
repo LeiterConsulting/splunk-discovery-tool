@@ -36,3 +36,9 @@
     .d4-designer .d4-formats button{font-size:13px}
 }
 @media(max-width:435px){.d4-design-topics{grid-template-columns:1fr}}
+
+.d4-app dialog.d4-share-summary{margin:auto;width:min(740px,94vw);max-height:92dvh;overflow:auto;padding:clamp(16px,3vw,28px);background:var(--card);color:var(--ink)}
+.d4-share-summary h2{font-size:21px;line-height:1.25}
+.d4-app .d4-share-summary p{margin:12px 0;font-size:15px}
+.d4-share-summary pre{background:var(--well);border:1px solid var(--line);border-radius:10px;padding:16px;max-height:47dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55}
+.d4-app .d4-share-summary .d4-inline{justify-content:flex-end}

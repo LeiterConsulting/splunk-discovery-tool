@@ -1,20 +1,20 @@
-function ReaderFollowups({inquiry,cutoff,select,stale}) {
+function ReaderFollowups({inquiry,cutoff,open,stale}) {
     const {lead,unresolved,checking,review}=inquiry
     return <div className="d4-followups" data-testid="reader-followups">
         {stale&&<strong role="status">Evidence changed. Check your finding and review again.</strong>}
         {unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b> {q.hint}</div>)}
         <OpenedCheck review={review}/>
-        {review?.defer?<small>If this settles the claim, cite the record in your finding. For a gap, refine Next check or use More sources.</small>:lead?<div>
+        {review?.defer?<small>If this settles the claim, cite the record in your finding. For a gap, refine Next check or inspect another file.</small>:lead?<div>
             <strong>{review?.matches.length?'If a gap remains':checking?'Your next check':'Possible check'} · {lead.seen?'already opened':'filename match'}</strong>
             <p>{lead.hint}</p>
             {lead.seen?<small><bdi>{lead.file.name}</bdi> · Cite what it establishes or describe what is still unknown.</small>:
                 <button type="button" data-testid="followup-read" data-name={lead.file.name}
-                    onClick={e=>select(lead.file,e.currentTarget)}>
-                    <span>Check <bdi>{lead.file.name}</bdi></span>
+                    onClick={()=>open(lead.file.name)}>
+                    <span>Open <bdi>{lead.file.name}</bdi></span>
                     <SourceStamp file={lead.file} cutoff={cutoff}/>
                 </button>}
         </div>:inquiry.outside?
-            <small>No matching suggestion fits the source scope and cutoff. You can inspect every record in More sources.</small>:
+            <small>No matching suggestion fits the source scope and cutoff. All files remain available.</small>:
             checking||unresolved.length?
             <small>No clear filename match. Name the evidence you still need. All files remain available.</small>:
             <small>If a fact could change the decision, name it in Next check to look for a matching source. Otherwise review the finding.</small>}
@@ -23,7 +23,7 @@ function ReaderFollowups({inquiry,cutoff,select,stale}) {
 
 function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
     const rows=[
-        ['decision','Decision-critical evidence','finding','Use these records to justify the action and test the explanation.'],
+        ['decision','Decision-critical evidence','finding','A matching record shows what it contains. Cite a direct link or audit trail to show who used it.'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
         ['detail','Supporting detail','detail',roles.detail.size?'Would the decision stand without this context?':'Optional. Leave out context that adds nothing to the handoff.'],
         ['next','Next check','next','Open another record if it could resolve a specific claim or change the decision.']
@@ -67,13 +67,13 @@ function FindingLimits({sources,items}) {
     </div>
 }
 
-function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,prompt,items}) {
-    const {text,errors,saved,recheck,signature}=readerProvisional(draft,sources,cutoff)
+function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,items}) {
+    const {text,errors,saved,recheck,signature,firstInvalid}=readerProvisional(draft,sources,cutoff)
     const {finding='',decision='',unknown='',next=''}=draft
     const put=target==='detail'?'finding':target
     const commit=()=>{
         save({provisional:text?signature:null,provisionalAttempt:!text,reviewed:null,attempted:false})
-        if(text) requestAnimationFrame(()=>summary.current?.focus())
+        requestAnimationFrame(()=> (text?summary:fields[firstInvalid])?.current?.focus())
     }
     const summary=useRef(null)
     return <section data-testid="provisional-finding" aria-label="Provisional finding" className="d4-provisional">
@@ -81,8 +81,8 @@ function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,ta
             <strong>Provisional finding</strong>
             {saved?<p role="status" ref={summary} tabIndex={-1}>{recheck?
                 'Evidence changed. Does it change your finding?':'Saved in this tab · Awaiting handoff review'}</p>:
-                <p>Before choosing another source, what can you conclude from the records already open? Cite your finding and name what could change it.</p>}
-            {!prompt&&!saved&&<FindingLimits {...{sources,items}}/>}
+                <p>Cite what the records establish and name what could change the decision.</p>}
+            {!saved&&<FindingLimits {...{sources,items}}/>}
         </div>
         {saved?<React.Fragment>
             <pre data-testid="provisional-text">{text}</pre>
@@ -95,7 +95,7 @@ function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,ta
             </div>
         </React.Fragment>:<React.Fragment>
             <label>Working decision
-                <select data-testid="provisional-decision" value={decision} onChange={e=>edit({decision:e.target.value})}>
+                <select ref={fields.decision} data-testid="provisional-decision" value={decision} onChange={e=>edit({decision:e.target.value})}>
                     <option value="">Choose an action</option>
                     {['Use','Exclude','Hold'].map(d=><option key={d}>{d}</option>)}
                 </select>
@@ -132,24 +132,25 @@ function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,ta
 
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
-function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending,select}) {
-    const fields={finding:useRef(null),unknown:useRef(null),detail:useRef(null),next:useRef(null)}
+function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending}) {
+    const fields={decision:useRef(null),finding:useRef(null),unknown:useRef(null),detail:useRef(null),next:useRef(null)}
     const section=useRef(null)
     const citationCaret=useRef(null)
     const [target,setTarget]=useState('finding')
-    const focus=name=>fields[name].current?.focus()
+    const focus=name=>fields[name]?.current?.focus()
     const draft=view.handoffs?.[stamp]||{}
     const {expanded=false,decision='',finding='',unknown='',detail='',next=''}=draft
-    const {text,records,roles,errors,signature,changed,pins}=readerHandoff(draft,sources,cutoff)
+    const {text,records,roles,errors,signature,changed,pins,firstInvalid}=readerHandoff(draft,sources,cutoff)
     const ready=!!text&&draft.reviewed===signature
     const inquiry=readerInquiry(items,more,opened,draft,cutoff,sources)
     const stale=!!draft.reviewed&&!ready
-    const prompt=inquiry.initial&&!pending&&!changed
+    const canDraft=!expanded&&sources.size>0&&!changed&&!stale&&!ready
+    const provisionalOpen=canDraft&&!!draft.provisionalOpen
     const showChecks=!changed&&(stale||inquiry.checking||inquiry.unresolved.length>0||!!finding.trim())
     const save=patch=>update(v=>({...v,handoffs:{...v.handoffs,[stamp]:{...v.handoffs?.[stamp],...patch}}}))
     const start=()=>{
         save({expanded:true})
-        requestAnimationFrame(()=>focus('finding'))
+        requestAnimationFrame(()=>focus(firstInvalid||'finding'))
     }
     const edit=patch=>{
         const {pins}=readerHandoff({...draft,...patch},sources,cutoff)
@@ -187,28 +188,27 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
             <small>{changed||stale?'Review changes':ready?'Reviewed':draft.provisional?'Provisional':finding||unknown||detail||decision||next?'Draft':'Start a draft'}</small>
             <I n={expanded?'up':'down'} size={15}/>
         </button>
-        {prompt&&<div className="d4-first-finding" data-testid="initial-finding">
-            <strong role="status">Suggested records opened</strong>
-            <FindingLimits {...{sources,items}}/>
-            <button type="button" data-testid="start-finding" className="d4-pair-action"
-                onClick={start}>Draft full handoff</button>
-        </div>}
-        {!expanded&&sources.size>0&&!changed&&!stale&&!ready&&
-            <ProvisionalFinding {...{draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,prompt,items}}/>}
+        {canDraft&&<button type="button" data-testid="provisional-toggle" aria-expanded={provisionalOpen}
+            onClick={()=>save({provisionalOpen:!provisionalOpen})}>
+            {provisionalOpen?'Hide provisional finding':draft.provisional?'View provisional finding':'Draft a provisional finding'}
+            <I n={provisionalOpen?'up':'down'} size={15}/>
+        </button>}
+        {provisionalOpen&&<ProvisionalFinding {...{draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,items}}/>}
         {expanded&&<div className="d4-handoff-body">
             <small>This run only · Private to this tab. Reloading or switching workspaces clears the draft.</small>
             <label>Decision
-                <select data-testid="handoff-decision" value={decision} onChange={e=>edit({decision:e.target.value})}>
+                <select ref={fields.decision} data-testid="handoff-decision" value={decision} onChange={e=>edit({decision:e.target.value})}>
                     <option value="">Choose an action</option>
                     {['Use','Exclude','Hold'].map(d=><option key={d}>{d}</option>)}
                 </select>
             </label>
             <label>Finding · decision-critical evidence
+                <small>Separate what the record says from what you infer. To say someone used a particular revision, cite the link to it.</small>
                 <textarea data-testid="handoff-finding" rows={5} ref={fields.finding} value={finding}
                     placeholder="Explain the action. Challenge the preliminary explanation and cite each claim."
                     onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
             </label>
-            {!prompt&&!pending&&!changed&&!ready&&<FindingLimits {...{sources,items}}/>}
+            {!pending&&!changed&&!ready&&<FindingLimits {...{sources,items}}/>}
             <label>Still unknown · optional
                 <textarea data-testid="handoff-unknown" rows={2} ref={fields.unknown} value={unknown}
                     placeholder="What can’t the evidence establish? Cite the record showing the limit."
@@ -240,14 +240,14 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
             <button type="button" data-testid="handoff-review" className="d4-pair-action" disabled={changed}
                 onClick={()=>{
                     save({attempted:true,bindings:pins,reviewed:text?signature:null})
-                    if(text) requestAnimationFrame(()=>section.current?.focus())
+                    requestAnimationFrame(()=>text?section.current?.focus():focus(firstInvalid))
                 }}>Review handoff</button>
             {(draft.attempted||changed)&&!!errors.length&&
                 <div data-testid="handoff-errors" role="alert" className="d4-handoff-alert">
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
             {ready&&<EvidenceCheckpoint {...{section,roles,sources,cutoff,focus}}/>}
-            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,select,stale}}/>}
+            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>
                 <pre data-testid="handoff-text">{text}</pre>
@@ -264,6 +264,6 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 </div>)}
             </div>}
         </div>}
-        {!expanded&&showChecks&&<ReaderFollowups {...{inquiry,cutoff,select,stale}}/>}
+        {provisionalOpen&&showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
     </section>
 }

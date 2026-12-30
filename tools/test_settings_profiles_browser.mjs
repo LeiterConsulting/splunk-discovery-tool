@@ -250,6 +250,7 @@ async function main() {
 
         // First profile on a fresh install: the dialog previews the typed values and the profile becomes active.
         await page.getByRole('button', { name: 'Add MCP Server' }).click();
+        assert(await page.locator('#mcp-verify-ssl').isChecked(),'A new MCP connection must verify certificates by default.');
         await page.locator('#mcp-url').fill(mcpUrl);
         await page.locator('#mcp-token').fill(PROFILE_TOKEN);
         await page.getByRole('button', { name: 'Save as New Configuration' }).click();
@@ -448,6 +449,8 @@ async function main() {
             // Exercise the 4.x editors on the disposable installation only.
             await page.locator('.d4-rail').getByRole('button',{name:'Settings',exact:true}).click();
             await page.getByRole('button',{name:'Add MCP Server'}).click();
+            assert(await page.locator('#mcp-verify-ssl').isChecked(),'New profiles require TLS verification by default.');
+            assert(!await page.locator('#mcp-url').inputValue(),'New profiles must not inherit another URL.');
             await page.locator('#mcp-url').fill(secondUrl);
             const startSave=page.getByRole('button',{name:'Save as New Configuration',exact:true});
             await startSave.click();

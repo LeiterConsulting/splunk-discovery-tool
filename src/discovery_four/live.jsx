@@ -34,7 +34,11 @@ function Connections({request,workspace,actions,privacy,stamps}) {
             <div className="d4-spread"><h2>{actions.host||'No server configured'}</h2>
                 {actions.access&&actions.host&&<Action primary disabled={pending||!!actions.changing} onClick={verify}>
                     {pending?'Checking…':'Check MCP tools'}</Action>}</div>
-            <p>Refresh the tool list and check the signed-in Splunk identity. This runs no event searches and creates no dashboards.</p>
+            {actions.host?<><p>{actions.trust}. The MCP token owner’s Splunk permissions determine which indexes and objects Discovery can read.</p>
+                <p>Check MCP tools to confirm the Splunk identity and available tools without running event searches or creating dashboards.</p></>:
+                actions.setup?<><p>Add a Splunk MCP URL and token, then select the saved connection. You can collect evidence without an AI model.</p>
+                    <Action primary onClick={actions.setup}>Set up connection</Action></>:
+                <p>Ask your administrator to assign a Splunk connection.</p>}
             <div role="status">
                 {checked&&<><p><b>{check.tools} tools</b> · {check.identity_verified?'Splunk identity confirmed':'Identity unconfirmed'}</p>
                     <div className="d4-service-grid">{services.map(([name,detail,fn])=>
@@ -62,7 +66,7 @@ function Connections({request,workspace,actions,privacy,stamps}) {
                     {name===actions.profile?<span className="d4-tag">In use</span>:
                         <Action disabled={!!actions.changing||pending||actions.busy} onClick={()=>actions.switchProfile(name)}>
                             {actions.changing===name?'Switching…':'Use '+name}</Action>}</div>)}
-                <Action onClick={actions.settings}>Manage in Settings</Action></>:
+                <Action onClick={actions.setup}>Manage in Settings</Action></>:
                 <p>Your administrator manages which Splunk connection is assigned to this account.</p>}
         </article></div>
     </div>

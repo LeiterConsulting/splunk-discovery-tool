@@ -191,3 +191,66 @@ function SummaryDesigner({stamp,workspace,initial,model,canSave,busy,privateMode
         </div>
     </dialog>
 }
+
+// Only show server-masked text. Never use the original as a fallback for copying or saving.
+function SummaryShare({stamp,workspace,synthetic,sections,records,gaps,request,copy}) {
+    const [open,toggle]=useState(false)
+    const [result,setResult]=useState(null)
+    const [status,notify]=useState('')
+    const modal=useRef(null)
+    React.useLayoutEffect(()=>{
+        if(!open)return
+        const node=modal.current
+        node.showModal()
+        const abort=new AbortController()
+        const lines=section=>[...(section?.paragraphs||[]),...(section?.items||[])]
+        const citations=records.map((row,i)=>'['+(i+1)+'] '+(
+            typeof row?.title==='string'&&typeof row?.text==='string'?row.title+' · '+row.text:'Record unavailable'))
+        const text=[
+            'Discovery · Executive summary'+(synthetic?' · Synthetic example':''),
+            workspace+' · '+label(stamp)+' server time',
+            'Model interpretation of one saved run. Verify claims against the source before acting.',
+            '', 'What this run found', ...lines(sections.finding),
+            ...lines(sections.trend),
+            ...(lines(sections.risk).length?['','Risks to verify',...lines(sections.risk)]:[]),
+            '', 'Evidence gaps',
+            ...(gaps.length?gaps:['No limitations listed here. Check the source for coverage.']),
+            '', 'Next check',
+            ...(lines(sections.next).length?lines(sections.next):['Confirm coverage and scope against the saved findings.']),
+            '', 'Source · v2_intelligence_blueprint_'+stamp+'.json',
+            ...(citations.length?citations:['This summary has no numbered source records.'])
+        ].join('\n')
+        async function prepare(){
+            try{
+                const response=await request('/api/incognito/export',{method:'POST',signal:abort.signal,
+                    headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({text,filename:'summary-'+stamp+'.txt'})})
+                if(!response.ok)throw Error()
+                const value=await response.json()
+                if(typeof value?.content!=='string'||!value.content.trim())throw Error()
+                if(!abort.signal.aborted)setResult(value.content)
+            }catch{
+                if(!abort.signal.aborted)notify('Could not prepare a masked copy. Close and retry after checking access and Incognito settings.')
+            }
+        }
+        prepare()
+        return ()=>{abort.abort();node.close()}
+    },[open])
+    return <>
+        <Action icon="share" onClick={()=>{setResult(null);notify('');toggle(true)}}>Share summary</Action>
+        {open&&<dialog ref={modal} className="d4-share-summary" aria-labelledby="d4-share-title"
+            onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();toggle(false)}}>
+            <div className="d4-spread">
+                <h2 id="d4-share-title">Review summary for sharing</h2>
+                <Action onClick={()=>toggle(false)}>Close</Action>
+            </div>
+            <p>Discovery replaces recognized names with stand-ins locally. Check for sensitive details before sharing. This copy includes the summary and references only. It grants no access to the report.</p>
+            {result&&<pre tabIndex={0} aria-label="Summary with stand-ins">{result}</pre>}
+            <p role="status">{status||(!result?'Preparing a copy with stand-ins…':'')}</p>
+            {result&&<div className="d4-inline">
+                <Action primary onClick={async()=>notify(await copy(result)?'Summary copied.':'Could not copy. Select the text or download the file.')}>Copy summary</Action>
+                <Action icon="download" onClick={()=>briefFile('summary-'+stamp+'-stand-ins.txt',result)}>Download summary</Action>
+            </div>}
+        </dialog>}
+    </>
+}

@@ -121,10 +121,24 @@ function describeIndex(row) {
     if (row.points?.some(Number.isSafeInteger)) return ['Separate metric check',
         'Only one event check included this name. Metric points cannot be compared to event counts. Check series cadence before inferring a gap.']
     if (!row.shared) return ['Coverage differs', 'Only one report checked this name. Creation, removal and event count changes remain unverified.']
-    if (row.delta === null) return ['Count change unknown', 'At least one saved check has no measured count. A missing count cannot establish zero events or an outage.']
+    if (row.delta === null) {
+        const missing=row.v.every(v=>v===null)?'Neither report gives an event count.':
+            row.v[0]===null?'The earlier report gives no event count.':'The later report gives no event count.'
+        return ['Count change unknown', missing+' A missing count cannot establish zero events or an outage.']
+    }
     if (row.delta === 0) return ['Same recorded count', 'Both saved windows report the same number of events. Activity between them remains unknown.']
-    return [Math.abs(row.delta).toLocaleString('en-US') + (row.delta > 0 ? ' more events' : ' fewer events'),
+    const amount=Math.abs(row.delta)
+    return [amount.toLocaleString('en-US') + (row.delta > 0 ? ' more' : ' fewer') + (amount===1?' event':' events'),
         'This compares recorded counts for this index alone. Verify the search windows and access before interpreting a cause.']
+}
+
+// A net difference hides names that disappear from one run as others appear.
+function coverageNote(scope,shared) {
+    const [earlier,later]=scope.map(s=>s.num-shared)
+    if(!earlier&&!later) return 'Both runs checked the same indexes.'
+    const names=n=>n.toLocaleString('en-US')+(n===1?' index':' indexes')
+    return [earlier && names(earlier)+' checked only in the earlier run',
+            later && names(later)+' checked only in the later run'].filter(Boolean).join(' · ')+'.'
 }
 
 // Treat a replay independently of the saved evidence. A stopped search cannot verify later steps.
@@ -150,11 +164,11 @@ function assessReplay(claims, receipt) {
 
 function windowRelation(sources) {
     const [a,b]=sources.map(s=>s.window)
-    if(!a||!b) return 'Window comparison unavailable · missing bounds'
+    if(!a||!b) return 'Exact search times unavailable'
     const seconds=Math.min(a[1],b[1])-Math.max(a[0],b[0])
     if(!seconds) return 'Adjacent windows'
     const n=Math.abs(seconds)
     return (seconds>0?'Overlap':'Gap')+' · '+Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s'
 }
 
-if (typeof module !== 'undefined') module.exports = {windowRelation, compareEvidence, expectedRecord, assessRecord, describeIndex, assessReplay}
+if (typeof module !== 'undefined') module.exports = {windowRelation, compareEvidence, expectedRecord, assessRecord, describeIndex, coverageNote, assessReplay}

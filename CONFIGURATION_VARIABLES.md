@@ -75,7 +75,7 @@ class RateLimitManager:
 class MCPConfig:
     url: str = "https://splunk:8089/services/mcp"  # Default MCP endpoint
     token: str = ""                                 # MCP authentication token
-    verify_ssl: bool = False                        # SSL verification (default disabled)
+    verify_ssl: bool = True                         # Verify the MCP server certificate
     ca_bundle_path: Optional[str] = None           # Custom CA bundle path
 ```
 

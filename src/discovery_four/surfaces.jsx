@@ -23,7 +23,7 @@ function PageHeading({name,workspaceName,synthetic,children}) {
             <h1>{name}</h1>
             {children&&<div className="d4-toolbar">{children}</div>}
         </div>
-        {intro&&<p>{intro}</p>}
+        {intro&&<p>{synthetic&&name==='Discovery'?'Explore a sample dashboard or read the saved evidence.':intro}</p>}
         {synthetic&&<small className="d4-example-note">Synthetic workspace · live services are unavailable</small>}
     </header>
 }

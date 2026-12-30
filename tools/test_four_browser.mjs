@@ -104,6 +104,9 @@ try {
     if(process.env.FOUR_SCREENSHOT) await page.screenshot({path:process.env.FOUR_SCREENSHOT});
     await testFourKeyboard(page);
     const counts=page.locator('.d4-counts span');
+    assert.deepEqual(await counts.allTextContents(),['Zero events 0','Unknown 46','Zero events 0','Unknown 47']);
+    assert.equal(await page.locator('.d4-cells button').count(),124);
+    await click('Coverage of each run');
     assert.deepEqual(await counts.allTextContents(),['Zero events 0','Unknown 46','Zero events 0','Unknown 154']);
     assert.equal(await page.locator('.d4-cells button').count(),231);
     const firstGrid=page.locator('.d4-cells').first();
@@ -112,10 +115,10 @@ try {
     assert(await firstGrid.locator('button').nth(1).evaluate(el=>el===document.activeElement));
     await page.keyboard.press('Tab');
     assert(await page.locator('.d4-cells').nth(1).evaluate(el=>el.contains(document.activeElement)));
-    await click('Same 62');
+    await click('Indexes checked both times');
     assert.deepEqual(await counts.allTextContents(),['Zero events 0','Unknown 46','Zero events 0','Unknown 47']);
     assert.equal(await page.locator('.d4-cells button').count(),124);
-    await click('All checked');
+    await click('Coverage of each run');
     await click('Next');
     await see('16–30 of 169');
     await click('Previous');
@@ -330,7 +333,7 @@ try {
             await work.getByLabel('Search environment indexes').fill('edge_proxy');
             await work.getByLabel('Search environment indexes').press('Enter');
             assert.equal(await note.inputValue(),'Verify the edge path');
-            await click('Hand off briefing');
+            await click('Hand off index');
             await page.locator('.d4-confirmation').getByText(/Investigate.*edge_proxy/).waitFor();
             await page.keyboard.press('Escape');
             await nav('Findings');
@@ -414,7 +417,7 @@ try {
             const findings='v2_intelligence_blueprint_20261024_090000.json';
             const interpretation='v2_ai_summary_20261024_090000.json';
             const endpoint=url+'/reports/'+interpretation;
-            const initial=rail.getByTestId('reader-handoff').getByTestId('initial-finding');
+            const editor=rail.getByTestId('reader-handoff');
             const title=page.getByTestId('report-viewer-title');
             const progress=(scope,file)=>scope.locator('.d4-question').filter({
                 has:page.locator('[data-file="'+file+'"]')
@@ -422,7 +425,7 @@ try {
             await rail.getByText('1 of 2 opened').waitFor();
             await progress(rail,findings).filter({hasText:'1 of 1 opened'}).waitFor();
             await progress(rail,interpretation).filter({hasText:'0 of 1 opened'}).waitFor();
-            assert.equal(await initial.count(),0);
+            assert.equal(await editor.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
             await page.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
             const coverage=page.getByTestId('reader-gaps').getByTestId('definition-coverage');
             await coverage.getByText('2 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
@@ -443,7 +446,7 @@ try {
             await click('Retry source');
             await pending;
             await rail.getByText(/Opening…/).waitFor();
-            assert.equal(await initial.count(),0);
+            assert.equal(await editor.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
             await sourceButton(findings).click();
             await title.filter({hasText:'Full findings'}).waitFor();
             const late=page.waitForResponse(endpoint);
@@ -456,8 +459,9 @@ try {
             await sourceButton(interpretation).click();
             await rail.getByText('2 of 2 opened').waitFor();
             await progress(rail,interpretation).filter({hasText:'1 of 1 opened'}).waitFor();
-            await initial.waitFor();
-            await initial.getByTestId('finding-limits').getByText('2 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
+            await editor.getByTestId('handoff-toggle').click();
+            await editor.getByTestId('finding-limits').getByText('2 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
+            await editor.getByTestId('handoff-toggle').click();
             assert.equal(await sourceButton(interpretation).getAttribute('aria-current'),'true');
             await page.goBack();
             await title.filter({hasText:'Full findings'}).waitFor();
@@ -471,7 +475,7 @@ try {
             await group.getByRole('alert').getByText(interpretation,{exact:true}).waitFor();
             // An earlier successful open cannot fill in a failure on this comparison.
             await group.getByTestId('question-check').filter({hasText:'1 of 2 opened'}).waitFor();
-            assert.equal(await initial.count(),0);
+            assert.equal(await editor.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
             assert.equal(await group.getByTestId('question-record').count(),2);
             assert.equal(await group.getByText('private server message').count(),0);
             await group.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
@@ -501,13 +505,12 @@ try {
             await button('3 files',baseline).click();
             await progress(baseline,original).filter({hasText:'1 of 2 opened'}).waitFor();
             const clock=scope=>scope.locator('input[type="datetime-local"]');
-            await baseline.getByText('Optional corroboration',{exact:false}).waitFor();
+            await baseline.getByText(/Other files · 1/).waitFor();
             await clock(baseline).fill('2026-10-03T09:00');
             const observed=baseline.locator('[data-file="'+otherFile+'"]').getByTestId('source-stamp');
             await observed.filter({hasText:'After cutoff'}).waitFor();
             assert.match(await observed.innerText(),/Lab west.*09:01:00 UTC/);
             assert.deepEqual(reads,[]);
-            await baseline.getByText(/More sources for other claims/).click();
             await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
             await baseline.getByTestId('source-stamp').filter({hasText:'07:50 UTC · date unavailable'}).waitFor();
             await baseline.locator('[data-file="'+original+'"]').click();
@@ -526,12 +529,11 @@ try {
             await button('3 files',run(older)).click();
             await button('All files',run(older)).waitFor();
             assert.equal(await clock(run(older)).inputValue(),'');
-            assert.equal(await run(older).locator('details').evaluate(el=>el.open),false);
+            assert.equal(await run(older).locator('details').evaluate(el=>el.open),true);
 
             // A failed member stays visibly unresolved, with no retries or unrelated reads.
             await button('3 files',baseline).click();
             await page.route(url+'/reports/'+otherFile,r=>r.fulfill({status:403,json:{}}),{times:1});
-            await baseline.getByText(/More sources for other claims/).click();
             await baseline.locator('[data-file="'+extra(stamps[0])+'"]').waitFor();
             await baseline.getByTestId('read-question').click();
             await group.locator('[data-file="'+otherFile+'"]').getByRole('alert').filter({hasText:'Source unavailable'}).waitFor();
@@ -586,9 +588,28 @@ try {
     const savedProduct=page.locator('.d4-summary');
     await savedProduct.getByText(/This count measures index membership/).waitFor();
     await savedProduct.getByText(/Compare the same indexes across runs/).first().waitFor();
+    const share=page.getByRole('dialog',{name:'Review summary for sharing'});
+    await page.route('**/api/incognito/export',route=>route.fulfill({status:409,json:{detail:'private error'}}),{times:1});
+    await button('Share summary',savedProduct).click();
+    await share.getByText(/Could not prepare a masked copy/).waitFor();
+    assert.equal(await share.locator('pre').count(),0);
+    assert.equal(await share.getByRole('button').count(),1);
+    assert.equal(await share.getByText(/private error/).count(),0);
+    await button('Close',share).click();
+    await button('Share summary',savedProduct).click();
+    const shared=await share.locator('pre').innerText();
+    assert.match(shared,/Synthetic example/);
+    assert.match(shared,/Evidence gaps/);
+    assert.match(shared,/Next check/);
+    assert.match(shared,/\[1\] Activity/);
+    const transfer=page.waitForEvent('download');
+    await button('Download summary',share).click();
+    assert.equal((await readFile(await (await transfer).path(),'utf8')).trim(),shared.trim());
+    await page.keyboard.press('Escape');
+    await share.waitFor({state:'hidden'});
     await savedProduct.getByText('Check the evidence used for this interpretation').click();
     await savedProduct.getByText('[1] Activity',{exact:true}).waitFor();
-    await savedProduct.getByRole('button',{name:'Inspect Activity · /finding_ledger/0/data'}).click();
+    await savedProduct.getByRole('button',{name:/Inspect Activity · Recorded findings · entry 1/}).click();
     await see('/finding_ledger/0/data');
     assert.equal(await page.locator('.d4-pointer').innerText(),'/finding_ledger/0/data');
     await page.goBack();
@@ -662,7 +683,7 @@ try {
     await page.keyboard.press('Escape');
     await comparison.waitFor({state:'hidden'});
     await page.getByTestId('chat-report-compare').selectOption('');
-    await click('Hand off briefing');
+    await click('Hand off index');
     await page.locator('.d4-confirmation').getByText(/Current selection.*Chat/).waitFor();
     await page.keyboard.press('Escape');
     await page.locator('.d4-next-source').getByText('Next question',{exact:false}).waitFor();
@@ -746,7 +767,7 @@ try {
         assert.deepEqual(await dates.evaluateAll(list=>list.map(t=>t.getClientRects().length)),[1,1]);
         const bounds=page.locator('.d4-case small');
         assert(await bounds.isVisible());
-        assert.match(await bounds.innerText(),/missing bounds/);
+        assert.match(await bounds.innerText(),/Exact search times unavailable/);
         assert(await page.locator('#d4-main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'horizontal overflow at '+width);
     }
     await page.setViewportSize({width:390,height:844});
@@ -952,13 +973,15 @@ async function checkConflictingDates(browser) {
         assert.equal(await preview.count(),0);
         assert.equal(await checkpoint.count(),0);
     };
-    const reject=async()=>{
+    const reject=async invalid=>{
         await review.click();
         await field('errors').filter({hasText:/\S/}).waitFor();
+        if(invalid) await field(invalid).and(page.locator(':focus')).waitFor();
         await unreviewed();
     };
     await listed.getByTestId('handoff-toggle').click();
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'true');
+    await reject('decision');
     assert.deepEqual(await offered(),[]);
     assert.deepEqual(reads,[]);
 
@@ -980,7 +1003,7 @@ async function checkConflictingDates(browser) {
     const claim='Check the effective assignment.';
     await decision.selectOption('Use');
     await finding.fill(claim);
-    await reject();
+    await reject('finding');
     await cite(6);
     const single=(await finding.inputValue()).trim();
     assert(single.includes(claim));
@@ -994,7 +1017,7 @@ async function checkConflictingDates(browser) {
     await reject(); // A valid citation does not excuse a second, unknown one.
     await finding.fill(single);
     await decision.selectOption('Hold');
-    await reject(); // A hold needs a resolving check even with a valid reference.
+    await reject('next'); // A hold needs a resolving check even with a valid reference.
     const action='Verify which saved search was bound at the cutoff.';
     await next.fill(action);
 
@@ -1080,7 +1103,7 @@ async function checkConflictingDates(browser) {
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads,[rows[6].name,rows[0].name,rows[1].name]);
 
-    // Suggested questions are complete before optional corroboration or any verdict.
+    // All files are visible and the suggestions make no judgment about required evidence.
     const offset=reads.length;
     await button(run(guided),'5 files').click();
     const directory=run(guided);
@@ -1088,20 +1111,24 @@ async function checkConflictingDates(browser) {
     const input=prompt.getByTestId('claim-input');
     const openSelected=prompt.getByTestId('claim-open');
     const cancel=prompt.getByTestId('claim-clear');
-    const extraRow=(scope,name)=>scope.locator('.d4-products > [data-file="'+name+'"]');
+    const extraRow=(scope,name)=>scope.locator('[data-testid="discovery-report-row"][data-file="'+name+'"]');
+    const checkClaim=(scope,name)=>scope.locator('[data-testid="claim-check"][data-name="'+name+'"]');
     const noSelection=async()=>{
         assert.equal(await prompt.count(),0);
         assert.equal(await page.getByTestId('claim-input').count(),0);
     };
-    const selectRecord=async(scope,name,trigger=extraRow(scope,name))=>{
+    const selectRecord=async(scope,name)=>{
         const before=reads.length;
+        const trigger=checkClaim(scope,name);
         await trigger.click();
         const row=extraRow(scope,name);
-        const inline=scope.locator('.d4-products > [data-file="'+name+'"] + [data-testid="claim-prompt"]');
+        const inline=scope.locator('[data-testid="claim-prompt"][data-name="'+name+'"]');
         const heading=inline.getByRole('heading');
         await heading.locator('bdi').waitFor();
         await heading.and(page.locator(':focus')).waitFor();
         assert.equal(await prompt.count(),1);
+        assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+        assert.equal(await row.getAttribute('aria-expanded'),null);
         assert.equal(await inline.getAttribute('data-name'),name);
         const title=await heading.locator('bdi').innerText();
         assert([name,await row.locator('strong').innerText()].includes(title),title);
@@ -1117,22 +1144,19 @@ async function checkConflictingDates(browser) {
         assert.equal(reads.length,before);
     };
     await noSelection();
-    const initial=draft.getByTestId('initial-finding');
-    assert.equal(await initial.count(),0);
+    await directory.getByText('Suggested questions from filenames').waitFor();
+    await directory.getByText('Other files · 3').waitFor();
+    await extraRow(directory,bookmark).waitFor();
+    assert.doesNotMatch(await directory.innerText(),/Optional corroboration/);
     await run(guided).getByTestId('read-question').click();
     await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
     await together.getByText(migration,{exact:true}).waitFor();
     await noSelection();
-    await initial.waitFor();
+    assert.equal(await draft.locator('textarea').count(),0);
     assert.equal(await rail.getByTestId('claim-assessment').inputValue(),'');
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
-    const start=initial.getByTestId('start-finding');
-    const focused=draft.locator('[data-testid="handoff-finding"]:focus');
-    await start.click();
-    await focused.waitFor();
-    await decision.focus();
-    await start.click();
-    await focused.waitFor();
+    await field('toggle').click();
+    await draft.getByText(/Separate what the record says from what you infer/).waitFor();
     assert.equal(await decision.inputValue(),'');
     assert.equal(await finding.inputValue(),'');
     assert.equal(await detail.inputValue(),'');
@@ -1195,7 +1219,6 @@ async function checkConflictingDates(browser) {
     assert.equal(await lookup.getAttribute('data-name'),ui);
     await next.fill(check);
     await readBookmark.waitFor();
-    await rail.getByText(/More sources for other claims/).click();
     for(const name of [archive,bookmark]) await rail.locator('[data-file="'+name+'"]').waitFor();
     await button(rail,'All files').click();
     assert.equal(await rail.getByTestId('discovery-report-row').count(),records.length);
@@ -1219,7 +1242,7 @@ async function checkConflictingDates(browser) {
     const unknown=field('unknown');
     await unknown.fill('The effective time is unknown.');
     await unreviewed();
-    await reject();
+    await reject('unknown');
     await unknown.focus();
     await chip(search).click();
     await review.click();
@@ -1232,7 +1255,7 @@ async function checkConflictingDates(browser) {
     const explanation='  The saved search defines the filter.';
     await detail.fill(explanation);
     await unreviewed();
-    await reject();
+    await reject('detail');
     await detail.fill(explanation+' [Unknown999]');
     await reject();
     await detail.fill(explanation);
@@ -1269,8 +1292,8 @@ async function checkConflictingDates(browser) {
     await editRow('detail','detail');
     assert.deepEqual(reads.slice(offset),[panel,search]);
 
-    // The follow-up and the row select the same candidate. Neither reads the
-    // file, exposes unseen evidence, nor changes the reviewed handoff.
+    // Only the separate claim action prepares a question. It never fetches a
+    // file, exposes unseen evidence or changes the reviewed handoff.
     const approvedText=await preview.textContent();
     const privateText='pending-claim-7d3094';
     const sent=[];
@@ -1281,11 +1304,9 @@ async function checkConflictingDates(browser) {
     };
     const followBookmark=async scope=>{
         const more=scope.locator('.d4-source-questions > details');
-        if(await more.evaluate(el=>el.open)) await more.locator('summary').click();
-        await extraRow(scope,bookmark).waitFor({state:'hidden'});
         await noSelection();
-        await selectRecord(scope,bookmark,bookmarkSuggestion(scope));
         assert(await more.evaluate(el=>el.open));
+        await selectRecord(scope,bookmark);
         assert((await prompt.getByTestId('selection-next').textContent()).includes(resolution.trim()));
         assert.deepEqual(await offered(),[panel,search].sort());
         assert.equal(await preview.textContent(),approvedText);
@@ -1302,7 +1323,7 @@ async function checkConflictingDates(browser) {
     await selectRecord(rail,bookmark);
     await input.press('Escape');
     await noSelection();
-    assert(await extraRow(rail,bookmark).evaluate(el=>document.activeElement===el));
+    assert(await checkClaim(rail,bookmark).evaluate(el=>document.activeElement===el));
     await selectRecord(rail,bookmark);
     await cancel.click();
     await noSelection();
@@ -1313,14 +1334,17 @@ async function checkConflictingDates(browser) {
     await input.fill(privateText);
     await selectRecord(directory,ui);
     await input.fill(privateText);
-    await selectRecord(directory,bookmark,bookmarkSuggestion(directory));
+    await selectRecord(directory,bookmark);
     await checkPrivate();
     assert.equal(await preview.textContent(),approvedText);
     assert.deepEqual(reads.slice(offset),[panel,search]);
 
-    // Explicitly opening with an empty question invalidates review while
-    // preserving the analyst's draft and scope.
-    await openSelected.click();
+    // The follow-up itself opens in one action, even when Other files is collapsed.
+    await directory.getByText('Other files · 3').click();
+    await prompt.waitFor({state:'detached'});
+    await noSelection();
+    await extraRow(directory,bookmark).waitFor({state:'hidden'});
+    await bookmarkSuggestion(directory).click();
     await page.getByText(bookmarkBody,{exact:true}).waitFor();
     await rail.getByText('3 of 5 opened').waitFor();
     await noSelection();
@@ -1415,7 +1439,7 @@ async function checkConflictingDates(browser) {
     await selectRecord(directory,ui);
     await preserved();
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark]);
-    await openSelected.click();
+    await extraRow(directory,ui).click();
     await page.getByText('Synthetic source · '+ui,{exact:true}).waitFor();
     await rail.getByText('5 of 5 opened').waitFor();
     await noSelection();
@@ -1433,25 +1457,30 @@ async function checkConflictingDates(browser) {
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark,ui]);
 
     // One opened record is enough for a provisional finding, even with a
-    // second suggested record and an optional source still unread.
+    // second suggested record and another file still unread.
     const beforeProvisional=reads.length;
     const [definition,,extra]=provisionalFiles.map(file=>file.name);
     const investigation=run(provisionalRun);
     const provisional=draft.getByTestId('provisional-finding');
     const local=name=>provisional.getByTestId('provisional-'+name);
     const answer=local('finding-input'),limit=local('unknown'),saved=local('text');
-    const promptInRail=()=>page.waitForFunction(()=>{
+    const currentInRail=()=>page.waitForFunction(()=>{
         const rail=document.querySelector('.d4-source-rail');
         const box=rail?.getBoundingClientRect();
-        const prompt=rail?.querySelector('[data-testid="provisional-prompt"]')?.getBoundingClientRect();
-        return prompt?.height>0&&prompt.top>=box.top&&prompt.bottom<=box.bottom;
+        const row=rail?.querySelector('[aria-current=true]')?.getBoundingClientRect();
+        return row?.height>0&&row.top>=box.top&&row.bottom<=box.bottom;
     });
     await button(page,'All saved runs').click();
     await button(investigation,'3 files').click();
     assert.equal(await provisional.count(),0);
     await investigation.locator('[data-file="'+definition+'"]').click();
     await rail.getByText('1 of 3 opened').waitFor();
-    await promptInRail();
+    await currentInRail();
+    assert.equal(await provisional.count(),0);
+    const provisionalToggle=draft.getByTestId('provisional-toggle');
+    await provisionalToggle.click();
+    assert.equal(await provisionalToggle.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(reads.slice(beforeProvisional),[definition]);
     assert.equal(await local('decision').inputValue(),'');
     assert.equal(await answer.inputValue(),'');
     assert.deepEqual(await local('cite').evaluateAll(chips=>chips.map(c=>c.dataset.name)),[definition]);
@@ -1484,7 +1513,7 @@ async function checkConflictingDates(browser) {
     assert.equal(await answer.count(),0);
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
     await button(provisional,'Continue to handoff').click();
-    await focused.waitFor();
+    await next.and(page.locator(':focus')).waitFor();
     await unreviewed();
     assert.equal(await decision.inputValue(),'Hold');
     assert.equal((await finding.inputValue()).trim(),findingText);
@@ -1505,15 +1534,15 @@ async function checkConflictingDates(browser) {
     assert.equal(await saved.count(),0);
     await button(investigation,'3 files').click();
     assert.equal(await saved.textContent(),revised);
-    await investigation.getByText(/More sources for other claims/).click();
     await selectRecord(investigation,extra);
     assert.equal(await saved.textContent(),revised);
     assert.deepEqual(reads.slice(beforeProvisional),[definition]);
-    await openSelected.click();
+    await cancel.click();
+    await extraRow(investigation,extra).click();
     await rail.getByText('2 of 3 opened').waitFor();
     assert.equal(await saved.textContent(),revised);
     await local('prompt').getByRole('status').filter({hasText:/Evidence changed/}).waitFor();
-    await promptInRail();
+    await currentInRail();
     await field('toggle').click();
     await unreviewed();
     assert.equal((await next.inputValue()).trim(),followup);
@@ -1543,7 +1572,7 @@ async function checkConflictingDates(browser) {
         assert.match(text,/functional|equivalent|replacement|successor/i);
         assert.equal(text.includes('Different scope'),file!==localCatalog,text);
     };
-    await selectRecord(rail,localCatalog.name,lookup);
+    await selectRecord(rail,localCatalog.name);
     await purpose(prompt,localCatalog);
     await cancel.click();
     for(const file of [east,guest,localCatalog]) {
@@ -1565,11 +1594,12 @@ async function checkConflictingDates(browser) {
     // Cross-scope context remains accessible one record at a time by explicit choice.
     const requested=[core.name];
     for(const file of [east,guest,localCatalog]) {
-        await selectRecord(rail,file.name);
-        await openSelected.click();
+        await extraRow(rail,file.name).click();
         requested.push(file.name);
         await rail.getByText(requested.length+' of 4 opened').waitFor();
         await page.getByText('Synthetic source · '+file.name,{exact:true}).waitFor();
+        await currentInRail();
+        await noSelection();
         assert.deepEqual(reads.slice(beforeScope),requested);
         assert.equal(await next.inputValue(),catalogCheck);
     }

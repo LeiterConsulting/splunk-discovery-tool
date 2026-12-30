@@ -40,7 +40,7 @@ function RecordCheck({files,opened,current,cutoff}) {
     const q=questions.find(q=>q.files.some(f=>f.name===current))
     return <div className="d4-record-check" data-testid="record-check">
         <SourceStamp file={file} cutoff={cutoff}/>
-        {q ? <><strong>{q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
+        {q ? <><strong>Suggested by filename · {q.title}</strong><QuestionCheck question={q} opened={opened}/></> :
             file&&<>{readerGuidance(file,cutoff,readerScope(questions.map(q=>({q})))).purpose}</>}
     </div>
 }
@@ -77,16 +77,15 @@ function CutoffControl({files,deadline,choose}) {
 
 function DecisionProgress({counts}) {
     return <div className="d4-evidence-route" data-testid="decision-progress">
-        <strong>Decision evidence</strong>
+        <strong>Suggested questions from filenames</strong>
         <div role="status" className="d4-review-totals">
-            {Object.entries({pending:'to inspect',unrated:'to assess',supported:'supported',gap:'gaps',disputed:'disputed'})
+            {Object.entries({pending:'with unopened files',unrated:'unassessed',supported:'supported',gap:'gaps',disputed:'disputed'})
                 .map(([key,label])=>counts[key]>0?<span key={key} data-status={key}>{counts[key]} {label}</span>:null)}
         </div>
         <small>{counts.disputed?'Resolve the conflict or explain what would distinguish the accounts.':
             counts.gap?'A documented gap can justify a hold. Cite the limit and name the missing check.':
-            counts.pending?'Check the claims your action depends on. Suggestions come from filenames.':
-            'Can the next shift verify the action, challenge the explanation and identify what remains unknown?'}</small>
-        <small>Opening records tracks inspection only. Your assessments stay in this view and reset with a new run or cutoff.</small>
+            'Choose the evidence each claim needs. Other files may be essential.'}</small>
+        <small>Opening a file records inspection only. Your assessments reset with a new run or cutoff.</small>
     </div>
 }
 
@@ -137,7 +136,7 @@ function ClaimPrompt({check,change,heading,display,read,cancel,cutoff}) {
     },[selected.name])
     return <div className="d4-claim-prompt" data-testid="claim-prompt" data-mode={mode} data-name={selected.name}
         onKeyDown={e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.stopPropagation();e.preventDefault();cancel()}}}>
-        <h4 ref={heading} tabIndex={-1}>Before opening <bdi>{display(selected.name)}</bdi></h4>
+        <h4 ref={heading} tabIndex={-1}>Check a claim · <bdi>{display(selected.name)}</bdi></h4>
         <OpenedCheck review={review}/>
         {context.question&&<p><strong>{context.question}</strong></p>}
         {context.next&&mode==='ask'&&<p data-testid="selection-next">Your next check · {context.next}</p>}
@@ -154,7 +153,7 @@ function ClaimPrompt({check,change,heading,display,read,cancel,cutoff}) {
             <button type="button" data-testid="claim-open" onClick={()=>read(selected)}>Open selected record</button>
             <button type="button" data-testid="claim-clear" onClick={cancel}>Keep reviewing</button>
         </div>
-        <small>Open freely or keep reviewing if the evidence is sufficient. Your optional question stays in this view.</small>
+        <small>This checks opened excerpts and filename suggestions. Your question stays in this view.</small>
     </div>
 }
 
@@ -162,7 +161,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const {questions,more}=readerQuestions(files)
     // The finder and reader rail mount separately. Only the current run shares list choices.
     const choices=view.sourceList?.stamp===stamp?view.sourceList:null
-    const {all=false,expanded=false,marks={}}=choices||{}
+    const {all=false,expanded=true,marks={}}=choices||{}
     const deadline=readerCutoff(files,choices)
     const cutoff=deadline.value
     const {items,counts}=readerProgress(questions,opened,cutoff,marks)
@@ -180,7 +179,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     useEffect(()=>{
         if(extraSelected||matchingExtra) {
             if(!expanded) choose({expanded:true})
-        } else if(view.sourceList&&!choices) choose({expanded:false})
+        } else if(view.sourceList&&!choices) choose({expanded:true})
     },[stamp,extraSelected,matchingExtra])
     const original=files.find(r=>/^v2_intelligence_blueprint_/.test(r.name))
     const summary=files.find(r=>/^v2_ai_summary_/.test(r.name))
@@ -206,7 +205,6 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     }
     const read=r=>{change({});open(r.name)}
     const select=(r,button)=>{
-        if(!canCheck||!additional.has(r)||seen(r)) return read(r)
         trigger.current=button
         if(!expanded) choose({expanded:true})
         if(check.selected===r) heading.current?.focus()
@@ -217,12 +215,13 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
         const status=seen(r)
         const active=current===r.name
         const guidance=additional.has(r)&&readerGuidance(r,cutoff,reference)
+        const offerCheck=canCheck&&additional.has(r)&&!status
         return <React.Fragment key={r.name}>
+        <div className="d4-file">
         <button type="button" data-testid="discovery-report-row"
-            aria-expanded={canCheck&&additional.has(r)&&!status?check.selected===r:undefined}
             data-file={r.name} title={r.name} aria-current={active?'true':undefined}
             data-check={check.selected===r?'selected':check.lead?.file===r?'match':undefined}
-            onClick={e=>select(r,e.currentTarget)}>
+            onClick={()=>read(r)}>
             <strong>{display(r.name)}</strong>
             {check.lead?.file===r&&<small>Filename match · {status?'already opened':'check the scope'}</small>}
             <SourceStamp file={r} cutoff={cutoff}/>
@@ -232,6 +231,10 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                 {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}
                 {status?.gaps>0&&<b> · {status.gaps} {status.gaps===1?'limit':'limits'}</b>}</span>
         </button>
+        {offerCheck&&<button type="button" data-testid="claim-check" data-name={r.name}
+            aria-label={'Check a claim · '+display(r.name)} aria-expanded={check.selected===r}
+            onClick={e=>select(r,e.currentTarget)}>Check a claim</button>}
+        </div>
         {check.selected===r&&<ClaimPrompt change={prepare} {...{check,heading,display,read,cancel,cutoff}}/>}
         </React.Fragment>
     })}</div>
@@ -241,7 +244,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             <button type="button" className="d4-link" onClick={()=>{change({});choose({all:!all})}}>{all?'Group by question':'All files'}</button>
         </div>
         <CutoffControl {...{files,deadline,choose}}/>
-        {stamp!=='other'&&<ReaderHandoff {...{sources,opened,items,more,cutoff,stamp,view,update,open,pending,select}}/>}
+        {stamp!=='other'&&<ReaderHandoff {...{sources,opened,items,more,cutoff,stamp,view,update,open,pending}}/>}
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
             <DecisionProgress counts={counts}/>
@@ -269,12 +272,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                     choose({expanded:open})
                 }
             }}>
-                <summary>More sources for other claims · {more.length}
-                    <small>Optional corroboration · {view.handoffs?.[stamp]?.provisional?
-                        'What could change your provisional finding?':
-                        inspected?'What could another record change about your finding?':
-                        'Test a claim or browse for context'}</small>
-                </summary>
+                <summary>Other files · {more.length}</summary>
                 {rows(more)}
             </details>}
         </>}
@@ -284,22 +282,21 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
 function SourceRail({group,opened,display,open,current,pending,review,view,update}) {
     const ref=useRef(null)
     const [expanded,expand]=useState(false)
-    const prompt=group.timestamp!=='other'&&!pending&&!view.handoffs?.[group.timestamp]?.expanded&&
-        group.reports.some(f=>opened?.has(readerRevision(f)))
-    useEffect(()=>{
+    React.useLayoutEffect(()=>{
         const box=ref.current
         if(box?.contains(document.activeElement)&&document.activeElement.closest('.d4-handoff,.d4-claim-prompt')) return
-        const active=(prompt&&box?.querySelector('[data-testid=initial-finding],[data-testid=provisional-prompt]'))||
-            box?.querySelector('[aria-current=true]')
-        if(!active||!box.clientHeight) return
+        const active=box?.querySelector('[aria-current=true]')
+        if(!active||!active.offsetHeight) return
+        // Keep the active row in view without moving past adjacent files.
         const {top,bottom}=active.getBoundingClientRect()
         const bounds=box.getBoundingClientRect()
-        if(top<bounds.top||bottom>bounds.bottom) box.scrollTop+=top-bounds.top-30
-    },[current,expanded,prompt])
+        if(top<bounds.top||active.offsetHeight>box.clientHeight) box.scrollTop+=top-bounds.top-10
+        else if(bottom>bounds.bottom) box.scrollTop+=bottom-bounds.bottom+10
+    },[current,expanded,opened])
     return <aside className="d4-source-rail" aria-label="Sources for this run" ref={ref}>
         <button type="button" className="d4-source-toggle" aria-expanded={expanded}
             onClick={()=>expand(!expanded)}>
-            <I n="book" size={16}/>{expanded?'Close sources':prompt?'Finding and sources':'Review sources'} · {group.reports.length}
+            <I n="book" size={16}/>{expanded?'Close sources':'Review sources'} · {group.reports.length}
             <I n={expanded?'up':'down'} size={15}/>
         </button>
         <div className={expanded?'':'d4-source-compact'}>

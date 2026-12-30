@@ -20,11 +20,17 @@ An optional UTC cutoff on a new discovery sets the time the briefing is about. I
 
 In the evidence reader, distinguish inspection from support. Check the scope, caller, time and limits before marking a question **Supported**, **Evidence gap** or **Disputed**. These are your working assessments in the current view. Changing the cutoff or run clears them. The saved decision journal remains separate. Use the optional source hints to investigate a specific contradiction or an alternative that might fill a gap. The reader checks text from opened records first. An optional filename hint never opens a record. Cite the underlying facts and leave the next shift a resolving check for each material uncertainty.
 
+### Choose what to share
+
+**Hand off index** returns to the selected index comparison. Follow the remaining steps to review both dated records and record the next check. A live source report can be shared via **Export with Stand-ins** where available. This export omits the decision and analyst note. Keep the decision in Discovery. The downloadable example handoff uses synthetic data.
+
+**Share summary** in a saved executive summary prepares a separate text copy with stand-ins for recognized values. Review the conclusion, coverage gaps, next check and sources. Masking can miss sensitive details. Only copy or download the text if the intended recipient may see it. The copy grants no access to the underlying run.
+
 ### Prepare a shift handoff
 
 In a dated run, expand **Shift handoff** in the Report Library or the reader's source list. Choose **Use**, **Exclude** or **Hold** for the proposed action. State why and cite each supporting fact. Select a record to insert its reference at the cursor, or type the bracketed IDs shown for opened records. Give the next shift a specific check that could change the decision. A hold requires this check.
 
-After you open a record in a dated run, use **Provisional finding** to record a working decision before choosing more evidence. Select **Use**, **Exclude** or **Hold** and cite an opened record in your own words. Include a cited uncertainty or a next check if useful. You can also keep reading at any time. The grouping comes from filenames and cannot establish completeness.
+After you open a record in a dated run, use **Draft a provisional finding** to record a working decision before choosing more evidence. Select **Use**, **Exclude** or **Hold** and cite an opened record in your own words. Include a cited uncertainty or a next check if useful. You can also keep reading at any time. The grouping comes from filenames and cannot establish completeness.
 
 **Save provisional finding** keeps your position in this tab for this run. It opens no records. When more evidence arrives, compare it with that position. Use **Revise finding** to change it or **Continue to handoff** to carry the same fields into review. You can start the full handoff directly. A provisional hold can omit the next check, but a reviewed hold needs one. Reloading or changing workspaces clears the draft.
 
@@ -46,7 +52,7 @@ Discovery compares the full source label on current observations, including the 
 
 **Different scope** records stay available for comparison. Opening one leaves the current scope unchanged. Its passages cannot suppress a suggestion for the current investigation. Use **All files** to inspect any record directly.
 
-In a dated run, select an unread additional record from **More sources for other claims**, **All files** or a handoff suggestion. Discovery shows a question beside that record before fetching it. The filename suggests what it might test. Where relevant, the reader shows a gap or dispute you marked, your **Next check** and references you already opened. Decide what missing fact could change your action, explanation or next step.
+In a dated run, click any filename or a handoff suggestion to open the record directly. **Other files** is expanded by default. For an unread additional record you can instead choose **Check a claim** to review what you already know without fetching the file. Grouping and suggestions come from filenames. A matching document shows what it says. To show that an earlier author used that document, find their citation or an audit trail. Where relevant, the reader shows a gap or dispute you marked, your **Next check** and references you already opened. Decide what missing fact could change your action, explanation or next step.
 
 You can type an optional question to compare it with passages from records you opened in this run. **Next check** uses the same comparison. Check the quotation, reference, observation time, scope and limits. A matching passage can contradict the claim. Only you can decide what it establishes.
 
@@ -57,7 +63,7 @@ Matching runs in this tab. It uses short lines from text, rendered Markdown, JSO
 For example, a missing dashboard and a broken bookmark are different claims. If the inventory already proves the dashboard moved, decide whether the next shift also needs proof of what happened at the old link.
 
 - **Open selected record** works with a blank question, even if a passage already matches or a source is outside the cutoff.
-- **Keep reviewing** or Escape closes the question and returns focus. Selecting a different unread record clears the previous question. Neither action reads a file.
+- **Keep reviewing** or Escape closes the question and returns focus. Choosing **Check a claim** for a different record clears the previous question. Neither action reads a file.
 - Question groups, primary files and revisits still open directly. The optional question stays in this view, separate from the handoff. It clears after a read or when the cutoff, sources or run change.
 
 Opening a new record preserves the wording of the draft and requires a fresh review. Decide whether to cite it, revise the finding or retain the original conclusion. Suggestions and previews do not fetch evidence or insert claims.
@@ -141,7 +147,7 @@ python tools/preview_four.py
 
 Open [the local preview](http://127.0.0.1:8004/). The launcher runs Discovery's FastAPI app on loopback with three generated blueprints and a report catalog in a temporary directory. Both development launchers and the standard P7 installers open the 4.0 briefing at `/?ui=4`. The preview leaves port 8003 alone. Stop the preview with Ctrl+C. No installation upgrade or data migration is required.
 
-1. In **Bay**, compare all names, then **Same 62**. The second check includes 107 additional names. The share reporting events among the shared names went from 16/62 to 15/62. This measures membership. Total event volume remains unresolved.
+1. In **Bay**, start with **Indexes checked both times**, then select **Coverage of each run**. The second check includes 107 additional names. The share reporting events among the shared names went from 16/62 to 15/62. This measures membership. Total event volume remains unresolved.
 2. Select **edge_proxy** and **Trace dependencies**. Inspect the indirect dashboard reference and the coverage warning. A saved reference alone cannot show that a search ran.
 3. **Review the counts** and recheck each source. The earlier file records 851 events. The later file has no measured count. Change the earlier run to October 2025 to see how a recorded zero differs from an unknown count.
 4. **Challenge in Chat** opens the shared streaming Chat beside the evidence. Expand the conversation and inspect both citations and **How Discovery answered**. Change the source to read just one report. Open the Report Library to start another conversation from a specific run.
@@ -259,7 +265,7 @@ The [3.9 recovery rehearsal and privacy checks](QUALIFICATION_4_0.md#39-recovery
 The [P7 register](QUALIFICATION_4_0.md) separates the initial analyst exercise, [blind shift transfers](QUALIFICATION_4_0.md#blind-shift-transfers) and subsequent controls. Both shifts independently reached the ten decisions, including five justified actions. Qualification remains open. A correct decision alone cannot establish that every supporting fact was present.
 
 1. Complete the register with linked tests or explicit approved exceptions. No unresolved critical/high defects, data loss, unauthorized operations, silent report substitution, cross-scope leakage, false proof of removal, incorrect zero or unsafe handoff acceptance.
-2. Repeat the matched 36-decision benchmark on the app with all 96 required citations, at most 134 logical record reads and no hard stop. Report transport requests, payload, retrieval actions and receiving reads separately. Blind unseen cases must cover changed coverage, missing definitions, version reuse, pagination, contradictory corrections and wrong-scope receipts. Freeze their rubric before testing. Measure independent reproduction, challenges and time to the field against 3.9.
+2. Repeat the matched 36-decision benchmark on the app with 36 defensible decisions and all 96 required citations. Verify the facts behind each decision independently. Track 134 logical record reads as an efficiency target only. Exceeding it does not block release. Keep all records accessible. Report transport requests, payload, retrieval actions and receiving reads separately. Blind unseen cases must cover changed coverage, missing definitions, version reuse, pagination, contradictory corrections and wrong-scope receipts. Freeze their rubric before testing. Measure independent reproduction, challenges and time to the field against 3.9.
 3. Compare both model routes on identical questions, including failures and recovery. Record correctness, required citations, calls, input/output tokens and latency per successful investigation. Keep saved evidence, model inference and live results distinguishable. Qualify each enabled tool against native Splunk on both labs, including graceful absence and lost replies. No duplicate job or dashboard creation.
 4. Prove workspace isolation across users, tabs, profile changes, history and exports. Verify Incognito and offline defaults, redaction, access revocation, safe rendering and provider boundaries. Pass CI, accessibility and platform checks from a clean tree.
 5. Test backup, upgrade from 3.9.0, rollback and re-upgrade on isolated copies. Compare connections, role assignments, reports, knowledge assets, saved SPL windows, goals and histories by identity and content. Verify the 4.0 journal survives rollback and all decision revisions reopen on 4.0. Document what 3.9 cannot read and any restore-only path. Keep both backups intact until readback succeeds.

@@ -229,7 +229,8 @@ test('preserves the observed fields while separating shells, metadata and unknow
 })
 
 test('retains delivered pages without inferring an empty remainder or a missing definition',()=>{
-    for(const line of ['Page 1 of 9. Timeout before page 2.','Page 2 for PRIVATE timed out.',
+    for(const line of ['Search inventory · Dune · 29 Dec 2026 · 18:00 UTC\nPage 2 timed out.',
+        'Page 1 of 9. Timeout before page 2.','Page 2 for PRIVATE timed out.',
         'Cursor expired.','Pages 2 and 3 never returned.']) {
         const gaps=text(line)
         assert.deepEqual(titles(gaps),['Read interrupted'])
