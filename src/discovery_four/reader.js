@@ -39,6 +39,10 @@ const readerAttributionRules = [
         'Does a record name who performed the action? A readback establishes state. Visibility alone cannot establish what someone opened.'],
     [/\b(?:explain(?:s|ed|ing)|caus(?:es|ed|ing)|accounts? for) (?:the |this |its )?(?:(?:visibility|inventory|listing|coverage) gap|omission|absence|missing (?:row|entry))\b/gi,
         'What links the access change to the missing row? If the cause is uncertain, say the change could explain the omission.','cause'],
+    [/\b(?:unchanged|identical|the same) because\b/gi,
+        'Do the records establish a cause? State what matched and which details the comparison leaves out.','comparison'],
+    [/\b(?:retirement|cleanup|migration|removal|deletion) (?:was|is) only (?:planned|scheduled)\b/gi,
+        'Does the plan name this object and report an outcome? A schedule alone leaves both the target and the result open.','rationale'],
     [/\b(?:repeatedly (?:match(?:es|ed|ing)?|compar(?:e|es|ed|ing)(?: with| against)?|verified against) (?:the )?native (?:keys|Splunk)|repeated native (?:checks?|matches|comparisons?)|matched (?:the )?native (?:keys|Splunk) (?:repeatedly|twice))\b/gi,
         'Which step ran more than once? Give the inventory count and the native match result separately. Only count comparisons if they were recorded.','comparison'],
     [/\b(?:dashboard|view|panel|[a-z][\w-]{0,40}\d[\w-]{0,40})\s*,\s*an?(?:[ \t]+[\w-]+){0,4}[ \t]+report\b/i,
@@ -47,6 +51,14 @@ const readerAttributionRules = [
 // A proposed check can presume the very evidence it needs to establish.
 // Keep these separate from assertions about completed work.
 const readerNextRules = [
+    [/\b(?:date the change|determine when (?:it|the [\w-]+) changed)\b/gi,
+        'Did a change occur? Establish the earlier state and compare it with the current one before assigning a date.','binding'],
+    [/\b(?:compare|recover|obtain|retrieve|use) (?:the |an? )?(?:archived?|prior|previous|earlier|historical|dated)\b(?:[ \t]+[\w-]+){0,4}?[ \t]+(?:audit|migration map|definition)\b/gi,
+        'Is the historical evidence available and usable? Say where to look and what to compare if you find it.','history'],
+    [/\bcopy (?:the )?(?:[\w-]+ ){0,4}(?:link|url) from (?:the )?(?:registry|inventory|catalog|listing)\b/gi,
+        'Does that source include a working URL? Locate the exact destination and test it as the intended reader before sharing.','identity'],
+    [/\b(?:through|using|verify|check) [a-z][\w-]*\d[\w-]* revision \d+\b/gi,
+        'Which component owns the revision? Identify the caller, panel and bound search separately before comparing.','binding'],
     [/\b(?:bound|linked) (?!search\b|report\b|panel\b|upstream\b|source\b|saved\b)[\w-]+ (?:revision|version|build)\b/gi,
         'Which source was bound at the cutoff? Recover the effective panel first, then identify the search and revision it used.','binding'],
     [/\b(?:match|compare|reconcile|cross-check)\b[^.!?\n]{0,72}?\b(?:against|with|to) (?:the |its )?(?:task |job |request )?completion (?:record|receipt|event|log)\b/gi,
@@ -57,7 +69,8 @@ const readerAttributionTopics = {
     cause:/\b(grants?|permissions?|access|role|denied|rows?)\b/i,
     rationale:/\b(plan(?:ned)?|calendar|proposed|scheduled|retirement|intent)\b/i,
     identity:/\b(title|listed|rows?|registry|belongs to|inactive|visible)\b/i,
-    comparison:/\b(native|inventory|keys|pages)\b/i,
+    comparison:/\b(native|inventory|keys|pages|dependencies|predicates)\b/i,
+    history:/\b(archive|archived|migration|definition|audit|history)\b/i,
     binding:/\b(binds?|bound|linked|local|revision|definition|version|upstream)\b/i,
     completion:/\b(accepted|completion|completed|pending)\b/i
 }
@@ -89,12 +102,21 @@ function readerAttributionMatch(value,pattern,kind) {
             if(/\b(read|write|edit|delete|admin|execute)\b/i.test(match[0])&&
                 /\b(?:at (?:the )?cutoff|as of|at \d\d?:\d\d)\b/i.test(after)) continue
         } else {
-            const before=value.slice(Math.max(0,match.index-220),match.index).split(/[.!?]\s+|\n/).pop()
-            if(kind==='cause'&&!/\b(grants?|permissions?|access|roles?|denial|403)\b/i.test(before)) continue
+            const paragraph=value.slice(Math.max(0,match.index-220),match.index).split('\n').pop()
+            const sentences=paragraph.split(/[.!?]\s+/)
+            const before=sentences.pop()
+            if(kind==='cause') {
+                // A demonstrative can point to the preceding denial. Never borrow
+                // the preceding sentence's citations or carry a cause across fields.
+                const context=/^\s*(?:this|that|it)\s*$/i.test(before)?sentences.pop()||'':before
+                if(!/\b(grants?|permissions?|access|roles?|denial|denied|403)\b/i.test(context)) continue
+            }
             if(kind==='comparison'&&/\b(?:unknown|unconfirmed|unspecified|unclear|not recorded)\b/i.test(after)) continue
+            // An explicit alternative avoids depending on one presumed artifact.
+            if(kind==='history'&&/^\s+or (?:an? |the )?(?:documented|independent|equivalent|alternative)\b/i.test(after)) continue
             if(/\b(whether|might|may|could|possibly|perhaps|cannot|not|never|unknown)\b/i.test(before)) continue
-            if(/\bif\b[^.!?]{0,65}\b(available|exists?|found|present|completed|located|recorded)\b/i.test(before)) continue
-            if(/\bif (?:available|found|present|(?:it|one) exists)\b/i.test(after)) continue
+            if(/\bif\b[^.!?]{0,65}\b(available|exists?|found|present|completed|located|recorded|recovered|usable)\b/i.test(before)) continue
+            if(/\bif (?:available|found|present|recovered|usable|(?:it|one) exists)\b/i.test(after)) continue
         }
         return match
     }

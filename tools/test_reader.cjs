@@ -612,6 +612,46 @@ test('next steps distinguish prerequisites from known outcomes without assuming 
         assert.deepEqual(readerAttributionChecks({next}),[],next)
 })
 
+test('an adjacent access denial can prompt a causal question without lending its citation',()=>{
+    const scope={source:reviewFile.observation.source_scope}
+    const opened=readerRemember(new Map(),readerRevision(reviewFile),{type:'text',content:'Denied access before lookup.'},0)
+    const context={scope,opened,sources:readerReferences([reviewFile],opened),cutoff:reviewCutoff}
+    const denial='Access denied [A12]. '
+    const finding=denial+'This explains the inventory gap.'
+    const [check]=readerAttributionChecks({finding},context)
+    assert.equal(check.phrase,'explains the inventory gap')
+    assert.equal(check.start,finding.indexOf(check.phrase))
+    assert.deepEqual(check.lines,[])
+    for(const text of ['This could explain the omission.','The export limit explains the omission.',
+        'No rows returned. This explains the absence.','\nThis explains the absence.'])
+        assert.deepEqual(readerAttributionChecks({finding:denial+text},context),[],text)
+    assert.deepEqual(readerAttributionChecks({detail:denial,finding:'That explains the absence.'},context),[])
+    assert.match(readerAttributionChecks({finding:'The dependencies are identical because filters are missing.'})[0].prompt,/cause/)
+    assert.match(readerAttributionChecks({detail:'Migration was only scheduled.'})[0].prompt,/outcome/)
+})
+
+test('next checks distinguish presumed artifacts from conditional comparisons and alternatives',()=>{
+    for(const [text,prompt] of [
+        ['Determine when the source changed',/earlier state/],
+        ['Compare an archived dashboard definition',/historical evidence/],
+        ['Obtain the dated migration audit',/historical evidence/],
+        ['Copy the link from the catalog',/URL/],
+        ['Check ID53 revision 11',/component/]
+    ]) {
+        const next='Check scope. '+text+'.'
+        const [review]=readerAttributionChecks({next})
+        assert.match(review.prompt,prompt)
+        assert.equal(next.slice(review.start,review.start+review.phrase.length),text)
+        assert.deepEqual(readerAttributionChecks({next:'If available, '+text+'.'}),[])
+        assert.deepEqual(readerAttributionChecks({next:text+' if recovered.'}),[])
+        assert.deepEqual(readerAttributionChecks({detail:text}),[])
+    }
+    for(const next of ['Compare the earlier definition or documented behavior.',
+        'Establish whether a change occurred.','Look for the historical audit before comparing.',
+        'Identify the panel revision and read its effective search.'])
+        assert.deepEqual(readerAttributionChecks({next}),[])
+})
+
 test('only opened evidence cited in the same sentence can illustrate a wording prompt',()=>{
     const scope={source:reviewFile.observation.source_scope}
     const line='X23 applies a local gate. Bound to a regional report.'

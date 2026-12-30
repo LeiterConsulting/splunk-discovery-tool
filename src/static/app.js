@@ -3824,6 +3824,16 @@
         "cause"
       ],
       [
+        /\b(?:unchanged|identical|the same) because\b/gi,
+        "Do the records establish a cause? State what matched and which details the comparison leaves out.",
+        "comparison"
+      ],
+      [
+        /\b(?:retirement|cleanup|migration|removal|deletion) (?:was|is) only (?:planned|scheduled)\b/gi,
+        "Does the plan name this object and report an outcome? A schedule alone leaves both the target and the result open.",
+        "rationale"
+      ],
+      [
         /\b(?:repeatedly (?:match(?:es|ed|ing)?|compar(?:e|es|ed|ing)(?: with| against)?|verified against) (?:the )?native (?:keys|Splunk)|repeated native (?:checks?|matches|comparisons?)|matched (?:the )?native (?:keys|Splunk) (?:repeatedly|twice))\b/gi,
         "Which step ran more than once? Give the inventory count and the native match result separately. Only count comparisons if they were recorded.",
         "comparison"
@@ -3835,6 +3845,26 @@
       ]
     ];
     const readerNextRules = [
+      [
+        /\b(?:date the change|determine when (?:it|the [\w-]+) changed)\b/gi,
+        "Did a change occur? Establish the earlier state and compare it with the current one before assigning a date.",
+        "binding"
+      ],
+      [
+        /\b(?:compare|recover|obtain|retrieve|use) (?:the |an? )?(?:archived?|prior|previous|earlier|historical|dated)\b(?:[ \t]+[\w-]+){0,4}?[ \t]+(?:audit|migration map|definition)\b/gi,
+        "Is the historical evidence available and usable? Say where to look and what to compare if you find it.",
+        "history"
+      ],
+      [
+        /\bcopy (?:the )?(?:[\w-]+ ){0,4}(?:link|url) from (?:the )?(?:registry|inventory|catalog|listing)\b/gi,
+        "Does that source include a working URL? Locate the exact destination and test it as the intended reader before sharing.",
+        "identity"
+      ],
+      [
+        /\b(?:through|using|verify|check) [a-z][\w-]*\d[\w-]* revision \d+\b/gi,
+        "Which component owns the revision? Identify the caller, panel and bound search separately before comparing.",
+        "binding"
+      ],
       [
         /\b(?:bound|linked) (?!search\b|report\b|panel\b|upstream\b|source\b|saved\b)[\w-]+ (?:revision|version|build)\b/gi,
         "Which source was bound at the cutoff? Recover the effective panel first, then identify the search and revision it used.",
@@ -3851,7 +3881,8 @@
       cause: /\b(grants?|permissions?|access|role|denied|rows?)\b/i,
       rationale: /\b(plan(?:ned)?|calendar|proposed|scheduled|retirement|intent)\b/i,
       identity: /\b(title|listed|rows?|registry|belongs to|inactive|visible)\b/i,
-      comparison: /\b(native|inventory|keys|pages)\b/i,
+      comparison: /\b(native|inventory|keys|pages|dependencies|predicates)\b/i,
+      history: /\b(archive|archived|migration|definition|audit|history)\b/i,
       binding: /\b(binds?|bound|linked|local|revision|definition|version|upstream)\b/i,
       completion: /\b(accepted|completion|completed|pending)\b/i
     };
@@ -3878,12 +3909,18 @@
           if (/^\s+(?:checks?|tests?|results?|records?|receipts?|logs?)\b/i.test(after)) continue;
           if (/\b(read|write|edit|delete|admin|execute)\b/i.test(match[0]) && /\b(?:at (?:the )?cutoff|as of|at \d\d?:\d\d)\b/i.test(after)) continue;
         } else {
-          const before = value.slice(Math.max(0, match.index - 220), match.index).split(/[.!?]\s+|\n/).pop();
-          if (kind === "cause" && !/\b(grants?|permissions?|access|roles?|denial|403)\b/i.test(before)) continue;
+          const paragraph = value.slice(Math.max(0, match.index - 220), match.index).split("\n").pop();
+          const sentences = paragraph.split(/[.!?]\s+/);
+          const before = sentences.pop();
+          if (kind === "cause") {
+            const context = /^\s*(?:this|that|it)\s*$/i.test(before) ? sentences.pop() || "" : before;
+            if (!/\b(grants?|permissions?|access|roles?|denial|denied|403)\b/i.test(context)) continue;
+          }
           if (kind === "comparison" && /\b(?:unknown|unconfirmed|unspecified|unclear|not recorded)\b/i.test(after)) continue;
+          if (kind === "history" && /^\s+or (?:an? |the )?(?:documented|independent|equivalent|alternative)\b/i.test(after)) continue;
           if (/\b(whether|might|may|could|possibly|perhaps|cannot|not|never|unknown)\b/i.test(before)) continue;
-          if (/\bif\b[^.!?]{0,65}\b(available|exists?|found|present|completed|located|recorded)\b/i.test(before)) continue;
-          if (/\bif (?:available|found|present|(?:it|one) exists)\b/i.test(after)) continue;
+          if (/\bif\b[^.!?]{0,65}\b(available|exists?|found|present|completed|located|recorded|recovered|usable)\b/i.test(before)) continue;
+          if (/\bif (?:available|found|present|recovered|usable|(?:it|one) exists)\b/i.test(after)) continue;
         }
         return match;
       }
@@ -6523,10 +6560,10 @@
     function EvidenceCheckpoint({ section, roles, sources, assessments, cutoff, focus, records, draft, opened, items }) {
       const checks = readerAttributionChecks(draft, { sources, opened, cutoff, scope: readerScope(items) });
       const rows = [
-        ["decision", "Decision-critical evidence", "finding", "What links a cited revision to the author or the active definition?"],
+        ["decision", "Decision-critical evidence", "finding", "Could someone act on the finding alone? Include the reason and any missing evidence that blocks action."],
         ["unknown", "Still unknown", "unknown", roles.unknown.size ? "Check each limit against the scope of the cited record." : "Have you separated what you observed from what remains uncertain?"],
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
-        ["next", "Next check", "next", "Which missing fact could change the decision? Check that the record exists before relying on it."]
+        ["next", "Next check", "next", "Can you get a usable record? Say what to compare if you find it and what stays open otherwise."]
       ];
       return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), !!checks.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "attribution-review" }, /* @__PURE__ */ React.createElement("strong", null, "Check the wording"), /* @__PURE__ */ React.createElement("small", null, "Select a phrase to review a possible assumption. You decide whether to edit it."), checks.map(({ field, start, phrase, prompt, lines }) => /* @__PURE__ */ React.createElement("div", { className: "d4-attribution", key: prompt }, /* @__PURE__ */ React.createElement("strong", null, { finding: "Finding", detail: "Supporting detail", unknown: "Still unknown", next: "Next check" }[field]), " ", /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => focus(field, start, phrase.length) }, "Review “", /* @__PURE__ */ React.createElement("bdi", null, phrase), "”"), " · ", prompt, lines == null ? void 0 : lines.map(({ ref, line, scope, time }) => /* @__PURE__ */ React.createElement("blockquote", { key: ref, "data-testid": "attribution-source" }, /* @__PURE__ */ React.createElement("small", null, "Compare with [", ref, "] · ", /* @__PURE__ */ React.createElement("bdi", null, scope), " · ", time), /* @__PURE__ */ React.createElement("bdi", null, line)))))), /* @__PURE__ */ React.createElement(ScopePrompts, { prompts: readerScopePrompts(records) }), assessments.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-question-assessments", "data-testid": "question-assessments" }, /* @__PURE__ */ React.createElement("strong", null, "Your question assessments"), assessments.map(({ id, title, value }) => /* @__PURE__ */ React.createElement("div", { key: id }, title, " ", /* @__PURE__ */ React.createElement("b", { "data-status": value }, readerAssessmentLabels[value])))), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
         const { coverage } = sources.get(id);
@@ -6750,7 +6787,7 @@
           rows: 2,
           ref: fields.next,
           value: next,
-          placeholder: "What would change your decision? Say what you need to find first.",
+          placeholder: "Where would you look? If you find the record, what would change your decision?",
           onFocus: () => setTarget("next"),
           onChange: (e) => edit({ next: e.target.value })
         }

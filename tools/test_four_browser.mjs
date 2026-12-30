@@ -1567,6 +1567,15 @@ async function checkConflictingDates(browser) {
     assert.equal(await decision.inputValue(),'Hold');
     assert.equal(await evidenceLines.count(),0);
     assert((await preview.innerText()).includes(proposed));
+    await finding.fill('Access denied '+panelRef+'. This explains the omission.');
+    await next.fill('Compare the earlier definition.');
+    await review.click();
+    for(const [input,phrase] of [[finding,'explains the omission'],[next,'Compare the earlier definition']]) {
+        await wording.getByRole('button',{name:'Review “'+phrase+'”'}).click();
+        assert.equal(await input.evaluate(el=>document.activeElement===el&&el.value.slice(el.selectionStart,el.selectionEnd)),phrase);
+    }
+    assert.equal(await evidenceLines.count(),0);
+    await finding.fill('Access denied '+panelRef+'. This could explain the omission.');
     await next.fill(action);
     await review.click();
     assert.equal(await wording.count(),0);

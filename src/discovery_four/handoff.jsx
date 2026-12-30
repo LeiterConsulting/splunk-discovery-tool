@@ -28,10 +28,10 @@ function ScopePrompts({prompts}) {
 function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,records,draft,opened,items}) {
     const checks=readerAttributionChecks(draft,{sources,opened,cutoff,scope:readerScope(items)})
     const rows=[
-        ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
+        ['decision','Decision-critical evidence','finding','Could someone act on the finding alone? Include the reason and any missing evidence that blocks action.'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
         ['detail','Supporting detail','detail',roles.detail.size?'Would the decision stand without this context?':'Optional. Leave out context that adds nothing to the handoff.'],
-        ['next','Next check','next','Which missing fact could change the decision? Check that the record exists before relying on it.']
+        ['next','Next check','next','Can you get a usable record? Say what to compare if you find it and what stays open otherwise.']
     ]
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
@@ -251,7 +251,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
             </label>
             <label>Next check {decision==='Hold'?'· required':'· optional'}
                 <textarea data-testid="handoff-next" rows={2} ref={fields.next} value={next}
-                    placeholder="What would change your decision? Say what you need to find first."
+                    placeholder="Where would you look? If you find the record, what would change your decision?"
                     onFocus={()=>setTarget('next')} onChange={e=>edit({next:e.target.value})}/>
             </label>
             <small>{sources.size?'Insert a reference into '+({finding:'Finding',unknown:'Still unknown',detail:'Supporting detail',next:'Next check'})[target]+' or type an ID in brackets.':'Open a record to cite it here.'}</small>
