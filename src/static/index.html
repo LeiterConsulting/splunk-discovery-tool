@@ -1568,11 +1568,22 @@
 .d4-handoff{margin:12px 0;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
 .d4-handoff>[data-testid=handoff-toggle]{width:100%;display:flex;align-items:center;gap:7px;text-align:start;background:var(--tint);padding:10px;border-radius:9px;color:var(--green);font-size:14px;font-weight:650}
 .d4-handoff>[data-testid=handoff-toggle] small{margin-inline-start:auto;font-weight:500}
-.d4-handoff-body,.d4-handoff-body label{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;font-size:14px;line-height:1.5}
-.d4-handoff-body label{padding:0;gap:4px;font-weight:600}
-.d4-handoff-body :is(select,textarea,pre){white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;width:100%;border:1px solid var(--line);background:var(--paper);border-radius:7px;font-family:inherit;font-size:14px;font-weight:400;color:var(--ink);padding:8px;margin:0;min-width:0}
-.d4-handoff-body pre{margin:6px 0;max-height:45vh;overflow:auto}
-.d4-handoff-body .d4-pair-action{justify-self:start;margin:0}
+:is(.d4-handoff-body,.d4-provisional),:is(.d4-handoff-body,.d4-provisional) label{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;font-size:14px;line-height:1.5}
+:is(.d4-handoff-body,.d4-provisional) label{padding:0;gap:4px;font-weight:600}
+:is(.d4-handoff-body,.d4-provisional) :is(select,textarea,pre){white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;width:100%;border:1px solid var(--line);background:var(--paper);border-radius:7px;font-family:inherit;font-size:14px;font-weight:400;color:var(--ink);padding:8px;margin:0;min-width:0}
+:is(.d4-handoff-body,.d4-provisional) pre{margin:6px 0;max-height:45vh;overflow:auto}
+:is(.d4-handoff-body,.d4-provisional) .d4-pair-action{justify-self:start;margin:0}
+.d4-handoff{container-type:inline-size}
+.d4-provisional{border-top:1px solid var(--line)}
+.d4-provisional strong{color:var(--green)}
+.d4-provisional p{margin:3px 0;font-size:14px}
+.d4-provisional .d4-selection-actions button{padding:6px 10px;border-radius:7px;color:var(--green);font-weight:600;background:var(--tint)}
+.d4-provisional :focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@container (min-width:560px){
+    .d4-provisional{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+    .d4-provisional>:not(label){grid-column:1/-1}
+    .d4-provisional label{align-content:start}
+}
 .d4-handoff-body .d4-pair-action:disabled{opacity:.55}
 .d4-handoff-source{border-top:1px solid var(--line);padding:7px 0}
 .d4-handoff-body .d4-link{display:block;text-align:start;overflow-wrap:anywhere;white-space:normal}

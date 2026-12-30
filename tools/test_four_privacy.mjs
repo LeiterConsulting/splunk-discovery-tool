@@ -149,7 +149,7 @@ async function pendingReport(ctx, file) {
     };
 }
 
-async function exportedHost(page, file) {
+async function exportedHost(page, file, privateMarker) {
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.getByTestId('report-export-stand-ins').click(),
@@ -157,6 +157,7 @@ async function exportedHost(page, file) {
     assert.equal(download.suggestedFilename(), file.filename.replace('.json','-stand-ins.json'));
     const content = await readFile(await download.path(), 'utf8');
     assert(!content.includes(file.host), 'Known fixture host remained in stand-in download');
+    if (privateMarker) assert(!content.includes(privateMarker), 'Private finding entered stand-in download');
     const saved = JSON.parse(content);
     const alias = saved.discovered_inventory.hosts[0];
     assert.match(alias, /^host_\d+$/);
@@ -247,12 +248,41 @@ async function run(origin) {
     await request(analyst, 'GET', '/api/config', undefined, 403);
     console.log('Same-workspace role changes reached both tabs. Analyst access restored.');
     await show(south);
-    assert.notEqual(await exportedHost(pages[1], south), alias);
     console.log('Reassigned to South. Both tabs cleared North and rejected old reads and exports.');
 
+    // Save a provisional finding in one tab and review an independent
+    // handoff in the other. Neither operation should publish either draft.
+    const second = pages[1];
     const handoff = first.getByTestId('reader-handoff');
     const marker = randomUUID();
+    const privateMarker = randomUUID();
+    let leaked = false;
+    analyst.on('request', req => {
+        const sent = [req.url(), req.postData(), JSON.stringify(req.headers())].join(' ');
+        if (sent.includes(privateMarker) || sent.includes(marker)) leaked = true;
+    });
+    const provisional = (page, name) => page.getByTestId('provisional-finding').getByTestId('provisional-'+name);
+    const blank = async page => {
+        for (const name of ['decision','finding-input','unknown','next'])
+            assert.equal(await provisional(page, name).inputValue(), '');
+        assert.equal(await provisional(page, 'text').count(), 0);
+    };
+    const saveFinding = async () => {
+        await provisional(second, 'decision').selectOption('Use');
+        await provisional(second, 'finding-input').fill('Private finding '+privateMarker);
+        await provisional(second, 'cite').click();
+        await provisional(second, 'save').click();
+        await provisional(second, 'text').filter({hasText:privateMarker}).waitFor();
+    };
+    await saveFinding();
+    await blank(first);
+    assert.notEqual(await exportedHost(second, south, privateMarker), alias);
+    await second.reload();
+    await openReport(second, south);
+    await blank(second);
+    await saveFinding();
     await handoff.getByTestId('handoff-toggle').click();
+    assert.equal(await handoff.getByTestId('handoff-finding').inputValue(), '');
     await handoff.getByTestId('handoff-decision').selectOption('Use');
     for (const [field,text] of [['finding',marker],['unknown','Unverified '+marker],['detail','Supporting '+marker]]) {
         const input=handoff.getByTestId('handoff-'+field);
@@ -271,13 +301,20 @@ async function run(origin) {
     await handoff.getByTestId('handoff-text').filter({hasText:'Still unknown — Unverified '+marker}).waitFor();
     await handoff.getByTestId('handoff-text').filter({hasText:marker}).waitFor();
     for(const page of pages) {
-        assert(!await page.evaluate(id=>JSON.stringify([localStorage,sessionStorage]).includes(id),marker));
+        assert(!await page.evaluate(ids=>{
+            const shared=JSON.stringify([localStorage,sessionStorage,history.state,location.href]);
+            return ids.some(id=>shared.includes(id));
+        },[marker,privateMarker]));
     }
+    assert(!(await first.locator('body').innerText()).includes(privateMarker));
+    assert(!(await second.locator('body').innerText()).includes(marker));
+    await provisional(second, 'text').filter({hasText:privateMarker}).waitFor();
     assert.equal(await pages[1].getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
     await change({role:'viewer'});
     const info = await request(analyst, 'GET', '/connection-info');
     assert.equal(info.mcp.configured, false);
     await transition(pages, south, info.workspace.scope_key, 'No MCP connection');
+    for(const page of pages) assert.equal(await page.getByTestId('provisional-finding').count(),0);
     assert.deepEqual((await request(analyst, 'GET', '/reports')).reports, []);
     assert.equal((await request(analyst, 'GET', '/api/auth/status')).user.role, 'viewer');
     console.log('Viewer retained sign-in with no MCP connection or previous report in either tab.');
@@ -286,13 +323,15 @@ async function run(origin) {
     // pass simply because the viewer already had an empty workspace.
     await change({role:'analyst'});
     await show(south);
+    await blank(second);
     assert.equal(await handoff.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
     await handoff.getByTestId('handoff-toggle').click();
     assert.equal(await handoff.getByTestId('handoff-finding').inputValue(),'');
     assert.equal(await handoff.getByTestId('handoff-unknown').inputValue(),'');
     assert.equal(await handoff.getByTestId('handoff-detail').inputValue(),'');
     assert.equal(await handoff.getByTestId('handoff-decision').inputValue(),'');
-    console.log('Private handoff isolated to one tab, absent from web storage and cleared after reassignment.');
+    assert.equal(leaked, false, 'A private finding or handoff entered a request');
+    console.log('Provisional finding cleared on reload. Both drafts isolated by tab and cleared after reassignment.');
     await change({is_enabled:false});
     assert.equal((await request(analyst, 'GET', '/api/auth/status')).authenticated, false);
     await request(analyst, 'GET', '/api/incognito/export/report/'+south.filename, undefined, 401);

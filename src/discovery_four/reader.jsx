@@ -265,7 +265,10 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                 }
             }}>
                 <summary>More sources for other claims · {more.length}
-                    <small>Optional corroboration · Test a claim or browse for context</small>
+                    <small>Optional corroboration · {view.handoffs?.[stamp]?.provisional?
+                        'What could change your provisional finding?':
+                        inspected?'What could another record change about your finding?':
+                        'Test a claim or browse for context'}</small>
                 </summary>
                 {rows(more)}
             </details>}
@@ -276,12 +279,12 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
 function SourceRail({group,opened,display,open,current,pending,review,view,update}) {
     const ref=useRef(null)
     const [expanded,expand]=useState(false)
-    const prompt=group.timestamp!=='other'&&!pending&&!view.handoffs?.[group.timestamp]?.finding?.trim()&&
-        readerQuestions(group.reports).questions.every(q=>q.files.every(f=>opened?.has(readerRevision(f))))
+    const prompt=group.timestamp!=='other'&&!pending&&!view.handoffs?.[group.timestamp]?.expanded&&
+        group.reports.some(f=>opened?.has(readerRevision(f)))
     useEffect(()=>{
         const box=ref.current
         if(box?.contains(document.activeElement)&&document.activeElement.closest('.d4-handoff,.d4-claim-prompt')) return
-        const active=(prompt&&box?.querySelector('[data-testid=initial-finding]'))||
+        const active=(prompt&&box?.querySelector('[data-testid=initial-finding],[data-testid=provisional-prompt]'))||
             box?.querySelector('[aria-current=true]')
         if(!active||!box.clientHeight) return
         const {top,bottom}=active.getBoundingClientRect()
@@ -291,7 +294,7 @@ function SourceRail({group,opened,display,open,current,pending,review,view,updat
     return <aside className="d4-source-rail" aria-label="Sources for this run" ref={ref}>
         <button type="button" className="d4-source-toggle" aria-expanded={expanded}
             onClick={()=>expand(!expanded)}>
-            <I n="book" size={16}/>{expanded?'Close sources':prompt?'Draft a finding or review sources':'Review sources'} · {group.reports.length}
+            <I n="book" size={16}/>{expanded?'Close sources':prompt?'Finding and sources':'Review sources'} · {group.reports.length}
             <I n={expanded?'up':'down'} size={15}/>
         </button>
         <div className={expanded?'':'d4-source-compact'}>

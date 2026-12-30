@@ -65,6 +65,69 @@ function FindingLimits({sources,items}) {
     </div>
 }
 
+function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,prompt,items}) {
+    const {text,errors,saved,recheck,signature}=readerProvisional(draft,sources,cutoff)
+    const {finding='',decision='',unknown='',next=''}=draft
+    const put=target==='detail'?'finding':target
+    const commit=()=>{
+        save({provisional:text?signature:null,provisionalAttempt:!text,reviewed:null,attempted:false})
+        if(text) requestAnimationFrame(()=>summary.current?.focus())
+    }
+    const summary=useRef(null)
+    return <section data-testid="provisional-finding" aria-label="Provisional finding" className="d4-provisional">
+        <div data-testid="provisional-prompt">
+            <strong>Provisional finding</strong>
+            {saved?<p role="status" ref={summary} tabIndex={-1}>{recheck?
+                'Evidence changed. Does it change your finding?':'Saved in this tab · Awaiting handoff review'}</p>:
+                <p>Before choosing another source, what can you conclude from the records already open? Cite your finding and name what could change it.</p>}
+            {!prompt&&!saved&&<FindingLimits {...{sources,items}}/>}
+        </div>
+        {saved?<React.Fragment>
+            <pre data-testid="provisional-text">{text}</pre>
+            <div className="d4-selection-actions">
+                <button type="button" data-testid="provisional-edit" onClick={()=>{
+                    save({provisional:null})
+                    requestAnimationFrame(()=>fields.finding.current?.focus())
+                }}>Revise finding</button>
+                <button type="button" onClick={start}>Continue to handoff</button>
+            </div>
+        </React.Fragment>:<React.Fragment>
+            <label>Working decision
+                <select data-testid="provisional-decision" value={decision} onChange={e=>edit({decision:e.target.value})}>
+                    <option value="">Choose an action</option>
+                    {['Use','Exclude','Hold'].map(d=><option key={d}>{d}</option>)}
+                </select>
+            </label>
+            <label>Finding
+                <textarea data-testid="provisional-finding-input" ref={fields.finding} rows={2} value={finding}
+                    placeholder="Cite the evidence for your action."
+                    onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
+            </label>
+            <label>Still unknown · optional
+                <textarea data-testid="provisional-unknown" ref={fields.unknown} rows={1} value={unknown}
+                    placeholder="Cite the limit that matters."
+                    onFocus={()=>setTarget('unknown')} onChange={e=>edit({unknown:e.target.value})}/>
+            </label>
+            <label>Next check · optional
+                <textarea data-testid="provisional-next" ref={fields.next} rows={1} value={next}
+                    placeholder="What could change the action?"
+                    onFocus={()=>setTarget('next')} onChange={e=>edit({next:e.target.value})}/>
+            </label>
+            <div className="d4-handoff-chips" aria-label="Cite opened records">
+                {[...sources.values()].map(({ref,file})=>
+                    <button type="button" key={ref} data-testid="provisional-cite" data-name={file.name}
+                        title={file.name} aria-label={'Cite ['+ref+'] '+file.name+' in '+put}
+                        onClick={()=>cite(ref,put)}>[{ref}]</button>)}
+            </div>
+            {draft.provisionalAttempt&&errors.length>0&&<div data-testid="provisional-errors" className="d4-handoff-alert" role="alert">
+                {errors.map(error=><div key={error}>{error}</div>)}
+            </div>}
+            <button type="button" data-testid="provisional-save" className="d4-pair-action" onClick={commit}>Save provisional finding</button>
+            <small>Optional · Private to this tab. You can keep reading or revise this in your handoff.</small>
+        </React.Fragment>}
+    </section>
+}
+
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
 function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending,select}) {
@@ -88,7 +151,8 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
     }
     const edit=patch=>{
         const {pins}=readerHandoff({...draft,...patch},sources,cutoff)
-        save({...patch,bindings:pins,cutoff:draft.cutoff??cutoff,attempted:false,reviewed:null})
+        save({...patch,bindings:pins,cutoff:draft.cutoff??cutoff,attempted:false,reviewed:null,
+            provisional:null,provisionalAttempt:false})
     }
     // Restore the insertion point with the committed edit. A later frame can
     // otherwise overwrite a new selection or steal focus from a source check.
@@ -100,35 +164,35 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
             caret.input.setSelectionRange(caret.offset,caret.offset)
         }
     })
-    const cite=ref=>{
-        const input=fields[target].current
+    const cite=(ref,name=target)=>{
+        const input=fields[name].current
         const {selectionStart:start,selectionEnd:end}=input
         const left=input.value.slice(0,start),right=input.value.slice(end)
         const prefix=left+(/\S$/.test(left)?' ':'')+'['+ref+']'
         citationCaret.current={input,value:prefix+right,offset:prefix.length}
-        edit({[target]:prefix+right})
+        edit({[name]:prefix+right})
     }
     const confirmScope=()=>{
         const bindings={...draft.bindings}
         for(const {file,ref,revision} of records) bindings[ref]={name:file.name,revision}
-        save({bindings,cutoff,invalidated:false,attempted:false,reviewed:null})
+        save({bindings,cutoff,invalidated:false,attempted:false,reviewed:null,provisional:null,provisionalAttempt:false})
     }
     const marks={supported:'Supported',gap:'Evidence gap',disputed:'Disputed'}
     return <section className="d4-handoff" data-testid="reader-handoff" aria-label="Shift handoff">
         <button type="button" data-testid="handoff-toggle" aria-expanded={expanded}
             onClick={()=>save({expanded:!expanded})}>
             <span>Shift handoff</span>
-            <small>{changed||stale?'Review changes':ready?'Reviewed':finding||unknown||detail||decision||next?'Draft':'Start a draft'}</small>
+            <small>{changed||stale?'Review changes':ready?'Reviewed':draft.provisional?'Provisional':finding||unknown||detail||decision||next?'Draft':'Start a draft'}</small>
             <I n={expanded?'up':'down'} size={15}/>
         </button>
         {prompt&&<div className="d4-first-finding" data-testid="initial-finding">
             <strong role="status">Suggested records opened</strong>
-            <p>Cite what supports the action and test the explanation. Record what remains unknown in this scope and at this time.</p>
             <FindingLimits {...{sources,items}}/>
             <button type="button" data-testid="start-finding" className="d4-pair-action"
-                onClick={start}>Draft initial finding</button>
-            <small>Use Next check for evidence that could change the decision. You can revise the draft.</small>
+                onClick={start}>Draft full handoff</button>
         </div>}
+        {!expanded&&sources.size>0&&!changed&&!stale&&!ready&&
+            <ProvisionalFinding {...{draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,prompt,items}}/>}
         {expanded&&<div className="d4-handoff-body">
             <small>This run only · Private to this tab. Reloading or switching workspaces clears the draft.</small>
             <label>Decision

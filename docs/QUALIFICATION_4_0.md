@@ -25,6 +25,8 @@ Use a fresh cohort and the same task instructions. Show the actual reader prompt
 
 Compare the first submitted draft of each case to the last successful record read, the first optional read outside suggested questions and the time the last suggested source was delivered. Count optional and uncited sources even if a draft omits them. Distinguish a rendered prompt, a submitted draft and a sealed preview. Verify the final preview against the latest evidence. Keep unsuccessful attempts and later checks separate from the sealed run. Review the decision, factual support and resolving checks independently.
 
+For each investigation, separately record the first provisional save, the first full review and the sealed handoff. Keep attempts and validation failures. Record whether the analyst saved a provisional finding before any additional source selection, after selecting a source, or after opening it. Compare the decision and citations at each step against the records already delivered. A provisional save does not count as review or qualify for sealing. Verify the analyst can still read without saving a finding.
+
 ### Evidence review checkpoint
 
 Keep the existing cases, read accounting and scoring criteria. Use a fresh analyst for each seat and disclose no scoring thresholds. Capture each reviewed preview and check the finding, optional supporting detail and next check independently against the browser’s citation rows. Check that edits, new reads and scope changes invalidate the review and that the checkpoint issues no automatic reads.

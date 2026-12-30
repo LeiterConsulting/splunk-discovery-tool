@@ -4177,7 +4177,7 @@
       }
       return sources;
     }
-    function readerHandoff(draft, sources, cutoff) {
+    function readerHandoff(draft, sources, cutoff, { provisional = false } = {}) {
       const { decision = "", finding = "", unknown = "", detail = "", next = "", bindings = {} } = draft;
       const errors = /* @__PURE__ */ new Set(), cited = /* @__PURE__ */ new Map(), pins = {};
       const moved = draft.cutoff != null && draft.cutoff !== cutoff;
@@ -4221,7 +4221,7 @@
         errors.add("Describe what remains unknown and cite the record that shows the limit, or leave it out.");
       if (detail.trim() && (!parse(detail, "detail") || !roles.detail.size))
         errors.add("Explain the supporting detail and cite its opened record, or leave it out.");
-      if (!parse(next, "next") && decision === "Hold") errors.add("Name the check that would resolve the hold.");
+      if (!parse(next, "next") && decision === "Hold" && !provisional) errors.add("Name the check that would resolve the hold.");
       const records = [...cited.values()];
       const signature = JSON.stringify([
         cutoff,
@@ -4234,6 +4234,11 @@
       ]);
       const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (unknown.trim() ? "\nStill unknown — " + unknown.trim() : "") + (detail.trim() ? "\nSupporting detail — " + detail.trim() : "") + (next.trim() ? "\nNext check — " + next.trim() : "");
       return { changed, errors: [...errors], records, roles, pins, signature, text };
+    }
+    function readerProvisional(draft, sources, cutoff) {
+      const result = readerHandoff({ ...draft, detail: "" }, sources, cutoff, { provisional: true });
+      const saved = !!result.text && !!draft.provisional;
+      return { ...result, saved, recheck: saved && draft.provisional !== result.signature };
     }
     function readerShellCoverage(body) {
       var _a, _b;
@@ -5988,6 +5993,73 @@
       if (!limited.length && !coverage.length && !location2) return null;
       return /* @__PURE__ */ React.createElement("div", { className: "d4-finding-limits", "data-testid": "finding-limits" }, coverage.slice(0, 2).map((s) => /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: s.ref, coverage: s.coverage, citation: s.ref })), coverage.length > 2 && /* @__PURE__ */ React.createElement("small", null, coverage.length - 2, " more records have definition coverage. Review the cited records below."), !coverage.length && limited.length > 0 && /* @__PURE__ */ React.createElement("small", null, "Check the limits in ", limited.slice(0, 3).map((s) => "[" + s.ref + "]").join(", "), limited.length > 3 ? " and " + (limited.length - 3) + " more" : "", ". Which facts could these records leave unresolved?"), location2 && /* @__PURE__ */ React.createElement("small", null, "Separate the observed path or file change from its cause. Is a working replacement verified for this caller?"));
     }
+    function ProvisionalFinding({ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, prompt, items }) {
+      const { text, errors, saved, recheck, signature } = readerProvisional(draft, sources, cutoff);
+      const { finding = "", decision = "", unknown = "", next = "" } = draft;
+      const put = target === "detail" ? "finding" : target;
+      const commit = () => {
+        save({ provisional: text ? signature : null, provisionalAttempt: !text, reviewed: null, attempted: false });
+        if (text) requestAnimationFrame(() => {
+          var _a;
+          return (_a = summary.current) == null ? void 0 : _a.focus();
+        });
+      };
+      const summary = useRef2(null);
+      return /* @__PURE__ */ React.createElement("section", { "data-testid": "provisional-finding", "aria-label": "Provisional finding", className: "d4-provisional" }, /* @__PURE__ */ React.createElement("div", { "data-testid": "provisional-prompt" }, /* @__PURE__ */ React.createElement("strong", null, "Provisional finding"), saved ? /* @__PURE__ */ React.createElement("p", { role: "status", ref: summary, tabIndex: -1 }, recheck ? "Evidence changed. Does it change your finding?" : "Saved in this tab · Awaiting handoff review") : /* @__PURE__ */ React.createElement("p", null, "Before choosing another source, what can you conclude from the records already open? Cite your finding and name what could change it."), !prompt && !saved && /* @__PURE__ */ React.createElement(FindingLimits, { ...{ sources, items } })), saved ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("pre", { "data-testid": "provisional-text" }, text), /* @__PURE__ */ React.createElement("div", { className: "d4-selection-actions" }, /* @__PURE__ */ React.createElement("button", { type: "button", "data-testid": "provisional-edit", onClick: () => {
+        save({ provisional: null });
+        requestAnimationFrame(() => {
+          var _a;
+          return (_a = fields.finding.current) == null ? void 0 : _a.focus();
+        });
+      } }, "Revise finding"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: start }, "Continue to handoff"))) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("label", null, "Working decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "provisional-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "provisional-finding-input",
+          ref: fields.finding,
+          rows: 2,
+          value: finding,
+          placeholder: "Cite the evidence for your action.",
+          onFocus: () => setTarget("finding"),
+          onChange: (e) => edit({ finding: e.target.value })
+        }
+      )), /* @__PURE__ */ React.createElement("label", null, "Still unknown · optional", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "provisional-unknown",
+          ref: fields.unknown,
+          rows: 1,
+          value: unknown,
+          placeholder: "Cite the limit that matters.",
+          onFocus: () => setTarget("unknown"),
+          onChange: (e) => edit({ unknown: e.target.value })
+        }
+      )), /* @__PURE__ */ React.createElement("label", null, "Next check · optional", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "provisional-next",
+          ref: fields.next,
+          rows: 1,
+          value: next,
+          placeholder: "What could change the action?",
+          onFocus: () => setTarget("next"),
+          onChange: (e) => edit({ next: e.target.value })
+        }
+      )), /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-chips", "aria-label": "Cite opened records" }, [...sources.values()].map(({ ref, file }) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          key: ref,
+          "data-testid": "provisional-cite",
+          "data-name": file.name,
+          title: file.name,
+          "aria-label": "Cite [" + ref + "] " + file.name + " in " + put,
+          onClick: () => cite(ref, put)
+        },
+        "[",
+        ref,
+        "]"
+      ))), draft.provisionalAttempt && errors.length > 0 && /* @__PURE__ */ React.createElement("div", { "data-testid": "provisional-errors", className: "d4-handoff-alert", role: "alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), /* @__PURE__ */ React.createElement("button", { type: "button", "data-testid": "provisional-save", className: "d4-pair-action", onClick: commit }, "Save provisional finding"), /* @__PURE__ */ React.createElement("small", null, "Optional · Private to this tab. You can keep reading or revise this in your handoff.")));
+    }
     function ReaderHandoff({ sources, opened, items, more, cutoff, stamp, view, update, open, pending, select }) {
       var _a;
       const fields = { finding: useRef2(null), unknown: useRef2(null), detail: useRef2(null), next: useRef2(null) };
@@ -6017,7 +6089,15 @@
       const edit = (patch) => {
         var _a2;
         const { pins: pins2 } = readerHandoff({ ...draft, ...patch }, sources, cutoff);
-        save({ ...patch, bindings: pins2, cutoff: (_a2 = draft.cutoff) != null ? _a2 : cutoff, attempted: false, reviewed: null });
+        save({
+          ...patch,
+          bindings: pins2,
+          cutoff: (_a2 = draft.cutoff) != null ? _a2 : cutoff,
+          attempted: false,
+          reviewed: null,
+          provisional: null,
+          provisionalAttempt: false
+        });
       };
       React.useLayoutEffect(() => {
         const caret = citationCaret.current;
@@ -6027,18 +6107,18 @@
           caret.input.setSelectionRange(caret.offset, caret.offset);
         }
       });
-      const cite = (ref) => {
-        const input = fields[target].current;
+      const cite = (ref, name = target) => {
+        const input = fields[name].current;
         const { selectionStart: start2, selectionEnd: end } = input;
         const left = input.value.slice(0, start2), right = input.value.slice(end);
         const prefix = left + (/\S$/.test(left) ? " " : "") + "[" + ref + "]";
         citationCaret.current = { input, value: prefix + right, offset: prefix.length };
-        edit({ [target]: prefix + right });
+        edit({ [name]: prefix + right });
       };
       const confirmScope = () => {
         const bindings = { ...draft.bindings };
         for (const { file, ref, revision } of records) bindings[ref] = { name: file.name, revision };
-        save({ bindings, cutoff, invalidated: false, attempted: false, reviewed: null });
+        save({ bindings, cutoff, invalidated: false, attempted: false, reviewed: null, provisional: null, provisionalAttempt: false });
       };
       const marks = { supported: "Supported", gap: "Evidence gap", disputed: "Disputed" };
       return /* @__PURE__ */ React.createElement("section", { className: "d4-handoff", "data-testid": "reader-handoff", "aria-label": "Shift handoff" }, /* @__PURE__ */ React.createElement(
@@ -6050,9 +6130,9 @@
           onClick: () => save({ expanded: !expanded })
         },
         /* @__PURE__ */ React.createElement("span", null, "Shift handoff"),
-        /* @__PURE__ */ React.createElement("small", null, changed || stale ? "Review changes" : ready ? "Reviewed" : finding || unknown || detail || decision || next ? "Draft" : "Start a draft"),
+        /* @__PURE__ */ React.createElement("small", null, changed || stale ? "Review changes" : ready ? "Reviewed" : draft.provisional ? "Provisional" : finding || unknown || detail || decision || next ? "Draft" : "Start a draft"),
         /* @__PURE__ */ React.createElement(I, { n: expanded ? "up" : "down", size: 15 })
-      ), prompt && /* @__PURE__ */ React.createElement("div", { className: "d4-first-finding", "data-testid": "initial-finding" }, /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Suggested records opened"), /* @__PURE__ */ React.createElement("p", null, "Cite what supports the action and test the explanation. Record what remains unknown in this scope and at this time."), /* @__PURE__ */ React.createElement(FindingLimits, { ...{ sources, items } }), /* @__PURE__ */ React.createElement(
+      ), prompt && /* @__PURE__ */ React.createElement("div", { className: "d4-first-finding", "data-testid": "initial-finding" }, /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Suggested records opened"), /* @__PURE__ */ React.createElement(FindingLimits, { ...{ sources, items } }), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -6060,8 +6140,8 @@
           className: "d4-pair-action",
           onClick: start
         },
-        "Draft initial finding"
-      ), /* @__PURE__ */ React.createElement("small", null, "Use Next check for evidence that could change the decision. You can revise the draft.")), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement(
+        "Draft full handoff"
+      )), !expanded && sources.size > 0 && !changed && !stale && !ready && /* @__PURE__ */ React.createElement(ProvisionalFinding, { ...{ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, prompt, items } }), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement(
         "textarea",
         {
           "data-testid": "handoff-finding",
@@ -6250,7 +6330,7 @@
       );
     }
     function SourceQuestions({ files, open, display, opened, current, pending, review, filter = "", stamp, view, update }) {
-      var _a, _b;
+      var _a, _b, _c, _d;
       const { questions, more } = readerQuestions(files);
       const choices = ((_a = view.sourceList) == null ? void 0 : _a.stamp) === stamp ? view.sourceList : null;
       const { all = false, expanded = false, marks = {} } = choices || {};
@@ -6368,17 +6448,17 @@
           if (!open2) change({});
           choose({ expanded: open2 });
         }
-      } }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length, /* @__PURE__ */ React.createElement("small", null, "Optional corroboration · Test a claim or browse for context")), rows(more))));
+      } }, /* @__PURE__ */ React.createElement("summary", null, "More sources for other claims · ", more.length, /* @__PURE__ */ React.createElement("small", null, "Optional corroboration · ", ((_d = (_c = view.handoffs) == null ? void 0 : _c[stamp]) == null ? void 0 : _d.provisional) ? "What could change your provisional finding?" : inspected ? "What could another record change about your finding?" : "Test a claim or browse for context")), rows(more))));
     }
     function SourceRail({ group, opened, display, open, current, pending, review, view, update }) {
-      var _a, _b, _c;
+      var _a, _b;
       const ref = useRef2(null);
       const [expanded, expand] = useState2(false);
-      const prompt = group.timestamp !== "other" && !pending && !((_c = (_b = (_a = view.handoffs) == null ? void 0 : _a[group.timestamp]) == null ? void 0 : _b.finding) == null ? void 0 : _c.trim()) && readerQuestions(group.reports).questions.every((q) => q.files.every((f) => opened == null ? void 0 : opened.has(readerRevision(f))));
+      const prompt = group.timestamp !== "other" && !pending && !((_b = (_a = view.handoffs) == null ? void 0 : _a[group.timestamp]) == null ? void 0 : _b.expanded) && group.reports.some((f) => opened == null ? void 0 : opened.has(readerRevision(f)));
       useEffect2(() => {
         const box = ref.current;
         if ((box == null ? void 0 : box.contains(document.activeElement)) && document.activeElement.closest(".d4-handoff,.d4-claim-prompt")) return;
-        const active = prompt && (box == null ? void 0 : box.querySelector("[data-testid=initial-finding]")) || (box == null ? void 0 : box.querySelector("[aria-current=true]"));
+        const active = prompt && (box == null ? void 0 : box.querySelector("[data-testid=initial-finding],[data-testid=provisional-prompt]")) || (box == null ? void 0 : box.querySelector("[aria-current=true]"));
         if (!active || !box.clientHeight) return;
         const { top, bottom } = active.getBoundingClientRect();
         const bounds = box.getBoundingClientRect();
@@ -6393,7 +6473,7 @@
           onClick: () => expand(!expanded)
         },
         /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }),
-        expanded ? "Close sources" : prompt ? "Draft a finding or review sources" : "Review sources",
+        expanded ? "Close sources" : prompt ? "Finding and sources" : "Review sources",
         " · ",
         group.reports.length,
         /* @__PURE__ */ React.createElement(I, { n: expanded ? "up" : "down", size: 15 })

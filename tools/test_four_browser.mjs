@@ -835,6 +835,10 @@ async function checkConflictingDates(browser) {
         ...rows[1],name:kind+'_'+guided+'.txt',session_timestamp:guided,
     }));
     const [panel,search,archive,bookmark,ui]=records.map(file=>file.name);
+    const provisionalRun='20261226_100000';
+    const provisionalFiles=['P35_panel_definition','S78_saved_search','B52_bookmark'].map(kind=>({
+        ...rows[1],name:kind+'_'+provisionalRun+'.txt',session_timestamp:provisionalRun,
+    }));
     const migration='D870 records a failed migration from Copper to Cedar in the archive.';
     const relay='T541 logged a cobalt relay interruption on Thursday.';
     const bookmarkBody='Synthetic source · '+bookmark+'\n'+relay;
@@ -851,13 +855,13 @@ async function checkConflictingDates(browser) {
             catalogReads++;
             const response=await route.fetch();
             const data=await response.json();
-            data.reports.push(...rows,...disagreement,...records);
+            data.reports.push(...rows,...disagreement,...records,...provisionalFiles);
             return route.fulfill({response,json:data});
         }
         if(target.startsWith(url+'/reports/')) {
             const name=target.slice((url+'/reports/').length);
             reads.push(name);
-            const file=rows.find(f=>f.name===name)||records.find(f=>f.name===name);
+            const file=[...rows,...records,...provisionalFiles].find(f=>f.name===name);
             if(!file) return route.fulfill({status:404,json:{}});
             return route.fulfill({json:{type:'text',observation:file.observation,
                 content:bodies.get(name)??'Synthetic source · '+name}});
@@ -1377,6 +1381,98 @@ async function checkConflictingDates(browser) {
     for(const name of [archive,ui]) assert(!(await notes.innerText()).includes(name));
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark,ui]);
+
+    // One opened record is enough for a provisional finding, even with a
+    // second suggested record and an optional source still unread.
+    const beforeProvisional=reads.length;
+    const [definition,,extra]=provisionalFiles.map(file=>file.name);
+    const investigation=run(provisionalRun);
+    const provisional=draft.getByTestId('provisional-finding');
+    const local=name=>provisional.getByTestId('provisional-'+name);
+    const answer=local('finding-input'),limit=local('unknown'),saved=local('text');
+    const promptInRail=()=>page.waitForFunction(()=>{
+        const rail=document.querySelector('.d4-source-rail');
+        const box=rail?.getBoundingClientRect();
+        const prompt=rail?.querySelector('[data-testid="provisional-prompt"]')?.getBoundingClientRect();
+        return prompt?.height>0&&prompt.top>=box.top&&prompt.bottom<=box.bottom;
+    });
+    await button(page,'All saved runs').click();
+    await button(investigation,'3 files').click();
+    assert.equal(await provisional.count(),0);
+    await investigation.locator('[data-file="'+definition+'"]').click();
+    await rail.getByText('1 of 3 opened').waitFor();
+    await promptInRail();
+    assert.equal(await local('decision').inputValue(),'');
+    assert.equal(await answer.inputValue(),'');
+    assert.deepEqual(await local('cite').evaluateAll(chips=>chips.map(c=>c.dataset.name)),[definition]);
+    const invalid=async()=>{
+        await local('save').click();
+        await local('errors').filter({hasText:/\S/}).waitFor();
+        assert.equal(await saved.count(),0);
+        await unreviewed();
+    };
+    const observation='Panel names a search.';
+    const gap='The effective filter is unknown.';
+    await local('decision').selectOption('Hold');
+    await answer.fill(observation);
+    await invalid();
+    await answer.fill(observation+' [P35] [S78]'); // Listed but unopened.
+    await invalid();
+    await answer.fill(observation);
+    await local('cite').click();
+    const findingText=observation+' [P35]';
+    assert.equal((await answer.inputValue()).trim(),findingText);
+    await limit.fill(gap);
+    await invalid();
+    await limit.focus();
+    await local('cite').click();
+    const gapText=gap+' [P35]';
+    assert.equal((await limit.inputValue()).trim(),gapText);
+    await local('save').click();
+    const held='Hold — '+findingText+'\nStill unknown — '+gapText;
+    assert.equal(await saved.textContent(),held);
+    assert.equal(await answer.count(),0);
+    assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
+    await button(provisional,'Continue to handoff').click();
+    await focused.waitFor();
+    await unreviewed();
+    assert.equal(await decision.inputValue(),'Hold');
+    assert.equal((await finding.inputValue()).trim(),findingText);
+    assert.equal((await unknown.inputValue()).trim(),gapText);
+    assert.equal(await next.inputValue(),'');
+    await reject(); // Hold still needs a next check at handoff review.
+    await field('toggle').click();
+    await local('edit').click();
+    await answer.and(page.locator(':focus')).waitFor();
+    assert.equal((await answer.inputValue()).trim(),findingText);
+    const followup='Check the original bookmark.';
+    await local('next').fill(followup);
+    await local('save').click();
+    const revised=held+'\nNext check — '+followup;
+    assert.equal(await saved.textContent(),revised);
+    await button(page,'All saved runs').click();
+    await button(run(conflict),'2 files').click();
+    assert.equal(await saved.count(),0);
+    await button(investigation,'3 files').click();
+    assert.equal(await saved.textContent(),revised);
+    await investigation.getByText(/More sources for other claims/).click();
+    await selectRecord(investigation,extra);
+    assert.equal(await saved.textContent(),revised);
+    assert.deepEqual(reads.slice(beforeProvisional),[definition]);
+    await openSelected.click();
+    await rail.getByText('2 of 3 opened').waitFor();
+    assert.equal(await saved.textContent(),revised);
+    await local('prompt').getByRole('status').filter({hasText:/Evidence changed/}).waitFor();
+    await promptInRail();
+    await field('toggle').click();
+    await unreviewed();
+    assert.equal((await next.inputValue()).trim(),followup);
+    await decision.selectOption('Exclude');
+    await review.click();
+    assert.equal(await preview.textContent(),revised.replace(/^Hold/,'Exclude'));
+    assert.deepEqual(references(await checkpoint.innerText()),['[P35]','[P35]']);
+    assert.deepEqual(reads.slice(beforeProvisional),[definition,extra]);
+    assert.equal(catalogReads,initialCatalogReads);
     await page.close();
-    console.log('Conflicting UTC dates, cited handoffs, cutoff resets and explicit additional reads passed');
+    console.log('Conflicting UTC dates, provisional findings, cited handoffs, cutoff resets and explicit additional reads passed');
 }

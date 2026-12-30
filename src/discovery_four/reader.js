@@ -386,7 +386,7 @@ function readerReferences(files,opened,items) {
     return sources
 }
 
-function readerHandoff(draft,sources,cutoff) {
+function readerHandoff(draft,sources,cutoff,{provisional=false}={}) {
     const {decision='',finding='',unknown='',detail='',next='',bindings={}}=draft
     const errors=new Set(),cited=new Map(),pins={}
     const moved=draft.cutoff!=null&&draft.cutoff!==cutoff
@@ -432,7 +432,7 @@ function readerHandoff(draft,sources,cutoff) {
         errors.add('Describe what remains unknown and cite the record that shows the limit, or leave it out.')
     if(detail.trim()&&(!parse(detail,'detail')||!roles.detail.size))
         errors.add('Explain the supporting detail and cite its opened record, or leave it out.')
-    if(!parse(next,'next')&&decision==='Hold') errors.add('Name the check that would resolve the hold.')
+    if(!parse(next,'next')&&decision==='Hold'&&!provisional) errors.add('Name the check that would resolve the hold.')
     const records=[...cited.values()]
     // A new record may qualify the finding even if it is never cited.
     const signature=JSON.stringify([cutoff,decision,finding,unknown,detail,next,
@@ -444,4 +444,12 @@ function readerHandoff(draft,sources,cutoff) {
     return {changed,errors:[...errors],records,roles,pins,signature,text}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}
+// Working positions share the handoff's scoped citation pins. Keep optional
+// supporting detail in the full editor and never issue a review from here.
+function readerProvisional(draft,sources,cutoff) {
+    const result=readerHandoff({...draft,detail:''},sources,cutoff,{provisional:true})
+    const saved=!!result.text&&!!draft.provisional
+    return {...result,saved,recheck:saved&&draft.provisional!==result.signature}
+}
+
+if (typeof module !== 'undefined') module.exports = {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

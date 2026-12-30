@@ -24,7 +24,9 @@ In the evidence reader, distinguish inspection from support. Check the scope, ca
 
 In a dated run, expand **Shift handoff** in the Report Library or the reader's source list. Choose **Use**, **Exclude** or **Hold** for the proposed action. State why and cite each supporting fact. Select a record to insert its reference at the cursor, or type the bracketed IDs shown for opened records. Give the next shift a specific check that could change the decision. A hold requires this check.
 
-Once the records grouped under the suggested questions have opened, **Draft initial finding** brings you to the finding field. You can start earlier or keep reading. The grouping comes from filenames. It cannot establish completeness or settle a claim.
+After you open a record in a dated run, use **Provisional finding** to record a working decision before choosing more evidence. Select **Use**, **Exclude** or **Hold** and cite an opened record in your own words. Include a cited uncertainty or a next check if useful. You can also keep reading at any time. The grouping comes from filenames and cannot establish completeness.
+
+**Save provisional finding** keeps your position in this tab for this run. It opens no records. When more evidence arrives, compare it with that position. Use **Revise finding** to change it or **Continue to handoff** to carry the same fields into review. You can start the full handoff directly. A provisional hold can omit the next check, but a reviewed hold needs one. Reloading or changing workspaces clears the draft.
 
 Use **Still unknown** to capture an uncertainty while writing the first finding. Cite the opened record that shows the limit. For example, a file history might establish a deletion while leaving its cause and the location of a working replacement unresolved. State those gaps separately. The reader shows relevant inspection limits before review. It leaves the wording to you. Recording a gap does not open a file or trigger a search.
 

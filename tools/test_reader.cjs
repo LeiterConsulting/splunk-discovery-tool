@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+const {readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -560,4 +560,35 @@ test('a reassigned citation cannot supply a previous next check for the selected
     assert.equal(readerHandoff(draft,current,'').changed,true)
     assert.equal(selection('Which bookmark failed?').review.matches[0].file,replacement)
     assert.equal(opened.size,1)
+})
+
+test('provisional positions remain cited and never relax full handoff rules',()=>{
+    const files=[{name:'A01_card'},{name:'A02_card'}]
+    const opened=new Map([[readerRevision(files[0]),{gaps:1}]])
+    const sources=readerReferences(files,opened,[])
+    const draft={decision:'Hold',finding:'A shell was recorded [A01].',unknown:'Inspection count unknown [A01].'}
+    const check=patch=>readerProvisional({...draft,...patch},sources,'')
+    const position=check({detail:'Full handoff only [A02]'})
+    assert.equal(position.text,'Hold — A shell was recorded [A01].\nStill unknown — Inspection count unknown [A01].')
+    assert.equal(position.saved,false)
+    for(const patch of [{finding:'No source.'},{finding:'[A01]'},{unknown:'Missing citation.'},
+        {decision:''},{next:'Unknown [A02].'},{unknown:'Unsupported [A02].'},{invalidated:true}]){
+        assert.equal(check(patch).text,'')
+    }
+    assert.equal(readerHandoff({...draft,provisional:position.signature},sources,'').text,'')
+})
+test('provisional findings survive more reads while stale pins and scope require review',()=>{
+    const a={name:'V01_card',modified:1},b={name:'V02_card'}
+    const refs=(...files)=>readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])),[])
+    const draft={cutoff:'2026-12-21T12:00',decision:'Use',finding:'Confirmed [V01].'}
+    const first=readerProvisional(draft,refs(a),draft.cutoff)
+    Object.assign(draft,{bindings:first.pins,provisional:first.signature})
+    const position=(sources,cutoff=draft.cutoff)=>readerProvisional(draft,sources,cutoff)
+    assert.equal(position(refs(a)).saved,true)
+    assert.equal(position(refs(a)).recheck,false)
+    assert.equal(position(refs(a,b)).recheck,true)
+    assert.equal(position(refs(a,b)).text,first.text)
+    assert.equal(position(refs(a),'').saved,false)
+    assert.equal(position(refs({...a,modified:2})).saved,false)
+    assert.equal(position(refs(b)).saved,false)
 })
