@@ -5667,6 +5667,7 @@
                 [fourActive,workspaceKey,currentAuthUser?.id,incognitoState?.active,incognitoUnavailable]);
             // Retain layout only within this signed-in workspace. The conversation still has
             // one owner and one portal, including when the user expands it to a full page.
+            const checkingChatAccess = (!authStatus && !authUnavailable) || (!incognitoStatus && !incognitoUnavailable);
             const sidebarPinned = !!draftSpace && sidebarSpace === draftSpace;
             const sidebarVisible = sidebarPinned && sidebarWide && !isChatTab;
             const isChatOpen = chatWindow || sidebarVisible;
@@ -5678,10 +5679,12 @@
                 query.addEventListener('change', update);
                 return () => query.removeEventListener('change', update);
             }, [fourActive]);
-            useEffect(() => {
-                pinSidebar(null);
+            React.useLayoutEffect(() => {
+                // A first click can precede both startup replies. Carry only that request
+                // through initialization. A resolved pin never transfers to another scope.
+                pinSidebar(previous => previous === 'opening' ? (checkingChatAccess ? 'opening' : draftSpace) : null);
                 chatOrigin.current = null;
-            }, [draftSpace]);
+            }, [draftSpace, checkingChatAccess]);
             useEffect(() => {
                 if (fourActive && workspaceTab !== 'chat') setIsChatFullscreen(false);
             }, [fourActive,workspaceTab]);
@@ -16941,7 +16944,7 @@
 
             const showChatSidebar = () => {
                 if (isChatTab) exitChatFullscreen();
-                pinSidebar(sidebarWide ? draftSpace : null);
+                pinSidebar(sidebarWide ? (checkingChatAccess ? 'opening' : draftSpace) : null);
                 setChatWindow(!sidebarWide);
             };
 
@@ -21435,7 +21438,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             brief: () => {setChatWindow(false);setWorkspaceTab('briefing4');},
                             overview: () => setWorkspaceTab('mission'),
                             closeDock: () => setChatWindow(false),
-                            toggleSidebar: isChatOpen ? closeChatSurface : showChatSidebar,
+                            openingSidebar: sidebarSpace === 'opening',
+                            toggleSidebar: isChatOpen || sidebarSpace === 'opening' ? closeChatSurface : showChatSidebar,
                             chat: pair => {
                                 if (!sidebarPinned && !isTyping && pair.length===2 && !chatReport && connectionInfo.synthetic_preview) {
                                     selectChatReport(...pair);

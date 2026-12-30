@@ -1153,11 +1153,14 @@ try {
     reader.setDefaultTimeout(8000);
     reader.on('pageerror',e=>failures.push(e.message));
     let opening=false,configReads=0;
-    await reader.route('**/*',route=>{
+    let releasePrivacy;
+    const delayedPrivacy=new Promise(resolve=>{releasePrivacy=resolve;});
+    await reader.route('**/*',async route=>{
         const target=route.request().url();
         if(!target.startsWith(url+'/')) return route.abort();
+        if(target===url+'/api/incognito/status') await delayedPrivacy;
         if(target===url+'/api/auth/status') return route.fulfill({json:{
-            authenticated:true,auth_enabled:true,user:{username:'analyst',role:'analyst'},
+            authenticated:true,auth_enabled:true,user:{id:9,username:'analyst',role:'analyst'},
         }});
         if(target===url+'/api/config') {
             if(opening) configReads++;
@@ -1172,6 +1175,17 @@ try {
     const signOut=menu.getByRole('menuitem',{name:'Sign out',exact:true});
     const focused=target=>target.and(reader.locator(':focus')).waitFor();
     await account.waitFor();
+    const early=reader.locator('#d4-chat-toggle');
+    await early.click();
+    const pending=button('Cancel opening Chat',reader);
+    await pending.waitFor();
+    assert.equal(await early.getAttribute('aria-expanded'),'false');
+    await pending.click();
+    await early.click();
+    await pending.waitFor();
+    releasePrivacy();
+    await reader.locator('#d4-chat.d4-pinned').waitFor();
+    await early.click();
     assert.equal(await account.locator('b').innerText(),'analyst');
     assert.equal(await account.locator('small').innerText(),'Analyst');
     assert.match(await account.getAttribute('title'),/analyst access/);

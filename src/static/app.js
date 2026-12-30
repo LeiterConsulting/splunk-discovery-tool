@@ -7449,13 +7449,13 @@
           className: "d4-link d4-chat-toggle",
           "aria-controls": "d4-chat",
           "aria-expanded": !!chatMode,
-          "aria-label": chatMode ? "Hide Chat panel" : "Open Chat panel",
-          title: chatMode ? "Hide Chat and keep the conversation" : "Open Chat beside this page",
+          "aria-label": actions2.openingSidebar ? "Cancel opening Chat" : chatMode ? "Hide Chat panel" : "Open Chat panel",
+          title: actions2.openingSidebar ? "Checking access. Click to cancel." : chatMode ? "Hide Chat and keep the conversation" : "Open Chat beside this page",
           onClick: actions2.toggleSidebar
         },
         /* @__PURE__ */ React.createElement(I, { n: "sidebar" }),
         " ",
-        chatMode ? "Hide Chat" : "Chat panel"
+        actions2.openingSidebar ? "Opening…" : chatMode ? "Hide Chat" : "Chat panel"
       ), example ? /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, "Offline sample") : /* @__PURE__ */ React.createElement(
         Action,
         {
@@ -10639,6 +10639,7 @@
       () => fourActive ? { plans: /* @__PURE__ */ new Map(), briefs: /* @__PURE__ */ new Map() } : null,
       [fourActive, workspaceKey, currentAuthUser == null ? void 0 : currentAuthUser.id, incognitoState == null ? void 0 : incognitoState.active, incognitoUnavailable]
     );
+    const checkingChatAccess = !authStatus && !authUnavailable || !incognitoStatus && !incognitoUnavailable;
     const sidebarPinned = !!draftSpace && sidebarSpace === draftSpace;
     const sidebarVisible = sidebarPinned && sidebarWide && !isChatTab;
     const isChatOpen = chatWindow || sidebarVisible;
@@ -10650,10 +10651,10 @@
       query.addEventListener("change", update);
       return () => query.removeEventListener("change", update);
     }, [fourActive]);
-    useEffect(() => {
-      pinSidebar(null);
+    React.useLayoutEffect(() => {
+      pinSidebar((previous) => previous === "opening" ? checkingChatAccess ? "opening" : draftSpace : null);
       chatOrigin.current = null;
-    }, [draftSpace]);
+    }, [draftSpace, checkingChatAccess]);
     useEffect(() => {
       if (fourActive && workspaceTab !== "chat") setIsChatFullscreen(false);
     }, [fourActive, workspaceTab]);
@@ -18465,7 +18466,7 @@ Open Troubleshoot to find out why it can't be saved?`)) {
     };
     const showChatSidebar = () => {
       if (isChatTab) exitChatFullscreen();
-      pinSidebar(sidebarWide ? draftSpace : null);
+      pinSidebar(sidebarWide ? checkingChatAccess ? "opening" : draftSpace : null);
       setChatWindow(!sidebarWide);
     };
     const closeChatSurface = () => {
@@ -21869,7 +21870,8 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           },
           overview: () => setWorkspaceTab("mission"),
           closeDock: () => setChatWindow(false),
-          toggleSidebar: isChatOpen ? closeChatSurface : showChatSidebar,
+          openingSidebar: sidebarSpace === "opening",
+          toggleSidebar: isChatOpen || sidebarSpace === "opening" ? closeChatSurface : showChatSidebar,
           chat: (pair) => {
             if (!sidebarPinned && !isTyping && pair.length === 2 && !chatReport && connectionInfo.synthetic_preview) {
               selectChatReport(...pair);

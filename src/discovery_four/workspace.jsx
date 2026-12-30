@@ -376,9 +376,9 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                     {synthetic&&<span className="d4-status"><I n="lock" size={15}/> Synthetic · saved only</span>}
                     {account}
                     {(!example||pinned)&&chatMode!=='full'&&<button id="d4-chat-toggle" className="d4-link d4-chat-toggle"
-                        aria-controls="d4-chat" aria-expanded={!!chatMode} aria-label={chatMode?'Hide Chat panel':'Open Chat panel'}
-                        title={chatMode?'Hide Chat and keep the conversation':'Open Chat beside this page'}
-                        onClick={actions.toggleSidebar}><I n="sidebar"/> {chatMode?'Hide Chat':'Chat panel'}</button>}
+                        aria-controls="d4-chat" aria-expanded={!!chatMode} aria-label={actions.openingSidebar?'Cancel opening Chat':chatMode?'Hide Chat panel':'Open Chat panel'}
+                        title={actions.openingSidebar?'Checking access. Click to cancel.':chatMode?'Hide Chat and keep the conversation':'Open Chat beside this page'}
+                        onClick={actions.toggleSidebar}><I n="sidebar"/> {actions.openingSidebar?'Opening…':chatMode?'Hide Chat':'Chat panel'}</button>}
                     {example?<span className="d4-tag">Offline sample</span>:<Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
                         aria-label={!home||needsChoice?'Hand off index':'Hand off'}>
                         <span>Hand off{(!home||needsChoice)&&' index'}</span>
