@@ -122,30 +122,34 @@ async function openReport(page, file) {
     assert.equal(await raw.locator('em').count(), 0);
 }
 
-async function pendingReport(ctx, file) {
-    // Hold one already-authorized response in a separate tab while both
-    // original tabs still have the full report open.
-    const page = await ctx.newPage();
-    await page.goto('/?ui=4');
-    const url = '**/reports/'+file.filename;
+// Delay delivery of a real response that the server authorized before reassignment.
+async function holdResponse(page, url, start) {
     let release, captured;
     const gate = new Promise(resolve => { release = resolve; });
     const ready = new Promise(resolve => { captured = resolve; });
     await page.route(url, async route => {
-        const response = await route.fetch();
+        const response = await route.fetch({timeout:15000});
         captured(response);
         await gate;
         await route.fulfill({response});
     }, {times:1});
-    await selectReport(page, file);
+    await start();
     let timeout;
     try {
         const response = await Promise.race([ready, new Promise((_, reject) => {
-            timeout = setTimeout(() => reject(Error('Expected a pending report')), 15000);
+            timeout = setTimeout(() => reject(Error('Expected a pending response')), 15000);
         })]);
         assert.equal(response.status(), 200);
-        assert((await response.text()).includes(file.host));
+        return {response,release};
     } finally { clearTimeout(timeout); }
+}
+
+async function pendingReport(ctx, file) {
+    const page = await ctx.newPage();
+    await page.goto('/?ui=4');
+    const url = '**/reports/'+file.filename;
+    const {response,release} = await holdResponse(page, url, () => selectReport(page, file));
+    assert((await response.text()).includes(file.host));
     return async current => {
         await page.locator('.d4-workspace').filter({hasText:current.name}).waitFor();
         const delivered = page.waitForResponse(url);
@@ -156,6 +160,15 @@ async function pendingReport(ctx, file) {
         assert(!(await page.locator('body').innerText()).includes(file.host));
         await page.close();
     };
+}
+
+async function askForBrief(page, file) {
+    await page.getByRole('button',{name:'Ask about this run',exact:true}).click();
+    await page.locator('#d4-chat.d4-pinned').waitFor();
+    assert(await page.getByTestId('report-viewer-title').isVisible());
+    assert.equal(await page.getByTestId('chat-report-source').inputValue(), file.session.timestamp);
+    await page.getByLabel('Chat message input').fill('Give me an evidence brief');
+    await page.getByRole('button',{name:'Send chat message',exact:true}).click();
 }
 
 async function exportedHost(page, file, privateMarker) {
@@ -240,21 +253,37 @@ async function run(origin) {
     const alias = await exportedHost(first, north);
     const toggle = first.locator('#d4-chat-toggle');
     const composer = first.getByLabel('Chat message input');
-    await toggle.click();
-    await first.locator('#d4-chat.d4-pinned').waitFor();
+    await askForBrief(first, north);
+    const citation = first.getByTestId('chat-report-citation');
+    await citation.waitFor();
+    assert.equal(await citation.getAttribute('title'), north.filename);
     await composer.fill('North draft stays here');
     console.log('North opened in both tabs. Literal JSON and masked download checked.');
 
     const finishPending = await pendingReport(analyst, north);
+    const late = await holdResponse(pages[1], '**/chat/stream', () => askForBrief(pages[1],north));
+    const reply = (await late.response.text()).split('\n').filter(line=>line.startsWith('data: '))
+        .map(line=>JSON.parse(line.slice(6))).find(event=>event.type==='response');
+    assert.equal(reply?.data?.report_source, north.filename);
+    const aborted = pages[1].waitForEvent('requestfailed', req => req.url()===origin+'/chat/stream');
     await change({mcp_config_name:south.name});
     await transition(pages, north, south.key, south.name);
+    await aborted;
+    late.release();
     await finishPending(south);
-    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
-    await toggle.click();
-    await composer.waitFor();
-    assert.equal(await composer.inputValue(),'');
+    for (const page of pages) {
+        const pin = page.locator('#d4-chat-toggle');
+        assert.equal(await pin.getAttribute('aria-expanded'),'false');
+        await pin.click();
+        await page.getByTestId('chat-report-source').locator('option[value="'+south.session.timestamp+'"]').waitFor({state:'attached'});
+        assert.equal(await page.getByLabel('Chat message input').inputValue(),'');
+        assert.equal(await page.getByTestId('chat-report-source').inputValue(),'');
+        assert.equal(await page.getByTestId('chat-report-citation').count(),0);
+        assert.equal(await page.getByTestId('chat-reply-markdown').count(),0);
+        assert(!(await page.locator('#d4-chat').innerText()).includes('Give me an evidence brief'));
+    }
     await composer.fill('South analyst draft');
-    console.log('Late North report discarded after the switch to South.');
+    console.log('North report, citations, drafts and pending Chat reply isolated from South in both tabs.');
     // A role transition need not change the server or the storage scope.
     for (const role of ['admin', 'analyst']) {
         await change({role});
