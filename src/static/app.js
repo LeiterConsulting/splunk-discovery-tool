@@ -5580,7 +5580,7 @@
         setChunk(only && !current.shared ? 0 : Math.floor(data.grid.indexOf(current) / 169));
       };
       const cells = grid.slice(chunk * 169, chunk * 169 + 169);
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Comparison · two saved reports"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, "Index activity"), /* @__PURE__ */ React.createElement(Action, { icon: "map", onClick: trace }, "Trace dependencies")), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, /* @__PURE__ */ React.createElement("strong", null, number(displayed[0].count), " of ", number(displayed[0].num), " ", displayed[0].num === 1 ? "index" : "indexes", " reported events earlier and ", number(displayed[1].count), " of ", number(displayed[1].num), " later."), " ", coverageNote(scope, total)), current.delta === null && /* @__PURE__ */ React.createElement("div", { className: "d4-early-gap" }, /* @__PURE__ */ React.createElement("b", null, current.name), " · ", countWithUnit(current, 0), " → ", countWithUnit(current, 1), /* @__PURE__ */ React.createElement("div", null, explanation)), /* @__PURE__ */ React.createElement("div", { className: "d4-card d4-comparison" }, /* @__PURE__ */ React.createElement("section", { className: "d4-matrix" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Share of indexes reporting events"), /* @__PURE__ */ React.createElement("div", { className: "d4-switch", role: "group", "aria-label": "Indexes included in the comparison" }, /* @__PURE__ */ React.createElement("button", { "aria-pressed": same, onClick: () => jump(true) }, "Indexes checked both times"), /* @__PURE__ */ React.createElement("button", { "aria-pressed": !same, onClick: () => jump(false) }, "Coverage of each run"))), /* @__PURE__ */ React.createElement("small", null, same ? "Both percentages use the same " + number(total) + (total === 1 ? " index." : " indexes.") : "Each percentage uses all indexes checked in that run.", " One square per index."), /* @__PURE__ */ React.createElement("div", { className: "d4-charts" }, sources.map((source, i) => /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Comparison · two saved reports"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", { tabIndex: -1 }, "Index activity"), /* @__PURE__ */ React.createElement(Action, { icon: "map", onClick: trace }, "Trace dependencies")), /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, /* @__PURE__ */ React.createElement("strong", null, number(displayed[0].count), " of ", number(displayed[0].num), " ", displayed[0].num === 1 ? "index" : "indexes", " reported events earlier and ", number(displayed[1].count), " of ", number(displayed[1].num), " later."), " ", coverageNote(scope, total)), current.delta === null && /* @__PURE__ */ React.createElement("div", { className: "d4-early-gap" }, /* @__PURE__ */ React.createElement("b", null, current.name), " · ", countWithUnit(current, 0), " → ", countWithUnit(current, 1), /* @__PURE__ */ React.createElement("div", null, explanation)), /* @__PURE__ */ React.createElement("div", { className: "d4-card d4-comparison" }, /* @__PURE__ */ React.createElement("section", { className: "d4-matrix" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, "Share of indexes reporting events"), /* @__PURE__ */ React.createElement("div", { className: "d4-switch", role: "group", "aria-label": "Indexes included in the comparison" }, /* @__PURE__ */ React.createElement("button", { "aria-pressed": same, onClick: () => jump(true) }, "Indexes checked both times"), /* @__PURE__ */ React.createElement("button", { "aria-pressed": !same, onClick: () => jump(false) }, "Coverage of each run"))), /* @__PURE__ */ React.createElement("small", null, same ? "Both percentages use the same " + number(total) + (total === 1 ? " index." : " indexes.") : "Each percentage uses all indexes checked in that run.", " One square per index."), /* @__PURE__ */ React.createElement("div", { className: "d4-charts" }, sources.map((source, i) => /* @__PURE__ */ React.createElement(
         ActivityGrid,
         {
           key: i,
@@ -7003,8 +7003,10 @@
       if (!brief.length && typeof summary !== "string") return complete;
       return /* @__PURE__ */ React.createElement(React.Fragment, null, brief.map((r, i) => /* @__PURE__ */ React.createElement("p", { key: i }, /* @__PURE__ */ React.createElement("strong", null, typeof r.title === "string" ? r.title : "Finding"), " · ", r.text)), typeof summary === "string" && /* @__PURE__ */ React.createElement("pre", null, summary), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Complete JSON"), complete));
     }
-    function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus, replaceReview }) {
+    function Pair({ pair, workspace, request, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus, replaceReview }) {
       const [result, receive] = useState2(null);
+      const [attempt, retry] = useState2(0);
+      const content = useRef2(null);
       const [name, select] = useState2(initialName);
       const [editing, onEditing] = useState2(false);
       const [question, setQuestion] = useState2("");
@@ -7026,7 +7028,13 @@
           if (!controller.signal.aborted) receive({ reason: "The selected records are unavailable. Check the connection and report access." });
         });
         return () => controller.abort();
-      }, []);
+      }, [attempt]);
+      React.useLayoutEffect(() => {
+        var _a, _b;
+        if (!attempt || !result || !((_a = content.current) == null ? void 0 : _a.getClientRects().length)) return;
+        if (document.activeElement !== document.body && document.activeElement !== content.current.closest("main")) return;
+        (_b = content.current.querySelector("h1")) == null ? void 0 : _b.focus();
+      }, [attempt, result]);
       const row = (result == null ? void 0 : result.ok) ? name ? result.rows.find((r) => r.name === name) : result.focus : null;
       const [trace, setTrace] = useState2(false);
       useEffect2(() => {
@@ -7054,8 +7062,12 @@
         ask: (text) => setQuestion((q) => q || text.slice(0, 1600))
       } : null);
       if (!result) return /* @__PURE__ */ React.createElement("div", { className: "d4-content", role: "status" }, "Opening saved reports…");
-      if (!result.ok) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", null, "Comparison unavailable"), /* @__PURE__ */ React.createElement("p", { role: "alert" }, result.reason), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Retry"));
-      if (!row) return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", null, "Index unavailable"), /* @__PURE__ */ React.createElement("p", null, "This handoff refers to an index outside both checks. Choose a different report pair."));
+      if (!result.ok) return /* @__PURE__ */ React.createElement("div", { ref: content, className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", { tabIndex: -1 }, "Comparison unavailable"), /* @__PURE__ */ React.createElement("p", { role: "alert" }, result.reason), /* @__PURE__ */ React.createElement(Action, { "aria-label": "Retry comparison. " + result.reason, onClick: () => {
+        go("brief");
+        receive(null);
+        retry((n) => n + 1);
+      } }, "Retry comparison"));
+      if (!row) return /* @__PURE__ */ React.createElement("div", { ref: content, className: "d4-content" }, /* @__PURE__ */ React.createElement("h1", { tabIndex: -1 }, "Index unavailable"), /* @__PURE__ */ React.createElement("p", null, "This handoff refers to an index outside both checks. Choose a different report pair."));
       const inspect = () => go("records");
       const ask = (text, challenge = false) => {
         const sent = actions2.ask(pair, row, text);
@@ -7063,7 +7075,7 @@
         return sent;
       };
       const shared = { row, sources: result.sources, revisions: result.revisions, request, workspace, open: actions2.report, ask, inspect, question, setQuestion, references, setReferences };
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { ref: content, className: "d4-content" }, /* @__PURE__ */ React.createElement("div", { hidden: screen !== "brief" }, result.missing && !name && /* @__PURE__ */ React.createElement("p", { role: "status" }, preferred, " is outside this pair. Showing ", row.name, " instead."), /* @__PURE__ */ React.createElement(
         Comparison,
         {
           ...shared,
@@ -7532,7 +7544,7 @@
           key: JSON.stringify([workspace, pair, revision]),
           preferred,
           initialName: resume || (review && pair.join() === review.getAll("run").join() ? review.get("index") : ""),
-          ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, onFocus, replaceReview },
+          ...{ pair, workspace, request, actions: actions2, workspaceName, synthetic, screen, go, onFocus, replaceReview },
           independent: !!review && pair.join() === review.getAll("run").join()
         }
       ) : /* @__PURE__ */ React.createElement(FirstReports, { ...{ actions: actions2, stamps, selected, synthetic, retry } }))), /* @__PURE__ */ React.createElement("div", { id: "d4-panels", role: "main", tabIndex: -1, "aria-label": name, className: "d4-panels", "data-page": pageName, hidden: home || chatMode === "full" }, pageName !== "Summary" && /* @__PURE__ */ React.createElement(PageHeading, { name: pageName, workspaceName: example ? "Offline practice" : workspaceName, synthetic: synthetic && !example }, pageName === "Investigate" ? /* @__PURE__ */ React.createElement(ExampleLaunch, null, "Try a sample investigation") : actions2.toolbar), tools === "decisions4" && /* @__PURE__ */ React.createElement(Decisions, { ...{ request, workspace, stamps }, open: (target2) => {

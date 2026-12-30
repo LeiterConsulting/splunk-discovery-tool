@@ -113,6 +113,38 @@ try {
     await view();
     if(process.env.FOUR_SCREENSHOT) await page.screenshot({path:process.env.FOUR_SCREENSHOT});
     await testFourKeyboard(page);
+    // The error can arrive while onboarding still owns focus. Retry must make
+    // sense on its own and preserve the chosen pair through repeated failures.
+    const recovery=await browser.newPage();
+    recovery.setDefaultTimeout(6000);
+    const requests=[];
+    let resume;
+    const delayed=new Promise(resolve=>{resume=resolve});
+    await recovery.route('**/api/discovery/compare/activity?*',async route=>{
+        requests.push(route.request().url());
+        if(requests.length===5) await delayed;
+        if([1,2,4].includes(requests.length)) return route.fulfill({status:503,json:{}});
+        return route.continue();
+    });
+    const retryComparison=button('Retry comparison. The selected records are unavailable. Check the connection and report access.',recovery);
+    const focusedHeading=async name=>recovery.getByRole('heading',{name,exact:true}).evaluate(el=>el===document.activeElement);
+    await recovery.goto(url+'/?ui=4');
+    await retryComparison.press('Enter');
+    await retryComparison.waitFor();
+    await recovery.waitForFunction(()=>document.activeElement?.textContent==='Comparison unavailable');
+    assert(await focusedHeading('Comparison unavailable'));
+    await retryComparison.press('Enter');
+    assert(await focusedHeading('Index activity'));
+    await recovery.reload();
+    await retryComparison.press('Enter');
+    const differentControl=button('Report Library',recovery);
+    await differentControl.focus();
+    resume();
+    await recovery.getByRole('heading',{name:'Index activity',exact:true}).waitFor();
+    assert(await differentControl.evaluate(el=>el===document.activeElement));
+    assert.equal(requests.length,5);
+    assert.equal(new Set(requests).size,1);
+    await recovery.close();
     const counts=page.locator('.d4-counts span');
     assert.deepEqual(await counts.allTextContents(),['Zero events 0','Unknown 46','Zero events 0','Unknown 47']);
     assert.equal(await page.locator('.d4-cells button').count(),124);

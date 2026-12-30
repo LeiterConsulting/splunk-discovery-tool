@@ -1,5 +1,7 @@
-function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,independent,initialName,preferred,onFocus,replaceReview}) {
+function Pair({pair,workspace,request,actions,workspaceName,synthetic,screen,go,independent,initialName,preferred,onFocus,replaceReview}) {
     const [result,receive]=useState(null)
+    const [attempt,retry]=useState(0)
+    const content=useRef(null)
     const [name,select]=useState(initialName)
     const [editing,onEditing]=useState(false)
     const [question,setQuestion]=useState('')
@@ -21,7 +23,13 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
                 if(!controller.signal.aborted) receive({reason:'The selected records are unavailable. Check the connection and report access.'})
             })
         return ()=>controller.abort()
-    },[]) // A new workspace, refresh or report pair mounts a fresh request.
+    },[attempt]) // A new workspace, refresh or report pair mounts a fresh request.
+    React.useLayoutEffect(()=>{
+        // A retry removes its own button. Restore context unless the analyst moved on.
+        if(!attempt || !result || !content.current?.getClientRects().length) return
+        if(document.activeElement!==document.body && document.activeElement!==content.current.closest('main')) return
+        content.current.querySelector('h1')?.focus()
+    },[attempt,result])
     const row=result?.ok?(name?result.rows.find(r=>r.name===name):result.focus):null
     const [trace,setTrace]=useState(false)
     useEffect(()=>{if(screen==='map') setTrace(true)},[screen])
@@ -39,9 +47,13 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
         ask:text=>setQuestion(q=>q||text.slice(0,1600))
     }:null)
     if(!result) return <div className="d4-content" role="status">Opening saved reports…</div>
-    if(!result.ok) return <div className="d4-content"><h1>Comparison unavailable</h1>
-        <p role="alert">{result.reason}</p><Action onClick={retry}>Retry</Action></div>
-    if (!row) return <div className="d4-content"><h1>Index unavailable</h1>
+    if(!result.ok) return <div ref={content} className="d4-content"><h1 tabIndex={-1}>Comparison unavailable</h1>
+        <p role="alert">{result.reason}</p>
+        <Action aria-label={'Retry comparison. '+result.reason} onClick={()=>{
+            // Retry only this pair. Refresh evidence can separately fetch the latest reports.
+            go('brief');receive(null);retry(n=>n+1)
+        }}>Retry comparison</Action></div>
+    if (!row) return <div ref={content} className="d4-content"><h1 tabIndex={-1}>Index unavailable</h1>
         <p>This handoff refers to an index outside both checks. Choose a different report pair.</p></div>
     const inspect=()=>go('records')
     const ask=(text,challenge=false)=>{
@@ -50,7 +62,7 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
         return sent
     }
     const shared={row,sources:result.sources,revisions:result.revisions,request,workspace,open:actions.report,ask,inspect,question,setQuestion,references,setReferences}
-    return <div className="d4-content">
+    return <div ref={content} className="d4-content">
                 <div hidden={screen!=='brief'}>
                     {result.missing && !name && <p role="status">{preferred} is outside this pair. Showing {row.name} instead.</p>}
                     <Comparison {...shared} data={result} current={row} review={()=>go('handoff')} trace={()=>go('map')}
@@ -422,7 +434,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             <main id="d4-main" tabIndex={-1} aria-label={name}>
             {ready?<Pair key={JSON.stringify([workspace,pair,revision])}
                 preferred={preferred} initialName={resume || (review && pair.join()===review.getAll('run').join() ? review.get('index') : '')}
-                    {...{pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,onFocus,replaceReview}}
+                    {...{pair,workspace,request,actions,workspaceName,synthetic,screen,go,onFocus,replaceReview}}
                 independent={!!review && pair.join()===review.getAll('run').join()}/>:
             <FirstReports {...{actions,stamps,selected,synthetic,retry}}/>}
             </main>

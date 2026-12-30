@@ -75,7 +75,7 @@ function Comparison({data, sources, current, select, inspect, review, ask, trace
     const cells = grid.slice(chunk*169,chunk*169+169)
     return <>
         <div className="d4-label">Comparison · two saved reports</div>
-        <div className="d4-spread"><h1>Index activity</h1>
+        <div className="d4-spread"><h1 tabIndex={-1}>Index activity</h1>
             <Action icon="map" onClick={trace}>Trace dependencies</Action></div>
         <p className="d4-intro"><strong>{number(displayed[0].count)} of {number(displayed[0].num)} {displayed[0].num===1?'index':'indexes'} reported events earlier and {number(displayed[1].count)} of {number(displayed[1].num)} later.</strong> {coverageNote(scope,total)}</p>
         {current.delta===null&&<div className="d4-early-gap">
