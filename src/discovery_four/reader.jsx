@@ -118,35 +118,40 @@ function OpenedCheck({review}) {
     </div>
 }
 
-function ClaimPrompt({check,change,input,display,read,unread}) {
-    const {text,mode,lead,selected,review}=check
-    const ready=mode!=='ask'
-    const hint=!unread?'All additional records have been opened. You can revisit them directly.':
-        mode==='context'?'Choose one record for context. Check its scope before citing it.':
-        mode==='ask'?'Name a fact that could change the action or challenge the explanation. If the evidence already answers it, review your finding.':
-        review?.defer?'Can you cite the passage above? Open another record only for a remaining gap.':
-        !lead?'No clear filename match. Choose a record only if it can test this claim.':
-        lead.seen?'Already opened · '+lead.file.name+'. Check what it established before opening more.':
-        'Possible match by filename · '+lead.file.name+'. Verify the scope and time.'
-    return <div className="d4-claim-prompt" data-testid="claim-prompt" data-mode={mode} data-name={selected?.name||''}>
-        <h4>{unread?'Which claim is still unresolved?':'Additional records'}</h4>
+function ClaimPrompt({check,change,heading,display,read,cancel,cutoff}) {
+    const {text,mode,lead,selected,review,context}=check
+    const {warning}=readerProvenance(selected,cutoff)
+    const timing=!cutoff?'':!warning?'Observation date unknown. Verify the effective time.':
+        warning==='After cutoff'||warning==='Spans cutoff'?
+            warning+' · Look for an explicit record of the earlier state.':''
+    const hint=review?.defer?'If the opened passage settles it, keep your finding. What remains uncertain?':
+        mode==='claim'&&!lead?'No clear filename match. Check that this source can answer the question.':
+        mode==='claim'&&lead?.file!==selected?
+            (lead.seen?'Another filename matches an opened record · ':'Another possible filename match · ')+lead.file.name:
+        'Which unresolved claim could change your decision, explanation or next step?'
+    React.useLayoutEffect(()=>{
+        heading.current?.focus({preventScroll:true})
+        heading.current?.parentElement?.scrollIntoView({block:'nearest'})
+    },[selected.name])
+    return <div className="d4-claim-prompt" data-testid="claim-prompt" data-mode={mode} data-name={selected.name}
+        onKeyDown={e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.stopPropagation();e.preventDefault();cancel()}}}>
+        <h4 ref={heading} tabIndex={-1}>Before opening <bdi>{display(selected.name)}</bdi></h4>
         <OpenedCheck review={review}/>
+        {context.question&&<p><strong>{context.question}</strong></p>}
+        {context.next&&mode==='ask'&&<p data-testid="selection-next">Your next check · {context.next}</p>}
+        <p>Suggested by the filename · {context.purpose}</p>
+        {timing&&<p className="d4-selection-time">{timing}</p>}
+        {context.refs&&<p>Related records already open · {context.refs}</p>}
         <p aria-live="polite">{hint}</p>
-        {unread&&<>
-            {selected&&<bdi>{display(selected.name)}</bdi>}
-            <textarea data-testid="claim-input" rows={2} maxLength={400} ref={input}
-                autoComplete="off" spellCheck={false} aria-label="Unresolved claim for the next record"
-                placeholder="What would this record confirm or rule out?"
-                value={text} onChange={e=>change({name:selected?.name,text:e.target.value})}/>
-            <div>
-                {ready&&selected&&<button type="button" data-testid="claim-open"
-                    onClick={()=>read(selected)}>Open selected record</button>}
-                <button type="button" data-testid="claim-context" aria-pressed={mode==='context'}
-                    onClick={()=>change({name:selected?.name,context:true})}>Browse one for context</button>
-                {(selected||text||ready)&&<button type="button" data-testid="claim-clear" onClick={()=>change({})}>Clear</button>}
-            </div>
-            <small>Private to this view · Clears after one read. Your handoff stays separate.</small>
-        </>}
+        <textarea data-testid="claim-input" rows={2} maxLength={400}
+            autoComplete="off" spellCheck={false} aria-label="Unresolved claim for the next record"
+            placeholder="Optional · Check a claim against opened records"
+            value={text} onChange={e=>change({name:selected.name,text:e.target.value})}/>
+        <div className="d4-selection-actions">
+            <button type="button" data-testid="claim-open" onClick={()=>read(selected)}>Open selected record</button>
+            <button type="button" data-testid="claim-clear" onClick={cancel}>Keep reviewing</button>
+        </div>
+        <small>Open freely or keep reviewing if the evidence is sufficient. Your optional question stays in this view.</small>
     </div>
 }
 
@@ -182,33 +187,37 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const additional=new Set(more)
     // A pending question never enters a draft, request, URL or shared store.
     // Discard a prepared choice if evidence changes beneath it.
-    const input=useRef(null)
+    const heading=useRef(null)
+    const trigger=useRef(null)
     const [intent,change]=useState({})
     const canCheck=stamp!=='other'&&more.length>0
-    const scope=canCheck?JSON.stringify([stamp,cutoff,files.map(f=>[readerRevision(f),!!seen(f)])]):''
+    const scope=canCheck?JSON.stringify([stamp,cutoff,filter,files.map(f=>[readerRevision(f),!!seen(f)])]):''
     const sources=readerReferences(files,opened,items)
-    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff,sources)
+    const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff,sources,items,view.handoffs?.[stamp])
     const prepare=patch=>change({...patch,scope})
     useEffect(()=>{change({})},[scope])
-    const read=r=>{
-        if(canCheck&&additional.has(r)&&!seen(r)&&check.mode==='ask'){
-            prepare({name:r.name})
-            input.current?.focus()
-            return
-        }
+    const cancel=()=>{
         change({})
-        open(r.name)
+        if(trigger.current?.isConnected) trigger.current.focus()
+    }
+    const read=r=>{change({});open(r.name)}
+    const select=(r,button)=>{
+        if(!canCheck||!additional.has(r)||seen(r)) return read(r)
+        trigger.current=button
+        if(!expanded) choose({expanded:true})
+        if(check.selected===r) heading.current?.focus()
+        else prepare({name:r.name})
     }
     const rows=list=><div className="d4-products">
-        {canCheck&&(list===more||all)&&<ClaimPrompt check={check} change={prepare}
-            unread={more.some(r=>!seen(r))} {...{input,display,read}}/>}
         {list.map(r=>{
         const status=seen(r)
         const active=current===r.name
-        return <button key={r.name} type="button" data-testid="discovery-report-row"
+        return <React.Fragment key={r.name}>
+        <button type="button" data-testid="discovery-report-row"
+            aria-expanded={canCheck&&additional.has(r)&&!status?check.selected===r:undefined}
             data-file={r.name} title={r.name} aria-current={active?'true':undefined}
             data-check={check.selected===r?'selected':check.lead?.file===r?'match':undefined}
-            onClick={()=>read(r)}>
+            onClick={e=>select(r,e.currentTarget)}>
             <strong>{display(r.name)}</strong>
             {check.lead?.file===r&&<small>Filename match · {status?'already opened':'check the scope'}</small>}
             <SourceStamp file={r} cutoff={cutoff}/>
@@ -218,14 +227,16 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
                 {pending===r.name?' · Opening…':active?' · Reading':status?' · Opened':''}
                 {status?.gaps>0&&<b> · {status.gaps} {status.gaps===1?'limit':'limits'}</b>}</span>
         </button>
+        {check.selected===r&&<ClaimPrompt change={prepare} {...{check,heading,display,read,cancel,cutoff}}/>}
+        </React.Fragment>
     })}</div>
     return <section className="d4-source-questions" data-testid="source-questions" aria-label="Evidence sources">
         <div className="d4-spread">
             <small role="status">{inspected} of {files.length} opened</small>
-            <button type="button" className="d4-link" onClick={()=>choose({all:!all})}>{all?'Group by question':'All files'}</button>
+            <button type="button" className="d4-link" onClick={()=>{change({});choose({all:!all})}}>{all?'Group by question':'All files'}</button>
         </div>
         <CutoffControl {...{files,deadline,choose}}/>
-        {stamp!=='other'&&<ReaderHandoff {...{sources,opened,items,more,cutoff,stamp,view,update,open,pending}}/>}
+        {stamp!=='other'&&<ReaderHandoff {...{sources,opened,items,more,cutoff,stamp,view,update,open,pending,select}}/>}
         {review && !current && <HistoryNotice {...{files,opened,display}}/>}
         {all ? rows(files) : <>
             <DecisionProgress counts={counts}/>
@@ -248,7 +259,10 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
             </section>)}
             {more.length>0&&<details open={expanded} onToggle={e=>{
                 const open=e.currentTarget.open
-                if(open!==expanded) choose({expanded:open})
+                if(open!==expanded) {
+                    if(!open) change({})
+                    choose({expanded:open})
+                }
             }}>
                 <summary>More sources for other claims · {more.length}
                     <small>Optional corroboration · Test a claim or browse for context</small>
@@ -266,7 +280,7 @@ function SourceRail({group,opened,display,open,current,pending,review,view,updat
         readerQuestions(group.reports).questions.every(q=>q.files.every(f=>opened?.has(readerRevision(f))))
     useEffect(()=>{
         const box=ref.current
-        if(box?.contains(document.activeElement)&&document.activeElement.closest('.d4-handoff')) return
+        if(box?.contains(document.activeElement)&&document.activeElement.closest('.d4-handoff,.d4-claim-prompt')) return
         const active=(prompt&&box?.querySelector('[data-testid=initial-finding]'))||
             box?.querySelector('[aria-current=true]')
         if(!active||!box.clientHeight) return

@@ -342,7 +342,7 @@ test('a revision to a supporting record invalidates the checkpoint independently
     assert.equal(after.text,'')
 })
 
-test('additional evidence starts with a specific question or an explicit context choice',()=>{
+test('an optional question never changes which additional source is selected',()=>{
     const files=[{name:'bookmark_1.txt'},{name:'archive_policy.txt'}]
     const check=patch=>readerClaimCheck({name:files[0].name,...patch},files,new Map(),'')
     for(const text of ['', '  ', '???']) {
@@ -351,7 +351,7 @@ test('additional evidence starts with a specific question or an explicit context
         assert.equal(pending.selected,files[0])
         assert.equal(pending.lead,undefined)
     }
-    assert.equal(check({context:true}).mode,'context')
+    assert.equal(check({context:true}).mode,'ask') // No prior browse flag can arm a different row.
     assert.equal(check({text:'¿Qué cambió?'}).mode,'claim')
     const explicit=check({text:'Can the archive recover that snapshot?'})
     assert.equal(explicit.mode,'claim')
@@ -374,6 +374,37 @@ const reviewCutoff='2026-12-15T10:00'
 const reviewFile={name:'A12_registry.txt',observation:{
     kind:'observation',start:reviewCutoff+':00Z',source_scope:'East · on call'}}
 const otherFile={name:'B07_bookmark.txt'}
+test('selection connects a marked claim to the current opened sources without making a decision',()=>{
+    const file={name:'K18_archive_policy.txt'}
+    const source={...reviewFile,name:'S10_inventory_start.txt'}
+    const files=[source,reviewFile,file]
+    const {questions,more}=readerQuestions(files)
+    const opened=readerRemember(new Map(),readerRevision(source),
+        {type:'text',content:'Archive retention expired.'},0)
+    const key=readerProgress(questions,opened,reviewCutoff).items.find(i=>i.q.id==='pages').assessment.key
+    const draft={next:'Archive retention expired?',cutoff:reviewCutoff}
+    const check=(value,changes={},text='')=>{
+        const {items}=readerProgress(questions,opened,reviewCutoff,{pages:{key,value}})
+        return readerClaimCheck({name:file.name,text},more,opened,reviewCutoff,
+            readerReferences(files,opened,items),items,{...draft,...changes})
+    }
+    const gap=check('gap')
+    assert.equal(gap.context.refs,'[S10]')
+    assert.equal(gap.context.next,draft.next)
+    assert.match(gap.context.purpose,/archive/)
+    assert.match(gap.context.question,/Gap.*last page/)
+    assert.equal(gap.review.matches[0].ref,'S10')
+    assert.equal(gap.review.defer,false)
+    assert.equal(gap.selected,file)
+    assert.match(check('disputed').context.question,/Disputed/)
+    assert.match(check('supported').context.question,/challenge/)
+    assert.equal(check('').context.question,'')
+    assert.equal(check('',{invalidated:true}).context.next,'')
+    assert.equal(check('',{cutoff:''}).context.next,'')
+    assert.equal(check('',{next:'Who holds editor access?'}).context.next,'')
+    assert.equal(check('',{},'Who holds editor access?').review.matches.length,0)
+    assert.equal(opened.size,1)
+})
 function reviewCase({file=reviewFile,mark='',gaps=0,claim='Does the cobalt bookmark work?'}={}) {
     const opened=readerRemember(new Map(),readerRevision(file),
         {type:'text',content:'The cobalt bookmark does NOT work.'},gaps)

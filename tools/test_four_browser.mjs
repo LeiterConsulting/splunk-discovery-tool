@@ -1024,11 +1024,46 @@ async function checkConflictingDates(browser) {
     // Suggested questions are complete before optional corroboration or any verdict.
     const offset=reads.length;
     await button(run(guided),'5 files').click();
+    const directory=run(guided);
+    const prompt=page.getByTestId('claim-prompt');
+    const input=prompt.getByTestId('claim-input');
+    const openSelected=prompt.getByTestId('claim-open');
+    const cancel=prompt.getByTestId('claim-clear');
+    const extraRow=(scope,name)=>scope.locator('.d4-products > [data-file="'+name+'"]');
+    const noSelection=async()=>{
+        assert.equal(await prompt.count(),0);
+        assert.equal(await page.getByTestId('claim-input').count(),0);
+    };
+    const selectRecord=async(scope,name,trigger=extraRow(scope,name))=>{
+        const before=reads.length;
+        await trigger.click();
+        const row=extraRow(scope,name);
+        const inline=scope.locator('.d4-products > [data-file="'+name+'"] + [data-testid="claim-prompt"]');
+        const heading=inline.getByRole('heading');
+        await heading.locator('bdi').waitFor();
+        await heading.and(page.locator(':focus')).waitFor();
+        assert.equal(await prompt.count(),1);
+        assert.equal(await inline.getAttribute('data-name'),name);
+        const title=await heading.locator('bdi').innerText();
+        assert([name,await row.locator('strong').innerText()].includes(title),title);
+        assert.equal(await prompt.getAttribute('data-mode'),'ask');
+        await prompt.locator('p').filter({hasText:/\S/}).first().waitFor();
+        await prompt.locator('small').filter({hasText:/\S/}).first().waitFor();
+        assert.equal(await input.inputValue(),'');
+        assert.equal(await input.getAttribute('maxlength'),'400');
+        assert.equal(await prompt.getByTestId('opened-check').count(),0);
+        assert.equal(await prompt.getByTestId('claim-context').count(),0);
+        assert(await openSelected.isEnabled());
+        assert(await cancel.isEnabled());
+        assert.equal(reads.length,before);
+    };
+    await noSelection();
     const initial=draft.getByTestId('initial-finding');
     assert.equal(await initial.count(),0);
     await run(guided).getByTestId('read-question').click();
     await together.getByTestId('question-check').filter({hasText:'2 of 2 opened'}).waitFor();
     await together.getByText(migration,{exact:true}).waitFor();
+    await noSelection();
     await initial.waitFor();
     assert.equal(await rail.getByTestId('claim-assessment').inputValue(),'');
     assert.equal(await field('toggle').getAttribute('aria-expanded'),'false');
@@ -1057,7 +1092,8 @@ async function checkConflictingDates(browser) {
     const authored=await finding.inputValue();
     assert.equal(authored.trim(),statement+' '+panelId);
     const followups=rail.getByTestId('reader-followups');
-    const readBookmark=followups.locator('[data-testid="followup-read"][data-name="'+bookmark+'"]');
+    const bookmarkSuggestion=scope=>scope.locator('[data-testid="followup-read"][data-name="'+bookmark+'"]');
+    const readBookmark=bookmarkSuggestion(followups);
     const lookup=followups.getByTestId('followup-read');
     const questionText='Could the archive recover the original panel snapshot?';
     const migrationQuestion='Did D870 record a failed migration from Copper to Cedar in the archive?';
@@ -1070,7 +1106,8 @@ async function checkConflictingDates(browser) {
         assert.equal(await match.getAttribute('data-ref'),ref.slice(1,-1));
         assert.equal(await match.locator('blockquote').innerText(),quote);
         assert.equal(await scope.getByTestId('followup-read').count(),0);
-        const text=await scope.innerText();
+        // The inline heading can identify the selected, still unread candidate.
+        const text=await (scope===prompt?scope.getByTestId('opened-check'):scope).innerText();
         for(const unseen of [archive,bookmark,ui].filter(f=>!reads.includes(f)))
             assert(!text.includes(unseen),unseen);
     };
@@ -1159,10 +1196,62 @@ async function checkConflictingDates(browser) {
     await editRow('detail','detail');
     assert.deepEqual(reads.slice(offset),[panel,search]);
 
-    // An explicit new read invalidates review, but does not alter the analyst's draft or scope.
-    await readBookmark.click();
+    // The follow-up and the row select the same candidate. Neither reads the
+    // file, exposes unseen evidence, nor changes the reviewed handoff.
+    const approvedText=await preview.textContent();
+    const privateText='pending-claim-7d3094';
+    const sent=[];
+    page.on('request',req=>{if((req.url()+' '+(req.postData()||'')).includes(privateText)) sent.push(true)});
+    const checkPrivate=async()=>{
+        assert.deepEqual(sent,[]);
+        assert.equal(await page.evaluate(s=>JSON.stringify([localStorage,sessionStorage,location.href]).includes(s),privateText),false);
+    };
+    const followBookmark=async scope=>{
+        const more=scope.locator('.d4-source-questions > details');
+        if(await more.evaluate(el=>el.open)) await more.locator('summary').click();
+        await extraRow(scope,bookmark).waitFor({state:'hidden'});
+        await noSelection();
+        await selectRecord(scope,bookmark,bookmarkSuggestion(scope));
+        assert(await more.evaluate(el=>el.open));
+        assert((await prompt.getByTestId('selection-next').textContent()).includes(resolution.trim()));
+        assert.deepEqual(await offered(),[panel,search].sort());
+        assert.equal(await preview.textContent(),approvedText);
+        assert.equal(await next.inputValue(),resolution);
+    };
+    await followBookmark(rail);
+    await input.fill(relayQuestion);
+    assert.equal(await prompt.getByTestId('opened-match').count(),0);
+    assert(!(await prompt.innerText()).includes(relay));
+    await input.fill(privateText);
+    await checkPrivate();
+    await selectRecord(rail,archive);
+    await input.fill(questionText+' '+privateText);
+    await selectRecord(rail,bookmark);
+    await input.press('Escape');
+    await noSelection();
+    assert(await extraRow(rail,bookmark).evaluate(el=>document.activeElement===el));
+    await selectRecord(rail,bookmark);
+    await cancel.click();
+    await noSelection();
+    assert.equal(await preview.textContent(),approvedText);
+    assert.deepEqual(requests,[]);
+    await button(together,'All saved runs').click();
+    await followBookmark(directory);
+    await input.fill(privateText);
+    await selectRecord(directory,ui);
+    await input.fill(privateText);
+    await selectRecord(directory,bookmark,bookmarkSuggestion(directory));
+    await checkPrivate();
+    assert.equal(await preview.textContent(),approvedText);
+    assert.deepEqual(reads.slice(offset),[panel,search]);
+
+    // Explicitly opening with an empty question invalidates review while
+    // preserving the analyst's draft and scope.
+    await openSelected.click();
     await page.getByText(bookmarkBody,{exact:true}).waitFor();
     await rail.getByText('3 of 5 opened').waitFor();
+    await noSelection();
+    assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
     assert.equal(await readBookmark.count(),0);
     const preserved=async()=>{
         await unreviewed();
@@ -1176,32 +1265,12 @@ async function checkConflictingDates(browser) {
     assert.deepEqual(await offered(),[panel,search,bookmark].sort());
     await reviewed();
 
-    // An extra row identifies the candidate. Neither this nor the analyst's
-    // private question may read a source, change a citation or invalidate review.
-    const prompt=page.getByTestId('claim-prompt');
-    const input=prompt.getByTestId('claim-input');
-    const extraRow=(scope,name)=>scope.locator('.d4-products [data-file="'+name+'"]');
-    const resetPrompt=async()=>{
-        await prompt.waitFor();
-        assert.equal(await prompt.getAttribute('data-mode'),'ask');
-        assert(!await prompt.getAttribute('data-name'));
-        assert.equal(await input.inputValue(),'');
-        assert.equal(await prompt.getByTestId('claim-open').count(),0);
-    };
-    const askAbout=async(scope,name)=>{
-        const row=extraRow(scope,name);
-        assert.equal(await scope.getByTestId('claim-prompt').or(row).first().getAttribute('data-testid'),'claim-prompt');
-        await row.click();
-        await prompt.locator('textarea[data-testid="claim-input"]:focus').waitFor();
-        assert.equal(await prompt.getAttribute('data-name'),name);
-        assert.equal(await prompt.getAttribute('data-mode'),'ask');
-        assert.equal(await prompt.getByTestId('claim-open').count(),0);
-    };
-    const approvedText=await preview.textContent();
-    await resetPrompt();
+    // A question can surface lines from grouped and individual reads.
     const afterOpen=requests.length;
+    await selectRecord(rail,archive);
     await input.fill(migrationQuestion);
     await openedMatch(prompt,panel,panelId,migration);
+    assert(await openSelected.isEnabled());
     assert.equal(await rail.locator('[data-check="match"]').count(),0);
     for(const extra of [archive,bookmark,ui]) {
         await extraRow(rail,extra).waitFor();
@@ -1214,25 +1283,21 @@ async function checkConflictingDates(browser) {
     assert.equal(await preview.textContent(),approvedText);
     assert.equal(await next.inputValue(),resolution);
     assert(!(await notes.innerText()).includes(bookmark));
-    await prompt.getByTestId('claim-clear').click();
-    await resetPrompt();
-    assert.equal(await prompt.getByTestId('opened-match').count(),0);
+    await cancel.click();
+    await noSelection();
     assert.equal(requests.length,afterOpen);
-    await askAbout(rail,archive);
-    assert.equal(await input.getAttribute('maxlength'),'400');
+    await selectRecord(rail,archive);
     await input.fill('  \n ');
-    await askAbout(rail,archive);
-    const privateText='pending-claim-7d3094';
-    const sent=[];
-    page.on('request',req=>{if((req.url()+' '+(req.postData()||'')).includes(privateText)) sent.push(true)});
+    assert.equal(await prompt.getAttribute('data-mode'),'ask');
+    assert(await openSelected.isEnabled());
     await input.fill(questionText+' '+privateText);
     assert.equal(await prompt.getAttribute('data-mode'),'claim');
-    assert.equal(await page.evaluate(s=>JSON.stringify([localStorage,sessionStorage]).includes(s),privateText),false);
-    await prompt.getByTestId('claim-open').waitFor();
+    await checkPrivate();
+    assert(await openSelected.isEnabled());
     assert.equal(await preview.textContent(),approvedText);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
     await clock(rail).fill('');
-    await resetPrompt();
+    await noSelection();
     await preserved();
     assert(await review.isDisabled());
     await field('reconfirm').click();
@@ -1241,47 +1306,46 @@ async function checkConflictingDates(browser) {
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
 
-    // The same row must ask again after the cutoff changed. Only the explicit
-    // open uses the choice, and the draft's own Next check remains independent.
-    await askAbout(rail,archive);
-    await input.fill(questionText);
-    await prompt.locator('p').filter({hasText:archive}).waitFor();
+    // The previous selection and its question expired with the cutoff.
+    await selectRecord(rail,archive);
+    await input.fill(questionText+' '+privateText);
+    assert.equal(await prompt.getAttribute('data-mode'),'claim');
     assert.equal(await preview.textContent(),approvedText);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
-    await prompt.getByTestId('claim-open').click();
+    await openSelected.click();
     await page.getByText('Synthetic source · '+archive,{exact:true}).waitFor();
     await rail.getByText('4 of 5 opened').waitFor();
-    await resetPrompt();
+    await noSelection();
+    await checkPrivate();
     await preserved();
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive]);
 
-    // Reopening an inspected extra skips the question. All files still guards
-    // an unread extra in the finder, including after clearing a one-use choice.
+    // Reopening a seen record remains direct. The finder in All files mode
+    // discards the private question on both cancellation and a run change.
     await extraRow(rail,bookmark).click();
     await page.getByText(bookmarkBody,{exact:true}).waitFor();
+    await noSelection();
     await button(page,'All saved runs').click();
-    const directory=run(guided);
     await button(directory,'All files').click();
-    await askAbout(directory,ui);
-    await prompt.getByTestId('claim-context').click();
-    assert.equal(await prompt.getAttribute('data-mode'),'context');
-    await prompt.getByTestId('claim-clear').click();
-    await resetPrompt();
-    await prompt.getByTestId('claim-context').click();
+    await noSelection();
+    await selectRecord(directory,ui);
+    await input.fill(privateText);
+    await cancel.click();
+    await noSelection();
+    await selectRecord(directory,ui);
+    await input.fill(privateText);
     await button(run(conflict),'2 files').click();
+    await noSelection();
     await button(directory,'5 files').click();
     await button(directory,'All files').click();
-    await resetPrompt();
-    await askAbout(directory,ui);
-    await prompt.getByTestId('claim-context').click();
+    await noSelection();
+    await selectRecord(directory,ui);
     await preserved();
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark]);
-    await extraRow(directory,ui).click();
+    await openSelected.click();
     await page.getByText('Synthetic source · '+ui,{exact:true}).waitFor();
     await rail.getByText('5 of 5 opened').waitFor();
-    await prompt.filter({hasText:'All additional records have been opened'}).waitFor();
-    assert.equal(await prompt.getAttribute('data-mode'),'ask');
-    assert.equal(await input.count(),0);
+    await noSelection();
     await preserved();
     // Returning to a run restores the briefing cutoff. The draft was
     // reviewed with a cleared deadline, so explicitly recheck its scope.
@@ -1289,11 +1353,11 @@ async function checkConflictingDates(browser) {
     assert(await review.isDisabled());
     await field('reconfirm').click();
     await reviewed();
-    assert.deepEqual(sent,[]);
+    await checkPrivate();
     assert.equal(await preview.textContent(),approvedText);
     for(const name of [archive,ui]) assert(!(await notes.innerText()).includes(name));
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark,archive,bookmark,ui]);
     await page.close();
-    console.log('Conflicting UTC dates, cited reader handoffs, cutoff resets and claim-guided reads passed');
+    console.log('Conflicting UTC dates, cited handoffs, cutoff resets and explicit additional reads passed');
 }

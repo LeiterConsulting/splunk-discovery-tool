@@ -28,7 +28,9 @@ Use **Next check** to name one unresolved fact that could change your decision. 
 
 #### Check a claim before opening another record
 
-In a dated run, **More sources for other claims** and **All files** show the same question before you open an additional record. Name the fact you still need to verify. Discovery checks your words against passages from records you opened in this run. **Next check** uses the same comparison. Check the quotation, reference, observation time, scope and limits. A matching passage can contradict the claim. Only you can decide what it establishes.
+In a dated run, select an unread additional record from **More sources for other claims**, **All files** or a handoff suggestion. Discovery shows a question beside that record before fetching it. The filename suggests what it might test. Where relevant, the reader shows a gap or dispute you marked, your **Next check** and references you already opened. Decide what missing fact could change your action, explanation or next step.
+
+You can type an optional question to compare it with passages from records you opened in this run. **Next check** uses the same comparison. Check the quotation, reference, observation time, scope and limits. A matching passage can contradict the claim. Only you can decide what it establishes.
 
 The reader shows up to two matches. When a single passage matches all the significant terms and passes the timing and limit checks, the reader holds back the filename suggestion. For a partial match or a record marked disputed or incomplete, you can still see a possible filename if one fits. You can always choose another source. Nothing is fetched, assessed or cited automatically.
 
@@ -36,9 +38,9 @@ Matching runs in this tab. It uses short lines from text, rendered Markdown, JSO
 
 For example, a missing dashboard and a broken bookmark are different claims. If the inventory already proves the dashboard moved, decide whether the next shift also needs proof of what happened at the old link.
 
-- Type the question and choose a record. If you click an unread additional record first, Discovery selects it and focuses the question without fetching anything. Enter your question and choose **Open selected record** or pick a different record.
-- Use **Browse one for context** to inspect background material without a claim. Choose the record explicitly. **Clear** cancels the choice.
-- Opening a suggested question group, revisiting an inspected file or following an existing **Next check** stays direct. A local question lasts for one read and clears when the cutoff, sources or run change. It never becomes part of the handoff.
+- **Open selected record** works with a blank question, even if a passage already matches or a source is outside the cutoff.
+- **Keep reviewing** or Escape closes the question and returns focus. Selecting a different unread record clears the previous question. Neither action reads a file.
+- Question groups, primary files and revisits still open directly. The optional question stays in this view, separate from the handoff. It clears after a read or when the cutoff, sources or run change.
 
 Opening a new record preserves the wording of the draft and requires a fresh review. Decide whether to cite it, revise the finding or retain the original conclusion. Suggestions and previews do not fetch evidence or insert claims.
 

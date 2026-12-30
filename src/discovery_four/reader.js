@@ -255,14 +255,32 @@ function readerInquiry(items,more,opened,draft,cutoff,sources) {
     return result
 }
 
-// One private question per additional read. A match never changes the selection.
-function readerClaimCheck(intent,more,opened,cutoff,sources) {
+// Selection is local. A matching filename is only a reason to ask a question.
+// Use current assessments and the analyst's own next check, never the unseen body.
+function readerSelectionContext(file,items,draft,sources,cutoff) {
+    const kind=readerCheckKind(file)
+    const relevant=items.filter(({q})=>kind?.topics?.includes(q.id))
+    const marked=relevant.find(({assessment})=>['gap','disputed'].includes(assessment?.value))
+    const supported=relevant.length>0&&relevant.every(({assessment})=>assessment?.value==='supported')
+    const revisions=new Set(relevant.flatMap(({q})=>q.files.map(readerRevision)))
+    const related=[...sources.values()].filter(s=>revisions.has(s.revision))
+    const refs=related.slice(0,4).map(s=>'['+s.ref+']').join(' ')
+    const next=draft.next?.trim()
+    const applicable=next&&kind?.ask.test(next.toLowerCase())&&!readerHandoff(draft,sources,cutoff).changed
+    const question=marked?(marked.assessment.value==='gap'?'Gap':'Disputed')+' · '+marked.q.title:
+        supported?'You marked the related evidence supported. Which part would you challenge?':''
+    return {question,refs,next:applicable?next:'',purpose:readerPurpose(file)}
+}
+
+function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],draft={}) {
     const text=intent.text||''
     const claim=/[\p{L}\p{N}]/u.test(text)
-    const mode=claim?'claim':intent.context?'context':'ask'
-    const {lead,review}=claim?readerInquiry([],more,opened,{next:text},cutoff,sources):{}
+    const mode=claim?'claim':'ask'
     const selected=more.find(file=>file.name===intent.name&&!opened?.has(readerRevision(file)))
-    return {text,mode,lead,selected,review}
+    const context=selected&&readerSelectionContext(selected,items,draft,sources,cutoff)
+    const ask=claim?text:context?.next
+    const {lead,review}=ask?readerInquiry([],more,opened,{next:ask},cutoff,sources):{}
+    return {text,mode,lead,selected,review,context}
 }
 
 const readerDecisions={

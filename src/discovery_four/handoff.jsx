@@ -1,4 +1,4 @@
-function ReaderFollowups({inquiry,cutoff,open,stale}) {
+function ReaderFollowups({inquiry,cutoff,select,stale}) {
     const {lead,unresolved,checking,review}=inquiry
     return <div className="d4-followups" data-testid="reader-followups">
         {stale&&<strong role="status">Evidence changed. Check your finding and review again.</strong>}
@@ -9,7 +9,7 @@ function ReaderFollowups({inquiry,cutoff,open,stale}) {
             <p>{lead.hint}</p>
             {lead.seen?<small><bdi>{lead.file.name}</bdi> · Cite what it establishes or describe what is still unknown.</small>:
                 <button type="button" data-testid="followup-read" data-name={lead.file.name}
-                    onClick={()=>open(lead.file.name)}>
+                    onClick={e=>select(lead.file,e.currentTarget)}>
                     <span>Check <bdi>{lead.file.name}</bdi></span>
                     <SourceStamp file={lead.file} cutoff={cutoff}/>
                 </button>}
@@ -47,9 +47,10 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
 
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
-function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending}) {
+function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending,select}) {
     const fields={finding:useRef(null),detail:useRef(null),next:useRef(null)}
     const section=useRef(null)
+    const citationCaret=useRef(null)
     const [target,setTarget]=useState('finding')
     const focus=name=>fields[name].current?.focus()
     const draft=view.handoffs?.[stamp]||{}
@@ -69,18 +70,23 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
         const {pins}=readerHandoff({...draft,...patch},sources,cutoff)
         save({...patch,bindings:pins,cutoff:draft.cutoff??cutoff,attempted:false,reviewed:null})
     }
+    // Restore the insertion point with the committed edit. A later frame can
+    // otherwise overwrite a new selection or steal focus from a source check.
+    React.useLayoutEffect(()=>{
+        const caret=citationCaret.current
+        citationCaret.current=null
+        if(caret?.input.isConnected&&caret.input.value===caret.value) {
+            caret.input.focus()
+            caret.input.setSelectionRange(caret.offset,caret.offset)
+        }
+    })
     const cite=ref=>{
         const input=fields[target].current
         const {selectionStart:start,selectionEnd:end}=input
         const left=input.value.slice(0,start),right=input.value.slice(end)
         const prefix=left+(/\S$/.test(left)?' ':'')+'['+ref+']'
+        citationCaret.current={input,value:prefix+right,offset:prefix.length}
         edit({[target]:prefix+right})
-        requestAnimationFrame(()=>{
-            if(input.isConnected) {
-                input.focus()
-                input.setSelectionRange(prefix.length,prefix.length)
-            }
-        })
     }
     const confirmScope=()=>{
         const bindings={...draft.bindings}
@@ -148,7 +154,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
             {ready&&<EvidenceCheckpoint {...{section,roles,sources,cutoff,focus}}/>}
-            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
+            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,select,stale}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>
                 <pre data-testid="handoff-text">{text}</pre>
@@ -165,6 +171,6 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 </div>)}
             </div>}
         </div>}
-        {!expanded&&showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
+        {!expanded&&showChecks&&<ReaderFollowups {...{inquiry,cutoff,select,stale}}/>}
     </section>
 }
