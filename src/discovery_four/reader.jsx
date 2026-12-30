@@ -85,7 +85,7 @@ function DecisionProgress({counts}) {
         <small>{counts.disputed?'Resolve the conflict or explain what would distinguish the accounts.':
             counts.gap?'A documented gap can justify a hold. Cite the limit and name the missing check.':
             'Choose the evidence each claim needs. Other files may be essential.'}</small>
-        <small>Opening a file records inspection only. Your assessments reset with a new run or cutoff.</small>
+        <small>Opened means inspected. To say a person used a specific record, cite their link or audit trail. Otherwise leave the source unknown.</small>
     </div>
 }
 

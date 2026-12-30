@@ -3740,14 +3740,14 @@
       [
         "pages",
         "Did collection reach the last page?",
-        "Match the run and cursor from the first page to the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.",
+        "Check which file starts the inventory. Match the run and cursor through the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.",
         /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt|pagination|(?:first|initial|last|final) page|page ?(?:\d+|one|two|three))\b/
       ],
       [
         "schedule",
         "Which searches were scheduled?",
-        "Match each search ID to its schedule and enabled state at the time. Verify execution separately.",
-        /\b(schedules?|scheduled|scheduler|cron|crontab)\b/
+        "Match inventory IDs and enabled states to schedules at the time. Verify execution separately.",
+        /\b(schedules?|scheduled|cron|crontab)\b/
       ],
       [
         "inventory",
@@ -3793,12 +3793,28 @@
       ]
     ];
     const readerWords = (file) => file.name.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+    function inventoryCompanion(files) {
+      const stems = files.map((file) => readerWords(file).replace(/\s+\d{8} \d{6}\b/, "").replace(/\s+(txt|csv|md|json|markdown)\s*$/, "").trim());
+      const allowed = (words) => !/\b(preview|training|mirror|example|prior|previous|earlier|history|historical|baseline|delta|comparison)\b/.test(words);
+      const matches = (pattern) => files.filter((_, i) => allowed(stems[i]) && pattern.test(stems[i]));
+      const continuations = matches(/\binventory (continuation|resume|page ?(?:2|two))$/);
+      if (!continuations.length) return;
+      const candidates = matches(/\binventory$/);
+      if (candidates.length !== 1) return;
+      const base = candidates[0];
+      if (continuations.every((file) => {
+        var _a, _b;
+        return file.workspace_label === base.workspace_label && ((_a = file.observation) == null ? void 0 : _a.source_scope) === ((_b = base.observation) == null ? void 0 : _b.source_scope);
+      })) return base;
+    }
     function readerQuestions(files) {
+      const companion = inventoryCompanion(files);
+      const pages = companion && readerTopics.find(([id]) => id === "pages");
       const groups = /* @__PURE__ */ new Map();
       const more = [];
       for (const file of files) {
         const words = readerWords(file);
-        const topic = !/\b(preview|training|mirror|example)\b/.test(words) && readerTopics.find(([, , , matches]) => matches.test(words));
+        const topic = file === companion ? pages : !/\b(preview|training|mirror|example)\b/.test(words) && readerTopics.find(([, , , matches]) => matches.test(words));
         if (!topic) {
           more.push(file);
           continue;
@@ -3989,6 +4005,11 @@
         hint: "Binding · Compare the app, namespace and revision. A shared name alone cannot identify the bound search."
       },
       {
+        name: /\b(search activity|scheduler|execution history|dispatch history)\b/,
+        ask: /\b(activity|dispatch|ran|executed|execution)\b/,
+        hint: "Activity · Match the search ID, caller and time. A run alone cannot establish its schedule."
+      },
+      {
         name: /\b(panel|definition|pipeline|search|spl)\b/,
         ask: /\b(panel|definitions?|pipeline|search|spl|filters?|predicates?|calculation)\b/,
         topics: ["definition", "context"],
@@ -4001,7 +4022,7 @@
     }
     function readerPurpose(file) {
       var _a;
-      return ((_a = readerCheckKind(file)) == null ? void 0 : _a.hint) || "Context · The filename gives no clear indication of which claim this record could resolve.";
+      return ((_a = readerCheckKind(file)) == null ? void 0 : _a.hint) || "Context unclear";
     }
     function readerScope(items) {
       const files = items.flatMap(({ q }) => (q.files || []).filter((file) => q.id !== "inventory" || /\b(comparison|delta)\b/.test(readerWords(file))));
@@ -6474,7 +6495,7 @@
       return /* @__PURE__ */ React.createElement("div", { className: "d4-reader-cutoff" }, /* @__PURE__ */ React.createElement("label", null, "Compare with cutoff (UTC)", /* @__PURE__ */ React.createElement("input", { type: "datetime-local", value, onChange: (e) => change(e.target.value) })), brief && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => change(null), disabled: value === brief }, "Use briefing cutoff"), /* @__PURE__ */ React.createElement("small", null, conflict && /* @__PURE__ */ React.createElement("b", null, "Briefing times disagree or are incomplete. Choose a cutoff. "), brief && /* @__PURE__ */ React.createElement("b", null, "Briefing · ", brief.replace("T", " "), " UTC", value === brief ? " applied" : "", ". "), "Labels observation times only. All files stay available. Check the effective date inside historical records.", unknown > 0 && /* @__PURE__ */ React.createElement("b", null, " Cannot compare ", unknown, " of ", files.length, " without a dated observation.")));
     }
     function DecisionProgress({ counts }) {
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route", "data-testid": "decision-progress" }, /* @__PURE__ */ React.createElement("strong", null, "Suggested questions from filenames"), /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-review-totals" }, Object.entries({ pending: "with unopened files", unrated: "unassessed", supported: "supported", gap: "gaps", disputed: "disputed" }).map(([key, label2]) => counts[key] > 0 ? /* @__PURE__ */ React.createElement("span", { key, "data-status": key }, counts[key], " ", label2) : null)), /* @__PURE__ */ React.createElement("small", null, counts.disputed ? "Resolve the conflict or explain what would distinguish the accounts." : counts.gap ? "A documented gap can justify a hold. Cite the limit and name the missing check." : "Choose the evidence each claim needs. Other files may be essential."), /* @__PURE__ */ React.createElement("small", null, "Opening a file records inspection only. Your assessments reset with a new run or cutoff."));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route", "data-testid": "decision-progress" }, /* @__PURE__ */ React.createElement("strong", null, "Suggested questions from filenames"), /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-review-totals" }, Object.entries({ pending: "with unopened files", unrated: "unassessed", supported: "supported", gap: "gaps", disputed: "disputed" }).map(([key, label2]) => counts[key] > 0 ? /* @__PURE__ */ React.createElement("span", { key, "data-status": key }, counts[key], " ", label2) : null)), /* @__PURE__ */ React.createElement("small", null, counts.disputed ? "Resolve the conflict or explain what would distinguish the accounts." : counts.gap ? "A documented gap can justify a hold. Cite the limit and name the missing check." : "Choose the evidence each claim needs. Other files may be essential."), /* @__PURE__ */ React.createElement("small", null, "Opened means inspected. To say a person used a specific record, cite their link or audit trail. Otherwise leave the source unknown."));
     }
     function ClaimAssessment({ question, assessment, mark }) {
       if (!assessment) return null;

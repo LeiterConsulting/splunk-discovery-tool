@@ -143,6 +143,24 @@ test('first and numbered pages and search schedules are discoverable by filename
     assert.deepEqual(more,files.slice(7))
 })
 
+test('a unique unnumbered inventory and its continuation appear together without assuming completeness',()=>{
+    const file=(kind,source_scope='east')=>({name:kind+'_20260909_170000.csv',
+        observation:{source_scope},get content(){throw Error('No body access')}})
+    const body=file('user_inventory'), continuation=file('inventory_continuation')
+    const schedule=file('cron'), extra=file('previous_inventory')
+    const group=(...files)=>readerQuestions(files).questions.find(q=>q.id==='pages')?.files
+    assert.deepEqual(group(body,extra,continuation,schedule),[body,continuation])
+    assert.deepEqual(group(continuation,body),[continuation,body])
+    assert.deepEqual(group(body,continuation,file('app_inventory')),[continuation])
+    assert.deepEqual(group(continuation,file('user_inventory','west')),[continuation])
+    assert.deepEqual(group(continuation,file('preview_inventory')),[continuation])
+    assert.equal(group(body,schedule),undefined)
+    const activity=file('search_activity'), scheduler=file('scheduler_extract')
+    assert.deepEqual(readerQuestions([activity,scheduler,schedule]).more,[activity,scheduler])
+    assert.match(readerPurpose(activity),/Activity/)
+    assert.match(readerPurpose(scheduler),/cannot establish its schedule/)
+})
+
 test('draft validation identifies the first incomplete field, including a bad reference',()=>{
     const file={name:'F1_archive.md'}
     const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]),[])

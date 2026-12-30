@@ -3,10 +3,10 @@
 const readerTopics = [
     ['observations', 'What did Discovery measure?', 'Check the recorded scope, collection limits and original fields.',
         /\b(intelligence blueprint|detailed discovery|discovery export|discovered inventory|index freshness|discovery findings)\b/],
-    ['pages', 'Did collection reach the last page?', 'Match the run and cursor from the first page to the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.',
+    ['pages', 'Did collection reach the last page?', 'Check which file starts the inventory. Match the run and cursor through the final receipt. Count distinct IDs across returned pages. A requested page may never have arrived.',
         /\b(inventory|pagination|collection|page|cursor)\b.*\b(start|continuation|resume|checkpoint|end)\b|\b(collection status|coverage report|search receipt|pagination|(?:first|initial|last|final) page|page ?(?:\d+|one|two|three))\b/],
-    ['schedule', 'Which searches were scheduled?', 'Match each search ID to its schedule and enabled state at the time. Verify execution separately.',
-        /\b(schedules?|scheduled|scheduler|cron|crontab)\b/],
+    ['schedule', 'Which searches were scheduled?', 'Match inventory IDs and enabled states to schedules at the time. Verify execution separately.',
+        /\b(schedules?|scheduled|cron|crontab)\b/],
     ['inventory', 'What changed in the inventory?', 'Match caller, scope and coverage across both snapshots. A missing entry alone cannot prove removal.',
         /\b(inventory comparison|inventory delta|report comparison|(prior|previous|earlier|baseline) (views|inventory|report|snapshot))\b/],
     ['identity', 'Which object was active?', 'Match the original ID and effective time through the cutoff. A title can be reused.',
@@ -23,13 +23,30 @@ const readerTopics = [
         /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/]
 ]
 const readerWords=file=>file.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')
+// A continuation can be paired with an unnumbered inventory. Only suggest
+// a unique candidate in the same scope, never infer its page number.
+function inventoryCompanion(files) {
+    const stems=files.map(file=>readerWords(file).replace(/\s+\d{8} \d{6}\b/,'')
+        .replace(/\s+(txt|csv|md|json|markdown)\s*$/,'').trim())
+    const allowed=words=>!/\b(preview|training|mirror|example|prior|previous|earlier|history|historical|baseline|delta|comparison)\b/.test(words)
+    const matches=pattern=>files.filter((_,i)=>allowed(stems[i])&&pattern.test(stems[i]))
+    const continuations=matches(/\binventory (continuation|resume|page ?(?:2|two))$/)
+    if(!continuations.length) return
+    const candidates=matches(/\binventory$/)
+    if(candidates.length!==1) return
+    const base=candidates[0]
+    if(continuations.every(file=>file.workspace_label===base.workspace_label &&
+        file.observation?.source_scope===base.observation?.source_scope)) return base
+}
 function readerQuestions(files) {
+    const companion=inventoryCompanion(files)
+    const pages=companion&&readerTopics.find(([id])=>id==='pages')
     const groups=new Map()
     const more=[]
     for(const file of files) {
         const words=readerWords(file)
         // Keep derived previews and training examples available for independent checks.
-        const topic=!/\b(preview|training|mirror|example)\b/.test(words) &&
+        const topic=file===companion?pages:!/\b(preview|training|mirror|example)\b/.test(words) &&
             readerTopics.find(([, , ,matches])=>matches.test(words))
         if(!topic) {more.push(file);continue}
         const [id]=topic
@@ -164,6 +181,8 @@ const readerChecks=[
         topics:['pages','inventory','access','observations'],hint:'Visibility · Check what this run listed. A different run cannot fill missing pages in the original.'},
     {name:/\b(shared library|namespace|binding)\b/,ask:/\b(namespace|binding|bound|revision|version|build)\b/,
         topics:['definition'],hint:'Binding · Compare the app, namespace and revision. A shared name alone cannot identify the bound search.'},
+    {name:/\b(search activity|scheduler|execution history|dispatch history)\b/,ask:/\b(activity|dispatch|ran|executed|execution)\b/,
+        hint:'Activity · Match the search ID, caller and time. A run alone cannot establish its schedule.'},
     {name:/\b(panel|definition|pipeline|search|spl)\b/,ask:/\b(panel|definitions?|pipeline|search|spl|filters?|predicates?|calculation)\b/,
         topics:['definition','context'],hint:'Logic · Inspect the calculation and filters. Match the revision to the active panel before relying on it.'}
 ]
@@ -172,7 +191,7 @@ function readerCheckKind(file) {
     return readerChecks.find(check=>check.name.test(words))
 }
 function readerPurpose(file) {
-    return readerCheckKind(file)?.hint||'Context · The filename gives no clear indication of which claim this record could resolve.'
+    return readerCheckKind(file)?.hint||'Context unclear'
 }
 
 // Use the current question set, never a majority vote or an optional record.
