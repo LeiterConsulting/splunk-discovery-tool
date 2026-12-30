@@ -257,11 +257,13 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     }
     // Pin the first selection even if a later discovery arrives.
     useEffect(()=>{if(!selected&&ready) pick(pair)},[ready,selected])
-    useEffect(()=>{
+    React.useLayoutEffect(()=>{
         if(!menu) return
         const narrow=window.matchMedia('(max-width:1020px)')
         const resize=()=>{if(!narrow.matches) rail(false)}
         narrow.addEventListener('change',resize)
+        // The viewport may already be wide by the time the drawer mounts.
+        resize()
         return ()=>narrow.removeEventListener('change',resize)
     },[menu])
     useEffect(()=>{

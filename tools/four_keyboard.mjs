@@ -68,6 +68,11 @@ export async function testFourKeyboard(page) {
     await focused(close);
     await page.setViewportSize(viewport);
     await drawer.waitFor({state:'detached'});
+    // Reproduce a delayed Navigation activation after the breakpoint already changed.
+    const trigger=shell.locator('.d4-hamburger');
+    await trigger.dispatchEvent('click');
+    await drawer.waitFor({state:'detached'});
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
     await button('Briefing',shell.locator('.d4-rail')).press('Enter');
     await main('Briefing');
 }

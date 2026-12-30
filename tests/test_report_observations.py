@@ -9,6 +9,7 @@ import unittest
 from contextlib import chdir
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -256,6 +257,33 @@ class ReportObservations(unittest.TestCase):
         os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
         replacement.replace(path)
         self.assertIsNone(verified_observation(record, scope_key=SCOPE, name=NAME, file_stat=path.stat()))
+
+    def test_windows_path_and_handle_share_creation_time_despite_different_ctime(self):
+        values = dict(st_mode=0o100600, st_dev=7, st_ino=5, st_size=6, st_mtime_ns=40, st_birthtime_ns=10)
+
+        def tag(ctime, **changes):
+            info = SimpleNamespace(st_ctime_ns=ctime, **{**values, **changes})
+            return catalog_tag(scope_key=SCOPE, name=NAME, file_stat=info)
+
+        with patch("report_observations.os", SimpleNamespace(name="nt")):
+            listed = tag(10)
+            self.assertEqual(listed, tag(60))
+            for field in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_birthtime_ns"):
+                self.assertNotEqual(listed, tag(60, **{field: 99}), field)
+            del values["st_birthtime_ns"]
+            self.assertEqual(listed, tag(10))  # Older Windows path receipt.
+        values["st_birthtime_ns"] = 10
+        with patch("report_observations.os", SimpleNamespace(name="posix")):
+            self.assertNotEqual(tag(10), tag(60))
+
+    def test_report_has_same_catalog_revision_at_listing_and_read_after_utime(self):
+        path = self.report()
+        # Separate creation and metadata changes, as a restore does.
+        os.utime(path, (1_600_000_000, 1_600_000_000))
+        listed = catalog_tag(scope_key=SCOPE, name=NAME, file_stat=path.lstat())
+        with path.open("rb") as stream:
+            opened = catalog_tag(scope_key=SCOPE, name=NAME, file_stat=os.fstat(stream.fileno()))
+        self.assertEqual(listed, opened)
 
     def test_untimed_read_detects_replacement_with_identical_size_and_mtime(self):
         path = self.report()

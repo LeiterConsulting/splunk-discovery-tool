@@ -7419,13 +7419,14 @@
       useEffect2(() => {
         if (!selected && ready) pick(pair);
       }, [ready, selected]);
-      useEffect2(() => {
+      React.useLayoutEffect(() => {
         if (!menu) return;
         const narrow = window.matchMedia("(max-width:1020px)");
         const resize = () => {
           if (!narrow.matches) rail(false);
         };
         narrow.addEventListener("change", resize);
+        resize();
         return () => narrow.removeEventListener("change", resize);
       }, [menu]);
       useEffect2(() => {

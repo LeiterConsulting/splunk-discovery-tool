@@ -87,7 +87,13 @@ def _revision(info: stat_result) -> list[int]:
     # Times here detect changes only. Neither timestamp dates the evidence.
     if not stat.S_ISREG(info.st_mode):
         raise ValueError("Expected a regular report file")
-    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+    # On Windows a path stat can expose creation time as ctime while fstat
+    # exposes change time. Match the creation time in existing path receipts
+    # on both sides. POSIX receipts still track metadata changes.
+    stamp = info.st_ctime_ns
+    if os.name == "nt":
+        stamp = getattr(info, "st_birthtime_ns", stamp)
+    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, stamp]
 
 
 def catalog_tag(*, scope_key: str, name: str, file_stat: stat_result) -> str:
