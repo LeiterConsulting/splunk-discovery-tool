@@ -26,6 +26,12 @@ Once the records grouped under the suggested questions have opened, **Draft init
 
 Use **Next check** to name one unresolved fact that could change your decision. For example, if the registry still lists an object, ask whether the original bookmark worked for that caller. Discovery can suggest a matching filename for that check or a question you marked **Evidence gap** or **Disputed**. Your explicit check takes priority. Check the displayed scope and observation time, then decide whether to open the file. A match is only a lead. You can still use **All files** or **More sources**. If no record can resolve the question, identify the missing evidence for the next shift.
 
+#### Separate listings from inspections
+
+A view can appear in many reports even when its saved definition is unavailable. **View history** separates the reported listing count from the inspection result. A shell result alone leaves the number of reports with definition inspections unknown. To resolve that gap, look for inspection outcomes tied to individual snapshots, the same caller and the same view.
+
+For saved dependency rows, **Definition coverage in this file** shows how many views, saved searches and macros were listed and how many have evidence of full inspection. Missing or inconsistent flags leave inspection status unknown. Counts apply to rows in this file. Check the app, identity and collection limits before generalizing. The evidence review repeats these distinctions for the records you cite. It leaves your wording and decision up to you.
+
 #### Check a claim before opening another record
 
 In a dated run, select an unread additional record from **More sources for other claims**, **All files** or a handoff suggestion. Discovery shows a question beside that record before fetching it. The filename suggests what it might test. Where relevant, the reader shows a gap or dispute you marked, your **Next check** and references you already opened. Decide what missing fact could change your action, explanation or next step.

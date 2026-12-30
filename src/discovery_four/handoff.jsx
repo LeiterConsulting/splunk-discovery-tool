@@ -28,6 +28,10 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
         <p>Could a colleague defend the action and challenge the explanation using the finding alone?</p>
+        {[...new Set([...roles.decision,...roles.detail,...roles.next])].map(id=>{
+            const {coverage}=sources.get(id)
+            return coverage&&<DefinitionCoverage key={id} coverage={coverage} citation={id}/>
+        })}
         {rows.map(([role,title,field,hint])=><div className="d4-checkpoint-row" key={role} data-testid={'checkpoint-'+role}>
             <b>{title}</b>
             <button type="button" className="d4-link" data-testid={'checkpoint-edit-'+role}

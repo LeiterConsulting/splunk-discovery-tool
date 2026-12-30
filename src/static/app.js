@@ -3956,8 +3956,10 @@
       var _a;
       return ((_a = readerCheckKind(file)) == null ? void 0 : _a.hint) || "Context · which open question could this resolve?";
     }
-    function readerRemember(previous, revision, body, gaps, grouped = false) {
-      var _a, _b;
+    function readerRemember(previous, revision, body, limits, grouped = false) {
+      var _a, _b, _c;
+      const gaps = Array.isArray(limits) ? limits.length : limits;
+      const coverage = Array.isArray(limits) && ((_a = limits.find((g) => g.coverage)) == null ? void 0 : _a.coverage);
       const lines = [];
       let remaining = 8192;
       function add(text) {
@@ -3981,14 +3983,17 @@
         if (showsBrief && Array.isArray(body.evidence_brief)) {
           for (const row of body.evidence_brief.slice(0, 64)) add(row == null ? void 0 : row.text);
         }
-        if (grouped) add((_a = body.content) == null ? void 0 : _a.ai_summary);
+        if (grouped) add((_b = body.content) == null ? void 0 : _b.ai_summary);
       }
       const result = new Map(previous);
       result.delete(revision);
-      result.set(revision, { gaps, lines });
+      result.set(revision, { gaps, lines, ...coverage ? { coverage } : {} });
       let copies = 0;
       for (const [key, entry] of [...result].reverse()) {
-        if (((_b = entry.lines) == null ? void 0 : _b.length) && ++copies > 32) result.set(key, { gaps: entry.gaps });
+        if (((_c = entry.lines) == null ? void 0 : _c.length) && ++copies > 32) {
+          const { lines: lines2, ...status } = entry;
+          result.set(key, status);
+        }
       }
       return result;
     }
@@ -4151,7 +4156,14 @@
         const status = opened == null ? void 0 : opened.get(revision);
         if (!status) continue;
         const ref = labels.get(file.name);
-        sources.set(ref, { ref, file, revision, gaps: status.gaps, mark: marks.get(file.name) || "" });
+        sources.set(ref, {
+          ref,
+          file,
+          revision,
+          gaps: status.gaps,
+          mark: marks.get(file.name) || "",
+          ...status.coverage ? { coverage: status.coverage } : {}
+        });
       }
       return sources;
     }
@@ -4205,15 +4217,49 @@
         finding,
         detail,
         next,
-        [...sources.values()].map((s) => [s.ref, s.revision, s.gaps, s.mark]).sort(([a], [b]) => a.localeCompare(b))
+        [...sources.values()].map((s) => [s.ref, s.revision, s.gaps, s.mark, s.coverage]).sort(([a], [b]) => a.localeCompare(b))
       ]);
       const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (detail.trim() ? "\nSupporting detail — " + detail.trim() : "") + (next.trim() ? "\nNext check — " + next.trim() : "");
       return { changed, errors: [...errors], records, roles, pins, signature, text };
     }
+    function readerShellCoverage(body) {
+      var _a, _b;
+      const single = body.length <= 8192 && ((_a = body.match(/\bretained reports?\b/gi)) == null ? void 0 : _a.length) === 1 && ((_b = body.match(/\bInspection · /gi)) == null ? void 0 : _b.length) === 1;
+      const listed = single && /^([1-9]\d{0,8}) retained reports? (?:contained|listed) [\w.-]+ \/ [\w-]+\. (?:Last saved app version [\w.+-]{1,64}\. )?Inspection · view_shell\b/im.exec(body);
+      const missing = /Inspection · view_shell \(no usable definition\)\.?[ \t]*$/im.test(body);
+      return {
+        heading: "View history",
+        facts: [
+          ...listed ? [["Reports listing the view", listed[1]]] : [],
+          ["Recorded inspection", missing ? "View shell, no usable definition" : "View shell"],
+          ["Reports with definition inspections", "Unknown from the shell result"]
+        ],
+        review: "Distinguish the listing from the shell result. State whether the number of definition inspections is known."
+      };
+    }
+    function readerRowCoverage(objects) {
+      const facts = [];
+      for (const [kind, label2] of [["views", "Views"], ["saved_searches", "Saved searches"], ["macros", "Macros"]]) {
+        const rows = objects.filter((o) => (o == null ? void 0 : o.kind) === kind);
+        if (!rows.length) continue;
+        let full = 0, unknown = 0;
+        for (const o of rows) {
+          if (o.inspected === true && [void 0, "inspected"].includes(o.inspection)) full++;
+          else if (o.inspected !== false || ![void 0, "partial", "limited", "unavailable"].includes(o.inspection)) unknown++;
+        }
+        const complete = unknown === rows.length ? "inspection status unknown" : full + " confirmed fully inspected" + (unknown ? " · " + unknown + " unknown" : "");
+        facts.push([label2, rows.length + " listed · " + complete]);
+      }
+      if (facts.length) return {
+        heading: "Definition coverage in this file",
+        facts,
+        review: "Count saved rows separately from full inspections. Check app scope before attributing a definition."
+      };
+    }
     function readerGaps(reportContent) {
       var _a, _b, _c, _d;
       const gaps = [];
-      const add = (title, detail, next) => gaps.push({ title, detail, next });
+      const add = (title, detail, next, coverage) => gaps.push({ title, detail, next, ...coverage ? { coverage } : {} });
       const record = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
       const values = (v) => record(v) ? Object.values(v) : [];
       const inspectionLimit = "Inventory totals alone cannot show how many definitions were inspected.";
@@ -4272,12 +4318,15 @@
           );
         const views = /(?:^|[.·]\s+)(?:View names only|Only view names were returned|Inspection · view_shell)(?=[.\s]*$|\. | \()/im.test(body);
         const metadata = /(?:^|[.·]\s+)(?:(?:Metadata|Permissions|Metadata and permissions) only|Only (?:metadata was|permissions were|metadata and permissions were) (?:released|returned|disclosed))(?=[.\s]*$|\. )/im.test(body);
-        if (views)
+        if (views) {
+          const shell = /(?:^|[.·]\s+)Inspection · view_shell(?: \(no usable definition\))?\.?[ \t]*$/im.test(body);
           add(
             "View definitions unavailable",
             "View names or shells identify views but leave searches and dependencies unverified. " + inspectionLimit,
-            "Check the underlying view definitions for the same app and caller."
+            "Check the underlying view definitions for the same app and caller.",
+            shell ? readerShellCoverage(body) : void 0
           );
+        }
         if (metadata)
           add(
             "Metadata or permissions only",
@@ -4337,12 +4386,13 @@
           "Compare the source inventories and check caller access before ruling out consumers."
         );
       const objects = Array.isArray(graph == null ? void 0 : graph.objects) ? graph.objects : [];
-      const incomplete = objects.filter((o) => ["views", "macros", "saved_searches", "alerts", "data_models"].includes(o == null ? void 0 : o.kind) && (o.inspected === false || ["limited", "partial", "unavailable"].includes(o.inspection))).length;
+      const incomplete = objects.filter((o) => ["views", "macros", "saved_searches", "alerts", "data_models"].includes(o == null ? void 0 : o.kind) && (o.inspected !== true || ![void 0, "inspected"].includes(o.inspection))).length;
       const unresolved = objects.filter((o) => (o == null ? void 0 : o.app) === "(unassigned)" || values(o == null ? void 0 : o.bindings).some((b) => ["unverified", "not_visible", "ambiguous"].includes(b))).length;
       if (incomplete || unresolved) add(
         "Definitions need review",
-        counts("Without full inspection", incomplete, "With unresolved app or binding", unresolved) + (incomplete && unresolved ? " Counts may overlap." : "") + (incomplete ? " " + inspectionLimit : ""),
-        "Review the original definitions and app bindings. Static references cannot rule out runtime use."
+        counts("Without confirmed full inspection", incomplete, "With unresolved app or binding", unresolved) + (incomplete && unresolved ? " Counts may overlap." : "") + (incomplete ? " " + inspectionLimit : ""),
+        "Review the original definitions and app bindings. Static references cannot rule out runtime use.",
+        readerRowCoverage(objects)
       );
       const brief = (_b = reportContent.evidence_brief) != null ? _b : body.evidence_brief;
       const limited = (title) => Array.isArray(brief) && brief.some((row) => (row == null ? void 0 : row.title) === title && row.limited === true);
@@ -5889,7 +5939,10 @@
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
         ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
       ];
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), [.../* @__PURE__ */ new Set([...roles.decision, ...roles.detail, ...roles.next])].map((id) => {
+        const { coverage } = sources.get(id);
+        return coverage && /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: id, coverage, citation: id });
+      }), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -6317,9 +6370,13 @@
         open(file);
       }, files: group.reports })));
     }
+    function DefinitionCoverage({ coverage, citation }) {
+      const { heading, facts, review } = coverage;
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-definition-coverage", "data-testid": "definition-coverage" }, /* @__PURE__ */ React.createElement("strong", null, citation && "[" + citation + "] · ", heading), /* @__PURE__ */ React.createElement("dl", null, facts.map(([label2, value]) => /* @__PURE__ */ React.createElement(React.Fragment, { key: label2 }, /* @__PURE__ */ React.createElement("dt", null, label2), /* @__PURE__ */ React.createElement("dd", null, value)))), citation && /* @__PURE__ */ React.createElement("small", null, review));
+    }
     function ReaderGaps({ gaps, file }) {
       if (!gaps.length) return null;
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-reader-gaps", "data-testid": "reader-gaps", "aria-label": "Evidence limits" }, /* @__PURE__ */ React.createElement("h3", null, /* @__PURE__ */ React.createElement(I, { n: "flag", size: 16 }), " Limits in this file"), /* @__PURE__ */ React.createElement("bdi", { className: "d4-limit-file" }, file), gaps.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.title }, /* @__PURE__ */ React.createElement("strong", null, g.title), " · ", g.detail, " ", /* @__PURE__ */ React.createElement("span", null, g.next))));
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-reader-gaps", "data-testid": "reader-gaps", "aria-label": "Evidence limits" }, /* @__PURE__ */ React.createElement("h3", null, /* @__PURE__ */ React.createElement(I, { n: "flag", size: 16 }), " Limits in this file"), /* @__PURE__ */ React.createElement("bdi", { className: "d4-limit-file" }, file), gaps.map((g) => /* @__PURE__ */ React.createElement("div", { key: g.title }, /* @__PURE__ */ React.createElement("strong", null, g.title), " · ", g.detail, g.coverage && /* @__PURE__ */ React.createElement(DefinitionCoverage, { coverage: g.coverage }), " ", /* @__PURE__ */ React.createElement("span", null, g.next))));
     }
     function QuestionReview({ question, display, open, back, cutoff }) {
       const heading = useRef2(null);
@@ -18599,7 +18656,7 @@ What should we check first? Run the first search that helps.`);
       const record = readerCatalog.current.find((file) => file.name === selectedReport);
       if (!record || DiscoveryFour.readerRevision(record) !== revision) return;
       const visible = isMarkdownReportName(selectedReport) ? { type: "text", content: (_b2 = (_a2 = discoveryReportViewerRef.current) == null ? void 0 : _a2.querySelector('[data-testid="report-viewer-markdown"]')) == null ? void 0 : _b2.innerText } : reportContent;
-      setOpenedSources((old) => DiscoveryFour.readerRemember(old, revision, visible, readerLimits.length));
+      setOpenedSources((old) => DiscoveryFour.readerRemember(old, revision, visible, readerLimits));
       if (!reportPath.length) {
         const viewer = discoveryReportViewerRef.current;
         (_c2 = viewer == null ? void 0 : viewer.querySelector('[data-testid="report-viewer-title"]')) == null ? void 0 : _c2.focus({ preventScroll: true });
@@ -20572,7 +20629,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           old,
           DiscoveryFour.readerRevision(file),
           item.body,
-          item.gaps.length,
+          item.gaps,
           true
         ));
       }

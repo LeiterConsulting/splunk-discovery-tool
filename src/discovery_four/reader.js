@@ -157,7 +157,9 @@ function readerPurpose(file) {
 
 // Keep only complete, short lines of displayed text in this tab. Never
 // traverse arbitrary JSON fields or retain whole response objects.
-function readerRemember(previous,revision,body,gaps,grouped=false) {
+function readerRemember(previous,revision,body,limits,grouped=false) {
+    const gaps=Array.isArray(limits)?limits.length:limits
+    const coverage=Array.isArray(limits)&&limits.find(g=>g.coverage)?.coverage
     const lines=[]
     let remaining=8192
     function add(text) {
@@ -183,11 +185,14 @@ function readerRemember(previous,revision,body,gaps,grouped=false) {
     }
     const result=new Map(previous)
     result.delete(revision)
-    result.set(revision,{gaps,lines})
+    result.set(revision,{gaps,lines,...(coverage?{coverage}:{})})
     // Evict only text. Keep inspection status, gaps and references intact.
     let copies=0
     for(const [key,entry] of [...result].reverse()) {
-        if(entry.lines?.length&&++copies>32) result.set(key,{gaps:entry.gaps})
+        if(entry.lines?.length&&++copies>32) {
+            const {lines,...status}=entry
+            result.set(key,status)
+        }
     }
     return result
 }
@@ -364,7 +369,8 @@ function readerReferences(files,opened,items) {
         const status=opened?.get(revision)
         if(!status) continue
         const ref=labels.get(file.name)
-        sources.set(ref,{ref,file,revision,gaps:status.gaps,mark:marks.get(file.name)||''})
+        sources.set(ref,{ref,file,revision,gaps:status.gaps,mark:marks.get(file.name)||'',
+            ...(status.coverage?{coverage:status.coverage}:{})})
     }
     return sources
 }
@@ -417,7 +423,7 @@ function readerHandoff(draft,sources,cutoff) {
     const records=[...cited.values()]
     // A new record may qualify the finding even if it is never cited.
     const signature=JSON.stringify([cutoff,decision,finding,detail,next,
-        [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.mark]).sort(([a],[b])=>a.localeCompare(b))])
+        [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.mark,s.coverage]).sort(([a],[b])=>a.localeCompare(b))])
     const text=errors.size||changed?'':decision+' — '+finding.trim()+
         (detail.trim()?'\nSupporting detail — '+detail.trim():'')+
         (next.trim()?'\nNext check — '+next.trim():'')

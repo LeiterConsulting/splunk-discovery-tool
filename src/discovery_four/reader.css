@@ -56,6 +56,11 @@
 .d4-reader-gaps h3{display:flex;gap:7px;align-items:center;font-size:15px;font-weight:650}
 .d4-reader-gaps div{margin-top:6px}
 .d4-reader-gaps span{color:var(--ink)}
+.d4-app .d4-definition-coverage{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.45;overflow-wrap:anywhere;container-type:inline-size}
+.d4-definition-coverage dl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:5px 12px;margin:6px 0}
+.d4-definition-coverage dt{font-weight:500}
+.d4-definition-coverage dd{font-weight:650;margin:0}
+@container (max-width:360px){.d4-definition-coverage dl{grid-template-columns:1fr;gap:0}.d4-definition-coverage dt{margin-top:6px}}
 .d4-app .d4-baseline{background:var(--cream);color:var(--ink);border-inline-start:3px solid var(--amber);border-radius:6px;padding:10px 14px;margin:10px 0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .d4-app .d4-baseline strong{display:block;color:var(--amber);font-weight:650}
 .d4-app .d4-baseline span,.d4-app .d4-baseline button{display:block;margin-top:5px;text-align:start}

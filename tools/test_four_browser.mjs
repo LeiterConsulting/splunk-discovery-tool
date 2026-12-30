@@ -387,6 +387,9 @@ try {
             await progress(rail,interpretation).filter({hasText:'0 of 1 opened'}).waitFor();
             assert.equal(await initial.count(),0);
             await page.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
+            const coverage=page.getByTestId('reader-gaps').getByTestId('definition-coverage');
+            await coverage.getByText('2 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
+            await coverage.getByText('1 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
             await page.getByTestId('reader-gaps').getByText(findings,{exact:true}).first().waitFor();
             await button('All files',rail).click();
             await page.route(endpoint,r=>r.fulfill({status:404,json:{detail:'private server message'}}),{times:1});
@@ -434,6 +437,7 @@ try {
             assert.equal(await group.getByTestId('question-record').count(),2);
             assert.equal(await group.getByText('private server message').count(),0);
             await group.getByTestId('reader-gaps').getByText('Definitions need review').waitFor();
+            await group.getByTestId('definition-coverage').getByText('2 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
             await group.locator('[data-file="'+findings+'"]').getByTestId('reader-gaps').getByText(findings,{exact:true}).first().waitFor();
             await button('Retry separately',group).click();
             await title.filter({hasText:'AI summary'}).waitFor();

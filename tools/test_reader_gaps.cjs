@@ -77,6 +77,62 @@ test('distinguishes listing totals from inspection coverage only when definition
     assert.doesNotMatch(unbound[0].detail,limit)
 })
 
+test('a shell observation cannot be multiplied by a historical report count',()=>{
+    const history='8 retained reports listed operations / latency. Last saved app version 3.1.0.'
+    const result='Inspection · view_shell (no usable definition).'
+    const [gap]=text(untrusted+'\n'+history+' '+result)
+    assert.deepEqual(gap.coverage.facts,[
+        ['Reports listing the view','8'],
+        ['Recorded inspection','View shell, no usable definition'],
+        ['Reports with definition inspections','Unknown from the shell result']
+    ])
+    assert.doesNotMatch(JSON.stringify(gap),/operations|latency|PRIVATE|3\.1\.0/)
+    for(const prefix of ['Inventory total · 317.',history+'\n'+history,'If '+history,'99 saved searches.']) {
+        const [g]=text(prefix+' '+result)
+        assert.equal(g.coverage.facts.length,2)
+        assert.doesNotMatch(JSON.stringify(g.coverage),/\d/)
+    }
+    assert.deepEqual(text(history),[])
+    assert.equal(text(history+'\nOther view. '+result)[0].coverage.facts.length,2)
+    assert.equal(text('Only view names were returned.')[0].coverage,undefined)
+})
+
+test('count saved rows per kind separately from full reads, original totals and unknown flags',()=>{
+    const graph={sources:{views:{status:'ok',listed:122,verified:81}},objects:[
+        {kind:'views',inspected:true,app:'(unassigned)'},{kind:'views',inspected:true,inspection:'partial'},
+        {kind:'views',inspected:false,inspection:'limited',refs:[['index',untrusted]]},
+        {kind:'views',inspection:'inspected'},{kind:'saved_searches',inspected:false},
+        {kind:'macros',inspected:'true'}, {kind:'alerts',inspected:true}, {kind:'lookups',inspected:false}
+    ]}
+    const gap=json({object_dependencies:graph})[0]
+    assert.deepEqual(gap.coverage.facts,[
+        ['Views','4 listed · 1 confirmed fully inspected · 2 unknown'],
+        ['Saved searches','1 listed · 0 confirmed fully inspected'],
+        ['Macros','1 listed · inspection status unknown']
+    ])
+    assert.doesNotMatch(JSON.stringify(gap),/122|81|PRIVATE/)
+    assert.deepEqual(json({object_dependencies:{sources:graph.sources,objects:[]}}),[])
+})
+
+test('handoff coverage follows the opened revision without touching the authored finding',()=>{
+    const {readerRemember,readerRevision,readerReferences,readerHandoff}=require('../src/discovery_four/reader.js')
+    const file={name:'X1_view.txt',size:50,modified:1}
+    const body={type:'text',content:'Inspection · view_shell.'}
+    const limits=readerGaps(body)
+    const revision=readerRevision(file)
+    let opened=readerRemember(new Map(),revision,body,limits,true)
+    for(let n=0;n<32;n++) opened=readerRemember(opened,n,body,[])
+    const draft={decision:'Hold',finding:'Recorded shell [X1]',next:'Check the definition.'}
+    const result=()=>readerHandoff(draft,readerReferences([file],opened,[]),'')
+    const first=result()
+    assert.deepEqual(first.records[0].coverage,limits[0].coverage)
+    assert.equal(first.text,'Hold — Recorded shell [X1]\nNext check — Check the definition.')
+    assert.equal(readerReferences([{...file,size:51}],opened,[]).size,0)
+    opened=readerRemember(opened,revision,body,[{title:'Some other limit'}])
+    assert.equal(result().records[0].coverage,undefined)
+    assert.notEqual(result().signature,first.signature)
+})
+
 test('honors checked brief limits without echoing prose or conflating metric and event counts',()=>{
     const brief=[{title:'Activity',limited:true,text:untrusted}]
     const events=json({discovery_metrics:{freshness:{status:'measured'}}},brief)
@@ -96,9 +152,15 @@ test('returns at most six distinct plain-text prompts',()=>{
     },[{title:'Inventory',limited:true}])
     assert.equal(gaps.length,6)
     assert.equal(new Set(titles(gaps)).size,6)
-    for(const gap of gaps) {
+    for(const {coverage,...gap} of gaps) {
         assert.deepEqual(Object.keys(gap).sort(),['detail','next','title'])
         assert.ok(Object.values(gap).every(v=>typeof v==='string'&&v.trim()))
+        if(coverage) {
+            assert.deepEqual(Object.keys(coverage).sort(),['facts','heading','review'])
+            assert.ok(coverage.facts.length<=3&&coverage.facts.every(pair=>pair.length===2))
+            assert.ok([coverage.heading,coverage.review,...coverage.facts.flat()]
+                .every(v=>typeof v==='string'&&v.trim()&&v.length<160))
+        }
     }
 })
 
@@ -145,7 +207,9 @@ test('distinguishes missing historical evidence without projecting names, versio
 test('preserves the observed fields while separating shells, metadata and unknown reads',()=>{
     const views=text('Inspection · view_shell (no usable definition).')
     assert.deepEqual(titles(views),['View definitions unavailable'])
-    assert.deepEqual(text('View names only. No usable definition.'),views)
+    const {coverage,...limit}=views[0]
+    assert.deepEqual(text('View names only. No usable definition.'),[limit])
+    assert.equal(coverage.facts[0][1],'View shell, no usable definition')
     assert.match(views[0].detail,/identify views.*dependencies/)
     const metadata=text('Only metadata was released. No current definitions were disclosed.')
     assert.deepEqual(titles(metadata),['Metadata or permissions only'])

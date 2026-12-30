@@ -303,12 +303,24 @@ function SourceRail({group,opened,display,open,current,pending,review,view,updat
     </aside>
 }
 
+function DefinitionCoverage({coverage,citation}) {
+    const {heading,facts,review}=coverage
+    return <section className="d4-definition-coverage" data-testid="definition-coverage">
+        <strong>{citation&&'['+citation+'] · '}{heading}</strong>
+        <dl>{facts.map(([label,value])=><React.Fragment key={label}>
+            <dt>{label}</dt><dd>{value}</dd>
+        </React.Fragment>)}</dl>
+        {citation&&<small>{review}</small>}
+    </section>
+}
+
 function ReaderGaps({gaps,file}) {
     if(!gaps.length) return null
     return <section className="d4-reader-gaps" data-testid="reader-gaps" aria-label="Evidence limits">
         <h3><I n="flag" size={16}/> Limits in this file</h3>
         <bdi className="d4-limit-file">{file}</bdi>
-        {gaps.map(g=><div key={g.title}><strong>{g.title}</strong> · {g.detail} <span>{g.next}</span></div>)}
+        {gaps.map(g=><div key={g.title}><strong>{g.title}</strong> · {g.detail}
+            {g.coverage&&<DefinitionCoverage coverage={g.coverage}/>} <span>{g.next}</span></div>)}
     </section>
 }
 

@@ -1,8 +1,47 @@
+// A listing and a shell result have different units. Only attach a number to a
+// single explicit retained-report statement. Keep identifiers and prose out of
+// the derived label. A shell marker has no per-report inspection denominator.
+function readerShellCoverage(body) {
+    const single=body.length<=8192&&body.match(/\bretained reports?\b/gi)?.length===1&&
+        body.match(/\bInspection · /gi)?.length===1
+    const listed=single&&/^([1-9]\d{0,8}) retained reports? (?:contained|listed) [\w.-]+ \/ [\w-]+\. (?:Last saved app version [\w.+-]{1,64}\. )?Inspection · view_shell\b/im.exec(body)
+    const missing=/Inspection · view_shell \(no usable definition\)\.?[ \t]*$/im.test(body)
+    return {
+        heading:'View history',
+        facts:[
+            ...(listed?[['Reports listing the view',listed[1]]]:[]),
+            ['Recorded inspection',missing?'View shell, no usable definition':'View shell'],
+            ['Reports with definition inspections','Unknown from the shell result']
+        ],
+        review:'Distinguish the listing from the shell result. State whether the number of definition inspections is known.'
+    }
+}
+
+// Count rows of each kind in this file only. A partial result may contain
+// references. Missing or contradictory flags cannot establish a completed read.
+function readerRowCoverage(objects) {
+    const facts=[]
+    for(const [kind,label] of [['views','Views'],['saved_searches','Saved searches'],['macros','Macros']]) {
+        const rows=objects.filter(o=>o?.kind===kind)
+        if(!rows.length) continue
+        let full=0,unknown=0
+        for(const o of rows) {
+            if(o.inspected===true&&[undefined,'inspected'].includes(o.inspection)) full++
+            else if(o.inspected!==false||![undefined,'partial','limited','unavailable'].includes(o.inspection)) unknown++
+        }
+        const complete=unknown===rows.length?'inspection status unknown':
+            full+' confirmed fully inspected'+(unknown?' · '+unknown+' unknown':'')
+        facts.push([label,rows.length+' listed · '+complete])
+    }
+    if(facts.length) return {heading:'Definition coverage in this file',facts,
+        review:'Count saved rows separately from full inspections. Check app scope before attributing a definition.'}
+}
+
 // Local projection of one /reports response. An empty list makes no claim about coverage.
 // Never return report prose, names, raw diagnostics or suggested actions from the file.
 function readerGaps(reportContent) {
     const gaps=[]
-    const add=(title,detail,next)=>gaps.push({title,detail,next})
+    const add=(title,detail,next,coverage)=>gaps.push({title,detail,next,...(coverage?{coverage}:{})})
     const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
     const values=v=>record(v)?Object.values(v):[]
     const inspectionLimit='Inventory totals alone cannot show how many definitions were inspected.'
@@ -41,9 +80,11 @@ function readerGaps(reportContent) {
                 'Look for a readback from the original time and scope.')
         const views=/(?:^|[.·]\s+)(?:View names only|Only view names were returned|Inspection · view_shell)(?=[.\s]*$|\. | \()/im.test(body)
         const metadata=/(?:^|[.·]\s+)(?:(?:Metadata|Permissions|Metadata and permissions) only|Only (?:metadata was|permissions were|metadata and permissions were) (?:released|returned|disclosed))(?=[.\s]*$|\. )/im.test(body)
-        if(views)
+        if(views) {
+            const shell=/(?:^|[.·]\s+)Inspection · view_shell(?: \(no usable definition\))?\.?[ \t]*$/im.test(body)
             add('View definitions unavailable','View names or shells identify views but leave searches and dependencies unverified. '+inspectionLimit,
-                'Check the underlying view definitions for the same app and caller.')
+                'Check the underlying view definitions for the same app and caller.',shell?readerShellCoverage(body):undefined)
+        }
         if(metadata)
             add('Metadata or permissions only','The disclosed fields remain usable. They cannot establish the contents of the definitions.',
                 'Check whether the caller can read the definitions for these objects.')
@@ -86,13 +127,14 @@ function readerGaps(reportContent) {
             'Compare the source inventories and check caller access before ruling out consumers.')
     const objects=Array.isArray(graph?.objects)?graph.objects:[]
     const incomplete=objects.filter(o=>['views','macros','saved_searches','alerts','data_models'].includes(o?.kind) &&
-        (o.inspected===false||['limited','partial','unavailable'].includes(o.inspection))).length
+        (o.inspected!==true||![undefined,'inspected'].includes(o.inspection))).length
     const unresolved=objects.filter(o=>o?.app==='(unassigned)'||
         values(o?.bindings).some(b=>['unverified','not_visible','ambiguous'].includes(b))).length
     if(incomplete||unresolved) add('Definitions need review',
-        counts('Without full inspection',incomplete,'With unresolved app or binding',unresolved)+
+        counts('Without confirmed full inspection',incomplete,'With unresolved app or binding',unresolved)+
             (incomplete&&unresolved?' Counts may overlap.':'')+(incomplete?' '+inspectionLimit:''),
-        'Review the original definitions and app bindings. Static references cannot rule out runtime use.')
+        'Review the original definitions and app bindings. Static references cannot rule out runtime use.',
+        readerRowCoverage(objects))
 
     const brief=reportContent.evidence_brief??body.evidence_brief
     const limited=title=>Array.isArray(brief)&&brief.some(row=>row?.title===title&&row.limited===true)

@@ -17976,7 +17976,7 @@
                 const visible=isMarkdownReportName(selectedReport) ?
                     {type:'text',content:discoveryReportViewerRef.current?.querySelector('[data-testid="report-viewer-markdown"]')?.innerText} :
                     reportContent;
-                setOpenedSources(old=>DiscoveryFour.readerRemember(old,revision,visible,readerLimits.length));
+                setOpenedSources(old=>DiscoveryFour.readerRemember(old,revision,visible,readerLimits));
                 if(!reportPath.length) {
                     const viewer=discoveryReportViewerRef.current;
                     viewer?.querySelector('[data-testid="report-viewer-title"]')?.focus({preventScroll:true});
@@ -20750,7 +20750,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     setReaderQuestion({...question,results});
                     if(item.failed) forgetSource(DiscoveryFour.readerRevision(file));
                     else setOpenedSources(old=>DiscoveryFour.readerRemember(old,
-                        DiscoveryFour.readerRevision(file),item.body,item.gaps.length,true));
+                        DiscoveryFour.readerRevision(file),item.body,item.gaps,true));
                 }
             };
             const runFinder = side => <DiscoveryFour.ReportFinder stamps={chatReportOptions} view={libraryView}
