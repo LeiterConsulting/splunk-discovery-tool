@@ -5687,7 +5687,7 @@
       const row = response.result.structuredContent.results[0];
       const arrivals = id === "arrivals";
       const [first, repeat] = facts.checks;
-      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { "aria-live": "polite", className: "d4-sample-readout" }, /* @__PURE__ */ React.createElement("b", null, arrivals ? row.late_events + " events indexed after " + first.at + " through " + repeat.at : row.event_count + " events at " + sampleMinute(exchange.observed_at)), /* @__PURE__ */ React.createElement("small", null, facts.name, " · ", facts.date, " · ", sampleMinute(args.earliest_time), " to ", sampleMinute(args.latest_time), " UTC · end excluded")), /* @__PURE__ */ React.createElement("pre", null, args.query), /* @__PURE__ */ React.createElement("details", { className: "d4-sample-raw" }, /* @__PURE__ */ React.createElement("summary", null, "View MCP request and response", arrivals ? " and sample batches" : ""), /* @__PURE__ */ React.createElement("pre", { "data-testid": "sample-exchange" }, JSON.stringify(exchange, null, 2)), arrivals && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("b", null, "Sample batches · Unix seconds"), /* @__PURE__ */ React.createElement("pre", null, JSON.stringify(sampleReplay.activity, null, 2)))));
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { "aria-live": "polite", className: "d4-sample-readout" }, /* @__PURE__ */ React.createElement("b", null, arrivals ? row.late_events + " events indexed after " + first.at + " through " + repeat.at : row.event_count + " events at " + sampleMinute(exchange.observed_at)), /* @__PURE__ */ React.createElement("small", null, facts.name, " · ", facts.date, " · ", sampleMinute(args.earliest_time), " to ", sampleMinute(args.latest_time), " UTC · end excluded")), /* @__PURE__ */ React.createElement("pre", null, args.query), /* @__PURE__ */ React.createElement("details", { className: "d4-sample-raw" }, /* @__PURE__ */ React.createElement("summary", null, "View MCP request and response", arrivals ? " and sample batches" : ""), /* @__PURE__ */ React.createElement("pre", { key: id, "data-testid": "sample-exchange" }, JSON.stringify(exchange, null, 2)), arrivals && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("b", null, "Sample batches · Unix seconds"), /* @__PURE__ */ React.createElement("pre", null, JSON.stringify(sampleReplay.activity, null, 2)))));
     }
     function InvestigationExample({ close }) {
       const facts = useMemo(() => sampleFacts(sampleReplay), []);
@@ -5721,9 +5721,13 @@
           value: x.id,
           checked: x.id === record,
           className: "sr-only",
-          onChange: () => select(x.id)
+          onChange: () => {
+            select(x.id);
+            if (details.current.querySelector(".d4-sample-raw").open)
+              details.current.scrollIntoView({ block: "start" });
+          }
         }
-      ), sampleLabels[x.id], /* @__PURE__ */ React.createElement("small", null, sampleMinute(x.observed_at), " UTC")))), /* @__PURE__ */ React.createElement(SampleSource, { key: record, exchange, facts }), /* @__PURE__ */ React.createElement(Action, { icon: "up", onClick: () => {
+      ), sampleLabels[x.id], /* @__PURE__ */ React.createElement("small", null, sampleMinute(x.observed_at), " UTC")))), /* @__PURE__ */ React.createElement(SampleSource, { key: step, exchange, facts }), /* @__PURE__ */ React.createElement(Action, { icon: "up", onClick: () => {
         details.current.open = false;
         section.current.focus();
       } }, "Back to the example")), /* @__PURE__ */ React.createElement(DeveloperExamples, null));
@@ -7445,12 +7449,13 @@
           className: "d4-link d4-chat-toggle",
           "aria-controls": "d4-chat",
           "aria-expanded": !!chatMode,
-          "aria-label": chatMode ? "Hide Chat sidebar" : "Open Chat sidebar",
+          "aria-label": chatMode ? "Hide Chat panel" : "Open Chat panel",
           title: chatMode ? "Hide Chat and keep the conversation" : "Open Chat beside this page",
           onClick: actions2.toggleSidebar
         },
         /* @__PURE__ */ React.createElement(I, { n: "sidebar" }),
-        " Chat"
+        " ",
+        chatMode ? "Hide Chat" : "Chat panel"
       ), example ? /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, "Offline sample") : /* @__PURE__ */ React.createElement(
         Action,
         {

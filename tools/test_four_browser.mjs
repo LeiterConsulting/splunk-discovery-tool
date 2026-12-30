@@ -426,8 +426,10 @@ try {
             await choose(label);
             await record.and(page.locator(':focus')).waitFor();
             assert.equal(await record.inputValue(),id);
-            assert(!await exchange.isVisible());
-            await lesson.locator('.d4-sample-raw summary').click();
+            if(id==='first'){
+                assert(!await exchange.isVisible());
+                await lesson.locator('.d4-sample-raw summary').click();
+            }
             await exchange.waitFor();
             assert(await exchange.evaluate(el=>el.scrollTop===0 && el.scrollHeight<=el.clientHeight+1));
             const {request,response}=JSON.parse(await exchange.innerText());
@@ -439,7 +441,8 @@ try {
         }
         await record.press('ArrowLeft');
         assert.equal(await record.inputValue(),'repeat');
-        assert(!await exchange.isVisible());
+        assert(await exchange.isVisible());
+        assert.equal(JSON.parse(await exchange.innerText()).id,'repeat');
         await record.press('ArrowRight');
         assert.equal(await record.inputValue(),'arrivals');
         assert(await lesson.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Sample evidence overflows the lesson');

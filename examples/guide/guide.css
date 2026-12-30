@@ -283,6 +283,9 @@ footer { margin: 22px 0; }
 main { padding-bottom: 24px; }
 dialog { width: min(780px, 94%); max-height: 92dvh; padding: 22px; }
 dialog::backdrop { background: #0b1629a6; }
+html:has(dialog[open]) { overflow: hidden; }
+dialog .file-navigation { gap: 6px; font-size: 13px; margin-block: 8px; }
+dialog .file-navigation button { padding: 6px 8px; }
 dialog p { font-size: 14px; margin: 12px 0; overflow-wrap: anywhere; }
 dialog .note { margin-bottom: 0; }
 select { min-width: 0; }

@@ -102,7 +102,7 @@ For earlier releases, see the [3.9 guide](docs/QUALIFICATION_3_9.md#upgrading-an
 
 ## 💬 Chat, Goals, and Chat Settings
 
-In Discovery 4, select **Chat** in the top bar to keep the conversation on the right as you move between pages. Select it again or use **Close chat** to hide it. The left navigation opens the full Chat page, where **Pin** returns the conversation to the right. Narrow screens open Chat over the page.
+In Discovery 4, select **Chat panel** in the top bar to keep the conversation on the right as you move between pages. Select **Hide Chat** or use **Close chat** to hide it. The left navigation opens the full Chat page, where **Pin** returns the conversation to the right. Narrow screens open Chat over the page.
 
 The sidebar keeps its own report selection. Opening a citation changes the page you’re reading. Use the source controls in Chat to change what the assistant uses. The pin lasts for this tab and resets on reload or a change of workspace, account or privacy mode.
 

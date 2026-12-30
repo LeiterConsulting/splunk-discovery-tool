@@ -48,7 +48,9 @@
 }
 .d4-example-index{text-transform:none}
 .d4-example time{white-space:nowrap}
-.d4-sample-records{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+.d4-sample-records{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0;
+    position:sticky;top:0;z-index:1;padding-block:6px;background:var(--card)}
+.d4-example .d4-sample-raw summary{scroll-margin-top:110px}
 .d4-sample-records label{
     display:flex;flex-direction:column;justify-content:center;align-items:center;
     cursor:pointer;text-align:center;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:9px;padding:9px 4px

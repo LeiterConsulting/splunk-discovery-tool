@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-brJ8NY6jIGQ/43W9He0Rljn/MwbS3hpQNu2638yApaA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0ewI5GiDtduvYZiTNmxoUfDFcn2+ttrUt8IR175p2tA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <title>Show How It Works · Splunk Discovery Tool</title>
   <link rel="icon" href="data:,">
   <style>:root {
@@ -291,6 +291,9 @@ footer { margin: 22px 0; }
 main { padding-bottom: 24px; }
 dialog { width: min(780px, 94%); max-height: 92dvh; padding: 22px; }
 dialog::backdrop { background: #0b1629a6; }
+html:has(dialog[open]) { overflow: hidden; }
+dialog .file-navigation { gap: 6px; font-size: 13px; margin-block: 8px; }
+dialog .file-navigation button { padding: 6px 8px; }
 dialog p { font-size: 14px; margin: 12px 0; overflow-wrap: anywhere; }
 dialog .note { margin-bottom: 0; }
 select { min-width: 0; }
@@ -641,6 +644,11 @@ select { min-width: 0; }
       <button id="close" aria-label="Close example files" autofocus><svg class="icon"><use href="#close-icon"/></svg></button>
     </div>
     <p id="source"></p>
+    <div class="row file-navigation">
+      <button id="previous-file" class="minimal" aria-label="Previous file">← Previous</button>
+      <span id="file-position" role="status"></span>
+      <button id="next-file" class="minimal" aria-label="Next file">Next →</button>
+    </div>
     <div class="row">
       <select aria-label="Example file"></select>
       <button data-copy="file"><svg class="icon"><use href="#copy"/></svg><span id="copy-file-label">Copy</span></button>
@@ -1129,6 +1137,12 @@ function showCSV(visible) {
 function buildInspector() {
   const dialog = $('dialog');
   const picker = $('dialog select');
+  function moveFile(delta) {
+    picker.selectedIndex = (picker.selectedIndex + delta + picker.length) % picker.length;
+    picker.onchange();
+  }
+  $('#previous-file').onclick = () => moveFile(-1);
+  $('#next-file').onclick = () => moveFile(1);
   $('#toggle-csv').onclick = () => showCSV($('#file').hidden && $('#manual-csv').hidden);
   const files = {
     ...manifest.inputs,
@@ -1144,6 +1158,7 @@ function buildInspector() {
     manifest: 'manifest.json', results: 'expected-results.json', bundle: 'Full example JSON', license: 'MIT license',
   };
   picker.onchange = () => {
+    text('#file-position', (picker.selectedIndex + 1) + ' of ' + picker.length);
     $('#file').scrollTop = 0;
     const item = challenge();
     const batches = item && picker.value === 'activity';

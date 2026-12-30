@@ -466,6 +466,12 @@ function showCSV(visible) {
 function buildInspector() {
   const dialog = $('dialog');
   const picker = $('dialog select');
+  function moveFile(delta) {
+    picker.selectedIndex = (picker.selectedIndex + delta + picker.length) % picker.length;
+    picker.onchange();
+  }
+  $('#previous-file').onclick = () => moveFile(-1);
+  $('#next-file').onclick = () => moveFile(1);
   $('#toggle-csv').onclick = () => showCSV($('#file').hidden && $('#manual-csv').hidden);
   const files = {
     ...manifest.inputs,
@@ -481,6 +487,7 @@ function buildInspector() {
     manifest: 'manifest.json', results: 'expected-results.json', bundle: 'Full example JSON', license: 'MIT license',
   };
   picker.onchange = () => {
+    text('#file-position', (picker.selectedIndex + 1) + ' of ' + picker.length);
     $('#file').scrollTop = 0;
     const item = challenge();
     const batches = item && picker.value === 'activity';

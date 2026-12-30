@@ -131,7 +131,7 @@ function SampleSource({exchange,facts}) {
         <pre>{args.query}</pre>
         <details className="d4-sample-raw">
             <summary>View MCP request and response{arrivals?' and sample batches':''}</summary>
-            <pre data-testid="sample-exchange">{JSON.stringify(exchange,null,2)}</pre>
+            <pre key={id} data-testid="sample-exchange">{JSON.stringify(exchange,null,2)}</pre>
             {arrivals&&<><b>Sample batches · Unix seconds</b><pre>{JSON.stringify(sampleReplay.activity,null,2)}</pre></>}
         </details>
     </>
@@ -188,11 +188,15 @@ function InvestigationExample({close}) {
                 <legend className="sr-only">Sample record</legend>
                 {sampleReplay.exchanges.map(x=><label key={x.id}>
                     <input type="radio" name={group} value={x.id} checked={x.id===record} className="sr-only"
-                        onChange={()=>select(x.id)}/>
+                        onChange={()=>{
+                            select(x.id)
+                            if(details.current.querySelector('.d4-sample-raw').open)
+                                details.current.scrollIntoView({block:'start'})
+                        }}/>
                     {sampleLabels[x.id]}<small>{sampleMinute(x.observed_at)} UTC</small>
                 </label>)}
             </fieldset>
-            <SampleSource key={record} exchange={exchange} facts={facts}/>
+            <SampleSource key={step} exchange={exchange} facts={facts}/>
             <Action icon="up" onClick={()=>{details.current.open=false;section.current.focus()}}>Back to the example</Action>
         </details>
         <DeveloperExamples/>

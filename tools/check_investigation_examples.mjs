@@ -61,6 +61,14 @@ export async function checkInvestigations(page, inspectLayout = async () => {}) 
     await page.keyboard.press('Escape');
     await click('#browse');
     assert.match(await text('#source'), new RegExp('fixtures/' + slug + '/'));
+    await page.locator('#next-file').press('Enter');
+    assert.equal(await page.locator('dialog select').inputValue(),'response');
+    assert.equal(await text('#file-position'),'2 of 8');
+    assert.equal(JSON.parse(await text('#file')).id,slug+'-'+lesson.checks[0].id);
+    await page.locator('#previous-file').press('Space');
+    assert.equal(await page.locator('dialog select').inputValue(),'request');
+    await page.locator('#previous-file').press('Enter');
+    assert.match(await text('#file'),/^MIT License/);
     await page.locator('dialog select').selectOption('bundle');
     const bundle = JSON.parse(await text('#file'));
     assert.deepEqual(bundle.manifest, manifest);
