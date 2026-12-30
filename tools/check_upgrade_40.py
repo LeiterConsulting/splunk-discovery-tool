@@ -29,6 +29,11 @@ ADVISOR = "m26_14_advisor"
 PLUGIN = f".discovery-plugins/{ADVISOR}.json"
 WORKSHEETS = "output/.plugin-cases"
 CASES_API = "/api/discovery/m26-14/cases"
+# Same filenames and run timestamp, different collection windows and briefing deadlines.
+TIMING = {
+    "north": ("2026-12-02T00:52:10Z", "2026-12-02T01:00:20Z", "2026-12-02T01:30:00Z"),
+    "south": ("2026-12-02T00:55:15Z", "2026-12-02T01:00:45Z", "2026-12-02T00:50:00Z"),
+}
 
 
 def git(folder, *args):
@@ -167,8 +172,13 @@ def write_evidence(app, name, directory, workspace, provider, generation):
         "recursive_investigations": [], "ai_summary": f"Check {marker} before deciding.",
     }), encoding="utf-8")
     (directory / report).write_text(json.dumps(data), encoding="utf-8")
+    options = {}
+    if generation == 2:
+        start, end, cutoff = TIMING[name]
+        options["collection_window"] = (start, end)
+        workspace = {**workspace, "briefing_cutoff": cutoff}
     app.register_discovery_session(stamp, SimpleNamespace(total_indexes=62), [runbook, report, summary],
-                                   {}, {}, [], [], 0, discovery_scope=workspace)
+                                   {}, {}, [], [], 0, discovery_scope=workspace, **options)
     provider.import_text_asset(title=f"{name}asset{generation}", asset_type="runbook_context",
                                content=f"Use {name}asset{generation} for the approved window.")
     query = f"| tstats count where index={name}"
@@ -179,11 +189,40 @@ def write_evidence(app, name, directory, workspace, provider, generation):
     provider.reindex()
 
 
+def check_report_timing(name, workspace, session, listed, opened):
+    """Check public timing independently of the private catalog and filesystem clocks."""
+    assert "report_observations" not in session
+    assert listed["session_timestamp"] == session["timestamp"]
+    assert listed["workspace_label"] == workspace["scope_label"]
+    if session["timestamp"] == "20261201_010101":
+        # Opening a 3.9 file on 4.0 must not supply a collection window or deadline.
+        assert "briefing_cutoff" not in session
+        for view in (listed, opened):
+            assert "observation" not in view and "briefing_cutoff" not in view
+        return
+    assert session["timestamp"] == "20261202_010101"
+    start, end, cutoff = TIMING[name]
+    expected = {"kind": "collection", "source_scope": workspace["scope_label"], "start": start, "end": end}
+    assert listed["observation"] == opened["observation"] == expected, (name, listed["name"])
+    assert listed["briefing_cutoff"] == session["briefing_cutoff"] == cutoff
+    if "briefing_cutoff" in opened:
+        assert opened["briefing_cutoff"] == cutoff
+
+
 def library(name, client, workspace, provider, directory, phase):
     expected = 2 if phase in EXTENDED else 1
     other = next(p for p in PROFILES if p != name)
-    sessions = client.get("/api/discovery/sessions").raise_for_status().json()["sessions"]
+    headers = {"X-Discovery-Workspace": workspace["scope_key"]}
+    sessions = client.get("/api/discovery/sessions", headers=headers).raise_for_status().json()["sessions"]
     assert len(sessions) == expected
+    if phase not in OLD:
+        catalog = client.get("/reports", headers=headers).raise_for_status().json()
+        assert catalog["sessions"] == sessions
+        listed = {item["name"]: item for item in catalog["reports"]}
+        assert len(listed) == len(catalog["reports"]) == 3 * expected
+        stale = {"X-Discovery-Workspace": "wrong"}
+        assert client.get("/reports", headers=stale).status_code == 409
+    report_inodes = {}
     records = {}
     for row in sessions:
         stamp = row["timestamp"]
@@ -192,7 +231,14 @@ def library(name, client, workspace, provider, directory, phase):
         records[stamp] = [row["scope_key"], row["active_mcp_config_name"], row["report_paths"]]
         report = f"{name}report{day}"
         for path in row["report_paths"]:
-            content = client.get("/reports/" + path).raise_for_status().json()["content"]
+            url = "/reports/" + path
+            opened = client.get(url, headers=headers).raise_for_status().json()
+            if phase not in OLD:
+                assert client.get(url, headers=stale).status_code == 409
+                check_report_timing(name, workspace, row, listed[path], opened)
+                if day == 2:
+                    report_inodes[path] = (directory / path).stat().st_ino
+            content = opened["content"]
             assert report in str(content) and other not in str(content)
             records[path] = hashlib.sha256((directory / path).read_bytes()).hexdigest()
         # 3.9 has no saved-only flag. Never request generation during readback.
@@ -225,7 +271,8 @@ def library(name, client, workspace, provider, directory, phase):
             record.update({k: attrs[k] for k in ("earliest", "latest", "spl_query", "origin_kind")})
         records[key] = record
     assert windows == ({"-24h", "-7d", "-1h"} if expected == 2 else {"-24h", "-7d"})
-    return {"records": records, "asset_metadata": {a["asset_id"]: a["attributes"] for a in assets}}
+    return {"records": records, "report_inodes": report_inodes,
+            "asset_metadata": {a["asset_id"]: a["attributes"] for a in assets}}
 
 
 def exercise(code, home, phase, revision, result):
@@ -301,6 +348,10 @@ def compare(before, after, phase):
         if phase in ("reopen", "recover"):
             assert old["decisions"] == new["decisions"]
             assert old["worksheet"] == new["worksheet"], (phase, name)
+            original, current = old["report_inodes"], new["report_inodes"]
+            assert len(original) == 3 and original.keys() == current.keys()
+            for path, inode in original.items():
+                assert (current[path] != inode) == (phase == "recover"), (phase, name, path)
 
 
 def run(root, head):

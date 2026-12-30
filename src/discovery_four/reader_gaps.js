@@ -5,6 +5,7 @@ function readerGaps(reportContent) {
     const add=(title,detail,next)=>gaps.push({title,detail,next})
     const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
     const values=v=>record(v)?Object.values(v):[]
+    const inspectionLimit='Inventory totals alone cannot show how many definitions were inspected.'
     const body=reportContent?.content
     if(reportContent?.type==='text' && typeof body==='string') {
         // Match explicit outcomes, not bare mentions of timeouts, policies or missing rows.
@@ -41,7 +42,7 @@ function readerGaps(reportContent) {
         const views=/(?:^|[.·]\s+)(?:View names only|Only view names were returned|Inspection · view_shell)(?=[.\s]*$|\. | \()/im.test(body)
         const metadata=/(?:^|[.·]\s+)(?:(?:Metadata|Permissions|Metadata and permissions) only|Only (?:metadata was|permissions were|metadata and permissions were) (?:released|returned|disclosed))(?=[.\s]*$|\. )/im.test(body)
         if(views)
-            add('View definitions unavailable','View names or shells identify views. They cannot establish the searches or dependencies inside them.',
+            add('View definitions unavailable','View names or shells identify views but leave searches and dependencies unverified. '+inspectionLimit,
                 'Check the underlying view definitions for the same app and caller.')
         if(metadata)
             add('Metadata or permissions only','The disclosed fields remain usable. They cannot establish the contents of the definitions.',
@@ -89,7 +90,8 @@ function readerGaps(reportContent) {
     const unresolved=objects.filter(o=>o?.app==='(unassigned)'||
         values(o?.bindings).some(b=>['unverified','not_visible','ambiguous'].includes(b))).length
     if(incomplete||unresolved) add('Definitions need review',
-        counts('Without full inspection',incomplete,'With unresolved app or binding',unresolved)+(incomplete&&unresolved?' Counts may overlap.':''),
+        counts('Without full inspection',incomplete,'With unresolved app or binding',unresolved)+
+            (incomplete&&unresolved?' Counts may overlap.':'')+(incomplete?' '+inspectionLimit:''),
         'Review the original definitions and app bindings. Static references cannot rule out runtime use.')
 
     const brief=reportContent.evidence_brief??body.evidence_brief

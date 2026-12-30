@@ -8401,7 +8401,7 @@ def _build_artifact_metadata(file_path: Path, *, session: Optional[Dict[str, Any
             metadata["briefing_cutoff"] = cutoff
         records = session.get("report_observations")
         if isinstance(records, dict):
-            observation = report_observations.verified_observation(
+            observation = _verified_report_observation(
                 records.get(artifact_name), scope_key=scope_key, name=artifact_name, file_stat=info,
             )
             if observation:
@@ -8722,6 +8722,63 @@ def load_discovery_sessions(scope_key: Optional[str] = None, *, read_only: bool 
         pass
 
     return []
+
+
+# Never rewrite the original receipt on a restored installation. This process
+# may use a verified copy only while both the receipt and file remain unchanged.
+_restored_reports = {}
+
+
+def _recover_collection_receipts() -> dict:
+    recovered = {}
+    manifest = _discovery_session_manifest_path()
+    if not manifest.is_file() or manifest.is_symlink():
+        return recovered
+    # Read only the stopped backup's explicit manifest, without any catalog
+    # reconstruction that might adopt files found beside a registered report.
+    try:
+        sessions = json.loads(manifest.read_text(encoding="utf-8"))
+    except (ValueError, OSError, RecursionError):
+        return recovered
+    if not isinstance(sessions, list):
+        return recovered
+    for session in sessions:
+        if not isinstance(session, dict) or not session.get("timestamp"):
+            continue
+        records = session.get("report_observations")
+        paths = session.get("report_paths")
+        if not isinstance(records, dict) or not isinstance(paths, list):
+            continue
+        scope = _get_discovery_session_scope_key(session)
+        for name, record in records.items():
+            if (not isinstance(record, dict) or not record.get("collection_sha256")
+                    or name not in paths or Path(name).name != name
+                    or _extract_session_timestamp_from_artifact_name(name) != session["timestamp"]):
+                continue
+            try:
+                path = _resolve_output_artifact_path(name, scope)
+                revision = report_observations.restored_revision(path, record, scope_key=scope)
+            except (OSError, ValueError, HTTPException, RecursionError):
+                continue
+            if revision:
+                recovered[scope, name] = (record, revision)
+    return recovered
+
+
+@app.on_event("startup")
+async def recover_report_timing() -> None:
+    global _restored_reports
+    if not _is_runtime_worker_process():
+        _restored_reports = await asyncio.to_thread(_recover_collection_receipts)
+
+
+def _verified_report_observation(record, *, scope_key, name, file_stat):
+    restored = _restored_reports.get((scope_key, name))
+    if restored and record == restored[0]:
+        record = {**record, "revision": restored[1]}
+    return report_observations.verified_observation(
+        record, scope_key=scope_key, name=name, file_stat=file_stat,
+    )
 
 
 def _public_discovery_session(session: Dict[str, Any]) -> Dict[str, Any]:
@@ -12702,7 +12759,7 @@ async def get_report(filename: str, request: Request):
             records = session.get("report_observations")
             if not isinstance(records, dict):
                 return {}
-            receipt = report_observations.verified_observation(
+            receipt = _verified_report_observation(
                 records.get(file_path.name), scope_key=_get_discovery_session_scope_key(session),
                 name=file_path.name, file_stat=os.fstat(stream.fileno()),
             )

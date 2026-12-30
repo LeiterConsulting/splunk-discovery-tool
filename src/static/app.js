@@ -4196,6 +4196,7 @@
       const add = (title, detail, next) => gaps.push({ title, detail, next });
       const record = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
       const values = (v) => record(v) ? Object.values(v) : [];
+      const inspectionLimit = "Inventory totals alone cannot show how many definitions were inspected.";
       const body = reportContent == null ? void 0 : reportContent.content;
       if ((reportContent == null ? void 0 : reportContent.type) === "text" && typeof body === "string") {
         if (/(?:^|[.·]\s+)(?:HTTP (?:401(?: Unauthorized)?|403(?: Forbidden)?)|(?:Read|Access) denied)(?=[.\s]*$|\. )/im.test(body))
@@ -4254,7 +4255,7 @@
         if (views)
           add(
             "View definitions unavailable",
-            "View names or shells identify views. They cannot establish the searches or dependencies inside them.",
+            "View names or shells identify views but leave searches and dependencies unverified. " + inspectionLimit,
             "Check the underlying view definitions for the same app and caller."
           );
         if (metadata)
@@ -4320,7 +4321,7 @@
       const unresolved = objects.filter((o) => (o == null ? void 0 : o.app) === "(unassigned)" || values(o == null ? void 0 : o.bindings).some((b) => ["unverified", "not_visible", "ambiguous"].includes(b))).length;
       if (incomplete || unresolved) add(
         "Definitions need review",
-        counts("Without full inspection", incomplete, "With unresolved app or binding", unresolved) + (incomplete && unresolved ? " Counts may overlap." : ""),
+        counts("Without full inspection", incomplete, "With unresolved app or binding", unresolved) + (incomplete && unresolved ? " Counts may overlap." : "") + (incomplete ? " " + inspectionLimit : ""),
         "Review the original definitions and app bindings. Static references cannot rule out runtime use."
       );
       const brief = (_b = reportContent.evidence_brief) != null ? _b : body.evidence_brief;

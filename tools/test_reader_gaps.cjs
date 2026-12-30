@@ -54,8 +54,27 @@ test('records inspection and app or binding gaps independently from source limit
     assert.deepEqual(titles(gaps),['Dependency coverage limited','Definitions need review'])
     assert.match(gaps[0].detail,/Observed references remain usable within the inspected scope/)
     assert.match(gaps[1].detail,/inspection · 1.*binding · 2.*overlap/)
+    assert.match(gaps[1].detail,/Inventory totals alone cannot show how many definitions were inspected/)
     assert.doesNotMatch(JSON.stringify(gaps),/PRIVATE/)
     assert.deepEqual(titles(json({object_dependencies:{limited:true}})),['Dependency coverage limited'])
+})
+
+test('distinguishes listing totals from inspection coverage only when definitions are incomplete',()=>{
+    const limit=/Inventory totals alone cannot show how many definitions were inspected/
+    for(const outcome of ['Only view names were returned.','Inspection · view_shell.']) {
+        const gaps=text('Inventory total · 317. '+outcome)
+        assert.deepEqual(titles(gaps),['View definitions unavailable'])
+        assert.match(gaps[0].detail,limit)
+        assert.doesNotMatch(gaps[0].detail,/317/)
+    }
+    assert.deepEqual(text('Inventory total · 317.'),[])
+    const definitions=object=>json({object_dependencies:{objects:[object]}})
+    const incomplete=definitions({kind:'saved_searches',inspected:false})
+    assert.deepEqual(titles(incomplete),['Definitions need review'])
+    assert.match(incomplete[0].detail,limit)
+    const unbound=definitions({kind:'views',inspected:true,app:'(unassigned)'})
+    assert.deepEqual(titles(unbound),['Definitions need review'])
+    assert.doesNotMatch(unbound[0].detail,limit)
 })
 
 test('honors checked brief limits without echoing prose or conflating metric and event counts',()=>{

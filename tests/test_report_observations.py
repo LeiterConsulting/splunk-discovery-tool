@@ -148,6 +148,62 @@ class ReportObservations(unittest.TestCase):
         replacement.replace(path)
         self.assertIsNone(verified_observation(record, scope_key=SCOPE, name=NAME, file_stat=path.stat()))
 
+    def test_restore_rechecks_only_copied_collection_and_preserves_private_manifest(self):
+        path = self.report()
+        with patch.object(web_app, "load_environment_record"):
+            web_app.register_discovery_session(
+                timestamp=STAMP, overview=None, report_paths=[NAME], mcp_capabilities={},
+                classifications={}, recommendations=[], suggested_use_cases=[], discovery_step_count=1,
+                discovery_scope={"scope_key": SCOPE, "briefing_cutoff": START}, collection_window=(START, END),
+            )
+        self.enterContext(patch.object(web_app, "_restored_reports", {}))
+        before = self.manifest.read_bytes()
+        with patch.object(web_app.report_observations, "_collection_digest", side_effect=AssertionError):
+            asyncio.run(web_app.recover_report_timing())
+        orig = path.rename(path.with_name("original.md"))
+        path.write_bytes(orig.read_bytes())
+        self.assertNotIn("observation", self.listing()["reports"][0])
+        asyncio.run(web_app.recover_report_timing())
+        with patch.object(web_app.report_observations, "_collection_digest", side_effect=AssertionError):
+            listing = self.listing()
+            row = listing["reports"][0]
+            opened = asyncio.run(web_app.get_report(NAME, None))
+        self.assertEqual(row["observation"]["end"], END)
+        self.assertEqual(row["briefing_cutoff"], START)
+        self.assertEqual(row["observation"], opened["observation"])
+        self.assertNotIn("collection_sha256", json.dumps([listing, opened]))
+        self.assertEqual(self.manifest.read_bytes(), before)
+        # The exact receipt is part of the binding even after a successful startup.
+        self.manifest.write_bytes(before.replace(END.encode(), START.encode()))
+        self.assertNotIn("observation", self.listing()["reports"][0])
+        asyncio.run(web_app.recover_report_timing())
+        self.assertFalse(web_app._restored_reports)
+        self.manifest.write_bytes(before)
+        asyncio.run(web_app.recover_report_timing())
+        path.write_bytes(b"change")
+        self.assertNotIn("observation", asyncio.run(web_app.get_report(NAME, None)))
+        os.utime(path, ns=(orig.stat().st_atime_ns, orig.stat().st_mtime_ns))
+        asyncio.run(web_app.recover_report_timing())
+        self.assertNotIn("observation", self.listing()["reports"][0])
+
+    def test_no_recovery_from_foreign_scope_rename_link_or_unstamped_backup(self):
+        path = self.report()
+        record = make_observation(path, scope_key=SCOPE, source_scope=SOURCE,
+                                  kind="collection", start=START, end=END)
+        recover = web_app.report_observations.restored_revision
+        foreign = "mcp-host:" + "b" * 64
+        copy = self.report(foreign)
+        renamed = path.rename(path.with_name("other.md"))
+        self.assertIsNone(recover(copy, record, scope_key=foreign))
+        self.assertIsNone(recover(copy, dict(record, scope_key=foreign), scope_key=foreign))
+        self.assertIsNone(recover(renamed, record, scope_key=SCOPE))
+        path.symlink_to(renamed.name)
+        with self.assertRaises(ValueError):
+            recover(path, record, scope_key=SCOPE)
+        legacy = dict(record)
+        del legacy["collection_sha256"]
+        self.assertIsNone(recover(copy, legacy, scope_key=SCOPE))
+
     def test_only_original_run_files_have_a_collection_window(self):
         path = self.report()
         with patch.object(web_app, "load_environment_record"):

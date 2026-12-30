@@ -1,5 +1,8 @@
 """Bind source-provided report timing to a particular workspace and saved file."""
 
+import hashlib
+import json
+import os
 import re
 import stat
 from datetime import datetime, timezone
@@ -87,12 +90,50 @@ def _revision(info: stat_result) -> list[int]:
     return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
 
 
+def _collection_digest(path: Path, original: dict, expected: list[int]) -> str:
+    """Bind bytes and original provenance together. The private catalog must be trusted."""
+    digest = hashlib.sha256(json.dumps(original, sort_keys=True, separators=(",", ":")).encode())
+    digest.update(b"\0")
+
+    def open_report(name, flags):
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+    with open(path, "rb", opener=open_report) as stream:
+        if _revision(os.fstat(stream.fileno())) != expected:
+            raise ValueError("Report changed before verification")
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        if _revision(os.fstat(stream.fileno())) != expected or _revision(path.lstat()) != expected:
+            raise ValueError("Report changed during verification")
+    return digest.hexdigest()
+
+
+def restored_revision(path: Path, record: dict, *, scope_key: str) -> list[int] | None:
+    """Revalidate a relocated collection once at startup. Never infer missing receipts."""
+    if (not isinstance(record, dict) or record.get("kind") != "collection"
+            or record.get("scope_key") != scope_key or record.get("name") != path.name):
+        return None
+    original = dict(record)
+    digest = original.pop("collection_sha256", None)
+    prior = original.get("revision")
+    if (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)
+            or not isinstance(prior, list) or len(prior) != 5 or not all(type(n) is int for n in prior)):
+        return None
+    current = _revision(path.lstat())
+    if current == prior or current[2] != prior[2]:
+        return None
+    return current if _collection_digest(path, original, current) == digest else None
+
+
 def make_observation(path, *, scope_key, source_scope, start=None, end=None,
                      kind="observation", time_utc=None) -> dict:
     """Create a private manifest entry from explicit timing, never from a file timestamp."""
     path = Path(path)
     data = _metadata(scope_key, source_scope, start, end, kind, time_utc)
-    return {**data, "scope_key": scope_key, "name": path.name, "revision": _revision(path.lstat())}
+    record = {**data, "scope_key": scope_key, "name": path.name, "revision": _revision(path.lstat())}
+    if kind == "collection":
+        record["collection_sha256"] = _collection_digest(path, record, record["revision"])
+    return record
 
 
 def verified_observation(record, *, scope_key: str, name: str, file_stat: stat_result) -> dict | None:
