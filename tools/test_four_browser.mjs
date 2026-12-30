@@ -1811,7 +1811,12 @@ async function checkConflictingDates(browser) {
     assert.equal(await preview.textContent(),'Hold — '+authored.trim()+
         '\nStill unknown — The effective time is unknown. '+searchId+'\nNext check — '+check);
     assert.deepEqual(references(await checkpoint.getByTestId('checkpoint-unknown').innerText()),[searchId]);
-    await unknown.fill('');
+    // Review moves focus on the next frame. Let it land before Playwright
+    // selects the text and sends Delete, then verify the edit took effect.
+    await checkpoint.and(page.locator(':focus')).waitFor();
+    await unknown.clear();
+    assert.equal(await unknown.inputValue(),'');
+    await preview.waitFor({state:'detached'});
     await unreviewed();
     assert.deepEqual(reads.slice(offset),[panel,search]);
     const explanation='  The saved search defines the filter.';
