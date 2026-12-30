@@ -238,17 +238,28 @@ async function run(origin) {
     const show = file => Promise.all(pages.map(page => openReport(page, file)));
     await show(north);
     const alias = await exportedHost(first, north);
+    const toggle = first.locator('#d4-chat-toggle');
+    const composer = first.getByLabel('Chat message input');
+    await toggle.click();
+    await first.locator('#d4-chat.d4-pinned').waitFor();
+    await composer.fill('North draft stays here');
     console.log('North opened in both tabs. Literal JSON and masked download checked.');
 
     const finishPending = await pendingReport(analyst, north);
     await change({mcp_config_name:south.name});
     await transition(pages, north, south.key, south.name);
     await finishPending(south);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await toggle.click();
+    await composer.waitFor();
+    assert.equal(await composer.inputValue(),'');
+    await composer.fill('South analyst draft');
     console.log('Late North report discarded after the switch to South.');
     // A role transition need not change the server or the storage scope.
     for (const role of ['admin', 'analyst']) {
         await change({role});
         await Promise.all(pages.map(page => accountFor(page, user, role)));
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false');
         const {workspace} = await request(analyst, 'GET', '/connection-info');
         assert.equal(workspace.scope_key, south.key);
     }

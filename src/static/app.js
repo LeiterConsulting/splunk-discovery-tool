@@ -4532,6 +4532,7 @@
       return gaps.slice(0, 6);
     }
     const art = {
+      sidebar: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2 M14 4v16 M17.5 8v8",
       signout: "M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5",
       home: "M3 3h18v18H3z M3 9h18 M10 9v12",
       chat: "M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5",
@@ -6665,11 +6666,12 @@
       const q = questions.find((q2) => q2.files.some((f) => f.name === current));
       return /* @__PURE__ */ React.createElement("div", { className: "d4-record-check", "data-testid": "record-check" }, /* @__PURE__ */ React.createElement(SourceStamp, { file, cutoff }), q ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("strong", null, "Suggested by filename · ", q.title), " ", /* @__PURE__ */ React.createElement(QuestionCheck, { question: q, opened, countsOnly: true })) : file && readerGuidance(file, cutoff, readerScope(questions.map((q2) => ({ q: q2 })))).purpose, file && readerNeedsAttribution(file) && /* @__PURE__ */ React.createElement(HistoricalAttribution, null));
     }
-    function PairNotice({ pair, reports, opened, open }) {
+    function PairNotice({ pair, reports, opened, open, compact = false }) {
       const baseline = readerPairBaseline(pair, reports, opened);
       if (!baseline) return null;
       const { file, stamp } = baseline;
-      return /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline", "data-testid": "pair-baseline" }, /* @__PURE__ */ React.createElement("strong", null, file ? "Earlier report unopened in this tab" : "Earlier report unavailable in this library"), label(stamp), " · ", file ? "Check the original scope, window and collection limits before citing a change." : "Check the connection and refresh the library before citing a change.", file && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "Inspect baseline"));
+      const detail = label(stamp) + " · " + (file ? "Check the original scope, window and collection limits before citing a change." : "Check the connection and refresh the library before citing a change.");
+      return /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-baseline" + (compact ? " d4-baseline-compact" : ""), "data-testid": "pair-baseline" }, /* @__PURE__ */ React.createElement("strong", null, file ? "Earlier report unopened in this tab" : "Earlier report unavailable in this library"), compact ? /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Why it matters"), detail) : detail, file && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "Inspect baseline"));
     }
     function CutoffControl({ files, deadline, choose }) {
       const { value, brief, conflict } = deadline;
@@ -7130,6 +7132,8 @@
       const [menu, rail] = useState2(false);
       const home = pageName === "Briefing";
       const example = tools === "examples4";
+      const overlay = chatMode === "overlay";
+      const pinned = chatMode === "pinned";
       const [revision, reload] = useState2(0);
       const [picker, toggle] = useState2(false);
       const page = useRef2(null);
@@ -7434,7 +7438,20 @@
           onClick: () => rail(true)
         },
         /* @__PURE__ */ React.createElement(I, { n: "menu" })
-      ), (!home || screen !== "brief") && /* @__PURE__ */ React.createElement("button", { className: "d4-parent-button", "aria-label": modulePage ? "Back to modules" : "Back to briefing", onClick: () => modulePage ? actions2.modules() : go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" }), /* @__PURE__ */ React.createElement("span", { className: "d4-parent" }, modulePage ? "Modules" : "Briefing", " /")), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, synthetic && /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), " Synthetic · saved only"), account, !example && chatMode !== "full" && /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": "Open Chat", onClick: openChat }, /* @__PURE__ */ React.createElement(I, { n: "chat" }), " Chat"), example ? /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, "Offline sample") : /* @__PURE__ */ React.createElement(
+      ), (!home || screen !== "brief") && /* @__PURE__ */ React.createElement("button", { className: "d4-parent-button", "aria-label": modulePage ? "Back to modules" : "Back to briefing", onClick: () => modulePage ? actions2.modules() : go("brief") }, /* @__PURE__ */ React.createElement(I, { n: "left" }), /* @__PURE__ */ React.createElement("span", { className: "d4-parent" }, modulePage ? "Modules" : "Briefing", " /")), /* @__PURE__ */ React.createElement("b", null, name)), /* @__PURE__ */ React.createElement("div", { className: "d4-inline" }, synthetic && /* @__PURE__ */ React.createElement("span", { className: "d4-status" }, /* @__PURE__ */ React.createElement(I, { n: "lock", size: 15 }), " Synthetic · saved only"), account, (!example || pinned) && chatMode !== "full" && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          id: "d4-chat-toggle",
+          className: "d4-link d4-chat-toggle",
+          "aria-controls": "d4-chat",
+          "aria-expanded": !!chatMode,
+          "aria-label": chatMode ? "Hide Chat sidebar" : "Open Chat sidebar",
+          title: chatMode ? "Hide Chat and keep the conversation" : "Open Chat beside this page",
+          onClick: actions2.toggleSidebar
+        },
+        /* @__PURE__ */ React.createElement(I, { n: "sidebar" }),
+        " Chat"
+      ), example ? /* @__PURE__ */ React.createElement("span", { className: "d4-tag" }, "Offline sample") : /* @__PURE__ */ React.createElement(
         Action,
         {
           icon: "share",
@@ -7486,13 +7503,15 @@
         "div",
         {
           id: "d4-chat",
-          role: chatMode === "full" ? "main" : void 0,
+          role: chatMode === "full" ? "main" : overlay ? "dialog" : "complementary",
+          "aria-modal": overlay || void 0,
           tabIndex: -1,
           "aria-label": "Chat",
           hidden: !chatMode,
           ref: slots.chat,
-          className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : "")
-        }
+          className: "d4-embedded d4-conversation " + (chatMode === "full" ? "d4-expanded" : pinned ? "d4-pinned" : "")
+        },
+        overlay && /* @__PURE__ */ React.createElement(ModalFocus, null)
       ))));
     }
     function Destinations({ tools, modules, summaryRuns, stamps, actions: actions2, synthetic, request }) {
@@ -10262,7 +10281,10 @@
     const [expandedYears, setExpandedYears] = useState({});
     const [expandedMonths, setExpandedMonths] = useState({});
     const [expandedDays, setExpandedDays] = useState({});
-    const [isChatOpen, setIsChatOpen] = useState(false);
+    const [chatWindow, setChatWindow] = useState(false);
+    const [sidebarSpace, pinSidebar] = useState(null);
+    const [sidebarWide, setSidebarWide] = useState(() => window.matchMedia("(min-width: 941px)").matches);
+    const chatOrigin = useRef(null);
     const [isChatFullscreen, setIsChatFullscreen] = useState(false);
     const [chatMessages, setChatMessages] = useState(() => Array.isArray(initialChatState.chatMessages) ? initialChatState.chatMessages : []);
     const [chatInput, setChatInput] = useState("");
@@ -10608,6 +10630,28 @@
     const isArtifactsTab = workspaceTab === "artifacts" || libraryOnly;
     const isCapabilitiesTab = workspaceTab === "capabilities";
     const isChatTab = isChatFullscreen && workspaceTab === "chat";
+    const draftSpace = React.useMemo(
+      () => fourActive ? { plans: /* @__PURE__ */ new Map(), briefs: /* @__PURE__ */ new Map() } : null,
+      [fourActive, workspaceKey, currentAuthUser == null ? void 0 : currentAuthUser.id, incognitoState == null ? void 0 : incognitoState.active, incognitoUnavailable]
+    );
+    const sidebarPinned = !!draftSpace && sidebarSpace === draftSpace;
+    const sidebarVisible = sidebarPinned && sidebarWide && !isChatTab;
+    const isChatOpen = chatWindow || sidebarVisible;
+    useEffect(() => {
+      if (!fourActive) return;
+      const query = window.matchMedia("(min-width: 941px)");
+      const update = () => setSidebarWide(query.matches);
+      update();
+      query.addEventListener("change", update);
+      return () => query.removeEventListener("change", update);
+    }, [fourActive]);
+    useEffect(() => {
+      pinSidebar(null);
+      chatOrigin.current = null;
+    }, [draftSpace]);
+    useEffect(() => {
+      if (fourActive && workspaceTab !== "chat") setIsChatFullscreen(false);
+    }, [fourActive, workspaceTab]);
     const showChatSideColumn = isChatTab && isChatSideColumnViewport;
     const isSummaryTab = isSummaryFullscreen && workspaceTab === "summary-workspace";
     const operatorVoiceDefinition = OPERATOR_VOICE_OPTIONS.find((option) => option.value === operatorVoice) || OPERATOR_VOICE_OPTIONS[0];
@@ -11872,10 +11916,6 @@
     };
     const [discoveryLogHeight, setDiscoveryLogHeight] = useState(480);
     const [workScope, setWorkScope] = useState(null);
-    const draftSpace = React.useMemo(
-      () => fourActive ? { plans: /* @__PURE__ */ new Map(), briefs: /* @__PURE__ */ new Map() } : null,
-      [fourActive, workspaceKey, currentAuthUser == null ? void 0 : currentAuthUser.id, incognitoState == null ? void 0 : incognitoState.active, incognitoUnavailable]
-    );
     const [designer, editBrief] = useState(null);
     const [pinnedBrief, pinBrief] = useState(null);
     const activeBrief = fourActive && pinnedBrief && pinnedBrief.space === draftSpace && chatReport === pinnedBrief.stamp && !compareReport ? pinnedBrief : null;
@@ -18381,38 +18421,61 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       (_a2 = chatEndRef.current) == null ? void 0 : _a2.scrollIntoView({ behavior, block: "end" });
     }, [chatMessages, isChatOpen, isChatTab]);
     const showChatPage = () => {
-      setIsChatOpen(false);
+      if (fourActive && !isChatTab) chatOrigin.current = workspaceTab;
+      setChatWindow(false);
       setIsChatFullscreen(true);
       setWorkspaceTab("chat");
     };
+    const openScopedChat = () => {
+      var _a2;
+      if (sidebarVisible) (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
+      else showChatPage();
+    };
     const openChatSurface = () => {
+      var _a2;
+      if (sidebarVisible) {
+        (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
+        return;
+      }
       if (isChatFullscreen || loadChatLayoutPreference() === "page") {
         showChatPage();
         return;
       }
-      setIsChatOpen(true);
+      setChatWindow(true);
     };
     const enterChatFullscreen = () => {
-      saveChatLayoutPreference("page");
+      if (!fourActive) saveChatLayoutPreference("page");
       showChatPage();
     };
     const exitChatFullscreen = ({ reopenModal = false } = {}) => {
-      const nextTab = lastPrimaryWorkspaceTab && lastPrimaryWorkspaceTab !== "chat" ? lastPrimaryWorkspaceTab : "mission";
-      if (reopenModal) {
+      const nextTab = fourActive && chatOrigin.current === "summary-workspace" && isSummaryFullscreen ? "summary-workspace" : lastPrimaryWorkspaceTab && lastPrimaryWorkspaceTab !== "chat" ? lastPrimaryWorkspaceTab : "mission";
+      if (reopenModal && !fourActive) {
         saveChatLayoutPreference("window");
       }
       setIsChatFullscreen(false);
       if (workspaceTab === "chat") {
         setWorkspaceTab(nextTab);
       }
-      setIsChatOpen(reopenModal);
+      setChatWindow(reopenModal);
+    };
+    const showChatSidebar = () => {
+      if (isChatTab) exitChatFullscreen();
+      pinSidebar(sidebarWide ? draftSpace : null);
+      setChatWindow(!sidebarWide);
     };
     const closeChatSurface = () => {
-      if (isChatFullscreen) {
+      var _a2;
+      pinSidebar(null);
+      if (isChatTab || !fourActive && isChatFullscreen) {
         exitChatFullscreen({ reopenModal: false });
         return;
       }
-      setIsChatOpen(false);
+      setChatWindow(false);
+      if (fourActive) (_a2 = document.getElementById("d4-chat-toggle")) == null ? void 0 : _a2.focus({ preventScroll: true });
+    };
+    const leaveChatForReport = () => {
+      if (!sidebarPinned) closeChatSurface();
+      else setChatWindow(false);
     };
     useEffect(() => {
       if (isChatSettingsOpen) {
@@ -19158,7 +19221,7 @@ What should we check first? Run the first search that helps.`);
         setChatStatus("");
         setTimeout(() => {
           var _a3, _b3;
-          if (fourActive && ((_a3 = document.activeElement) == null ? void 0 : _a3.closest('[role="dialog"], dialog'))) return;
+          if (fourActive && document.activeElement !== document.body && !((_a3 = document.activeElement) == null ? void 0 : _a3.closest(".d4-stream"))) return;
           (_b3 = chatInputRef.current) == null ? void 0 : _b3.focus();
         }, 100);
       }
@@ -21164,7 +21227,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             value: chatMission,
             maxLength: CHAT_MISSION_MAX_CHARS,
             onChange: (event) => setChatMission(event.target.value),
-            placeholder: isColumn ? "Optional. What do you want to find out?" : "Optional. What do you want to find out? For example, why sensor data stopped arriving",
+            placeholder: fourActive && !isChatTab ? "Optional goal" : isColumn ? "Optional. What do you want to find out?" : "Optional. What do you want to find out? For example, why sensor data stopped arriving",
             title: "Set a goal to list the questions that settle it and keep the assistant focused on it.",
             className: `${isColumn ? "w-full" : "flex-1 min-w-0"} ${inputClass}`,
             disabled: chatGoalActivity === "creating"
@@ -21293,7 +21356,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
     const openRunChat = (stamp) => {
       if (!chatReportOptions.includes(stamp) || isTyping) return;
       selectChatReport(stamp);
-      showChatPage();
+      openScopedChat();
     };
     const tailorSummary = (stamp, design) => {
       if (!fourActive || !chatReportOptions.includes(stamp)) return;
@@ -21469,7 +21532,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       const sourceStamp = (_c2 = selectedReport.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)) == null ? void 0 : _c2[1];
       return /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-inline mb-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: showSavedRuns, className: "d4-link" }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-expanded": archiveOpen, onClick: () => setArchiveOpen(!archiveOpen) }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "book", size: 16 }), archiveOpen ? "Hide archive" : "Browse archive")), /* @__PURE__ */ React.createElement("h2", { tabIndex: fourActive ? -1 : void 0, "data-testid": "report-viewer-title", className: `text-lg font-semibold ${headingClass}` }, getReportDisplayName(selectedReport)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs break-all ${mutedTextClass}` }, selectedReport), /* @__PURE__ */ React.createElement("div", { className: `mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, selectedReportType), selectedReportSize != null && /* @__PURE__ */ React.createElement("span", null, (selectedReportSize / 1024).toFixed(1), " KB"), selectedReportModifiedAt && /* @__PURE__ */ React.createElement("span", null, "File modified · ", formatMissionDateTime(selectedReportModifiedAt)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", disabled: isTyping, onClick: () => {
         selectChatReport(sourceStamp);
-        showChatPage();
+        openScopedChat();
       } }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "chat", size: 16 }), " Ask about this run"), reportContent.type === "image" && /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -21760,12 +21823,12 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       {
         active: fourActive,
         slots: { panels: setPanelSlot, chat: setChatSlot },
-        chatMode: isChatTab ? "full" : isChatOpen ? "side" : "",
+        chatMode: isChatTab ? "full" : sidebarVisible ? "pinned" : chatWindow ? sidebarWide ? "side" : "overlay" : "",
         pageName: fourPage,
         modulePage: moduleWorkspaceTabs.some((t) => t.isActive),
         reading: workspaceTab === "reports4" && !!(selectedReport || readerQuestion),
         openingReport: workspaceTab === "reports4" && openingArtifact && !selectedReport,
-        selection: isChatTab || isChatOpen ? {
+        selection: isChatTab || chatWindow && !sidebarVisible ? {
           reports: [chatReport, compareReport].filter(Boolean),
           index: chatFocus == null ? void 0 : chatFocus.index,
           origin: "Chat"
@@ -21796,20 +21859,21 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             "All knowledge"
           ), isCapabilitiesRagView ? renderWorkspaceRefreshButton(() => openRagCapabilitiesWorkspace({ libraryFilter: ragLibraryFilter }), "Refresh the Knowledge Base") : renderWorkspaceRefreshButton(refreshCapabilitiesWorkspace, "Refresh capabilities")) : null,
           brief: () => {
-            setIsChatOpen(false);
+            setChatWindow(false);
             setWorkspaceTab("briefing4");
           },
           overview: () => setWorkspaceTab("mission"),
-          closeDock: () => setIsChatOpen(false),
+          closeDock: () => setChatWindow(false),
+          toggleSidebar: isChatOpen ? closeChatSurface : showChatSidebar,
           chat: (pair) => {
-            if (!isTyping && pair.length === 2 && !chatReport && connectionInfo.synthetic_preview) {
+            if (!sidebarPinned && !isTyping && pair.length === 2 && !chatReport && connectionInfo.synthetic_preview) {
               selectChatReport(...pair);
             }
             showChatPage();
           },
           ask: (pair, row, question) => {
             if (isTyping) {
-              setIsChatOpen(true);
+              setChatWindow(!sidebarVisible);
               return false;
             }
             const session = generateChatSessionId();
@@ -21817,7 +21881,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             setChatSessionId(session);
             setChatFocus({ pair, index: row.name, counts: row.v, known: row.known, points: row.points });
             setIsChatFullscreen(false);
-            setIsChatOpen(true);
+            setChatWindow(!sidebarVisible);
             if (question) sendChatMessage(
               "For index " + row.name + ", " + question,
               { reviewPair: pair, chatSessionIdOverride: session }
@@ -21881,7 +21945,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           draftDashboard: (prompt) => {
             if (isTyping) return;
             selectChatReport("");
-            showChatPage();
+            openScopedChat();
             setChatInput(prompt);
             requestAnimationFrame(() => {
               var _a2;
@@ -22023,7 +22087,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         "aria-selected": isChatTab,
         tabIndex: isChatTab ? 0 : -1,
         onClick: () => {
-          setIsChatOpen(false);
+          setChatWindow(false);
           setWorkspaceTab("chat");
         },
         className: getWorkspaceTabClass(isChatTab),
@@ -22081,7 +22145,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           setComparisonDialog(null);
         },
         openReport: (file) => {
-          closeChatSurface();
+          leaveChatForReport();
           openArtifactInWorkspace(file);
         },
         ask: !isTyping && ((first, second) => {
@@ -23033,7 +23097,21 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
         },
         question
       )));
-      const renderSourceControls = () => (chatReportOptions.length > 0 || chatReport || compareReport) && /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-source-controls" : "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport, fourActive ? "Side by side" : void 0), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
+      const hasSources = !!(chatReportOptions.length || chatReport || compareReport);
+      const pairWarning = fourActive && comparingReports && !missingChatReport && !missingComparison && /* @__PURE__ */ React.createElement(
+        DiscoveryFour.PairNotice,
+        {
+          pair: [chatReport, compareReport],
+          reports,
+          opened: openedSources,
+          compact: sidebarVisible,
+          open: (file) => {
+            leaveChatForReport();
+            openReaderSource(file);
+          }
+        }
+      );
+      const renderSourceControls = () => hasSources && /* @__PURE__ */ React.createElement("div", { className: fourActive ? "d4-source-controls" : "mb-2 flex flex-wrap items-center gap-2 text-xs" }, compareReportsButton(chatReport, compareReport, fourActive ? "Side by side" : void 0), /* @__PURE__ */ React.createElement("label", { htmlFor: "chat-report-source", className: `font-medium ${subtextClass}` }, "Source"), /* @__PURE__ */ React.createElement(
         "select",
         {
           id: "chat-report-source",
@@ -23071,18 +23149,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           onClick: () => sendChatMessage("Compare these reports. What changed and what reflects coverage differences?")
         },
         fourActive ? "Ask Chat" : "Compare runs"
-      ), fourActive && chatReport && !comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => tailorSummary(chatReport) }, "Tailor summary"), fourActive && comparingReports && !missingChatReport && !missingComparison && /* @__PURE__ */ React.createElement(
-        DiscoveryFour.PairNotice,
-        {
-          pair: [chatReport, compareReport],
-          reports,
-          opened: openedSources,
-          open: (file) => {
-            closeChatSurface();
-            openReaderSource(file);
-          }
-        }
-      ), chatReport && /* @__PURE__ */ React.createElement("span", { role: "status", className: `font-medium ${isDarkTheme ? "text-indigo-200" : "text-indigo-700"}` }, missingChatReport ? "Choose an available source" : comparingReports ? "Two reports only" : "Report only"));
+      ), fourActive && chatReport && !comparingReports && !missingChatReport && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => tailorSummary(chatReport) }, "Tailor summary"), !sidebarVisible && pairWarning, chatReport && /* @__PURE__ */ React.createElement("span", { role: "status", className: `font-medium ${isDarkTheme ? "text-indigo-200" : "text-indigo-700"}` }, missingChatReport ? "Choose an available source" : comparingReports ? "Two reports only" : "Report only"));
       const chatColumnClass = "mx-auto w-full max-w-4xl";
       const chatDividerClass = isDarkTheme ? "border-gray-700" : "border-gray-200";
       const chatSectionLabelClass = `text-xs font-semibold uppercase tracking-wide ${isDarkTheme ? "text-gray-300" : "text-gray-600"}`;
@@ -23168,14 +23235,25 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             "aria-label": "Open chat settings"
           },
           /* @__PURE__ */ React.createElement("i", { className: "fas fa-cog", "aria-hidden": "true" })
-        ), isChatTab ? /* @__PURE__ */ React.createElement(
+        ), fourActive && sidebarWide && !sidebarVisible && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: showChatSidebar,
+            className: "d4-button d4-chat-pin",
+            "aria-label": "Pin Chat to right",
+            title: "Keep Chat open as you move between pages"
+          },
+          /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "sidebar", size: 16 }),
+          " Pin"
+        ), isChatTab && fourActive && sidebarWide ? null : isChatTab ? /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
             onClick: () => exitChatFullscreen({ reopenModal: true }),
             className: headerIconButtonClass,
-            title: fourActive ? "Beside evidence" : "Show chat in a window",
-            "aria-label": fourActive ? "Beside evidence" : "Show chat in a window"
+            title: fourActive ? "Return to page with Chat" : "Show chat in a window",
+            "aria-label": fourActive ? "Return to page with Chat" : "Show chat in a window"
           },
           /* @__PURE__ */ React.createElement("i", { className: "fas fa-compress-arrows-alt", "aria-hidden": "true" })
         ) : /* @__PURE__ */ React.createElement(
@@ -23217,7 +23295,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             "aria-label": "Dismiss this message"
           },
           "Dismiss"
-        )), fourActive && renderSourceControls(), activeBrief && /* @__PURE__ */ React.createElement("div", { className: "d4-brief-pin" }, /* @__PURE__ */ React.createElement("strong", null, "Tailored summary · ", activeBrief.design.audience), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: isTyping, onClick: () => pinBrief(null) }, "Clear purpose"), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Questions use selected sections and the purpose with ", headerLlmDisplayLabel, incognitoActive ? " · Owner context stays local" : ""), /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: activeBrief.design }), activeBrief.claim && /* @__PURE__ */ React.createElement("p", null, "Latest interpretation to challenge · ", activeBrief.claim), /* @__PURE__ */ React.createElement("p", null, "Ask “Show the evidence” for a local answer. Clear the purpose to search the rest of this report."))), fourActive && chatFocus && chatFocus.pair[0] === chatReport && chatFocus.pair[1] === compareReport && /* @__PURE__ */ React.createElement("div", { className: "d4-chat-focus" }, /* @__PURE__ */ React.createElement("b", null, chatFocus.index), " · ", chatFocus.counts.map((n, i) => {
+        )), sidebarVisible && hasSources ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("details", { className: "d4-sidebar-sources" }, /* @__PURE__ */ React.createElement("summary", null, "Change Chat sources"), renderSourceControls()), pairWarning) : fourActive && renderSourceControls(), activeBrief && /* @__PURE__ */ React.createElement("div", { className: "d4-brief-pin" }, /* @__PURE__ */ React.createElement("strong", null, "Tailored summary · ", activeBrief.design.audience), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: isTyping, onClick: () => pinBrief(null) }, "Clear purpose"), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Questions use selected sections and the purpose with ", headerLlmDisplayLabel, incognitoActive ? " · Owner context stays local" : ""), /* @__PURE__ */ React.createElement(DiscoveryFour.SummaryPurpose, { design: activeBrief.design }), activeBrief.claim && /* @__PURE__ */ React.createElement("p", null, "Latest interpretation to challenge · ", activeBrief.claim), /* @__PURE__ */ React.createElement("p", null, "Ask “Show the evidence” for a local answer. Clear the purpose to search the rest of this report."))), fourActive && chatFocus && chatFocus.pair[0] === chatReport && chatFocus.pair[1] === compareReport && /* @__PURE__ */ React.createElement("div", { className: "d4-chat-focus" }, /* @__PURE__ */ React.createElement("b", null, chatFocus.index), " · ", chatFocus.counts.map((n, i) => {
           var _a2;
           return "[" + (i + 1) + "] " + (((_a2 = chatFocus.points) == null ? void 0 : _a2[i]) != null ? chatFocus.points[i].toLocaleString() + " metric points" : !chatFocus.known[i] ? "Not checked" : n === null ? "Count unknown" : n.toLocaleString("en-US"));
         }).join(" → "), /* @__PURE__ */ React.createElement("button", { onClick: () => setChatFocus(null), "aria-label": "Dismiss index context" }, "×")), !showChatSideColumn && renderChatGoalSection("bar"), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 flex flex-col" }, /* @__PURE__ */ React.createElement("div", { ref: chatScrollRef, "data-d4-stream": fourActive ? "messages" : void 0, className: `flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 ${isDarkTheme ? "bg-gray-900" : "bg-white"}` }, /* @__PURE__ */ React.createElement("div", { className: `${chatColumnClass} space-y-6` }, chatMessages.length === 0 && (activeChatGoal && !chatReport ? /* @__PURE__ */ React.createElement("div", { className: `text-center mt-12 ${isDarkTheme ? "text-gray-400" : "text-gray-500"}`, "data-testid": "chat-goal-empty-state" }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-bullseye text-3xl mb-3 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("p", { className: `text-base font-medium ${headingClass}` }, activeChatGoal.title), /* @__PURE__ */ React.createElement("p", { className: "text-sm mt-2 max-w-xl mx-auto whitespace-pre-wrap break-words" }, activeChatGoal.goal), /* @__PURE__ */ React.createElement(
@@ -23293,7 +23371,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
               title: reportBlueprint(stamp),
               className: "inline-flex max-w-full items-center gap-1.5 text-xs font-medium ui-link",
               onClick: () => {
-                setIsChatOpen(false);
+                setChatWindow(false);
                 openArtifactInWorkspace(reportBlueprint(stamp));
               }
             },
@@ -24693,7 +24771,8 @@ ${querySpl}`,
         );
       }))), fourActive && /* @__PURE__ */ React.createElement("section", { className: "d4-compat" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", null, "Classic interface"), /* @__PURE__ */ React.createElement("p", null, "Return to the 3.9 layout for this session.")), /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-button", onClick: () => {
         closeSettings();
-        setIsChatOpen(false);
+        setChatWindow(false);
+        setIsChatFullscreen(false);
         setClassicView(true);
         setWorkspaceTab("mission");
       } }, "Open classic · 3.9 ", /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "right" }))), /* @__PURE__ */ React.createElement("section", { className: `rounded-lg border p-6 ${isDarkTheme ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`, "aria-labelledby": "settings-welcome-heading" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 md:flex-row md:items-start md:justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { id: "settings-welcome-heading", className: `text-lg font-semibold ${isDarkTheme ? "text-gray-100" : "text-gray-900"}` }, /* @__PURE__ */ React.createElement("i", { className: `fas fa-door-open mr-2 ${isDarkTheme ? "text-indigo-300" : "text-indigo-600"}`, "aria-hidden": "true" }), "Welcome Screen"), /* @__PURE__ */ React.createElement("p", { className: `mt-1 text-sm ${isDarkTheme ? "text-gray-300" : "text-gray-600"}` }, "The introduction opens automatically when Splunk MCP still needs setup.")), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium border ${hasDismissedWelcomeSplash ? isDarkTheme ? "bg-gray-950 border-emerald-800 text-emerald-200" : "bg-emerald-50 border-emerald-200 text-emerald-800" : isDarkTheme ? "bg-gray-900 border-amber-800 text-amber-200" : "bg-amber-50 border-amber-200 text-amber-800"}` }, hasDismissedWelcomeSplash ? "Hidden in this browser" : welcomePreference === "next" || needsConnectionSetup(connectionInfo) ? "Shows next time" : "Skipped for this connection")), /* @__PURE__ */ React.createElement("div", { className: "mt-4 flex flex-wrap gap-2" }, /* @__PURE__ */ React.createElement(

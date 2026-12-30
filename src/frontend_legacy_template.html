@@ -5303,7 +5303,10 @@
             const [expandedYears, setExpandedYears] = useState({});
             const [expandedMonths, setExpandedMonths] = useState({});
             const [expandedDays, setExpandedDays] = useState({});
-            const [isChatOpen, setIsChatOpen] = useState(false);
+            const [chatWindow, setChatWindow] = useState(false);
+            const [sidebarSpace, pinSidebar] = useState(null);
+            const [sidebarWide, setSidebarWide] = useState(() => window.matchMedia('(min-width: 941px)').matches);
+            const chatOrigin = useRef(null);
             const [isChatFullscreen, setIsChatFullscreen] = useState(false);
             const [chatMessages, setChatMessages] = useState(() => Array.isArray(initialChatState.chatMessages) ? initialChatState.chatMessages : []);
             const [chatInput, setChatInput] = useState('');
@@ -5660,6 +5663,28 @@
             const isArtifactsTab = workspaceTab === 'artifacts' || libraryOnly;
             const isCapabilitiesTab = workspaceTab === 'capabilities';
             const isChatTab = isChatFullscreen && workspaceTab === 'chat';
+            const draftSpace = React.useMemo(() => fourActive ? {plans:new Map(),briefs:new Map()} : null,
+                [fourActive,workspaceKey,currentAuthUser?.id,incognitoState?.active,incognitoUnavailable]);
+            // Retain layout only within this signed-in workspace. The conversation still has
+            // one owner and one portal, including when the user expands it to a full page.
+            const sidebarPinned = !!draftSpace && sidebarSpace === draftSpace;
+            const sidebarVisible = sidebarPinned && sidebarWide && !isChatTab;
+            const isChatOpen = chatWindow || sidebarVisible;
+            useEffect(() => {
+                if (!fourActive) return;
+                const query = window.matchMedia('(min-width: 941px)');
+                const update = () => setSidebarWide(query.matches);
+                update();
+                query.addEventListener('change', update);
+                return () => query.removeEventListener('change', update);
+            }, [fourActive]);
+            useEffect(() => {
+                pinSidebar(null);
+                chatOrigin.current = null;
+            }, [draftSpace]);
+            useEffect(() => {
+                if (fourActive && workspaceTab !== 'chat') setIsChatFullscreen(false);
+            }, [fourActive,workspaceTab]);
             const showChatSideColumn = isChatTab && isChatSideColumnViewport;
             const isSummaryTab = isSummaryFullscreen && workspaceTab === 'summary-workspace';
             const operatorVoiceDefinition = OPERATOR_VOICE_OPTIONS.find((option) => option.value === operatorVoice) || OPERATOR_VOICE_OPTIONS[0];
@@ -7225,8 +7250,6 @@
             // Resizable panel state
             const [discoveryLogHeight, setDiscoveryLogHeight] = useState(480); // 50% taller than original 320px
             const [workScope,setWorkScope] = useState(null);
-            const draftSpace = React.useMemo(() => fourActive ? {plans:new Map(),briefs:new Map()} : null,
-                [fourActive,workspaceKey,currentAuthUser?.id,incognitoState?.active,incognitoUnavailable]);
             const [designer,editBrief] = useState(null);
             const [pinnedBrief,pinBrief] = useState(null);
             const activeBrief = fourActive && pinnedBrief && pinnedBrief.space===draftSpace &&
@@ -16871,44 +16894,67 @@
             }, [chatMessages, isChatOpen, isChatTab]);
 
             const showChatPage = () => {
-                setIsChatOpen(false);
+                if (fourActive && !isChatTab) chatOrigin.current = workspaceTab;
+                setChatWindow(false);
                 setIsChatFullscreen(true);
                 setWorkspaceTab('chat');
             };
 
+            const openScopedChat = () => {
+                if (sidebarVisible) chatInputRef.current?.focus();
+                else showChatPage();
+            };
+
             const openChatSurface = () => {
+                if (sidebarVisible) {
+                    chatInputRef.current?.focus();
+                    return;
+                }
                 if (isChatFullscreen || loadChatLayoutPreference() === 'page') {
                     showChatPage();
                     return;
                 }
 
-                setIsChatOpen(true);
+                setChatWindow(true);
             };
 
             const enterChatFullscreen = () => {
-                saveChatLayoutPreference('page');
+                if (!fourActive) saveChatLayoutPreference('page');
                 showChatPage();
             };
 
             const exitChatFullscreen = ({ reopenModal = false } = {}) => {
-                const nextTab = lastPrimaryWorkspaceTab && lastPrimaryWorkspaceTab !== 'chat' ? lastPrimaryWorkspaceTab : 'mission';
-                if (reopenModal) {
+                const nextTab = fourActive && chatOrigin.current === 'summary-workspace' && isSummaryFullscreen
+                    ? 'summary-workspace' : lastPrimaryWorkspaceTab && lastPrimaryWorkspaceTab !== 'chat' ? lastPrimaryWorkspaceTab : 'mission';
+                if (reopenModal && !fourActive) {
                     saveChatLayoutPreference('window');
                 }
                 setIsChatFullscreen(false);
                 if (workspaceTab === 'chat') {
                     setWorkspaceTab(nextTab);
                 }
-                setIsChatOpen(reopenModal);
+                setChatWindow(reopenModal);
+            };
+
+            const showChatSidebar = () => {
+                if (isChatTab) exitChatFullscreen();
+                pinSidebar(sidebarWide ? draftSpace : null);
+                setChatWindow(!sidebarWide);
             };
 
             const closeChatSurface = () => {
-                if (isChatFullscreen) {
+                pinSidebar(null);
+                if (isChatTab || (!fourActive && isChatFullscreen)) {
                     exitChatFullscreen({ reopenModal: false });
                     return;
                 }
+                setChatWindow(false);
+                if (fourActive) document.getElementById('d4-chat-toggle')?.focus({preventScroll:true});
+            };
 
-                setIsChatOpen(false);
+            const leaveChatForReport = () => {
+                if (!sidebarPinned) closeChatSurface();
+                else setChatWindow(false);
             };
 
             // Reload every time the dialog opens: Auto values follow the AI model, which may have changed.
@@ -17739,9 +17785,9 @@
                     }
                     setIsTyping(false);
                     setChatStatus('');
-                    // A settings dialog can be open when a streamed answer ends.
+                    // A reply may arrive while the analyst is working in the other pane.
                     setTimeout(() => {
-                        if (fourActive && document.activeElement?.closest('[role="dialog"], dialog')) return;
+                        if (fourActive && document.activeElement !== document.body && !document.activeElement?.closest('.d4-stream')) return;
                         chatInputRef.current?.focus();
                     }, 100);
                 }
@@ -20443,7 +20489,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             value={chatMission}
                             maxLength={CHAT_MISSION_MAX_CHARS}
                             onChange={(event) => setChatMission(event.target.value)}
-                            placeholder={isColumn ? 'Optional. What do you want to find out?' : 'Optional. What do you want to find out? For example, why sensor data stopped arriving'}
+                            placeholder={fourActive && !isChatTab ? 'Optional goal' : isColumn ? 'Optional. What do you want to find out?' : 'Optional. What do you want to find out? For example, why sensor data stopped arriving'}
                             title="Set a goal to list the questions that settle it and keep the assistant focused on it."
                             className={`${isColumn ? 'w-full' : 'flex-1 min-w-0'} ${inputClass}`}
                             disabled={chatGoalActivity === 'creating'}
@@ -20691,7 +20737,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
             const openRunChat = stamp => {
                 if (!chatReportOptions.includes(stamp) || isTyping) return;
-                selectChatReport(stamp);showChatPage();
+                selectChatReport(stamp);openScopedChat();
             };
             const tailorSummary = (stamp,design) => {
                 if(!fourActive || !chatReportOptions.includes(stamp)) return;
@@ -20878,7 +20924,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     {fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) &&
                                         <button className="d4-button" type="button" disabled={isTyping} onClick={()=>{
                                             selectChatReport(sourceStamp);
-                                            showChatPage();
+                                            openScopedChat();
                                         }}><DiscoveryFour.I n="chat" size={16}/> Ask about this run</button>}
                                     {reportContent.type === 'image' && (
                                         <button
@@ -21347,12 +21393,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                 <div className={`dt4sms-theme-scope ${fourActive ? 'd4-app' : ''} min-h-screen ${isDarkTheme ? 'bg-gray-900 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
                     {previewFour && <DiscoveryFour active={fourActive}
                         slots={{panels:setPanelSlot, chat:setChatSlot}}
-                        chatMode={isChatTab ? 'full' : isChatOpen ? 'side' : ''}
+                        chatMode={isChatTab ? 'full' : sidebarVisible ? 'pinned' : chatWindow ? (sidebarWide?'side':'overlay') : ''}
                         pageName={fourPage}
                         modulePage={moduleWorkspaceTabs.some(t=>t.isActive)}
                         reading={workspaceTab==='reports4' && !!(selectedReport||readerQuestion)}
                         openingReport={workspaceTab==='reports4' && openingArtifact && !selectedReport}
-                        selection={isChatTab || isChatOpen ? {reports:[chatReport,compareReport].filter(Boolean),
+                        selection={isChatTab || (chatWindow && !sidebarVisible) ? {reports:[chatReport,compareReport].filter(Boolean),
                             index:chatFocus?.index, origin:'Chat'} :
                             workspaceTab==='investigate' ? {...workScope,origin:'Investigate'} :
                             isSummaryTab ? {reports:[currentSessionId],origin:'Summary'} :
@@ -21382,23 +21428,24 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     ? renderWorkspaceRefreshButton(() => openRagCapabilitiesWorkspace({libraryFilter:ragLibraryFilter}), 'Refresh the Knowledge Base')
                                     : renderWorkspaceRefreshButton(refreshCapabilitiesWorkspace, 'Refresh capabilities')}
                             </> : null,
-                            brief: () => {setIsChatOpen(false);setWorkspaceTab('briefing4');},
+                            brief: () => {setChatWindow(false);setWorkspaceTab('briefing4');},
                             overview: () => setWorkspaceTab('mission'),
-                            closeDock: () => setIsChatOpen(false),
+                            closeDock: () => setChatWindow(false),
+                            toggleSidebar: isChatOpen ? closeChatSurface : showChatSidebar,
                             chat: pair => {
-                                if (!isTyping && pair.length===2 && !chatReport && connectionInfo.synthetic_preview) {
+                                if (!sidebarPinned && !isTyping && pair.length===2 && !chatReport && connectionInfo.synthetic_preview) {
                                     selectChatReport(...pair);
                                 }
                                 showChatPage();
                             },
                             ask: (pair, row, question) => {
-                                if (isTyping) {setIsChatOpen(true);return false;}
+                                if (isTyping) {setChatWindow(!sidebarVisible);return false;}
                                 const session = generateChatSessionId();
                                 selectChatReport(...pair);
                                 setChatSessionId(session);
                                 setChatFocus({pair, index:row.name, counts:row.v, known:row.known, points:row.points});
                                 setIsChatFullscreen(false);
-                                setIsChatOpen(true);
+                                setChatWindow(!sidebarVisible);
                                 if (question) sendChatMessage('For index ' + row.name + ', ' + question,
                                     {reviewPair:pair, chatSessionIdOverride:session});
                                 return true;
@@ -21439,7 +21486,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             draftDashboard: prompt => {
                                 if (isTyping) return;
                                 selectChatReport('');
-                                showChatPage();
+                                openScopedChat();
                                 setChatInput(prompt);
                                 requestAnimationFrame(()=>chatInputRef.current?.focus());
                             },
@@ -21577,7 +21624,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                             aria-selected={isChatTab}
                                             tabIndex={isChatTab ? 0 : -1}
                                             onClick={() => {
-                                                setIsChatOpen(false);
+                                                setChatWindow(false);
                                                 setWorkspaceTab('chat');
                                             }}
                                             className={getWorkspaceTabClass(isChatTab)}
@@ -21631,7 +21678,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
                         button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
                         close={pair => {comparisonPair.current = pair; setComparisonDialog(null);}}
-                        openReport={file => {closeChatSurface(); openArtifactInWorkspace(file);}}
+                        openReport={file => {leaveChatForReport(); openArtifactInWorkspace(file);}}
                         ask={!isTyping && ((first, second) => {
                             selectChatReport(first, second);
                             openChatSurface();
@@ -23226,8 +23273,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     onClick={() => { setChatInput(question); chatInputRef.current?.focus(); }}>{question}</button>
                             ))}
                         </>;
+                        const hasSources = !!(chatReportOptions.length || chatReport || compareReport);
+                        const pairWarning = fourActive && comparingReports && !missingChatReport && !missingComparison &&
+                            <DiscoveryFour.PairNotice pair={[chatReport,compareReport]} reports={reports} opened={openedSources}
+                                compact={sidebarVisible} open={file=>{leaveChatForReport();openReaderSource(file);}}/>;
                         const renderSourceControls = () => (
-                            (chatReportOptions.length > 0 || chatReport || compareReport) && (
+                            hasSources && (
                                 <div className={fourActive?'d4-source-controls':'mb-2 flex flex-wrap items-center gap-2 text-xs'}>
                                     {compareReportsButton(chatReport, compareReport, fourActive ? 'Side by side' : undefined)}
                                     <label htmlFor="chat-report-source" className={`font-medium ${subtextClass}`}>Source</label>
@@ -23261,9 +23312,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                     )}
                                     {fourActive && chatReport && !comparingReports && !missingChatReport &&
                                         <button type="button" className="d4-button" onClick={()=>tailorSummary(chatReport)}>Tailor summary</button>}
-                                    {fourActive && comparingReports && !missingChatReport && !missingComparison &&
-                                        <DiscoveryFour.PairNotice pair={[chatReport,compareReport]} reports={reports} opened={openedSources}
-                                            open={file=>{closeChatSurface();openReaderSource(file);}}/>}
+                                    {!sidebarVisible && pairWarning}
                                     {chatReport && <span role="status" className={`font-medium ${isDarkTheme ? 'text-indigo-200' : 'text-indigo-700'}`}>
                                         {missingChatReport ? 'Choose an available source' : comparingReports ? 'Two reports only' : 'Report only'}
                                     </span>}
@@ -23349,13 +23398,19 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         >
                                             <i className="fas fa-cog" aria-hidden="true"></i>
                                         </button>
-                                        {isChatTab ? (
+                                        {fourActive && sidebarWide && !sidebarVisible && (
+                                            <button type="button" onClick={showChatSidebar} className="d4-button d4-chat-pin"
+                                                aria-label="Pin Chat to right" title="Keep Chat open as you move between pages">
+                                                <DiscoveryFour.I n="sidebar" size={16}/> Pin
+                                            </button>
+                                        )}
+                                        {isChatTab && fourActive && sidebarWide ? null : isChatTab ? (
                                             <button
                                                 type="button"
                                                 onClick={() => exitChatFullscreen({ reopenModal: true })}
                                                 className={headerIconButtonClass}
-                                                title={fourActive?"Beside evidence":"Show chat in a window"}
-                                                aria-label={fourActive?"Beside evidence":"Show chat in a window"}
+                                            title={fourActive?"Return to page with Chat":"Show chat in a window"}
+                                            aria-label={fourActive?"Return to page with Chat":"Show chat in a window"}
                                             >
                                                 <i className="fas fa-compress-arrows-alt" aria-hidden="true"></i>
                                             </button>
@@ -23404,7 +23459,13 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                         </button>
                                     </div>
                                 )}
-                                {fourActive && renderSourceControls()}
+                                {sidebarVisible && hasSources ? <>
+                                    <details className="d4-sidebar-sources">
+                                        <summary>Change Chat sources</summary>
+                                        {renderSourceControls()}
+                                    </details>
+                                    {pairWarning}
+                                </> : fourActive && renderSourceControls()}
                                 {activeBrief && <div className="d4-brief-pin">
                                     <strong>Tailored summary · {activeBrief.design.audience}</strong>
                                     <button type="button" disabled={isTyping} onClick={()=>pinBrief(null)}>Clear purpose</button>
@@ -23577,7 +23638,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                     title={reportBlueprint(stamp)}
                                                                     className="inline-flex max-w-full items-center gap-1.5 text-xs font-medium ui-link"
                                                                     onClick={() => {
-                                                                        setIsChatOpen(false);
+                                                                        setChatWindow(false);
                                                                         openArtifactInWorkspace(reportBlueprint(stamp));
                                                                     }}>
                                                                     <i className="fas fa-file-alt" aria-hidden="true"></i>
@@ -26596,7 +26657,7 @@ ${querySpl}`,
                                             {fourActive && <section className="d4-compat">
                                                 <div><h3>Classic interface</h3><p>Return to the 3.9 layout for this session.</p></div>
                                                 <button type="button" className="d4-button" onClick={()=>{
-                                                    closeSettings();setIsChatOpen(false);setClassicView(true);setWorkspaceTab('mission');
+                                                    closeSettings();setChatWindow(false);setIsChatFullscreen(false);setClassicView(true);setWorkspaceTab('mission');
                                                 }}>Open classic · 3.9 <DiscoveryFour.I n="right"/></button>
                                             </section>}
                                             <section className={`rounded-lg border p-6 ${isDarkTheme ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`} aria-labelledby="settings-welcome-heading">

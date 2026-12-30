@@ -53,13 +53,14 @@ function RecordCheck({files,opened,current,cutoff}) {
     </div>
 }
 
-function PairNotice({pair,reports,opened,open}) {
+function PairNotice({pair,reports,opened,open,compact=false}) {
     const baseline=readerPairBaseline(pair,reports,opened)
     if(!baseline) return null
     const {file,stamp}=baseline
-    return <div role="status" className="d4-baseline" data-testid="pair-baseline">
+    const detail=label(stamp)+' · '+(file?'Check the original scope, window and collection limits before citing a change.':'Check the connection and refresh the library before citing a change.')
+    return <div role="status" className={'d4-baseline'+(compact?' d4-baseline-compact':'')} data-testid="pair-baseline">
         <strong>{file?'Earlier report unopened in this tab':'Earlier report unavailable in this library'}</strong>
-        {label(stamp)} · {file?'Check the original scope, window and collection limits before citing a change.':'Check the connection and refresh the library before citing a change.'}
+        {compact?<details><summary>Why it matters</summary>{detail}</details>:detail}
         {file && <button type="button" className="d4-link" onClick={()=>open(file.name)}>Inspect baseline</button>}
     </div>
 }

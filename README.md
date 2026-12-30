@@ -102,6 +102,10 @@ For earlier releases, see the [3.9 guide](docs/QUALIFICATION_3_9.md#upgrading-an
 
 ## 💬 Chat, Goals, and Chat Settings
 
+In Discovery 4, select **Chat** in the top bar to keep the conversation on the right as you move between pages. Select it again or use **Close chat** to hide it. The left navigation opens the full Chat page, where **Pin** returns the conversation to the right. Narrow screens open Chat over the page.
+
+The sidebar keeps its own report selection. Opening a citation changes the page you’re reading. Use the source controls in Chat to change what the assistant uses. The pin lasts for this tab and resets on reload or a change of workspace, account or privacy mode.
+
 Open a [live SPL card](docs/INVESTIGATE.md#run-an-spl-card) to check the connection and time range. **Run now** flips the card to a result. **Replay original window** uses the recorded times when available. Switch views, inspect the table or expand the card without running the search again. **Show SPL** returns to the query.
 
 On a [bucket size card](docs/INVESTIGATE.md#which-index-is-largest), **Run now** sums storage for buckets overlapping the selected window. Use **Check total index sizes** to rank the indexes visible to your connection by their current stored size.

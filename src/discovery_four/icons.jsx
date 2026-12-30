@@ -1,4 +1,5 @@
 const art={
+ sidebar:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2 M14 4v16 M17.5 8v8',
  signout:'M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5',
  home:'M3 3h18v18H3z M3 9h18 M10 9v12',
  chat:'M6 4h12q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 3-3 M8 9h8m-8 5h5',

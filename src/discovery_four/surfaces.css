@@ -156,8 +156,20 @@
 .d4-app .d4-embedded .d4-starters button:hover{background:var(--tint);border-color:var(--green);filter:none}
 .d4-conversation:not(.d4-expanded) .d4-start{margin:0 auto}
 .d4-conversation:not(.d4-expanded) .d4-start h3{font-size:30px}
-.d4-conversation:not(.d4-expanded) .d4-stream [role=region]>div:first-child{flex-wrap:wrap}
 .d4-conversation:not(.d4-expanded) .d4-source-controls{padding:8px 12px;gap:6px}
+.d4-conversation:not(.d4-expanded) .d4-stream [role=region]>div:first-child{flex-wrap:wrap;padding:8px 12px;gap:6px}
+.d4-app .d4-stream [data-testid=chat-goal-bar] button[type=submit]:disabled{background:var(--well);color:var(--muted);opacity:1}
+.d4-conversation:not(.d4-expanded) .d4-chat-title>svg{display:none}
+.d4-conversation:not(.d4-expanded) .d4-stream [data-d4-stream=composer]{padding:10px 12px}
+.d4-conversation:not(.d4-expanded) .d4-stream .d4-source-controls{overflow:auto;min-height:0}
+.d4-sidebar-sources{background:var(--well);flex:none;max-height:35%;overflow:auto;font-size:13px}
+.d4-sidebar-sources>summary{padding:8px 12px;font-weight:600;color:var(--green);cursor:pointer}
+.d4-app .d4-stream .d4-baseline-compact{display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px;margin:0;padding:7px 12px;font-size:13px;border-radius:0;overflow:auto;flex:none;max-height:30%}
+.d4-app .d4-stream .d4-baseline-compact strong{width:100%}
+.d4-baseline-compact summary{cursor:pointer}
+.d4-app .d4-stream .d4-baseline-compact button{margin:0;font-size:13px}
+.d4-conversation:not(.d4-expanded) .d4-stream [data-d4-stream=messages]{padding:12px;min-width:0}
+.d4-stream .d4-chat-pin{padding:5px 9px;gap:5px}
 .d4-app .d4-panels>.d4-embedded>.d4-summary{padding:0;max-width:none}
 
 /* Settings uses the same navigation language as the investigation rail. */

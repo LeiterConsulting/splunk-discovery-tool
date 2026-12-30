@@ -705,7 +705,9 @@
 .d4-pair-dates time{display:inline-block;white-space:nowrap}
 .d4-pick{padding:4px 0 10px;display:flex;flex-wrap:wrap;gap:9px 16px;align-items:end;max-height:36dvh;overflow:auto}
 .d4-pick small{width:100%}
-.d4-body{display:flex;flex:1;min-height:0}
+.d4-body{display:flex;flex:1;min-height:0;min-width:0}
+.d4-stage>header .d4-chat-toggle{padding:6px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink)}
+.d4-stage>header .d4-chat-toggle[aria-expanded=true]{background:var(--tint);color:var(--green);border-color:currentColor}
 .d4 main{flex:1;min-width:0;overflow:auto;container-type:inline-size;overscroll-behavior:contain}
 .d4-content{max-width:1260px;margin:auto;padding:clamp(20px,2.2vw,32px) clamp(16px,3.5cqw,48px) 64px}
 .d4-label{font:600 11px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.105em;text-transform:uppercase;color:var(--green)}
@@ -847,6 +849,7 @@
 .d4-embedded .border-indigo-200{border-color:var(--line)}
 .d4-embedded h2{letter-spacing:-.02em}
 .d4-conversation{width:min(48%,600px);min-width:0;border-left:1px solid var(--line);background:var(--card)}
+.d4-conversation.d4-pinned{width:clamp(364px,32vw,490px);flex:none}
 .d4-expanded{flex:1;border:0}
 .d4-summary{height:100%;min-height:0}
 .d4-stream,.d4-stream>div,.d4-stream>div>[role=region]{height:100%;min-height:0;max-width:none;width:100%;padding:0;border:0;border-radius:0;box-shadow:none}
@@ -950,7 +953,7 @@
     .d4-stage>header .d4-inline:last-child{gap:5px;margin-left:auto}
     .d4-stage>header .d4-button{padding:6px 8px;font-size:13px}
     .d4-stage>header .d4-button svg{display:none}
-    .d4-stage>header .d4-link[aria-label="Open Chat"]{justify-content:center;min-width:32px;min-height:32px;font-size:0;gap:0}
+    .d4-stage>header .d4-chat-toggle{justify-content:center;min-width:32px;min-height:32px;padding:5px;font-size:0;gap:0}
     .d4-account-tools .dt4sms-shell-action{min-width:30px;min-height:30px;justify-content:center;font-size:12px;padding:5px}
     .d4-case{padding:4px 12px;gap:2px 10px}
     .d4-scope{padding:3px 12px}
@@ -1127,8 +1130,20 @@
 .d4-app .d4-embedded .d4-starters button:hover{background:var(--tint);border-color:var(--green);filter:none}
 .d4-conversation:not(.d4-expanded) .d4-start{margin:0 auto}
 .d4-conversation:not(.d4-expanded) .d4-start h3{font-size:30px}
-.d4-conversation:not(.d4-expanded) .d4-stream [role=region]>div:first-child{flex-wrap:wrap}
 .d4-conversation:not(.d4-expanded) .d4-source-controls{padding:8px 12px;gap:6px}
+.d4-conversation:not(.d4-expanded) .d4-stream [role=region]>div:first-child{flex-wrap:wrap;padding:8px 12px;gap:6px}
+.d4-app .d4-stream [data-testid=chat-goal-bar] button[type=submit]:disabled{background:var(--well);color:var(--muted);opacity:1}
+.d4-conversation:not(.d4-expanded) .d4-chat-title>svg{display:none}
+.d4-conversation:not(.d4-expanded) .d4-stream [data-d4-stream=composer]{padding:10px 12px}
+.d4-conversation:not(.d4-expanded) .d4-stream .d4-source-controls{overflow:auto;min-height:0}
+.d4-sidebar-sources{background:var(--well);flex:none;max-height:35%;overflow:auto;font-size:13px}
+.d4-sidebar-sources>summary{padding:8px 12px;font-weight:600;color:var(--green);cursor:pointer}
+.d4-app .d4-stream .d4-baseline-compact{display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px;margin:0;padding:7px 12px;font-size:13px;border-radius:0;overflow:auto;flex:none;max-height:30%}
+.d4-app .d4-stream .d4-baseline-compact strong{width:100%}
+.d4-baseline-compact summary{cursor:pointer}
+.d4-app .d4-stream .d4-baseline-compact button{margin:0;font-size:13px}
+.d4-conversation:not(.d4-expanded) .d4-stream [data-d4-stream=messages]{padding:12px;min-width:0}
+.d4-stream .d4-chat-pin{padding:5px 9px;gap:5px}
 .d4-app .d4-panels>.d4-embedded>.d4-summary{padding:0;max-width:none}
 
 /* Settings uses the same navigation language as the investigation rail. */
