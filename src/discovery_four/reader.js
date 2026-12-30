@@ -394,6 +394,7 @@ function readerHandoff(draft,sources,cutoff) {
                     continue
                 }
                 if(old&&old.name!==source.file.name) {
+                    changed=true
                     errors.add('['+id+'] previously cited '+old.name+'. Remove it before inserting the current reference.')
                     continue
                 }

@@ -480,3 +480,23 @@ test('cache evicts excerpts without dropping inspected status, omits oversized a
     assert.deepEqual(current.get(1),{gaps:0,lines:[]})
     assert.equal(cache.get(1).lines.length,64)
 })
+
+test('a reassigned citation cannot supply a previous next check for the selected file',()=>{
+    const original={name:'before.txt'}
+    const replacement={name:'after.txt'}
+    const file={name:'X2_bookmark.txt'}
+    const draft={decision:'Hold',finding:'Look again [F1]',next:'Which bookmark failed? [F1]'}
+    const prior=readerReferences([original],new Map([[readerRevision(original),{gaps:0}]]),[])
+    draft.bindings=readerHandoff(draft,prior,'').pins
+    const opened=readerRemember(new Map(),readerRevision(replacement),
+        {type:'text',content:'The new bookmark failed.'},0)
+    const current=readerReferences([replacement,file],opened,[])
+    const selection=text=>readerClaimCheck({name:file.name,text},[file],opened,'',current,[],draft)
+    const pending=selection('')
+    assert.equal(pending.selected,file)
+    assert.equal(pending.context.next,'')
+    assert.equal(pending.review,undefined)
+    assert.equal(readerHandoff(draft,current,'').changed,true)
+    assert.equal(selection('Which bookmark failed?').review.matches[0].file,replacement)
+    assert.equal(opened.size,1)
+})
