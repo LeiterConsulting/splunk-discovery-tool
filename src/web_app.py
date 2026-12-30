@@ -13370,6 +13370,14 @@ async def update_config(request: Request, config_update: ConfigUpdate):
             ensure_local_auth_bootstrap_state()
         capability_manager.refresh()
 
+        # An anonymous settings request can enable sign-in. Its original
+        # session has no owner for workspace storage under the new policy.
+        if is_auth_enabled() and not getattr(request.state, "auth_user", None):
+            return {
+                "status": "success", "message": "Settings saved. Sign in to continue.",
+                "connection_info": None, "sign_in_required": True,
+            }
+
         return {
             "status": "success", "message": "Configuration updated successfully",
             "connection_info": _connection_info(request),

@@ -222,7 +222,16 @@ async function run(origin) {
     browser = await chromium.launch({headless:true});
     const admin = await context(origin);
     const [north,south] = await seed(admin, origin);
-    await request(admin, 'POST', '/api/config', {security:{auth_enabled:true, password_min_length:14}});
+    const guest = await admin.newPage();
+    await guest.goto('/?ui=4');
+    await guest.locator('.d4-workspace').filter({hasText:south.name}).waitFor();
+    const enabled = await request(admin, 'POST', '/api/config', {security:{auth_enabled:true, password_min_length:14}});
+    assert.equal(enabled.sign_in_required, true);
+    assert.equal(enabled.connection_info, null);
+    await guest.locator('#login-form').waitFor();
+    assert.equal(await guest.locator('.d4-workspace').count(), 0);
+    await guest.close();
+    console.log('Enabling sign-in retired the anonymous workspace and returned the open tab to sign-in.');
     const initial = {username:'admin', password:'password'};
     await request(admin, 'POST', '/api/auth/login', initial);
     const reset = randomUUID()+'Aa1!';

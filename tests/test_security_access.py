@@ -4215,6 +4215,14 @@ Environment summary.
             web_app.exchange_oidc_authorization_code = original_exchange_code
             web_app.fetch_oidc_userinfo = original_fetch_userinfo
 
+    def test_enabling_sign_in_defers_workspace_until_authenticated(self):
+        response = self.client.post("/api/config", json={"security": {"auth_enabled": True}})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "success")
+        self.assertIsNone(response.json()["connection_info"])
+        self.assertTrue(response.json()["sign_in_required"])
+        self.assertEqual(self.client.get("/api/config").status_code, 401)
+
     def test_auth_enabled_requires_login_then_password_reset_before_normal_access(self):
         self.assertTrue(self.config_manager.update_security(auth_enabled=True, session_timeout_minutes=60, password_min_length=14))
 
