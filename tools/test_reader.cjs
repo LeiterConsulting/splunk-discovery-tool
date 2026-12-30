@@ -175,7 +175,7 @@ test('a unique unnumbered inventory and its continuation appear together without
 
 test('draft validation identifies the first incomplete field, including a bad reference',()=>{
     const file={name:'F1_archive.md'}
-    const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]),[])
+    const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]))
     const draft={}
     const incomplete=()=>readerHandoff(draft,sources,'').firstInvalid
     assert.equal(incomplete(),'decision')
@@ -224,7 +224,7 @@ test('same-size untimed replacements cannot inherit coverage, marks or a reviewe
     const opened=readerRemember(new Map(),readerRevision(file),{type:'text',content:'source'},[{coverage:{heading:'A'}}])
     const inspect=(f,marks)=>readerProgress(readerQuestions([f]).questions,opened,'',marks).items[0].assessment
     const marks={definition:{key:inspect(file).key,value:'supported'}}
-    const refs=f=>readerReferences([f],opened,[])
+    const refs=f=>readerReferences([f],opened)
     const draft={decision:'Use',finding:'Evidence [A1]'}
     draft.bindings=readerHandoff(draft,refs(file),'').pins
     assert.equal(inspect(file,marks).value,'supported')
@@ -278,12 +278,12 @@ test('inspection does not imply support and marks expire with a new cutoff or so
 test('run IDs are unique, independent of opening order and preserve single source IDs',()=>{
     const files=['v2_summary','v2_report','F1_export','R01_card','another'].map(name=>({name}))
     const seen=new Map(files.map(f=>[readerRevision(f),{gaps:1}]))
-    const refs=readerReferences(files,seen,[])
+    const refs=readerReferences(files,seen)
     assert.equal(refs.size,files.length)
     assert.equal(refs.get('F1').file.name,'F1_export')
     assert.equal(refs.get('R01').file.name,'R01_card')
     seen.delete(readerRevision(files[2]))
-    const reverse=readerReferences([...files].reverse(),seen,[])
+    const reverse=readerReferences([...files].reverse(),seen)
     assert.equal(reverse.size,4)
     for(const [id,record] of reverse) assert.deepEqual(record,refs.get(id))
 })
@@ -291,7 +291,7 @@ test('run IDs are unique, independent of opening order and preserve single sourc
 test('handoff validates all cited records and requires an actionable hold',()=>{
     const files=[{name:'A01_card'},{name:'A02_card'},{name:'A03_card'}]
     const seen=new Map(files.slice(0,2).map(f=>[readerRevision(f),{gaps:0}]))
-    const sources=readerReferences(files,seen,[])
+    const sources=readerReferences(files,seen)
     const draft={decision:'Hold',finding:'Scope differs [A01, A02].',next:'Verify owner [A01].'}
     const review=patch=>readerHandoff({...draft,...patch},sources,'')
     assert.equal(review({}).text,'Hold — Scope differs [A01, A02].\nNext check — Verify owner [A01].')
@@ -305,11 +305,10 @@ test('handoff validates all cited records and requires an actionable hold',()=>{
     assert.ok(review({decision:'Exclude',next:''}).text)
 })
 
-test('draft cannot silently substitute a new revision, filename, cutoff or assessment',()=>{
-    const sources=(name,modified=1,mark='')=>{
+test('draft cannot silently substitute a new revision, filename or cutoff',()=>{
+    const sources=(name,modified=1)=>{
         const file={name,modified}
-        return readerReferences([file],new Map([[readerRevision(file),{gaps:1}]]),
-            [{q:{files:[file]},assessment:{value:mark}}])
+        return readerReferences([file],new Map([[readerRevision(file),{gaps:1}]]))
     }
     const draft={decision:'Use',finding:'Retained [F1]',cutoff:''}
     const original=readerHandoff(draft,sources('one'),'')
@@ -322,9 +321,34 @@ test('draft cannot silently substitute a new revision, filename, cutoff or asses
     const replaced=readerHandoff(draft,sources('two'),'')
     assert.equal(replaced.text,'')
     assert.match(replaced.errors.join(' '),/previously cited one/)
-    const disputed=readerHandoff(draft,sources('one',1,'disputed'),'')
-    assert.notEqual(original.signature,disputed.signature)
-    assert.equal(disputed.records[0].mark,'disputed')
+})
+
+test('conflicting corrections change the assessment of the question alone',()=>{
+    const files=['L1_ledger','C2_correction','C3_correction'].map(name=>({name:name+'.txt'}))
+    const {questions}=readerQuestions(files)
+    const opened=new Map(files.map((file,i)=>[readerRevision(file),{gaps:i===2?1:0}]))
+    const sources=readerReferences(files,opened)
+    const draft={decision:'Hold',finding:'Corrections disagree [C2, C3].',detail:'Ledger lists 50 [L1].',next:'Verify the final total.'}
+    const original=readerHandoff(draft,sources,'')
+    const key=readerProgress(questions,opened,'').items[0].assessment.key
+    const marks=value=>({files:{key,value}})
+    const signatures=new Set([original.signature])
+    for(const value of ['disputed','gap','supported']) {
+        const {items}=readerProgress(questions,opened,'',marks(value))
+        const current=readerHandoff(draft,sources,'',{items})
+        assert.deepEqual(current.assessments,[{id:'files',title:questions[0].title,value}])
+        assert.equal(current.text,original.text)
+        assert.deepEqual(current.records,original.records)
+        assert.deepEqual(current.records.map(r=>[r.ref,r.gaps]),[['C2',0],['C3',1],['L1',0]])
+        assert(current.records.every(r=>!('mark' in r)))
+        signatures.add(current.signature)
+        const provisional=readerProvisional(draft,sources,'',items)
+        assert.equal(readerProvisional({...draft,provisional:provisional.signature},sources,'',[]).recheck,true)
+    }
+    assert.equal(signatures.size,4)
+    const cutoff='2026-12-20T12:00'
+    const {items}=readerProgress(questions,opened,cutoff,marks('disputed'))
+    assert.deepEqual(readerHandoff(draft,sources,cutoff,{items}).assessments,[])
 })
 
 test('opening every suggested group never generates a follow-up claim by itself',()=>{
@@ -374,7 +398,7 @@ test('a new optional source requires fresh review without silently adding a cita
     const files=[{name:'H1_panel'},{name:'H2_archive'}]
     const opened=new Map([[readerRevision(files[0]),{gaps:0}]])
     const draft={decision:'Hold',finding:'Not established [H1]',next:'Check the archive.'}
-    const review=()=>readerHandoff(draft,readerReferences(files,opened,[]),'')
+    const review=()=>readerHandoff(draft,readerReferences(files,opened),'')
     const before=review()
     opened.set(readerRevision(files[1]),{gaps:1})
     const after=review()
@@ -400,7 +424,7 @@ test('name lookups cannot answer a question about effective search logic',()=>{
 
 test('review keeps decision, detail and next citations independent even when a record is reused',()=>{
     const files=['A01','A02','A03'].map(id=>({name:id+'_card'}))
-    const sources=readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])),[])
+    const sources=readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])))
     const draft={decision:'Hold',finding:'Owner differs [A01].',detail:'Renamed [a02, A01] [A02].',next:'Check the link [A03].'}
     const review=readerHandoff(draft,sources,'')
     assert.deepEqual([...review.roles.decision],['A01'])
@@ -415,7 +439,7 @@ test('review keeps decision, detail and next citations independent even when a r
 test('initial uncertainty stays cited, separate from the decision and the resolving check',()=>{
     const files=['A01','A02'].map(id=>({name:id+'_source',size:1}))
     const opened=new Map(files.map(f=>[readerRevision(f),{gaps:1}]))
-    const sources=readerReferences(files,opened,[])
+    const sources=readerReferences(files,opened)
     const base={decision:'Hold',finding:'The path failed [A01].',next:'Verify the destination.'}
     const draft={...base,unknown:'Cause remains unverified [A02].'}
     const review=readerHandoff(draft,sources,'')
@@ -436,7 +460,7 @@ test('initial uncertainty stays cited, separate from the decision and the resolv
 
 test('supporting detail needs its own citation and cannot fulfill a decision or next check',()=>{
     const file={name:'R02_note'}
-    const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]),[])
+    const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]))
     const draft={decision:'Hold',finding:'Owner unknown [R02].',detail:'Alias [R02].',next:'Verify owner.'}
     for(const patch of [{finding:'Uncited.'},{next:''},{detail:'Uncited.'},{detail:'[R02]'},{detail:'Alias [R02, X01]'},{detail:'Alias [R02] ]'}]){
         const review=readerHandoff({...draft,...patch},sources,'')
@@ -448,7 +472,7 @@ test('supporting detail needs its own citation and cannot fulfill a decision or 
 test('a revision to a supporting record invalidates the checkpoint independently of the finding',()=>{
     const sources=size=>{
         const files=[{name:'S01_scope'},{name:'S02_context',size}]
-        return readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])),[])
+        return readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])))
     }
     const draft={decision:'Use',finding:'Same scope [S01].',detail:'Background [S02].'}
     const before=readerHandoff(draft,sources(1),'')
@@ -489,7 +513,7 @@ test('an inspected match stays identifiable without proposing another read',()=>
 const reviewCutoff='2026-12-15T10:00'
 const reviewFile={name:'A12_registry.txt',observation:{
     kind:'observation',start:reviewCutoff+':00Z',source_scope:'East · on call'}}
-const otherFile={name:'B07_bookmark.txt'}
+const otherFile={...reviewFile,name:'B07_bookmark.txt'}
 test('selection connects a marked claim to the current opened sources without making a decision',()=>{
     const file={name:'K18_archive_policy.txt',observation:reviewFile.observation}
     const source={...reviewFile,name:'S10_inventory_start.txt'}
@@ -502,7 +526,7 @@ test('selection connects a marked claim to the current opened sources without ma
     const check=(value,changes={},text='')=>{
         const {items}=readerProgress(questions,opened,reviewCutoff,{pages:{key,value}})
         return readerClaimCheck({name:file.name,text},more,opened,reviewCutoff,
-            readerReferences(files,opened,items),items,{...draft,...changes})
+            readerReferences(files,opened),items,{...draft,...changes})
     }
     const gap=check('gap')
     assert.equal(gap.context.refs,'[S10]')
@@ -524,9 +548,10 @@ test('selection connects a marked claim to the current opened sources without ma
 function reviewCase({file=reviewFile,mark='',gaps=0,claim='Does the cobalt bookmark work?'}={}) {
     const opened=readerRemember(new Map(),readerRevision(file),
         {type:'text',content:'The cobalt bookmark does NOT work.'},gaps)
-    const sources=readerReferences([file,otherFile],opened,[{q:{files:[file]},assessment:{value:mark}}])
-    const result=readerClaimCheck({text:claim,name:otherFile.name},[otherFile],opened,reviewCutoff,sources)
-    const handoff=readerInquiry([],[otherFile],opened,{next:claim},reviewCutoff,sources)
+    const sources=readerReferences([file,otherFile],opened)
+    const items=mark?[{q:{id:'location',files:[file]},assessment:{value:mark}}]:[]
+    const result=readerClaimCheck({text:claim,name:otherFile.name},[otherFile],opened,reviewCutoff,sources,items)
+    const handoff=readerInquiry(items,[otherFile],opened,{next:claim},reviewCutoff,sources)
     assert.deepEqual(result.review,handoff.review)
     assert.deepEqual(result.lead,handoff.lead)
     return result
@@ -551,6 +576,7 @@ test('limited, partial, disputed and mistimed hits keep the optional next check'
         const {lead,review}=reviewCase(change)
         assert.equal(lead.file,otherFile)
         assert.equal(review.matches.length,1)
+        assert(!('mark' in review.matches[0]))
         assert.equal(review.defer,false)
     }
     assert.equal(reviewCase({claim:'What bookmark?'}).review.matches.length,0)
@@ -559,7 +585,7 @@ test('limited, partial, disputed and mistimed hits keep the optional next check'
 test('old revisions and other runs cannot supply excerpts, even for an exact identifier',()=>{
     const key=readerRevision(reviewFile)
     const opened=readerRemember(new Map(),key,{type:'text',content:'index=alpha_prod v2.5 detected'},0)
-    const match=(files,query)=>readerOpenedCheck(query,readerReferences(files,opened,[]),opened,reviewCutoff)
+    const match=(files,query)=>readerOpenedCheck(query,readerReferences(files,opened),opened,reviewCutoff)
     for(const files of [[otherFile],[{...reviewFile,modified:13}],[{...reviewFile,workspace_label:'West'}]])
         assert.equal(match(files,'index=alpha_prod v2.5').matches.length,0)
     assert.equal(match([reviewFile],'index=alpha_prod v2.5').defer,true)
@@ -571,7 +597,7 @@ test('never combine separate lines to claim a full match or repeat every candida
     let opened=new Map()
     const files=['A','B','C'].map(id=>({...reviewFile,name:id+'02.txt'}))
     for(const f of files) opened=readerRemember(opened,readerRevision(f),{type:'text',content:'blue server\nport 9022'},0)
-    const result=readerOpenedCheck('blue server port 9022',readerReferences(files,opened,[]),opened,reviewCutoff)
+    const result=readerOpenedCheck('blue server port 9022',readerReferences(files,opened),opened,reviewCutoff)
     assert.equal(result.matches.length,2)
     assert.equal(result.defer,false)
 })
@@ -602,11 +628,11 @@ test('a reassigned citation cannot supply a previous next check for the selected
     const replacement={name:'after.txt'}
     const file={name:'X2_bookmark.txt'}
     const draft={decision:'Hold',finding:'Look again [F1]',next:'Which bookmark failed? [F1]'}
-    const prior=readerReferences([original],new Map([[readerRevision(original),{gaps:0}]]),[])
+    const prior=readerReferences([original],new Map([[readerRevision(original),{gaps:0}]]))
     draft.bindings=readerHandoff(draft,prior,'').pins
     const opened=readerRemember(new Map(),readerRevision(replacement),
         {type:'text',content:'The new bookmark failed.'},0)
-    const current=readerReferences([replacement,file],opened,[])
+    const current=readerReferences([replacement,file],opened)
     const selection=text=>readerClaimCheck({name:file.name,text},[file],opened,'',current,[],draft)
     const pending=selection('')
     assert.equal(pending.selected,file)
@@ -620,7 +646,7 @@ test('a reassigned citation cannot supply a previous next check for the selected
 test('provisional positions remain cited and never relax full handoff rules',()=>{
     const files=[{name:'A01_card'},{name:'A02_card'}]
     const opened=new Map([[readerRevision(files[0]),{gaps:1}]])
-    const sources=readerReferences(files,opened,[])
+    const sources=readerReferences(files,opened)
     const draft={decision:'Hold',finding:'A shell was recorded [A01].',unknown:'Inspection count unknown [A01].'}
     const check=patch=>readerProvisional({...draft,...patch},sources,'')
     const position=check({detail:'Full handoff only [A02]'})
@@ -634,7 +660,7 @@ test('provisional positions remain cited and never relax full handoff rules',()=
 })
 test('provisional findings survive more reads while stale pins and scope require review',()=>{
     const a={name:'V01_card',modified:1},b={name:'V02_card'}
-    const refs=(...files)=>readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])),[])
+    const refs=(...files)=>readerReferences(files,new Map(files.map(f=>[readerRevision(f),{gaps:0}])))
     const draft={cutoff:'2026-12-21T12:00',decision:'Use',finding:'Confirmed [V01].'}
     const first=readerProvisional(draft,refs(a),draft.cutoff)
     Object.assign(draft,{bindings:first.pins,provisional:first.signature})
@@ -686,7 +712,7 @@ test('a manually inspected unrelated source cannot settle a claim or change the 
     const bookmark={...reviewFile,name:'B03_bookmark.txt'}
     const items=[{q:{id:'location',files:[local]}}]
     const opened=readerRemember(new Map(),readerRevision(other),{type:'text',content:'The cobalt bookmark works.'},0)
-    const sources=readerReferences([local,other,bookmark],opened,items)
+    const sources=readerReferences([local,other,bookmark],opened)
     const result=readerInquiry(items,[other,bookmark],opened,{next:'cobalt bookmark works'},reviewCutoff,sources)
     assert.deepEqual(result.review,{matches:[],defer:false})
     assert.equal(result.lead.file,bookmark)

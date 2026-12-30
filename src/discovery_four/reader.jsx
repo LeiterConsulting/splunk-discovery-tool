@@ -96,15 +96,14 @@ function DecisionProgress({counts}) {
     </div>
 }
 
+const readerAssessmentLabels={supported:'Supported',gap:'Evidence gap',disputed:'Disputed'}
 function ClaimAssessment({question,assessment,mark}) {
     if(!assessment) return null
-    return <label className="d4-claim-mark">Your assessment
-        <select data-testid="claim-assessment" aria-label={'Your assessment · '+question.title}
+    return <label className="d4-claim-mark">Assess this question
+        <select data-testid="claim-assessment" aria-label={'Assess this question · '+question.title}
             value={assessment.value} onChange={e=>mark(e.target.value)}>
             <option value="">Unassessed</option>
-            <option value="supported">Supported</option>
-            <option value="gap">Evidence gap</option>
-            <option value="disputed">Disputed</option>
+            {Object.entries(readerAssessmentLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
     </label>
 }
@@ -113,13 +112,12 @@ function OpenedCheck({review}) {
     if(!review?.matches.length) return null
     return <div className="d4-opened-check" data-testid="opened-check" data-defer={String(review.defer)}>
         <strong>Check what you already opened</strong>
-        {review.matches.map(({ref,file,line,scope,time,warning,gaps,mark})=>
+        {review.matches.map(({ref,file,line,scope,time,warning,gaps})=>
             <div key={ref} data-testid="opened-match" data-name={file.name} data-ref={ref}>
                 <strong>[{ref}] {file.name}</strong>
                 <blockquote dir="auto">{line}</blockquote>
                 <span>{scope} · {time}{warning&&' · '+warning}</span>
                 {gaps>0&&<span>Limits reported · {gaps}</span>}
-                {['gap','disputed'].includes(mark)&&<span>{mark==='gap'?'Marked as a gap':'Marked disputed'}</span>}
             </div>)}
         <span>Matching words can also contradict a claim. Check the source, timing and limits.</span>
     </div>
@@ -201,7 +199,7 @@ function SourceQuestions({files,open,display,opened,current,pending,review,filte
     const [intent,change]=useState({})
     const canCheck=stamp!=='other'&&more.length>0
     const scope=canCheck?JSON.stringify([stamp,cutoff,filter,files.map(f=>[readerRevision(f),!!seen(f)])]):''
-    const sources=readerReferences(files,opened,items)
+    const sources=readerReferences(files,opened)
     const reference=readerScope(items)
     const check=readerClaimCheck(intent.scope===scope?intent:{},more,opened,cutoff,sources,items,view.handoffs?.[stamp],reference)
     const prepare=patch=>change({...patch,scope})

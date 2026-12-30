@@ -1,8 +1,8 @@
-function ReaderFollowups({inquiry,cutoff,open,stale}) {
+function ReaderFollowups({inquiry,cutoff,open,stale,ready}) {
     const {lead,unresolved,checking,review}=inquiry
     return <div className="d4-followups" data-testid="reader-followups">
         {stale&&<strong role="status">Evidence changed. Check your finding and review again.</strong>}
-        {unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b></div>)}
+        {!ready&&unresolved.map(q=><div key={q.id}><b>Unresolved · {q.title}</b></div>)}
         <OpenedCheck review={review}/>
         {review?.defer?<small>Cite the record if it resolves your claim. Otherwise refine Next check.</small>:lead?<div>
             <strong>{review?.matches.length?'If a gap remains':checking?'Your next check':'Possible check'} · {lead.seen?'already opened':'filename match'}</strong>
@@ -21,7 +21,7 @@ function ReaderFollowups({inquiry,cutoff,open,stale}) {
     </div>
 }
 
-function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
+function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus}) {
     const rows=[
         ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
@@ -31,6 +31,12 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
         <p>Could a colleague defend the action and challenge the explanation using the finding alone?</p>
+        {assessments.length>0&&<div className="d4-question-assessments" data-testid="question-assessments">
+            <strong>Your question assessments</strong>
+            {assessments.map(({id,title,value})=><div key={id}>
+                {title} <b data-status={value}>{readerAssessmentLabels[value]}</b>
+            </div>)}
+        </div>}
         {[...new Set(Object.values(roles).flatMap(ids=>[...ids]))].map(id=>{
             const {coverage}=sources.get(id)
             return coverage&&<DefinitionCoverage key={id} coverage={coverage} citation={id}/>
@@ -40,9 +46,9 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
             <button type="button" className="d4-link" data-testid={'checkpoint-edit-'+role}
                 aria-label={'Edit '+title.toLowerCase()} onClick={()=>focus(field)}>Edit</button>
             {!!roles[role].size&&<div>{[...roles[role]].map(id=>{
-                const {file,gaps,mark}=sources.get(id)
+                const {file,gaps}=sources.get(id)
                 const {warning}=readerProvenance(file,cutoff)
-                const risk=[mark==='gap'&&'Gap',mark==='disputed'&&'Disputed',gaps>0&&'Limits',
+                const risk=[gaps>0&&'Limits',
                     cutoff&&(!warning?'Date unavailable':['After cutoff','Spans cutoff'].includes(warning)&&warning)]
                     .filter(Boolean).join(' · ')
                 return <span className={risk?'d4-checkpoint-risk':''} key={id}>[{id}]{risk?' '+risk:''}</span>
@@ -57,7 +63,7 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
 function FindingLimits({sources,items}) {
     const coverage=[...sources.values()].filter(s=>s.coverage)
     const location=items.some(({q,assessment})=>q.id==='location'&&assessment)
-    const limited=[...sources.values()].filter(s=>s.gaps||s.mark==='gap'||s.mark==='disputed')
+    const limited=[...sources.values()].filter(s=>s.gaps)
     if(!limited.length&&!coverage.length&&!location) return null
     return <div className="d4-finding-limits" data-testid="finding-limits">
         {coverage.slice(0,2).map(s=><DefinitionCoverage key={s.ref} coverage={s.coverage} citation={s.ref}/>)}
@@ -68,7 +74,7 @@ function FindingLimits({sources,items}) {
 }
 
 function ProvisionalFinding({draft,sources,cutoff,fields,edit,save,start,cite,target,setTarget,items}) {
-    const {text,errors,saved,recheck,signature,firstInvalid}=readerProvisional(draft,sources,cutoff)
+    const {text,errors,saved,recheck,signature,firstInvalid}=readerProvisional(draft,sources,cutoff,items)
     const {finding='',decision='',unknown='',next=''}=draft
     const put=target==='detail'?'finding':target
     const commit=()=>{
@@ -140,7 +146,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
     const focus=name=>fields[name]?.current?.focus()
     const draft=view.handoffs?.[stamp]||{}
     const {expanded=false,decision='',finding='',unknown='',detail='',next=''}=draft
-    const {text,records,roles,errors,signature,changed,pins,firstInvalid}=readerHandoff(draft,sources,cutoff)
+    const {text,records,roles,assessments,errors,signature,changed,pins,firstInvalid}=readerHandoff(draft,sources,cutoff,{items})
     const ready=!!text&&draft.reviewed===signature
     const inquiry=readerInquiry(items,more,opened,draft,cutoff,sources)
     const stale=!!draft.reviewed&&!ready
@@ -180,7 +186,6 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
         for(const {file,ref,revision} of records) bindings[ref]={name:file.name,revision}
         save({bindings,cutoff,invalidated:false,attempted:false,reviewed:null,provisional:null,provisionalAttempt:false})
     }
-    const marks={supported:'Supported',gap:'Evidence gap',disputed:'Disputed'}
     return <section className="d4-handoff" data-testid="reader-handoff" aria-label="Shift handoff">
         <button type="button" data-testid="handoff-toggle" aria-expanded={expanded}
             onClick={()=>save({expanded:!expanded})}>
@@ -246,8 +251,8 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 <div data-testid="handoff-errors" role="alert" className="d4-handoff-alert">
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
-            {ready&&<EvidenceCheckpoint {...{section,roles,sources,cutoff,focus}}/>}
-            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale}}/>}
+            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus}}/>}
+            {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale,ready}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>
                 <pre data-testid="handoff-text">{text}</pre>
@@ -256,11 +261,10 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
             {(ready||changed)&&<div data-testid="handoff-sources">
                 <strong>Cited records · {records.length}</strong>
                 <small>{cutoff?'Cutoff · '+cutoff.replace('T',' ')+' UTC':'No cutoff applied'}</small>
-                {records.map(({file,ref,mark,gaps})=><div key={ref} className="d4-handoff-source">
+                {records.map(({file,ref,gaps})=><div key={ref} className="d4-handoff-source">
                     <button type="button" className="d4-link" onClick={()=>open(file.name)}>[{ref}] <bdi>{file.name}</bdi></button>
                     <SourceStamp {...{file,cutoff}}/>
                     {gaps>0&&<small>{gaps} {gaps===1?'limit':'limits'} found in the record</small>}
-                    {mark&&<small>Your assessment · {marks[mark]}</small>}
                 </div>)}
             </div>}
         </div>}

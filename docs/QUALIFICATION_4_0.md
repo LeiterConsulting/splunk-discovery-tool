@@ -16,6 +16,40 @@ Require 36 defensible decisions and 96 required records opened and cited. Indepe
 | Install and recover | Test the actual installers on macOS, hosted Windows and Ubuntu. Check refusal of a foreign or stale process ID, partial restore, clean startup and the [3.9 upgrade and backup procedure](#preserve-the-runtime). |
 | Reuse and distribute | Verify the offline examples, MIT notice, bundled dependency notices and generated assets. Repeat installation and recovery on the checksummed candidate archives in P8. |
 
+### Final usability comparison on 30 December 2026
+
+**P7 remains open on `3d07ef9`. Hold RC1.** The first pass on `53b199c` separated AI availability from masking, removed model setup from the offline preview, shortened reader guidance and added a reminder about attribution. The two mobile actions stay ahead of decision history. The preview identifies unsaved changes and saved revisions. Download requests show the filename. A separate synthetic reference now leads to the fields needed to check the missing count.
+
+All six outgoing reviewers reported distracting attribution advice. On the repeat we limited that reminder to revision and archived object records and showed it once per group. Across both shifts its displayed count went from 62 to two, once for each reader of the relevant archive. The archive established what revision 8 contained. Neither the active revision 9 definition nor the earlier author's choice of source could be verified.
+
+Each round used 12 fresh agent profiles. Each profile investigated two different cases, one per version. Each case had a separate outgoing and incoming analyst on each version. The desk exposed rendered controls and used a shared answer form. Each 4.0 asset matched the app on 8004. All 121 source files on the comparison side matched the 3.9.0 tag. Isolated synthetic APIs supplied the same six cases as the previous trial. Cases were new to each profile. Two independent reviewers split each round with version labels hidden.
+
+| Final repeat per six cases | 3.9 outgoing | 4.0 outgoing | 3.9 incoming | 4.0 incoming |
+|---|---:|---:|---:|---:|
+| Correct decisions | 6 | 6 | 6 | 6 |
+| Required sources opened and cited | 16 | 16 | 16 | 16 |
+| Fully supported explanations | 3 | 5 | 5 | 6 |
+| Fully supported in the first round | 4 | 3 | 4 | 5 |
+| Distinct reads summed across cases | 36 | 36 | 36 | 36 |
+| Reader actions | 36 | 42 | 36 | 34 |
+| Response bytes | 7,756 | 11,244 | 7,756 | 11,244 |
+| Median seconds to all required records | 3.30 | 3.04 | 4.11 | 3.30 |
+| Median seconds to sealed answer | 10.66 | 10.76 | 12.18 | 10.90 |
+
+Both rounds verified 144 record deliveries and 12 verbatim transfers each. A seal returns a digest only. For one participant who used the review screen, the verifier had expected screen quotes inside the seal receipt. We verified the retained quotes against the identical preceding screen, the digest against the sealed text, and unchanged read and action counts. No analyst text or score key changed.
+
+Both outgoing Tern answers credited the preliminary note with a fall from 920 to 600. The note only asserted a decline. The shift totals supply the figures. Both analysts correctly calculated a 12% increase for the common depots. The additional 3.9 exceptions concerned attributing an export to the earlier author and inferring the scheduled flag of a disabled search from its cron expression. In the first round one disputed attribution received the stricter grade. A cited record alone does not establish every detail in the explanation.
+
+One 4.0 analyst used the in-app assessment and review, accounting for eight additional actions. Everyone opened all files. Batching, browser and model latency affect timings. This small repeat does not establish a speed advantage or qualify the separate 36-decision, 96-citation exercise.
+
+**Graphical first use.** Seven more profiles used the final interface without guided routes. Two new users traced Web health through Error watch to the index and distinguished definitions from usage. The developer identified the reusable fixtures and confirmed AI was off. The offline MCP Save button still looked active. Four reviewers withheld the outage claim. They distinguished a stale classification and missing later count from zero. The executive summary download retained both references, used a stand-in for the index and retained the workspace and filename. The phone and desktop handoffs contained both runs, 851 earlier events, the missing later count, saved status and a next check. The scheduling reviewer confirmed three distinct matches despite the missing pages and left execution unknown, but also overstated the disabled search's schedule. The fixed preview workspace name and generic filename questions still caused confusion.
+
+**Resolve before sign-off.**
+
+1. Protect an unsaved amendment when reopening a decision. After an edit, **Decisions → Open decision** on the same pair replaced the draft with revision 1 without confirmation. The analyst retyped the edit and saved revision 2. Both saved revisions survived. A 320-character input limit in the browser helper was a separate issue. Test same and different targets, cancel, save, discard, account changes and a restored check with zero new attempts.
+2. Preserve the scope of an assessment. In Copper, marking a question disputed labeled the uncontested ledger disputed alongside two conflicting corrections. Show the assessment on the question. Keep each record's observation, coverage and limitations separate. Test the checkpoint and final preview.
+3. Verify source attribution with fresh material. Complete the fixed evidence benchmark, the [parity register](P7_PARITY.md) and [release checks](DISCOVERY_4.md#39-parity-register) on one revision. The synthetic comparison and phone-sized browser cannot establish live provider behavior, native phone ergonomics or cross-machine delivery.
+
 ### Usability retest on 30 December 2026
 
 We repeated the six scenarios below twice, first on `617c747` and then on `abf5289`. Each trial used 12 fresh agent profiles, six per shift. Cases were new to each participant. The comparison kept the records, preliminary claims, answer key, version order and scoring rules from the earlier trial. Both versions used isolated synthetic APIs. Each 4.0 asset was checked against the server on port 8004. The 3.9 baseline matched all 121 files under `src` in the release tag. The desk exposed visible controls and responses as text. The common answer form was separate from the in-app editor. No participant received a read target.
@@ -167,7 +201,7 @@ Count explicit claims, context choices and already identified follow-ups separat
 
 ### Checking evidence already opened
 
-Keep the brief, analyst roles, evidence, cutoff and scoring unchanged. Reproduce the visible excerpt, ID, scope, timing and limits on both claim surfaces. Trace every quotation to the same revision in an earlier successful read in that case. Verify that typing, matching and reviewing excerpts add no source requests. Verify a complete match can defer a competing filename while the analyst can still choose the file. Exercise contrary text, partial matches, stale evidence, missing dates, limits, disputed records, different runs and reassignment.
+Keep the brief, analyst roles, evidence, cutoff and scoring unchanged. Reproduce the visible excerpt, ID, scope, timing and limits on both claim surfaces. Trace every quotation to the same revision in an earlier successful read in that case. Verify that typing, matching and reviewing excerpts add no source requests. Verify a complete match can defer a competing filename while the analyst can still choose the file. Exercise contrary text, partial matches, stale evidence, missing dates, record limits, disputed questions, different runs and reassignment.
 
 Count when analysts actually encounter matches and when the reader defers a suggestion. Count all subsequent source reads as usual and report transport repeats separately. Check the first finding against the evidence available at the time, then evaluate the final decision and each cited fact separately. A change in reads alone cannot establish that an excerpt resolved a claim.
 

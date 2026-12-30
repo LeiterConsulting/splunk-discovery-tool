@@ -1,4 +1,4 @@
-function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,independent,initialName,preferred,onFocus}) {
+function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,independent,initialName,preferred,onFocus,replaceReview}) {
     const [result,receive]=useState(null)
     const [name,select]=useState(initialName)
     const [editing,onEditing]=useState(false)
@@ -54,7 +54,9 @@ function Pair({pair,workspace,request,retry,actions,workspaceName,synthetic,scre
                 <div hidden={screen!=='brief'}>
                     {result.missing && !name && <p role="status">{preferred} is outside this pair. Showing {row.name} instead.</p>}
                     <Comparison {...shared} data={result} current={row} review={()=>go('handoff')} trace={()=>go('map')}
-                        select={r=>{if(r.name!==row.name) {actions.closeDock();setTrace(false);setQuestion("");setReferences([null,null]);select(r.name)}}}/>
+                        select={r=>{if(r.name!==row.name) replaceReview(()=>{
+                            actions.closeDock();setTrace(false);setQuestion('');setReferences([null,null]);select(r.name)
+                        })}}/>
                 </div>
                 <div hidden={screen!=='map'}>{(trace||screen==='map')&&<References key={row.name} {...shared} go={go}/>}</div>
                 <div hidden={screen==='brief'||screen==='map'}><Review onEditing={onEditing} visible={screen==='handoff'||screen==='records'} key={row.name} {...shared}
@@ -187,17 +189,28 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             if(to==='handoff') focusHandoff(page.current)
         })
     }
-    const retry=()=>{actions.refresh();reload(n=>n+1);go('brief')}
+    // The hidden Pair still owns its draft while the journal or library is open.
+    // Keep the proposed navigation in memory only and invalidate it on scope changes.
+    const [replacement,setReplacement]=useState(null)
+    const reviewKey=JSON.stringify([identity,workspace,pair,revision,focus?.index])
+    const replaceReview=proceed=>{
+        if(focus?.editing) setReplacement({key:reviewKey,proceed})
+        else proceed()
+    }
+    useEffect(()=>{setReplacement(null)},[reviewKey,active])
+    const retry=()=>replaceReview(()=>{actions.refresh();reload(n=>n+1);go('brief')})
     useEffect(()=>{
         if (!synthetic || !active) return
         function reopen() {
             const next=reviewTarget()
             if (!next) return
-            setResume(null);prefer('');link(next);pick(next.getAll('run'));toggle(false);reload(n=>n+1);go('records')
+            replaceReview(()=>{
+                setResume(null);prefer('');link(next);pick(next.getAll('run'));toggle(false);reload(n=>n+1);go('records')
+            })
         }
         window.addEventListener('hashchange',reopen)
         return ()=>window.removeEventListener('hashchange',reopen)
-    },[synthetic,active])
+    },[synthetic,active,reviewKey,focus?.editing])
     useEffect(()=>{positions.current={}},[workspace,pair.join(),revision,focus?.index])
     const openChat=()=>{rail(false);actions.chat(ready?pair:[])}
     const name=!home?pageName:{brief:'Briefing',records:'Supporting records',handoff:'Hand off',map:'Dependency map'}[screen]
@@ -302,6 +315,12 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
         history[n?'pushState':'replaceState']({...history.state,discovery:{id:log.id,n}},'')
     },[active,workspace,identity,route,openingReport,reading?actions.currentFile:null])
     return <div ref={page} hidden={!active} className={'d4 '+(synthetic?'d4-synthetic ':'')+(dark?'d4-dark ':'')+(menu?'d4-open':'')}>
+        {active && replacement?.key===reviewKey && <ConfirmAction destructive title="Discard unsaved decision edits?"
+            description={<>
+                <p>Continuing will discard your edits for <strong>{focus.index}</strong> · {pair.map(label).join(' → ')}. Saved revisions will stay in the journal.</p>
+                <Action onClick={()=>{setReplacement(null);toggle(false);go('records')}}>Return to draft</Action>
+            </>} confirm="Discard and continue" onCancel={()=>setReplacement(null)}
+            onConfirm={()=>{setReplacement(null);replacement.proceed()}}/>}
         {target===handoffIdentity && focus && <ConfirmAction title="Which investigation are you handing off?"
             description={<>
                 <p>Current selection · {scopeTitle}{!selectedRuns.length && ' · no saved pair selected'}</p>
@@ -380,8 +399,10 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                     {when.map((t,i)=><label key={t}>{t} report<select value={pair[i]||''} onChange={e=>{
                         const next=pair.slice()
                         next[i]=e.target.value
-                        prefer(focus?.selected?focus.index:'')
-                        setResume(null);link(null);pick(next.sort());go('brief')
+                        replaceReview(()=>{
+                            prefer(focus?.selected?focus.index:'')
+                            setResume(null);link(null);pick(next.sort());go('brief')
+                        })
                     }}><option value="" disabled>Choose…</option>
                     {pair[i]&&!stamps.includes(pair[i])&&<option disabled value={pair[i]}>Unavailable</option>}
                     {stamps.map(s=><option key={s} disabled={s===pair[1-i]} value={s}>{label(s)}</option>)}</select></label>)}
@@ -394,7 +415,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             <main id="d4-main" tabIndex={-1} aria-label={name}>
             {ready?<Pair key={JSON.stringify([workspace,pair,revision])}
                 preferred={preferred} initialName={resume || (review && pair.join()===review.getAll('run').join() ? review.get('index') : '')}
-                {...{pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,onFocus}}
+                    {...{pair,workspace,request,retry,actions,workspaceName,synthetic,screen,go,onFocus,replaceReview}}
                 independent={!!review && pair.join()===review.getAll('run').join()}/>:
             <FirstReports {...{actions,stamps,selected,synthetic,retry}}/>}
             </main>
@@ -402,8 +423,15 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             <div id="d4-panels" role="main" tabIndex={-1} aria-label={name} className="d4-panels" data-page={pageName} hidden={home||chatMode==='full'}>
                 {pageName!=='Summary'&&<PageHeading name={pageName} {...{workspaceName,synthetic}}>{actions.toolbar}</PageHeading>}
                 {tools==='decisions4'&&<Decisions {...{request,workspace,stamps}} open={target=>{
-                    link(null);prefer('');setResume(target.index);pick([target.earlier,target.later])
-                    reload(n=>n+1);go('records')
+                    if(focus?.editing && !review && target.index===focus.index &&
+                        target.earlier===pair[0] && target.later===pair[1]) {
+                        go('records')
+                        return
+                    }
+                    replaceReview(()=>{
+                        link(null);prefer('');setResume(target.index);pick([target.earlier,target.later])
+                        reload(n=>n+1);go('records')
+                    })
                 }}/>}
                 {tools==='connections4'&&!synthetic&&<Connections {...{request,workspace,actions,privacy,stamps}}/>}
                 {tools && !['decisions4','connections4'].includes(tools) && <Destinations key={tools} {...{tools,actions,modules,summaryRuns,stamps,synthetic,request}}/>}

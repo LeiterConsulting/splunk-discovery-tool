@@ -271,24 +271,28 @@ function readerTerms(text) {
     return new Set(tokens.filter(t=>!readerNoise.has(t)).map(t=>t.replace(/^(grant|filter|panel|bookmark|permission|page|link|view)s$/,'$1')))
 }
 
-function readerOpenedCheck(ask,sources,opened,cutoff,reference={}) {
+function readerOpenedCheck(ask,sources,opened,cutoff,reference={},unresolved=[]) {
     const terms=readerTerms(ask.slice(0,800))
     const matches=[]
     if(!terms.size||!sources||!opened) return {matches,defer:false}
+    // A text match in an unresolved question must not hide a possible
+    // follow-up. This is a question-level check, not a limit on the record.
+    const pending=new Set(unresolved.flatMap(q=>q.files.map(readerRevision)))
     for(const source of sources.values()) {
-        const {file,revision,gaps,mark}=source
+        const {file,revision,gaps}=source
         if(!readerGuidance(file,cutoff,reference).compatible) continue
         const {time,scope,warning}=readerProvenance(file,cutoff)
-        const limited=gaps>0||mark==='gap'||mark==='disputed'||time.includes('unavailable')||
+        const limited=gaps>0||time.includes('unavailable')||
             (!!cutoff&&warning!=='At cutoff')||/\b(preview|training|example|mirror)\b/.test(readerWords(file))
+        const canDefer=!limited&&!pending.has(revision)
         let best
         for(const line of opened.get(revision)?.lines||[]) {
             const words=readerTerms(line)
             const hits=[...terms].filter(t=>words.has(t))
             const specific=hits.some(t=>/[\p{L}_].*\d|=|^\d+[.:]\d+/u.test(t))
             if(hits.length<2&&!specific) continue
-            const strong=!limited&&hits.length>=2&&hits.length===terms.size&&ask.length<=800
-            const score=hits.length*4+Number(specific)*2+Number(!limited)
+            const strong=canDefer&&hits.length>=2&&hits.length===terms.size&&ask.length<=800
+            const score=hits.length*4+Number(specific)*2+Number(canDefer)
             if(!best||score>best.score) best={...source,line,score,strong,scope,time,warning}
         }
         if(best) matches.push(best)
@@ -305,7 +309,7 @@ function readerInquiry(items,more,opened,draft,cutoff,sources,reference=readerSc
     const ask=(draft.next||'').replace(/\[[^\[\]]*\]/g,' ').trim().toLowerCase()
     const result={unresolved,checking:!!ask}
     if(!ask&&!unresolved.length) return result
-    result.review=readerOpenedCheck(ask||unresolved[0].title||'',sources,opened,cutoff,reference)
+    result.review=readerOpenedCheck(ask||unresolved[0].title||'',sources,opened,cutoff,reference,unresolved)
     if(!ask) result.review.defer=false
     if(result.review.defer) return result
     // Match only the analyst's stated check, or their explicitly marked
@@ -343,7 +347,7 @@ function readerSelectionContext(file,items,draft,sources,cutoff,reference) {
     const next=draft.next?.trim()
     const applicable=next&&kind?.ask.test(next.toLowerCase())&&!readerHandoff(draft,sources,cutoff).changed
     const question=marked?(marked.assessment.value==='gap'?'Gap':'Disputed')+' · '+marked.q.title:
-        supported?'You marked the related evidence supported. Which part would you challenge?':''
+        supported?'You marked the related questions supported. Which part would you challenge?':''
     return {question,refs,next:applicable?next:'',purpose}
 }
 
@@ -354,7 +358,7 @@ function readerClaimCheck(intent,more,opened,cutoff,sources=new Map(),items=[],d
     const selected=more.find(file=>file.name===intent.name&&!opened?.has(readerRevision(file)))
     const context=selected&&readerSelectionContext(selected,items,draft,sources,cutoff,reference)
     const ask=claim?text:context?.next
-    const {lead,review,outside}=ask?readerInquiry([],more,opened,{next:ask},cutoff,sources,reference):{}
+    const {lead,review,outside}=ask?readerInquiry(items,more,opened,{next:ask},cutoff,sources,reference):{}
     return {text,mode,lead,selected,review,context,outside}
 }
 
@@ -405,16 +409,12 @@ function readerPairBaseline(pair,reports,opened) {
 }
 // A reference is local to a run. Keep short, unambiguous record IDs when
 // supplied. Assign the rest in catalog name order, never in opening order.
-function readerReferences(files,opened,items) {
+function readerReferences(files,opened) {
     const labels=new Map(),counts=new Map()
     for(const f of files) {
         const ref=f.name.match(/^([a-z]{1,10}\d{1,8})[_. -]/i)?.[1].toUpperCase()
         labels.set(f.name,ref)
         if(ref) counts.set(ref,1+(counts.get(ref)||0))
-    }
-    const marks=new Map()
-    for(const {q,assessment} of items) {
-        if(assessment?.value) for(const f of q.files) marks.set(f.name,assessment.value)
     }
     let n=0
     const sources=new Map()
@@ -430,13 +430,13 @@ function readerReferences(files,opened,items) {
         const status=opened?.get(revision)
         if(!status) continue
         const ref=labels.get(file.name)
-        sources.set(ref,{ref,file,revision,gaps:status.gaps,mark:marks.get(file.name)||'',
+        sources.set(ref,{ref,file,revision,gaps:status.gaps,
             ...(status.coverage?{coverage:status.coverage}:{})})
     }
     return sources
 }
 
-function readerHandoff(draft,sources,cutoff,{provisional=false}={}) {
+function readerHandoff(draft,sources,cutoff,{provisional=false,items=[]}={}) {
     const {decision='',finding='',unknown='',detail='',next='',bindings={}}=draft
     const errors=new Set(),cited=new Map(),pins={}
     let firstInvalid
@@ -490,20 +490,22 @@ function readerHandoff(draft,sources,cutoff,{provisional=false}={}) {
         problem('detail','Explain the supporting detail and cite its opened record, or leave it out.')
     if(!parse(next,'next')&&decision==='Hold'&&!provisional) problem('next','Name the check that would resolve the hold.')
     const records=[...cited.values()]
+    const assessments=items.filter(({assessment})=>assessment?.value)
+        .map(({q,assessment})=>({id:q.id,title:q.title,value:assessment.value}))
     // A new record may qualify the finding even if it is never cited.
-    const signature=JSON.stringify([cutoff,decision,finding,unknown,detail,next,
-        [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.mark,s.coverage]).sort(([a],[b])=>a.localeCompare(b))])
+    const signature=JSON.stringify([cutoff,decision,finding,unknown,detail,next,assessments,
+        [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.coverage]).sort(([a],[b])=>a.localeCompare(b))])
     const text=errors.size||changed?'':decision+' — '+finding.trim()+
         (unknown.trim()?'\nStill unknown — '+unknown.trim():'')+
         (detail.trim()?'\nSupporting detail — '+detail.trim():'')+
         (next.trim()?'\nNext check — '+next.trim():'')
-    return {changed,errors:[...errors],firstInvalid,records,roles,pins,signature,text}
+    return {changed,errors:[...errors],firstInvalid,records,roles,assessments,pins,signature,text}
 }
 
 // Working positions share the handoff's scoped citation pins. Keep optional
 // supporting detail in the full editor and never issue a review from here.
-function readerProvisional(draft,sources,cutoff) {
-    const result=readerHandoff({...draft,detail:''},sources,cutoff,{provisional:true})
+function readerProvisional(draft,sources,cutoff,items) {
+    const result=readerHandoff({...draft,detail:''},sources,cutoff,{provisional:true,items})
     const saved=!!result.text&&!!draft.provisional
     return {...result,saved,recheck:saved&&draft.provisional!==result.signature}
 }

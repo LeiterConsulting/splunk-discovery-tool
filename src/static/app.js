@@ -4101,24 +4101,26 @@
       const tokens = text.toLowerCase().match(/[\p{L}\p{N}_]+(?:[.:=-][\p{L}\p{N}_]+)*/gu) || [];
       return new Set(tokens.filter((t) => !readerNoise.has(t)).map((t) => t.replace(/^(grant|filter|panel|bookmark|permission|page|link|view)s$/, "$1")));
     }
-    function readerOpenedCheck(ask, sources, opened, cutoff, reference = {}) {
+    function readerOpenedCheck(ask, sources, opened, cutoff, reference = {}, unresolved = []) {
       var _a, _b;
       const terms = readerTerms(ask.slice(0, 800));
       const matches = [];
       if (!terms.size || !sources || !opened) return { matches, defer: false };
+      const pending = new Set(unresolved.flatMap((q) => q.files.map(readerRevision)));
       for (const source of sources.values()) {
-        const { file, revision, gaps, mark } = source;
+        const { file, revision, gaps } = source;
         if (!readerGuidance(file, cutoff, reference).compatible) continue;
         const { time, scope, warning } = readerProvenance(file, cutoff);
-        const limited = gaps > 0 || mark === "gap" || mark === "disputed" || time.includes("unavailable") || !!cutoff && warning !== "At cutoff" || /\b(preview|training|example|mirror)\b/.test(readerWords(file));
+        const limited = gaps > 0 || time.includes("unavailable") || !!cutoff && warning !== "At cutoff" || /\b(preview|training|example|mirror)\b/.test(readerWords(file));
+        const canDefer = !limited && !pending.has(revision);
         let best;
         for (const line of ((_a = opened.get(revision)) == null ? void 0 : _a.lines) || []) {
           const words = readerTerms(line);
           const hits = [...terms].filter((t) => words.has(t));
           const specific = hits.some((t) => /[\p{L}_].*\d|=|^\d+[.:]\d+/u.test(t));
           if (hits.length < 2 && !specific) continue;
-          const strong = !limited && hits.length >= 2 && hits.length === terms.size && ask.length <= 800;
-          const score = hits.length * 4 + Number(specific) * 2 + Number(!limited);
+          const strong = canDefer && hits.length >= 2 && hits.length === terms.size && ask.length <= 800;
+          const score = hits.length * 4 + Number(specific) * 2 + Number(canDefer);
           if (!best || score > best.score) best = { ...source, line, score, strong, scope, time, warning };
         }
         if (best) matches.push(best);
@@ -4131,7 +4133,7 @@
       const ask = (draft.next || "").replace(/\[[^\[\]]*\]/g, " ").trim().toLowerCase();
       const result = { unresolved, checking: !!ask };
       if (!ask && !unresolved.length) return result;
-      result.review = readerOpenedCheck(ask || unresolved[0].title || "", sources, opened, cutoff, reference);
+      result.review = readerOpenedCheck(ask || unresolved[0].title || "", sources, opened, cutoff, reference, unresolved);
       if (!ask) result.review.defer = false;
       if (result.review.defer) return result;
       const candidates = [];
@@ -4171,7 +4173,7 @@
       const refs = related.slice(0, 4).map((s) => "[" + s.ref + "]").join(" ");
       const next = (_a = draft.next) == null ? void 0 : _a.trim();
       const applicable = next && (kind == null ? void 0 : kind.ask.test(next.toLowerCase())) && !readerHandoff(draft, sources, cutoff).changed;
-      const question = marked ? (marked.assessment.value === "gap" ? "Gap" : "Disputed") + " · " + marked.q.title : supported ? "You marked the related evidence supported. Which part would you challenge?" : "";
+      const question = marked ? (marked.assessment.value === "gap" ? "Gap" : "Disputed") + " · " + marked.q.title : supported ? "You marked the related questions supported. Which part would you challenge?" : "";
       return { question, refs, next: applicable ? next : "", purpose };
     }
     function readerClaimCheck(intent, more, opened, cutoff, sources = /* @__PURE__ */ new Map(), items = [], draft = {}, reference = readerScope(items)) {
@@ -4181,7 +4183,7 @@
       const selected = more.find((file) => file.name === intent.name && !(opened == null ? void 0 : opened.has(readerRevision(file))));
       const context = selected && readerSelectionContext(selected, items, draft, sources, cutoff, reference);
       const ask = claim ? text : context == null ? void 0 : context.next;
-      const { lead, review, outside } = ask ? readerInquiry([], more, opened, { next: ask }, cutoff, sources, reference) : {};
+      const { lead, review, outside } = ask ? readerInquiry(items, more, opened, { next: ask }, cutoff, sources, reference) : {};
       return { text, mode, lead, selected, review, context, outside };
     }
     function readerNeedsAttribution(file) {
@@ -4221,17 +4223,13 @@
       if (file && (opened == null ? void 0 : opened.has(readerRevision(file)))) return null;
       return { stamp, file };
     }
-    function readerReferences(files, opened, items) {
+    function readerReferences(files, opened) {
       var _a;
       const labels = /* @__PURE__ */ new Map(), counts = /* @__PURE__ */ new Map();
       for (const f of files) {
         const ref = (_a = f.name.match(/^([a-z]{1,10}\d{1,8})[_. -]/i)) == null ? void 0 : _a[1].toUpperCase();
         labels.set(f.name, ref);
         if (ref) counts.set(ref, 1 + (counts.get(ref) || 0));
-      }
-      const marks = /* @__PURE__ */ new Map();
-      for (const { q, assessment } of items) {
-        if (assessment == null ? void 0 : assessment.value) for (const f of q.files) marks.set(f.name, assessment.value);
       }
       let n = 0;
       const sources = /* @__PURE__ */ new Map();
@@ -4254,13 +4252,12 @@
           file,
           revision,
           gaps: status.gaps,
-          mark: marks.get(file.name) || "",
           ...status.coverage ? { coverage: status.coverage } : {}
         });
       }
       return sources;
     }
-    function readerHandoff(draft, sources, cutoff, { provisional = false } = {}) {
+    function readerHandoff(draft, sources, cutoff, { provisional = false, items = [] } = {}) {
       const { decision = "", finding = "", unknown = "", detail = "", next = "", bindings = {} } = draft;
       const errors = /* @__PURE__ */ new Set(), cited = /* @__PURE__ */ new Map(), pins = {};
       let firstInvalid;
@@ -4312,6 +4309,7 @@
         problem("detail", "Explain the supporting detail and cite its opened record, or leave it out.");
       if (!parse(next, "next") && decision === "Hold" && !provisional) problem("next", "Name the check that would resolve the hold.");
       const records = [...cited.values()];
+      const assessments = items.filter(({ assessment }) => assessment == null ? void 0 : assessment.value).map(({ q, assessment }) => ({ id: q.id, title: q.title, value: assessment.value }));
       const signature = JSON.stringify([
         cutoff,
         decision,
@@ -4319,13 +4317,14 @@
         unknown,
         detail,
         next,
-        [...sources.values()].map((s) => [s.ref, s.revision, s.gaps, s.mark, s.coverage]).sort(([a], [b]) => a.localeCompare(b))
+        assessments,
+        [...sources.values()].map((s) => [s.ref, s.revision, s.gaps, s.coverage]).sort(([a], [b]) => a.localeCompare(b))
       ]);
       const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (unknown.trim() ? "\nStill unknown — " + unknown.trim() : "") + (detail.trim() ? "\nSupporting detail — " + detail.trim() : "") + (next.trim() ? "\nNext check — " + next.trim() : "");
-      return { changed, errors: [...errors], firstInvalid, records, roles, pins, signature, text };
+      return { changed, errors: [...errors], firstInvalid, records, roles, assessments, pins, signature, text };
     }
-    function readerProvisional(draft, sources, cutoff) {
-      const result = readerHandoff({ ...draft, detail: "" }, sources, cutoff, { provisional: true });
+    function readerProvisional(draft, sources, cutoff, items) {
+      const result = readerHandoff({ ...draft, detail: "" }, sources, cutoff, { provisional: true, items });
       const saved = !!result.text && !!draft.provisional;
       return { ...result, saved, recheck: saved && draft.provisional !== result.signature };
     }
@@ -5808,7 +5807,7 @@
             "Requested · " + claim.file + " · " + claim.index + " · " + windowLabel2(claim.window),
             "Saved fields · " + JSON.stringify(savedFields(claim)),
             "Returned · " + ((check == null ? void 0 : check.returned) || "No response recorded"),
-            "Recheck · " + outcomes[(check == null ? void 0 : check.state) || "waiting"] + " · attempts " + (check.attempts || 0),
+            "Recheck · " + outcomes[(check == null ? void 0 : check.state) || "waiting"] + " · " + attemptSummary(check),
             "Analyst assessment · " + ((check == null ? void 0 : check.rating) || "Unassessed"),
             ""
           ];
@@ -5830,6 +5829,9 @@
       ].join("\n");
       return { finding, explanation, results, timing, details, text };
     }
+    function attemptSummary(check) {
+      return (check == null ? void 0 : check.restored) ? "Restored from revision " + check.restored + " · no rechecks since reopening" : "Recheck attempts · " + ((check == null ? void 0 : check.attempts) || 0);
+    }
     function savedFields(claim) {
       return claim.metric_points != null ? { recent_metric_points: { [claim.index]: claim.metric_points } } : claim.fields;
     }
@@ -5847,7 +5849,7 @@
         if (controller.current || busy) return;
         const current = new AbortController();
         controller.current = current;
-        patch(i, { state: "busy", rating: "", returned: "", attempts: (check.attempts || 0) + 1 });
+        patch(i, { state: "busy", restored: null, rating: "", returned: "", attempts: (check.attempts || 0) + 1 });
         let payload;
         try {
           const response = await request("/api/discovery/compare/record", {
@@ -5872,7 +5874,7 @@
         ].join(" · ");
         patch(i, { state: result, returned });
       }
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, countWithUnit(row, i)), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, savedFields(claim) ? JSON.stringify(savedFields(claim), null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": claim.file, onClick: () => open(claim.file) }, /* @__PURE__ */ React.createElement("span", null, claim.file.slice(0, fileBreak), /* @__PURE__ */ React.createElement("wbr", null), claim.file.slice(fileBreak)), " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, "Recheck attempts · ", check.attempts || 0, " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", "aria-disabled": busy, "aria-busy": busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, when[i], " · ", label(claim.timestamp)), /* @__PURE__ */ React.createElement("h2", null, countWithUnit(row, i)), /* @__PURE__ */ React.createElement("div", { className: "d4-well" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved fields"), /* @__PURE__ */ React.createElement("pre", null, savedFields(claim) ? JSON.stringify(savedFields(claim), null, 2) : "No entry for this index in this check.")), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-label": claim.file, onClick: () => open(claim.file) }, /* @__PURE__ */ React.createElement("span", null, claim.file.slice(0, fileBreak), /* @__PURE__ */ React.createElement("wbr", null), claim.file.slice(fileBreak)), " ", /* @__PURE__ */ React.createElement(I, { n: "out" })), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Requested"), " · ", workspaceName, " · ", claim.timestamp, " · ", claim.index, " · ", windowLabel2(claim.window)), /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement("b", null, "Returned"), " · ", check.returned || "Reopen the registered file to check this record."), /* @__PURE__ */ React.createElement("small", null, attemptSummary(check), !check.restored && " · one saved record requested per attempt"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement(Action, { icon: "search", "aria-disabled": busy, "aria-busy": busy, onClick: verify }, "Recheck ", when[i].toLowerCase(), " record"), /* @__PURE__ */ React.createElement("span", { role: "status", className: "d4-tag " + (state === "matched" ? "d4-good" : "") }, outcomes[state])), /* @__PURE__ */ React.createElement("label", null, "Support for the ", when[i].toLowerCase(), " event count", /* @__PURE__ */ React.createElement(
         "select",
         {
           value: check.rating || "",
@@ -6026,6 +6028,7 @@
           const state = assessRecord(claims[i], record);
           return {
             state,
+            restored: entry.revision,
             rating: entry.ratings[i] === "Supported" && state !== "matched" ? "" : entry.ratings[i],
             returned: "Saved with revision " + entry.revision + " · " + record.file + " · " + record.index + " · " + windowLabel2(record.window)
           };
@@ -6184,9 +6187,9 @@
         }
       ), /* @__PURE__ */ React.createElement("small", null, "2 saved reports"), /* @__PURE__ */ React.createElement("button", { disabled: busy, "aria-label": "Ask Chat" }, /* @__PURE__ */ React.createElement(I, { n: "arrow" })));
     }
-    function ReaderFollowups({ inquiry, cutoff, open, stale }) {
+    function ReaderFollowups({ inquiry, cutoff, open, stale, ready }) {
       const { lead, unresolved, checking, review } = inquiry;
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-followups", "data-testid": "reader-followups" }, stale && /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Evidence changed. Check your finding and review again."), unresolved.map((q) => /* @__PURE__ */ React.createElement("div", { key: q.id }, /* @__PURE__ */ React.createElement("b", null, "Unresolved · ", q.title))), /* @__PURE__ */ React.createElement(OpenedCheck, { review }), (review == null ? void 0 : review.defer) ? /* @__PURE__ */ React.createElement("small", null, "Cite the record if it resolves your claim. Otherwise refine Next check.") : lead ? /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, (review == null ? void 0 : review.matches.length) ? "If a gap remains" : checking ? "Your next check" : "Possible check", " · ", lead.seen ? "already opened" : "filename match"), /* @__PURE__ */ React.createElement("p", null, lead.hint), lead.seen ? /* @__PURE__ */ React.createElement("small", null, /* @__PURE__ */ React.createElement("bdi", null, lead.file.name), " · Cite what it establishes or describe what is still unknown.") : /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-followups", "data-testid": "reader-followups" }, stale && /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Evidence changed. Check your finding and review again."), !ready && unresolved.map((q) => /* @__PURE__ */ React.createElement("div", { key: q.id }, /* @__PURE__ */ React.createElement("b", null, "Unresolved · ", q.title))), /* @__PURE__ */ React.createElement(OpenedCheck, { review }), (review == null ? void 0 : review.defer) ? /* @__PURE__ */ React.createElement("small", null, "Cite the record if it resolves your claim. Otherwise refine Next check.") : lead ? /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, (review == null ? void 0 : review.matches.length) ? "If a gap remains" : checking ? "Your next check" : "Possible check", " · ", lead.seen ? "already opened" : "filename match"), /* @__PURE__ */ React.createElement("p", null, lead.hint), lead.seen ? /* @__PURE__ */ React.createElement("small", null, /* @__PURE__ */ React.createElement("bdi", null, lead.file.name), " · Cite what it establishes or describe what is still unknown.") : /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -6198,14 +6201,14 @@
         /* @__PURE__ */ React.createElement(SourceStamp, { file: lead.file, cutoff })
       )) : inquiry.outside ? /* @__PURE__ */ React.createElement("small", null, "No matching suggestion fits the source scope and cutoff. All files remain available.") : checking || unresolved.length ? /* @__PURE__ */ React.createElement("small", null, "No clear filename match. Name the evidence you still need. All files remain available.") : /* @__PURE__ */ React.createElement("small", null, "Use Next check to look for a source."));
     }
-    function EvidenceCheckpoint({ section, roles, sources, cutoff, focus }) {
+    function EvidenceCheckpoint({ section, roles, sources, assessments, cutoff, focus }) {
       const rows = [
         ["decision", "Decision-critical evidence", "finding", "What links a cited revision to the author or the active definition?"],
         ["unknown", "Still unknown", "unknown", roles.unknown.size ? "Check each limit against the scope of the cited record." : "Have you separated what you observed from what remains uncertain?"],
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
         ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
       ];
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), assessments.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-question-assessments", "data-testid": "question-assessments" }, /* @__PURE__ */ React.createElement("strong", null, "Your question assessments"), assessments.map(({ id, title, value }) => /* @__PURE__ */ React.createElement("div", { key: id }, title, " ", /* @__PURE__ */ React.createElement("b", { "data-status": value }, readerAssessmentLabels[value])))), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
         const { coverage } = sources.get(id);
         return coverage && /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: id, coverage, citation: id });
       }), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
@@ -6219,11 +6222,9 @@
         },
         "Edit"
       ), !!roles[role].size && /* @__PURE__ */ React.createElement("div", null, [...roles[role]].map((id) => {
-        const { file, gaps, mark } = sources.get(id);
+        const { file, gaps } = sources.get(id);
         const { warning } = readerProvenance(file, cutoff);
         const risk = [
-          mark === "gap" && "Gap",
-          mark === "disputed" && "Disputed",
           gaps > 0 && "Limits",
           cutoff && (!warning ? "Date unavailable" : ["After cutoff", "Spans cutoff"].includes(warning) && warning)
         ].filter(Boolean).join(" · ");
@@ -6233,12 +6234,12 @@
     function FindingLimits({ sources, items }) {
       const coverage = [...sources.values()].filter((s) => s.coverage);
       const location2 = items.some(({ q, assessment }) => q.id === "location" && assessment);
-      const limited = [...sources.values()].filter((s) => s.gaps || s.mark === "gap" || s.mark === "disputed");
+      const limited = [...sources.values()].filter((s) => s.gaps);
       if (!limited.length && !coverage.length && !location2) return null;
       return /* @__PURE__ */ React.createElement("div", { className: "d4-finding-limits", "data-testid": "finding-limits" }, coverage.slice(0, 2).map((s) => /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: s.ref, coverage: s.coverage, citation: s.ref })), coverage.length > 2 && /* @__PURE__ */ React.createElement("small", null, coverage.length - 2, " more records have definition coverage. Review the cited records below."), !coverage.length && limited.length > 0 && /* @__PURE__ */ React.createElement("small", null, "Check the limits in ", limited.slice(0, 3).map((s) => "[" + s.ref + "]").join(", "), limited.length > 3 ? " and " + (limited.length - 3) + " more" : "", ". Which facts could these records leave unresolved?"), location2 && /* @__PURE__ */ React.createElement("small", null, "Separate the observed path or file change from its cause. Is a working replacement verified for this caller?"));
     }
     function ProvisionalFinding({ draft, sources, cutoff, fields, edit, save, start, cite, target, setTarget, items }) {
-      const { text, errors, saved, recheck, signature, firstInvalid } = readerProvisional(draft, sources, cutoff);
+      const { text, errors, saved, recheck, signature, firstInvalid } = readerProvisional(draft, sources, cutoff, items);
       const { finding = "", decision = "", unknown = "", next = "" } = draft;
       const put = target === "detail" ? "finding" : target;
       const commit = () => {
@@ -6316,7 +6317,7 @@
       };
       const draft = ((_a = view.handoffs) == null ? void 0 : _a[stamp]) || {};
       const { expanded = false, decision = "", finding = "", unknown = "", detail = "", next = "" } = draft;
-      const { text, records, roles, errors, signature, changed, pins, firstInvalid } = readerHandoff(draft, sources, cutoff);
+      const { text, records, roles, assessments, errors, signature, changed, pins, firstInvalid } = readerHandoff(draft, sources, cutoff, { items });
       const ready = !!text && draft.reviewed === signature;
       const inquiry = readerInquiry(items, more, opened, draft, cutoff, sources);
       const stale = !!draft.reviewed && !ready;
@@ -6365,7 +6366,6 @@
         for (const { file, ref, revision } of records) bindings[ref] = { name: file.name, revision };
         save({ bindings, cutoff, invalidated: false, attempted: false, reviewed: null, provisional: null, provisionalAttempt: false });
       };
-      const marks = { supported: "Supported", gap: "Evidence gap", disputed: "Disputed" };
       return /* @__PURE__ */ React.createElement("section", { className: "d4-handoff", "data-testid": "reader-handoff", "aria-label": "Shift handoff" }, /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -6462,7 +6462,7 @@
           }
         },
         "Review handoff"
-      ), (draft.attempted || changed) && !!errors.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-errors", role: "alert", className: "d4-handoff-alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), ready && /* @__PURE__ */ React.createElement(EvidenceCheckpoint, { ...{ section, roles, sources, cutoff, focus } }), showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }), ready && /* @__PURE__ */ React.createElement("div", { "aria-live": "polite" }, /* @__PURE__ */ React.createElement("strong", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", { "data-testid": "handoff-text" }, text), /* @__PURE__ */ React.createElement("small", null, "References checked against opened records. Verify each claim yourself.")), (ready || changed) && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-sources" }, /* @__PURE__ */ React.createElement("strong", null, "Cited records · ", records.length), /* @__PURE__ */ React.createElement("small", null, cutoff ? "Cutoff · " + cutoff.replace("T", " ") + " UTC" : "No cutoff applied"), records.map(({ file, ref, mark, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, className: "d4-handoff-source" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "[", ref, "] ", /* @__PURE__ */ React.createElement("bdi", null, file.name)), /* @__PURE__ */ React.createElement(SourceStamp, { ...{ file, cutoff } }), gaps > 0 && /* @__PURE__ */ React.createElement("small", null, gaps, " ", gaps === 1 ? "limit" : "limits", " found in the record"), mark && /* @__PURE__ */ React.createElement("small", null, "Your assessment · ", marks[mark]))))), provisionalOpen && showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }));
+      ), (draft.attempted || changed) && !!errors.length && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-errors", role: "alert", className: "d4-handoff-alert" }, errors.map((error) => /* @__PURE__ */ React.createElement("div", { key: error }, error))), ready && /* @__PURE__ */ React.createElement(EvidenceCheckpoint, { ...{ section, roles, sources, assessments, cutoff, focus } }), showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale, ready } }), ready && /* @__PURE__ */ React.createElement("div", { "aria-live": "polite" }, /* @__PURE__ */ React.createElement("strong", null, "Handoff preview"), /* @__PURE__ */ React.createElement("pre", { "data-testid": "handoff-text" }, text), /* @__PURE__ */ React.createElement("small", null, "References checked against opened records. Verify each claim yourself.")), (ready || changed) && /* @__PURE__ */ React.createElement("div", { "data-testid": "handoff-sources" }, /* @__PURE__ */ React.createElement("strong", null, "Cited records · ", records.length), /* @__PURE__ */ React.createElement("small", null, cutoff ? "Cutoff · " + cutoff.replace("T", " ") + " UTC" : "No cutoff applied"), records.map(({ file, ref, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, className: "d4-handoff-source" }, /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(file.name) }, "[", ref, "] ", /* @__PURE__ */ React.createElement("bdi", null, file.name)), /* @__PURE__ */ React.createElement(SourceStamp, { ...{ file, cutoff } }), gaps > 0 && /* @__PURE__ */ React.createElement("small", null, gaps, " ", gaps === 1 ? "limit" : "limits", " found in the record"))))), provisionalOpen && showChecks && /* @__PURE__ */ React.createElement(ReaderFollowups, { ...{ inquiry, cutoff, open, stale } }));
     }
     function HistoryNotice({ files, opened, display, open, current }) {
       const history2 = readerHistory(files, opened);
@@ -6508,25 +6508,24 @@
     function DecisionProgress({ counts }) {
       return /* @__PURE__ */ React.createElement("div", { className: "d4-evidence-route", "data-testid": "decision-progress" }, /* @__PURE__ */ React.createElement("strong", null, "Suggested questions from filenames"), /* @__PURE__ */ React.createElement("div", { role: "status", className: "d4-review-totals" }, Object.entries({ pending: "with unopened files", unrated: "unassessed", supported: "supported", gap: counts.gap === 1 ? "gap" : "gaps", disputed: "disputed" }).map(([key, label2]) => counts[key] > 0 ? /* @__PURE__ */ React.createElement("span", { key, "data-status": key }, counts[key], " ", label2) : null)), /* @__PURE__ */ React.createElement("small", null, counts.disputed ? "Explain what would resolve the conflict." : counts.gap ? "Cite the limit and name the missing check." : "Opening a file does not establish support."));
     }
+    const readerAssessmentLabels = { supported: "Supported", gap: "Evidence gap", disputed: "Disputed" };
     function ClaimAssessment({ question, assessment, mark }) {
       if (!assessment) return null;
-      return /* @__PURE__ */ React.createElement("label", { className: "d4-claim-mark" }, "Your assessment", /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("label", { className: "d4-claim-mark" }, "Assess this question", /* @__PURE__ */ React.createElement(
         "select",
         {
           "data-testid": "claim-assessment",
-          "aria-label": "Your assessment · " + question.title,
+          "aria-label": "Assess this question · " + question.title,
           value: assessment.value,
           onChange: (e) => mark(e.target.value)
         },
         /* @__PURE__ */ React.createElement("option", { value: "" }, "Unassessed"),
-        /* @__PURE__ */ React.createElement("option", { value: "supported" }, "Supported"),
-        /* @__PURE__ */ React.createElement("option", { value: "gap" }, "Evidence gap"),
-        /* @__PURE__ */ React.createElement("option", { value: "disputed" }, "Disputed")
+        Object.entries(readerAssessmentLabels).map(([value, label2]) => /* @__PURE__ */ React.createElement("option", { key: value, value }, label2))
       ));
     }
     function OpenedCheck({ review }) {
       if (!(review == null ? void 0 : review.matches.length)) return null;
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-opened-check", "data-testid": "opened-check", "data-defer": String(review.defer) }, /* @__PURE__ */ React.createElement("strong", null, "Check what you already opened"), review.matches.map(({ ref, file, line, scope, time, warning, gaps, mark }) => /* @__PURE__ */ React.createElement("div", { key: ref, "data-testid": "opened-match", "data-name": file.name, "data-ref": ref }, /* @__PURE__ */ React.createElement("strong", null, "[", ref, "] ", file.name), /* @__PURE__ */ React.createElement("blockquote", { dir: "auto" }, line), /* @__PURE__ */ React.createElement("span", null, scope, " · ", time, warning && " · " + warning), gaps > 0 && /* @__PURE__ */ React.createElement("span", null, "Limits reported · ", gaps), ["gap", "disputed"].includes(mark) && /* @__PURE__ */ React.createElement("span", null, mark === "gap" ? "Marked as a gap" : "Marked disputed"))), /* @__PURE__ */ React.createElement("span", null, "Matching words can also contradict a claim. Check the source, timing and limits."));
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-opened-check", "data-testid": "opened-check", "data-defer": String(review.defer) }, /* @__PURE__ */ React.createElement("strong", null, "Check what you already opened"), review.matches.map(({ ref, file, line, scope, time, warning, gaps }) => /* @__PURE__ */ React.createElement("div", { key: ref, "data-testid": "opened-match", "data-name": file.name, "data-ref": ref }, /* @__PURE__ */ React.createElement("strong", null, "[", ref, "] ", file.name), /* @__PURE__ */ React.createElement("blockquote", { dir: "auto" }, line), /* @__PURE__ */ React.createElement("span", null, scope, " · ", time, warning && " · " + warning), gaps > 0 && /* @__PURE__ */ React.createElement("span", null, "Limits reported · ", gaps))), /* @__PURE__ */ React.createElement("span", null, "Matching words can also contradict a claim. Check the source, timing and limits."));
     }
     function ClaimPrompt({ check, change, heading, display, read, cancel, cutoff }) {
       const { text, mode, lead, selected, review, context } = check;
@@ -6619,7 +6618,7 @@
       const [intent, change] = useState2({});
       const canCheck = stamp !== "other" && more.length > 0;
       const scope = canCheck ? JSON.stringify([stamp, cutoff, filter, files.map((f) => [readerRevision(f), !!seen(f)])]) : "";
-      const sources = readerReferences(files, opened, items);
+      const sources = readerReferences(files, opened);
       const reference = readerScope(items);
       const check = readerClaimCheck(intent.scope === scope ? intent : {}, more, opened, cutoff, sources, items, (_b = view.handoffs) == null ? void 0 : _b[stamp], reference);
       const prepare = (patch) => change({ ...patch, scope });
@@ -6778,7 +6777,7 @@
       if (!brief.length && typeof summary !== "string") return complete;
       return /* @__PURE__ */ React.createElement(React.Fragment, null, brief.map((r, i) => /* @__PURE__ */ React.createElement("p", { key: i }, /* @__PURE__ */ React.createElement("strong", null, typeof r.title === "string" ? r.title : "Finding"), " · ", r.text)), typeof summary === "string" && /* @__PURE__ */ React.createElement("pre", null, summary), /* @__PURE__ */ React.createElement("details", null, /* @__PURE__ */ React.createElement("summary", null, "Complete JSON"), complete));
     }
-    function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus }) {
+    function Pair({ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, independent, initialName, preferred, onFocus, replaceReview }) {
       const [result, receive] = useState2(null);
       const [name, select] = useState2(initialName);
       const [editing, onEditing] = useState2(false);
@@ -6847,13 +6846,13 @@
           review: () => go("handoff"),
           trace: () => go("map"),
           select: (r) => {
-            if (r.name !== row.name) {
+            if (r.name !== row.name) replaceReview(() => {
               actions2.closeDock();
               setTrace(false);
               setQuestion("");
               setReferences([null, null]);
               select(r.name);
-            }
+            });
           }
         }
       )), /* @__PURE__ */ React.createElement("div", { hidden: screen !== "map" }, (trace || screen === "map") && /* @__PURE__ */ React.createElement(References, { key: row.name, ...shared, go })), /* @__PURE__ */ React.createElement("div", { hidden: screen === "brief" || screen === "map" }, /* @__PURE__ */ React.createElement(
@@ -6977,27 +6976,38 @@
           if (to === "handoff") focusHandoff(page.current);
         });
       };
-      const retry = () => {
+      const [replacement, setReplacement] = useState2(null);
+      const reviewKey = JSON.stringify([identity, workspace, pair, revision, focus == null ? void 0 : focus.index]);
+      const replaceReview = (proceed) => {
+        if (focus == null ? void 0 : focus.editing) setReplacement({ key: reviewKey, proceed });
+        else proceed();
+      };
+      useEffect2(() => {
+        setReplacement(null);
+      }, [reviewKey, active]);
+      const retry = () => replaceReview(() => {
         actions2.refresh();
         reload((n) => n + 1);
         go("brief");
-      };
+      });
       useEffect2(() => {
         if (!synthetic || !active) return;
         function reopen() {
           const next = reviewTarget();
           if (!next) return;
-          setResume(null);
-          prefer("");
-          link(next);
-          pick(next.getAll("run"));
-          toggle(false);
-          reload((n) => n + 1);
-          go("records");
+          replaceReview(() => {
+            setResume(null);
+            prefer("");
+            link(next);
+            pick(next.getAll("run"));
+            toggle(false);
+            reload((n) => n + 1);
+            go("records");
+          });
         }
         window.addEventListener("hashchange", reopen);
         return () => window.removeEventListener("hashchange", reopen);
-      }, [synthetic, active]);
+      }, [synthetic, active, reviewKey, focus == null ? void 0 : focus.editing]);
       useEffect2(() => {
         positions.current = {};
       }, [workspace, pair.join(), revision, focus == null ? void 0 : focus.index]);
@@ -7145,7 +7155,24 @@
         });
         history[n ? "pushState" : "replaceState"]({ ...history.state, discovery: { id: log.id, n } }, "");
       }, [active, workspace, identity, route, openingReport, reading ? actions2.currentFile : null]);
-      return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, target === handoffIdentity && focus && /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { ref: page, hidden: !active, className: "d4 " + (synthetic ? "d4-synthetic " : "") + (dark ? "d4-dark " : "") + (menu ? "d4-open" : "") }, active && (replacement == null ? void 0 : replacement.key) === reviewKey && /* @__PURE__ */ React.createElement(
+        ConfirmAction,
+        {
+          destructive: true,
+          title: "Discard unsaved decision edits?",
+          description: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("p", null, "Continuing will discard your edits for ", /* @__PURE__ */ React.createElement("strong", null, focus.index), " · ", pair.map(label).join(" → "), ". Saved revisions will stay in the journal."), /* @__PURE__ */ React.createElement(Action, { onClick: () => {
+            setReplacement(null);
+            toggle(false);
+            go("records");
+          } }, "Return to draft")),
+          confirm: "Discard and continue",
+          onCancel: () => setReplacement(null),
+          onConfirm: () => {
+            setReplacement(null);
+            replacement.proceed();
+          }
+        }
+      ), target === handoffIdentity && focus && /* @__PURE__ */ React.createElement(
         ConfirmAction,
         {
           title: "Which investigation are you handing off?",
@@ -7249,27 +7276,35 @@
       } }, /* @__PURE__ */ React.createElement("small", { className: "d4-mobile-scope" }, workspaceName, " · ", synthetic ? "Synthetic · saved only" : privacy), stamps.length >= 2 && /* @__PURE__ */ React.createElement("button", { ref: pickerButton, "aria-expanded": picker, onClick: () => toggle(!picker) }, /* @__PURE__ */ React.createElement(I, { n: "book", size: 16 }), ready ? /* @__PURE__ */ React.createElement("span", { className: "d4-pair-dates" }, pair.map((stamp, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: stamp }, i === 1 && " → ", /* @__PURE__ */ React.createElement("time", { title: label(stamp) }, date(stamp), /* @__PURE__ */ React.createElement("span", { className: date(pair[0]) === date(pair[1]) ? "" : "d4-clock" }, label(stamp).slice(10)))))) : "Choose reports", " ", /* @__PURE__ */ React.createElement(I, { n: "down", size: 15 })), stamps.length >= 2 && picker && /* @__PURE__ */ React.createElement("div", { className: "d4-pick" }, when.map((t, i) => /* @__PURE__ */ React.createElement("label", { key: t }, t, " report", /* @__PURE__ */ React.createElement("select", { value: pair[i] || "", onChange: (e) => {
         const next = pair.slice();
         next[i] = e.target.value;
-        prefer((focus == null ? void 0 : focus.selected) ? focus.index : "");
-        setResume(null);
-        link(null);
-        pick(next.sort());
-        go("brief");
+        replaceReview(() => {
+          prefer((focus == null ? void 0 : focus.selected) ? focus.index : "");
+          setResume(null);
+          link(null);
+          pick(next.sort());
+          go("brief");
+        });
       } }, /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Choose…"), pair[i] && !stamps.includes(pair[i]) && /* @__PURE__ */ React.createElement("option", { disabled: true, value: pair[i] }, "Unavailable"), stamps.map((s) => /* @__PURE__ */ React.createElement("option", { key: s, disabled: s === pair[1 - i], value: s }, label(s)))))), /* @__PURE__ */ React.createElement(Action, { onClick: retry }, "Refresh evidence"), /* @__PURE__ */ React.createElement("small", null, "Run times use the server clock. Runs sort chronologically. Save your decision before changing reports or refreshing."))), /* @__PURE__ */ React.createElement("div", { className: "d4-body" }, /* @__PURE__ */ React.createElement("div", { className: "d4-investigation", hidden: !home }, /* @__PURE__ */ React.createElement("main", { id: "d4-main", tabIndex: -1, "aria-label": name }, ready ? /* @__PURE__ */ React.createElement(
         Pair,
         {
           key: JSON.stringify([workspace, pair, revision]),
           preferred,
           initialName: resume || (review && pair.join() === review.getAll("run").join() ? review.get("index") : ""),
-          ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, onFocus },
+          ...{ pair, workspace, request, retry, actions: actions2, workspaceName, synthetic, screen, go, onFocus, replaceReview },
           independent: !!review && pair.join() === review.getAll("run").join()
         }
       ) : /* @__PURE__ */ React.createElement(FirstReports, { ...{ actions: actions2, stamps, selected, synthetic, retry } }))), /* @__PURE__ */ React.createElement("div", { id: "d4-panels", role: "main", tabIndex: -1, "aria-label": name, className: "d4-panels", "data-page": pageName, hidden: home || chatMode === "full" }, pageName !== "Summary" && /* @__PURE__ */ React.createElement(PageHeading, { name: pageName, ...{ workspaceName, synthetic } }, actions2.toolbar), tools === "decisions4" && /* @__PURE__ */ React.createElement(Decisions, { ...{ request, workspace, stamps }, open: (target2) => {
-        link(null);
-        prefer("");
-        setResume(target2.index);
-        pick([target2.earlier, target2.later]);
-        reload((n) => n + 1);
-        go("records");
+        if ((focus == null ? void 0 : focus.editing) && !review && target2.index === focus.index && target2.earlier === pair[0] && target2.later === pair[1]) {
+          go("records");
+          return;
+        }
+        replaceReview(() => {
+          link(null);
+          prefer("");
+          setResume(target2.index);
+          pick([target2.earlier, target2.later]);
+          reload((n) => n + 1);
+          go("records");
+        });
       } }), tools === "connections4" && !synthetic && /* @__PURE__ */ React.createElement(Connections, { ...{ request, workspace, actions: actions2, privacy, stamps } }), tools && !["decisions4", "connections4"].includes(tools) && /* @__PURE__ */ React.createElement(Destinations, { key: tools, ...{ tools, actions: actions2, modules, summaryRuns, stamps, synthetic, request } }), /* @__PURE__ */ React.createElement("div", { ref: slots.panels, className: "d4-embedded" })), /* @__PURE__ */ React.createElement(
         "div",
         {

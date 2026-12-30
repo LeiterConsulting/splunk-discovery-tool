@@ -60,7 +60,7 @@ function handoffPreview({claims, audit, workspaceName, synthetic, row, decision,
                 'Requested · '+claim.file+' · '+claim.index+' · '+windowLabel(claim.window),
                 'Saved fields · '+JSON.stringify(savedFields(claim)),
                 'Returned · '+(check?.returned||'No response recorded'),
-                'Recheck · '+outcomes[check?.state||'waiting']+' · attempts '+(check.attempts||0),
+                'Recheck · '+outcomes[check?.state||'waiting']+' · '+attemptSummary(check),
                 'Analyst assessment · '+(check?.rating||'Unassessed'), '']
         })].join('\n')
     const text=['Discovery 4.0 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
@@ -68,6 +68,12 @@ function handoffPreview({claims, audit, workspaceName, synthetic, row, decision,
         'Decision · '+(decision||'Unassessed'),'Journal · '+decisionState,'Analyst note · '+(note||'None'),'',details,
         ...(link ? ['Reopen independently on this computer while the local preview is running', link] : [])].join('\n')
     return {finding,explanation,results,timing,details,text}
+}
+
+function attemptSummary(check) {
+    return check?.restored
+        ? 'Restored from revision '+check.restored+' · no rechecks since reopening'
+        : 'Recheck attempts · '+(check?.attempts||0)
 }
 
 function savedFields(claim) {
@@ -85,7 +91,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName, guida
         if(controller.current || busy) return
         const current = new AbortController()
         controller.current=current
-        patch(i,{state:'busy',rating:'',returned:'',attempts:(check.attempts||0)+1})
+        patch(i,{state:'busy',restored:null,rating:'',returned:'',attempts:(check.attempts||0)+1})
         let payload
         try {
             const response = await request('/api/discovery/compare/record',{
@@ -112,7 +118,7 @@ function Claim({claim, row, i, audit, patch, request, open, workspaceName, guida
         </button>
         <p><b>Requested</b> · {workspaceName} · {claim.timestamp} · {claim.index} · {windowLabel(claim.window)}</p>
         <p><b>Returned</b> · {check.returned||'Reopen the registered file to check this record.'}</p>
-        <small>Recheck attempts · {check.attempts||0} · one saved record requested per attempt</small>
+        <small>{attemptSummary(check)}{!check.restored && ' · one saved record requested per attempt'}</small>
         <div className="d4-spread">
             <Action icon="search" aria-disabled={busy} aria-busy={busy} onClick={verify}>Recheck {when[i].toLowerCase()} record</Action>
             <span role="status" className={'d4-tag '+(state==='matched'?'d4-good':'')}>{outcomes[state]}</span>
@@ -249,7 +255,7 @@ function Review({onEditing, sources, row, workspace, workspaceName, synthetic, r
         markChanged(!current)
         setAudit(current?entry.records.map((record,i)=>{
             const state=assessRecord(claims[i],record)
-            return {state,rating:entry.ratings[i]==='Supported'&&state!=='matched'?'':entry.ratings[i],
+            return {state,restored:entry.revision,rating:entry.ratings[i]==='Supported'&&state!=='matched'?'':entry.ratings[i],
                 returned:'Saved with revision '+entry.revision+' · '+record.file+' · '+record.index+' · '+windowLabel(record.window)}
         }):[{},{}])
         setVersion(entry.revision)

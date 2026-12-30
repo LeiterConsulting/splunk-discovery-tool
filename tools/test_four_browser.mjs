@@ -276,7 +276,16 @@ try {
     await click('Inspect saved records');
     assert.equal(await decision.inputValue(),'Keep monitoring');
     await page.locator('.d4-scope>button').click();
-    await page.getByRole('combobox',{name:'Earlier report',exact:true}).selectOption('20251003_090000');
+    const otherRun=page.getByRole('combobox',{name:'Earlier report',exact:true});
+    const discard=page.getByRole('dialog',{name:'Discard unsaved decision edits?'});
+    await otherRun.selectOption(older);
+    await discard.waitFor();
+    await page.keyboard.press('Escape');
+    await discard.waitFor({state:'hidden'});
+    assert.equal(await otherRun.inputValue(),stamps[0]);
+    assert.equal(await decision.inputValue(),'Keep monitoring');
+    await otherRun.selectOption(older);
+    await button('Discard and continue',discard).click();
     await page.getByRole('heading',{level:1,name:'Index activity',exact:true}).waitFor();
     await page.locator('.d4-scope>button').click();
     await click('Inspect saved records');
@@ -725,6 +734,49 @@ try {
         assert.equal(await earlier.inputValue(),'Supported');
         assert.equal(await later.inputValue(),'Incomplete');
         assert.equal(await decision.inputValue(),'Keep monitoring');
+        await see('Restored from revision 1 · no rechecks since reopening');
+        const amendment=page.getByLabel('Reason and next check');
+        const unsaved='Review original scope before resolving.';
+        await amendment.fill(unsaved);
+        await see('Draft · unsaved decision edits');
+        // Simulate a second saved target without writing an unrelated decision.
+        await page.route('**/api/discovery/decisions/recent?*',async route=>{
+            const response=await route.fetch();
+            const data=await response.json();
+            const original=data.entries[0];
+            data.entries.push({...original,target:{...original.target,earlier:older}});
+            await route.fulfill({response,json:data});
+        },{times:1});
+        await nav('Decisions');
+        const openSaved=button('Open decision');
+        await openSaved.nth(1).click();
+        await button('Cancel',discard).click();
+        await openSaved.first().click();
+        await see('Draft · unsaved decision edits');
+        assert.equal(await amendment.inputValue(),unsaved);
+        assert.equal(await earlier.inputValue(),'Supported');
+        assert.equal(await later.inputValue(),'Incomplete');
+        await page.locator('.d4-scope>button').click();
+        await click('Refresh evidence');
+        await button('Cancel',discard).click();
+        assert.equal(await amendment.inputValue(),unsaved);
+        await page.locator('.d4-scope>button').click();
+        await click('Back to briefing');
+        await firstGrid.locator('button').nth(1).click();
+        await button('Return to draft',discard).click();
+        await see('Draft · unsaved decision edits');
+        assert.equal(await amendment.inputValue(),unsaved);
+        await click('Preview handoff');
+        const restored=page.locator('#d4-handoff');
+        assert.match(await restored.textContent(),/Restored from revision 1 · no rechecks since reopening/);
+        assert(!(await restored.textContent()).includes('attempts 0'));
+        await click('Back to briefing');
+        await click('Inspect saved records');
+        await click('Recheck earlier record');
+        await see('Recheck attempts · 1');
+        await see('Saved count matches');
+        await earlier.selectOption('Supported');
+        assert.equal(await page.getByText('no rechecks since reopening',{exact:false}).filter({visible:true}).count(),1);
         const rival=await browser.newPage();
         rival.setDefaultTimeout(6000);
         await rival.goto(url);
@@ -1022,6 +1074,10 @@ async function checkConflictingDates(browser) {
     const provisionalFiles=['P35_panel_definition','S78_saved_search','B52_bookmark'].map(kind=>({
         ...rows[1],name:kind+'_'+provisionalRun+'.txt',session_timestamp:provisionalRun,
     }));
+    const correctionRun='20261228_100000';
+    const corrections=['L1_ledger','C2_correction','C3_correction'].map((kind,i)=>({
+        ...rows[i],name:kind+'_'+correctionRun+'.txt',session_timestamp:correctionRun,
+    }));
     // Only observation scope distinguishes these catalog candidates. Both decoys
     // precede the relevant file, with the same workspace and exact cutoff.
     const scopeRun='20261227_100000';
@@ -1038,7 +1094,10 @@ async function checkConflictingDates(browser) {
     const migration='D870 records a failed migration from Copper to Cedar in the archive.';
     const relay='T541 logged a cobalt relay interruption on Thursday.';
     const bookmarkBody='Synthetic source · '+bookmark+'\n'+relay;
-    const bodies=new Map([[rows[6].name,history],[panel,migration],[bookmark,bookmarkBody]]);
+    const bodies=new Map([[rows[6].name,history],[panel,migration],[bookmark,bookmarkBody],
+        [corrections[0].name,'Copper ledger total 50.'],
+        [corrections[1].name,'First correction gives 42.'],
+        [corrections[2].name,'Second correction gives 47. Timeout before page 2.']]);
     const reads=[];
     let catalogReads=0;
     await page.route('**/*',async route=>{
@@ -1051,13 +1110,13 @@ async function checkConflictingDates(browser) {
             catalogReads++;
             const response=await route.fetch();
             const data=await response.json();
-            data.reports.push(...rows,...disagreement,...records,...provisionalFiles,...scopeFiles);
+            data.reports.push(...rows,...disagreement,...records,...provisionalFiles,...scopeFiles,...corrections);
             return route.fulfill({response,json:data});
         }
         if(target.startsWith(url+'/reports/')) {
             const name=target.slice((url+'/reports/').length);
             reads.push(name);
-            const file=[...rows,...records,...provisionalFiles,...scopeFiles].find(f=>f.name===name);
+            const file=[...rows,...records,...provisionalFiles,...scopeFiles,...corrections].find(f=>f.name===name);
             if(!file) return route.fulfill({status:404,json:{}});
             return route.fulfill({json:{type:'text',observation:file.observation,
                 content:bodies.get(name)??'Synthetic source · '+name}});
@@ -1087,6 +1146,15 @@ async function checkConflictingDates(browser) {
     const finding=field('finding'),decision=field('decision'),detail=field('detail'),next=field('next');
     const preview=field('text'),notes=field('sources'),review=field('review');
     const checkpoint=draft.getByTestId('evidence-checkpoint');
+    const assessments=checkpoint.getByTestId('question-assessments');
+    const checkAssessment=async(title,value)=>{
+        assert.equal(await assessments.locator('b').count(),1);
+        assert.equal(await assessments.locator('b').innerText(),value);
+        assert((await assessments.innerText()).includes(title));
+        assert.doesNotMatch(await notes.innerText(),/Evidence gap|Disputed|Supported/);
+        for(const row of await checkpoint.locator('.d4-checkpoint-row span').allInnerTexts())
+            assert.doesNotMatch(row,/Gap|Disputed|Supported/);
+    };
     const chip=name=>draft.locator('[data-testid="handoff-cite"][data-name="'+name+'"]');
     const cite=async i=>{
         await finding.focus();
@@ -1178,7 +1246,7 @@ async function checkConflictingDates(browser) {
     const text=await preview.innerText();
     for(const detail of [both,action,'Hold']) assert(text.includes(detail),detail);
     const sources=await notes.innerText();
-    assert.match(sources,/Disputed/);
+    await checkAssessment('What does the calculation include?','Disputed');
     assert.match(sources,/Lab west/);
     for(const [i,file] of rows.entries()) {
         assert.equal(sources.includes(file.name),i<2,file.name);
@@ -1189,8 +1257,7 @@ async function checkConflictingDates(browser) {
     assert.equal(await preview.count(),0);
     assert.equal(await field('reconfirm').count(),0);
     await review.click();
-    assert.match(await notes.innerText(),/Evidence gap/);
-    assert.doesNotMatch(await notes.innerText(),/Disputed/);
+    await checkAssessment('What does the calculation include?','Evidence gap');
 
     await clock(rail).fill('');
     assert.equal(await assessment.inputValue(),'');
@@ -1201,6 +1268,7 @@ async function checkConflictingDates(browser) {
     await field('reconfirm').click();
     await review.click();
     assert((await preview.innerText()).includes(both));
+    assert.equal(await assessments.count(),0);
     assert.doesNotMatch(await notes.innerText(),/Evidence gap|Disputed|Earlier than cutoff|At cutoff/);
     assert.equal(await rail.getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
     assert.equal(await together.getByTestId('source-stamp').filter({hasText:warnings}).count(),0);
@@ -1735,6 +1803,44 @@ async function checkConflictingDates(browser) {
         assert.deepEqual(reads.slice(beforeScope),requested);
         assert.equal(await next.inputValue(),catalogCheck);
     }
+
+    // The ledger is uncontested. Two corrections disagree, only one has
+    // a reported collection limit, and each record has its own observation.
+    const beforeCorrections=reads.length;
+    await button(page,'All saved runs').click();
+    await button(run(correctionRun),'3 files').click();
+    await run(correctionRun).getByTestId('read-question').click();
+    await together.getByTestId('question-check').filter({hasText:'3 of 3 opened'}).waitFor();
+    const questionTitle='What do the saved files show?';
+    const rate=rail.getByRole('combobox',{name:'Assess this question · '+questionTitle});
+    await rate.selectOption('disputed');
+    await field('toggle').click();
+    assert.deepEqual(references(await draft.getByTestId('finding-limits').innerText()),['[C3]']);
+    await decision.selectOption('Hold');
+    await finding.fill('Corrections disagree [C2, C3].');
+    await detail.fill('Ledger lists 50 [L1].');
+    await next.fill('Verify Copper ledger total.');
+    const authoredCorrection='Hold — Corrections disagree [C2, C3].\nSupporting detail — Ledger lists 50 [L1].\nNext check — Verify Copper ledger total.';
+    for(const [option,status] of [['disputed','Disputed'],['supported','Supported']]) {
+        if(option!=='disputed') await rate.selectOption(option);
+        await unreviewed();
+        const excerpt=followups.getByTestId('opened-match');
+        assert.equal(await excerpt.getAttribute('data-ref'),'L1');
+        assert.doesNotMatch(await excerpt.innerText(),/disputed|supported|limits/i);
+        await review.click();
+        await checkAssessment(questionTitle,status);
+        assert.equal(await preview.textContent(),authoredCorrection);
+        const chips=row=>checkpoint.getByTestId('checkpoint-'+row).locator('span').allInnerTexts();
+        assert.deepEqual(await chips('detail'),['[L1]']);
+        assert.deepEqual(await chips('decision'),['[C2]','[C3] Limits · After cutoff']);
+        assert.equal(await notes.locator('.d4-handoff-source').count(),3);
+        for(const [i,file] of corrections.entries()) {
+            const record=notes.locator('.d4-handoff-source').filter({hasText:file.name});
+            assert.match(await record.getByTestId('source-stamp').innerText(),examples[i][2]);
+            assert.equal((await record.innerText()).includes('1 limit found'),i===2);
+        }
+    }
+    assert.deepEqual(reads.slice(beforeCorrections).sort(),corrections.map(f=>f.name).sort());
     assert.equal(catalogReads,initialCatalogReads);
     await page.close();
     console.log('Conflicting UTC dates, provisional findings, cited handoffs, cutoff resets and scope-aware additional reads passed');
