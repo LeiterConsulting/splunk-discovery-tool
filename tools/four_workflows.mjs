@@ -35,6 +35,9 @@ export async function testDashboardEditor(browser,baseUrl,sendChat,source,report
         const nav=await start(page,baseUrl);
         const before=created();
         await nav('Dashboards');
+        // The workspace records this navigation in an effect after rendering.
+        await page.locator('#d4-panels[data-page="Dashboards"]').waitFor();
+        await page.waitForFunction(()=>history.state?.discovery?.n>0);
         const draftOrigin=await page.evaluate(()=>history.state.discovery);
         await button(page,'Plan in Chat').click();
         const input=page.getByLabel('Chat message input');

@@ -7,6 +7,12 @@ import {auditContrast} from './browser_contrast.mjs';
 import evidence from '../src/discovery_four/evidence.js';
 
 const url='http://127.0.0.1:'+(Number(process.env.PREVIEW_PORT)||8004);
+// Background timers also fire while an analyst is reading. Only exact,
+// bodyless status fetches on this preview are independent of reader actions.
+const pollURLs=new Set(['/connection-info','/api/discovery/status','/api/incognito/status'].map(p=>url+p));
+const isWorkspacePoll=req=>req.method()==='GET' && req.resourceType()==='fetch'
+    && req.postData()===null && pollURLs.has(req.url());
+
 // A reused loopback connection can be reset between catalog reads. Only the
 // fixture's GET may retry ECONNRESET. Never replay mutations or HTTP errors.
 function readFixture(route) {
@@ -437,10 +443,9 @@ try {
     const sampleOnly=async run=>{
         const requests=[];
         const http=/^https?:\/\//;
-        const polls=[url+'/connection-info',url+'/api/discovery/status',url+'/api/incognito/status'];
         const guard=route=>{
             const req=route.request();
-            if(req.method()==='GET'&&polls.includes(req.url())) return route.fallback();
+            if(isWorkspacePoll(req)) return route.fallback();
             requests.push(req.method()+' '+new URL(req.url()).pathname);
             return route.abort();
         };
@@ -1735,7 +1740,9 @@ async function checkConflictingDates(browser) {
             assert(!text.includes(unseen),unseen);
     };
     const requests=[];
-    page.on('request',req=>requests.push(req.url()));
+    page.on('request',req=>{
+        if(!isWorkspacePoll(req)) requests.push(req.method()+' '+req.url());
+    });
     assert.equal(await readBookmark.count(),0);
     // A literal hit in a grouped read takes precedence over the archive filename.
     await next.fill(questionText);
@@ -1837,7 +1844,10 @@ async function checkConflictingDates(browser) {
     const approvedText=await preview.textContent();
     const privateText='pending-claim-7d3094';
     const sent=[];
-    page.on('request',req=>{if((req.url()+' '+(req.postData()||'')).includes(privateText)) sent.push(true)});
+    // Check every request for private text, including routine polls.
+    page.on('request',req=>{
+        if(JSON.stringify([req.url(),req.headers(),req.postData()]).includes(privateText)) sent.push(true);
+    });
     const checkPrivate=async()=>{
         assert.deepEqual(sent,[]);
         assert.equal(await page.evaluate(s=>JSON.stringify([localStorage,sessionStorage,location.href]).includes(s),privateText),false);

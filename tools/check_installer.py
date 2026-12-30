@@ -19,9 +19,19 @@ def installer(action, env, *, expect_failure=False):
         command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", "install.ps1", "-" + action]
     else:
         command = ["./install.sh", "--" + action.lower()]
-    result = subprocess.run(command, env=env, timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    output = result.stdout.decode("utf-8", errors="replace")
-    print(output, flush=True)
+    # A Windows service can inherit the launcher's pipe handle. Waiting for
+    # EOF would then wait for the very service this check needs to exercise.
+    print(f"Checking installer action {action}", flush=True)
+    with tempfile.TemporaryFile() as capture:
+        try:
+            result = subprocess.run(
+                command, env=env, timeout=300, stdin=subprocess.DEVNULL,
+                stdout=capture, stderr=subprocess.STDOUT,
+            )
+        finally:
+            capture.seek(0)
+            output = capture.read().decode("utf-8", errors="replace")
+            print(output, flush=True)
     if expect_failure:
         if result.returncode == 0:
             raise RuntimeError(f"Installer unexpectedly accepted {action}")

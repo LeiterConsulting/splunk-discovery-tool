@@ -104,16 +104,34 @@ async function accountFor(page, username, role) {
     return account;
 }
 
-async function selectReport(page, file) {
+async function reportEntry(page, file) {
     await accountFor(page, user, 'analyst');
     await page.locator('.d4-workspace').filter({hasText:file.name}).waitFor();
-    await page.locator('.d4-rail').getByRole('button',{name:'Report Library',exact:true}).click();
+    // Account and privacy checks settle independently. Resolving privacy
+    // changes the reader's scope and clears any earlier selection.
+    await page.getByTestId('header-incognito').waitFor();
+    const [catalog] = await Promise.all([
+        page.waitForResponse('**/reports'),
+        page.locator('.d4-rail').getByRole('button',{name:'Report Library',exact:true}).click(),
+    ]);
+    assert.equal(catalog.status(), 200, 'Report Library catalog request failed');
+    const listed = (await catalog.json()).reports.find(report => report.name === file.filename);
+    assert(listed, 'Assigned report missing from the browser catalog');
+    // These fixtures have no collection receipt. The listing and the
+    // actual file read must identify the same revision.
+    assert.match(listed.catalog_tag, /^[a-f0-9]{64}$/);
     const row = page.locator('article[data-run="'+file.session.timestamp+'"]');
-    await row.getByRole('button',{name:'Read findings',exact:true}).click();
+    return {button:row.getByRole('button',{name:'Read findings',exact:true}), tag:listed.catalog_tag};
 }
 
 async function openReport(page, file) {
-    await selectReport(page, file);
+    const {button,tag} = await reportEntry(page, file);
+    const [response] = await Promise.all([
+        page.waitForResponse('**/reports/'+file.filename),
+        button.click(),
+    ]);
+    assert.equal(response.status(), 200, 'Read findings request failed');
+    assert.equal((await response.json()).catalog_tag, tag, 'Report revision changed between listing and read');
     await page.getByTestId('report-viewer-title').waitFor();
     await page.getByRole('button',{name:'View full JSON',exact:true}).click();
     const raw = page.locator('.d4-record > pre');
@@ -148,7 +166,9 @@ async function pendingReport(ctx, file) {
     const page = await ctx.newPage();
     await page.goto('/?ui=4');
     const url = '**/reports/'+file.filename;
-    const {response,release} = await holdResponse(page, url, () => selectReport(page, file));
+    const {button,tag} = await reportEntry(page, file);
+    const {response,release} = await holdResponse(page, url, () => button.click());
+    assert.equal((await response.json()).catalog_tag, tag, 'Pending report revision differs from the listing');
     assert((await response.text()).includes(file.host));
     return async current => {
         await page.locator('.d4-workspace').filter({hasText:current.name}).waitFor();
