@@ -357,6 +357,28 @@ test('review keeps decision, detail and next citations independent even when a r
     assert.equal(readerHandoff({...draft,detail:'  '},sources,'').text,'Hold — Owner differs [A01].\nNext check — Check the link [A03].')
 })
 
+test('initial uncertainty stays cited, separate from the decision and the resolving check',()=>{
+    const files=['A01','A02'].map(id=>({name:id+'_source',size:1}))
+    const opened=new Map(files.map(f=>[readerRevision(f),{gaps:1}]))
+    const sources=readerReferences(files,opened,[])
+    const base={decision:'Hold',finding:'The path failed [A01].',next:'Verify the destination.'}
+    const draft={...base,unknown:'Cause remains unverified [A02].'}
+    const review=readerHandoff(draft,sources,'')
+    assert.equal(review.text,'Hold — The path failed [A01].\nStill unknown — Cause remains unverified [A02].\nNext check — Verify the destination.')
+    assert.deepEqual([...review.roles.unknown],['A02'])
+    assert.deepEqual([...review.roles.decision],['A01'])
+    assert.notEqual(review.signature,readerHandoff(base,sources,'').signature)
+    assert.equal(readerHandoff({...base,unknown:'  '},sources,'').text,readerHandoff(base,sources,'').text)
+    for(const patch of [{unknown:'Unverified.'},{unknown:'[A02]'},{unknown:'Missing [X01].'},{finding:'Uncited'},{next:''}])
+        assert.equal(readerHandoff({...draft,...patch},sources,'').text,'')
+    const revised=new Map(sources)
+    revised.set('A02',{...sources.get('A02'),revision:'another'})
+    const changed=readerHandoff({...draft,bindings:review.pins},revised,'')
+    assert.equal(changed.changed,true)
+    assert.equal(changed.text,'')
+    assert.equal(readerInquiry([],[],opened,{unknown:'Check the bookmark [A01].'},'',sources).checking,false)
+})
+
 test('supporting detail needs its own citation and cannot fulfill a decision or next check',()=>{
     const file={name:'R02_note'}
     const sources=readerReferences([file],new Map([[readerRevision(file),{gaps:0}]]),[])

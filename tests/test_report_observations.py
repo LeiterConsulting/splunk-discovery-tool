@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import chdir
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -37,6 +38,114 @@ class ReportObservations(unittest.TestCase):
 
     def listing(self):
         return asyncio.run(web_app.list_reports(None))
+
+    def archive(self, scope, count, *, day=1):
+        folder = web_app._discovery_scope_output_dir(scope)
+        sessions = []
+        for index in range(count):
+            stamp = (datetime(2026, 12, day) + timedelta(minutes=index)).strftime("%Y%m%d_%H%M%S")
+            name = f"v2_insights_brief_{stamp}.md"
+            (folder / name).write_text(f"Report {index}", encoding="utf-8")
+            sessions.append({"scope_key": scope, "timestamp": stamp, "report_paths": [name]})
+        return sessions
+
+    def test_full_workspace_archive_survives_newer_runs_in_other_workspaces(self):
+        own = self.archive(SCOPE, 103)
+        first = own[0]
+        stamp, name = first["timestamp"], first["report_paths"][0]
+        path = web_app._discovery_scope_output_dir(SCOPE) / name
+        first["report_observations"] = {name: make_observation(path, scope_key=SCOPE, source_scope=SOURCE, start=START)}
+        foreign = self.archive("other", 101, day=2) + self.archive("other", 1)
+        (web_app._discovery_scope_output_dir("other") / name).write_text("Private", encoding="utf-8")
+        web_app.save_discovery_sessions(own + foreign)
+        before = self.manifest.read_bytes()
+        with patch.object(web_app, "_iter_catalog_artifact_paths", wraps=web_app._iter_catalog_artifact_paths) as scan:
+            listing = self.listing()
+            scan.assert_called_once_with(SCOPE, timestamp=None)
+        self.assertEqual([s["timestamp"] for s in listing["sessions"]], [s["timestamp"] for s in reversed(own)])
+        self.assertEqual(len(listing["reports"]), len(own))
+        self.assertEqual(asyncio.run(web_app.get_discovery_sessions(None))["count"], len(own))
+        self.assertEqual(asyncio.run(web_app.get_discovery_session(stamp, None))["files"][0]["name"], name)
+        resolve = web_app._resolve_output_artifact_path
+        with patch.object(web_app, "_resolve_output_artifact_path", wraps=resolve) as paths:
+            opened = asyncio.run(web_app.get_report(name, None))
+        self.assertEqual({call.args[0] for call in paths.call_args_list}, {name})
+        self.assertEqual(opened["content"], "Report 0")
+        self.assertEqual(opened["observation"]["source_scope"], SOURCE)
+        self.assertEqual(self.manifest.read_bytes(), before)
+
+    def test_new_collection_and_late_artifacts_preserve_entire_catalog(self):
+        own = self.archive(SCOPE, 105)
+        other = self.archive("other", 2)
+        web_app.save_discovery_sessions(own + other)
+        self.report()
+        with patch.object(web_app, "load_environment_record"):
+            web_app.register_discovery_session(
+                timestamp=STAMP, overview=None, report_paths=[NAME], mcp_capabilities={},
+                classifications={}, recommendations=[], suggested_use_cases=[], discovery_step_count=1,
+                discovery_scope={"scope_key": SCOPE}, collection_window=(START, END),
+            )
+        self.assertEqual(len(json.loads(self.manifest.read_bytes())), 108)
+        stamp = own[0]["timestamp"]
+        folder = web_app._discovery_scope_output_dir(SCOPE)
+        extra = f"custom_{stamp}.txt"
+        (folder / extra).write_text("Saved later", encoding="utf-8")
+        web_app._ensure_session_artifact_registered(stamp, extra, scope_key=SCOPE)
+        summary = f"v2_ai_summary_{stamp}.json"
+        (folder / summary).write_text("{}", encoding="utf-8")
+        # A file alone cannot establish membership in a scoped workspace.
+        orphan = "v2_insights_brief_20260101_000000.md"
+        (folder / orphan).write_text("Unregistered", encoding="utf-8")
+        sessions = web_app.load_discovery_sessions(scope_key=SCOPE)
+        self.assertEqual(len(sessions), 106)
+        self.assertEqual(sessions[-1]["report_paths"], own[0]["report_paths"] + [extra, summary])
+        saved = json.loads(self.manifest.read_bytes())
+        self.assertEqual(len(saved), 108)
+        self.assertNotIn(orphan, json.dumps(saved))
+        self.assertEqual(len(web_app.load_discovery_sessions(scope_key="other")), 2)
+        self.assertEqual(web_app.load_discovery_sessions(scope_key=SCOPE, read_only=True), sessions)
+        with patch.object(web_app, "save_discovery_sessions") as save:
+            self.assertEqual(len(web_app.load_discovery_sessions()), 108)
+            save.assert_not_called()
+
+    def test_legacy_global_reconstruction_retains_all_runs_without_importing_into_a_workspace(self):
+        global_scope = web_app.DISCOVERY_SCOPE_GLOBAL
+        self.archive(global_scope, 102)
+        (Path("output") / "v2_extra_20261201_143000.csv").write_text("Unsupported", encoding="utf-8")
+        self.assertEqual(self.listing(), {"reports": [], "sessions": []})
+        self.assertEqual(len(web_app.load_discovery_sessions(global_scope, read_only=True)), 102)
+        self.assertFalse(self.manifest.exists())
+        self.assertEqual(len(web_app.load_discovery_sessions(global_scope)), 102)
+        self.assertEqual(len(json.loads(self.manifest.read_bytes())), 102)
+
+    def test_repair_cannot_overwrite_a_registration_completed_during_the_scan(self):
+        original = self.archive(SCOPE, 1)
+        web_app.save_discovery_sessions(original)
+        folder = web_app._discovery_scope_output_dir(SCOPE)
+        summary = f"v2_ai_summary_{original[0]['timestamp']}.json"
+        (folder / summary).write_text("{}", encoding="utf-8")
+        scan = web_app._iter_catalog_artifact_paths
+
+        def register_during_scan(scope, **options):
+            self.report()
+            web_app._ensure_session_artifact_registered(STAMP, NAME, scope_key=SCOPE)
+            return scan(scope, **options)
+
+        with patch.object(web_app, "_iter_catalog_artifact_paths", side_effect=register_during_scan):
+            web_app.load_discovery_sessions(SCOPE)
+        self.assertEqual(len(json.loads(self.manifest.read_bytes())), 2)
+        sessions = web_app.load_discovery_sessions(SCOPE)
+        self.assertEqual(sessions[0]["report_paths"], [NAME])
+        self.assertIn(summary, sessions[1]["report_paths"])
+        self.assertEqual(json.loads(self.manifest.read_bytes()), sessions)
+
+    def test_unreadable_catalog_cannot_be_replaced_by_a_late_registration(self):
+        self.report()
+        self.manifest.write_bytes(b"[")
+        self.assertEqual(self.listing(), {"reports": [], "sessions": []})
+        with self.assertRaises(ValueError):
+            web_app._ensure_session_artifact_registered(STAMP, NAME, scope_key=SCOPE)
+        self.assertEqual(self.manifest.read_bytes(), b"[")
 
     def test_briefing_cutoff_is_explicit_scoped_and_separate_from_collection(self):
         self.report()

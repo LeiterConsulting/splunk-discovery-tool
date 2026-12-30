@@ -14,6 +14,8 @@ separate from the 4.0 release criteria.
 
 ## Briefing cutoffs and evidence checks
 
+The Report Library searches the registered history for the active connection and shows eight groups per page. A new discovery no longer drops older registrations when the catalog passes 100 runs. This preserves the entries still in the catalog. If a previous version already removed a connection's registration, use a trusted backup to establish that history. An unregistered file on disk cannot establish workspace membership.
+
 An optional UTC cutoff on a new discovery sets the time the briefing is about. It is saved with that run and leaves collection unchanged. API clients can pass a zoned ISO 8601 minute in the `briefing_cutoff` query parameter on `POST /start-discovery`. The Report Library uses a consistent saved deadline automatically. You can also set a comparison time locally, clear it, or return to the saved deadline with **Use briefing cutoff**. Check the original record for effective dates. A later observation can include earlier history. A clock without a date cannot establish a comparison.
 
 In the evidence reader, distinguish inspection from support. Check the scope, caller, time and limits before marking a question **Supported**, **Evidence gap** or **Disputed**. These are your working assessments in the current view. Changing the cutoff or run clears them. The saved decision journal remains separate. Use the optional source hints to investigate a specific contradiction or an alternative that might fill a gap. The reader checks text from opened records first. An optional filename hint never opens a record. Cite the underlying facts and leave the next shift a resolving check for each material uncertainty.
@@ -23,6 +25,8 @@ In the evidence reader, distinguish inspection from support. Check the scope, ca
 In a dated run, expand **Shift handoff** in the Report Library or the reader's source list. Choose **Use**, **Exclude** or **Hold** for the proposed action. State why and cite each supporting fact. Select a record to insert its reference at the cursor, or type the bracketed IDs shown for opened records. Give the next shift a specific check that could change the decision. A hold requires this check.
 
 Once the records grouped under the suggested questions have opened, **Draft initial finding** brings you to the finding field. You can start earlier or keep reading. The grouping comes from filenames. It cannot establish completeness or settle a claim.
+
+Use **Still unknown** to capture an uncertainty while writing the first finding. Cite the opened record that shows the limit. For example, a file history might establish a deletion while leaving its cause and the location of a working replacement unresolved. State those gaps separately. The reader shows relevant inspection limits before review. It leaves the wording to you. Recording a gap does not open a file or trigger a search.
 
 Use **Next check** to name one unresolved fact that could change your decision. For example, if the registry still lists an object, ask whether the original bookmark worked for that caller. Discovery can suggest a matching filename for that check or a question you marked **Evidence gap** or **Disputed**. Your explicit check takes priority. Check the displayed scope and observation time, then decide whether to open the file. A match is only a lead. You can still use **All files** or **More sources**. If no record can resolve the question, identify the missing evidence for the next shift.
 
@@ -53,6 +57,7 @@ Opening a new record preserves the wording of the draft and requires a fresh rev
 Use **Review handoff** to check which records support each part of the handoff. Discovery groups the citations you entered. It leaves their importance and the decision to you.
 
 - **Decision-critical evidence** belongs in **Finding**. Include what justifies the action, what challenges the preliminary explanation and any limits that change the conclusion. Cite at least one opened record here.
+- **Still unknown** is optional. Identify what the cited evidence leaves unresolved for this scope and time.
 - **Supporting detail** is optional. Include context that helps the next shift only if the finding stands on its own. Cite that context separately.
 - **Next check** can reference records too. Say which observation would resolve a gap. A source ID on its own cannot explain a hold.
 

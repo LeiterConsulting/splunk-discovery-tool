@@ -254,7 +254,7 @@ async function run(origin) {
     const marker = randomUUID();
     await handoff.getByTestId('handoff-toggle').click();
     await handoff.getByTestId('handoff-decision').selectOption('Use');
-    for (const [field,text] of [['finding',marker],['detail','Supporting '+marker]]) {
+    for (const [field,text] of [['finding',marker],['unknown','Unverified '+marker],['detail','Supporting '+marker]]) {
         const input=handoff.getByTestId('handoff-'+field);
         await input.fill(text);
         await handoff.getByTestId('handoff-cite').click();
@@ -268,6 +268,7 @@ async function run(origin) {
     if(await errors.count()) throw Error('Unexpected handoff validation: '+await errors.innerText());
     assert.equal(await handoff.getByTestId('handoff-reconfirm').count(),0,'unexpected handoff scope change');
     await handoff.getByTestId('checkpoint-detail').waitFor();
+    await handoff.getByTestId('handoff-text').filter({hasText:'Still unknown — Unverified '+marker}).waitFor();
     await handoff.getByTestId('handoff-text').filter({hasText:marker}).waitFor();
     for(const page of pages) {
         assert(!await page.evaluate(id=>JSON.stringify([localStorage,sessionStorage]).includes(id),marker));
@@ -288,6 +289,7 @@ async function run(origin) {
     assert.equal(await handoff.getByTestId('handoff-toggle').getAttribute('aria-expanded'),'false');
     await handoff.getByTestId('handoff-toggle').click();
     assert.equal(await handoff.getByTestId('handoff-finding').inputValue(),'');
+    assert.equal(await handoff.getByTestId('handoff-unknown').inputValue(),'');
     assert.equal(await handoff.getByTestId('handoff-detail').inputValue(),'');
     assert.equal(await handoff.getByTestId('handoff-decision').inputValue(),'');
     console.log('Private handoff isolated to one tab, absent from web storage and cleared after reassignment.');

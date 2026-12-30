@@ -420,6 +420,7 @@ try {
             await rail.getByText('2 of 2 opened').waitFor();
             await progress(rail,interpretation).filter({hasText:'1 of 1 opened'}).waitFor();
             await initial.waitFor();
+            await initial.getByTestId('finding-limits').getByText('2 listed · 1 confirmed fully inspected',{exact:true}).waitFor();
             assert.equal(await sourceButton(interpretation).getAttribute('aria-current'),'true');
             await page.goBack();
             await title.filter({hasText:'Full findings'}).waitFor();
@@ -1160,6 +1161,20 @@ async function checkConflictingDates(browser) {
     await editRow('decision','finding');
     await editRow('next','next');
     assert.equal(await preview.textContent(),expected);
+    await editRow('unknown','unknown');
+    const unknown=field('unknown');
+    await unknown.fill('The effective time is unknown.');
+    await unreviewed();
+    await reject();
+    await unknown.focus();
+    await chip(search).click();
+    await review.click();
+    assert.equal(await preview.textContent(),'Hold — '+authored.trim()+
+        '\nStill unknown — The effective time is unknown. '+searchId+'\nNext check — '+check);
+    assert.deepEqual(references(await checkpoint.getByTestId('checkpoint-unknown').innerText()),[searchId]);
+    await unknown.fill('');
+    await unreviewed();
+    assert.deepEqual(reads.slice(offset),[panel,search]);
     const explanation='  The saved search defines the filter.';
     await detail.fill(explanation);
     await unreviewed();

@@ -387,14 +387,14 @@ function readerReferences(files,opened,items) {
 }
 
 function readerHandoff(draft,sources,cutoff) {
-    const {decision='',finding='',detail='',next='',bindings={}}=draft
+    const {decision='',finding='',unknown='',detail='',next='',bindings={}}=draft
     const errors=new Set(),cited=new Map(),pins={}
     const moved=draft.cutoff!=null&&draft.cutoff!==cutoff
     let changed=!!draft.invalidated||moved
     if(!['Use','Exclude','Hold'].includes(decision)) errors.add('Choose an action.')
     // The analyst assigns each reference by citing it in a field. One
     // record can support several roles without becoming several reads.
-    const roles={decision:new Set(),detail:new Set(),next:new Set()}
+    const roles={decision:new Set(),unknown:new Set(),detail:new Set(),next:new Set()}
     const parse=(text,role)=>{
         const plain=text.replace(/\[([^\[\]]*)\]/g,(_,list)=>{
             for(const token of list.split(',')) {
@@ -428,14 +428,17 @@ function readerHandoff(draft,sources,cutoff) {
     }
     if(!parse(finding,'decision')) errors.add('Explain what the evidence establishes in your own words.')
     if(!roles.decision.size) errors.add('Cite at least one opened record in the finding.')
+    if(unknown.trim()&&(!parse(unknown,'unknown')||!roles.unknown.size))
+        errors.add('Describe what remains unknown and cite the record that shows the limit, or leave it out.')
     if(detail.trim()&&(!parse(detail,'detail')||!roles.detail.size))
         errors.add('Explain the supporting detail and cite its opened record, or leave it out.')
     if(!parse(next,'next')&&decision==='Hold') errors.add('Name the check that would resolve the hold.')
     const records=[...cited.values()]
     // A new record may qualify the finding even if it is never cited.
-    const signature=JSON.stringify([cutoff,decision,finding,detail,next,
+    const signature=JSON.stringify([cutoff,decision,finding,unknown,detail,next,
         [...sources.values()].map(s=>[s.ref,s.revision,s.gaps,s.mark,s.coverage]).sort(([a],[b])=>a.localeCompare(b))])
     const text=errors.size||changed?'':decision+' — '+finding.trim()+
+        (unknown.trim()?'\nStill unknown — '+unknown.trim():'')+
         (detail.trim()?'\nSupporting detail — '+detail.trim():'')+
         (next.trim()?'\nNext check — '+next.trim():'')
     return {changed,errors:[...errors],records,roles,pins,signature,text}

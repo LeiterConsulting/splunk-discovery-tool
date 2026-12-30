@@ -22,13 +22,14 @@ function ReaderFollowups({inquiry,cutoff,select,stale}) {
 function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
     const rows=[
         ['decision','Decision-critical evidence','finding','Use these records to justify the action and test the explanation.'],
+        ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
         ['detail','Supporting detail','detail',roles.detail.size?'Would the decision stand without this context?':'Optional. Leave out context that adds nothing to the handoff.'],
         ['next','Next check','next','Open another record if it could resolve a specific claim or change the decision.']
     ]
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
         <p>Could a colleague defend the action and challenge the explanation using the finding alone?</p>
-        {[...new Set([...roles.decision,...roles.detail,...roles.next])].map(id=>{
+        {[...new Set(Object.values(roles).flatMap(ids=>[...ids]))].map(id=>{
             const {coverage}=sources.get(id)
             return coverage&&<DefinitionCoverage key={id} coverage={coverage} citation={id}/>
         })}
@@ -49,16 +50,31 @@ function EvidenceCheckpoint({section,roles,sources,cutoff,focus}) {
     </section>
 }
 
+// The same scoped evidence as the review, visible before the analyst writes.
+// Do not turn a collection limit into an authored conclusion or a search.
+function FindingLimits({sources,items}) {
+    const coverage=[...sources.values()].filter(s=>s.coverage)
+    const location=items.some(({q,assessment})=>q.id==='location'&&assessment)
+    const limited=[...sources.values()].filter(s=>s.gaps||s.mark==='gap'||s.mark==='disputed')
+    if(!limited.length&&!coverage.length&&!location) return null
+    return <div className="d4-finding-limits" data-testid="finding-limits">
+        {coverage.slice(0,2).map(s=><DefinitionCoverage key={s.ref} coverage={s.coverage} citation={s.ref}/>)}
+        {coverage.length>2&&<small>{coverage.length-2} more records have definition coverage. Review the cited records below.</small>}
+        {!coverage.length&&limited.length>0&&<small>Check the limits in {limited.slice(0,3).map(s=>'['+s.ref+']').join(', ')}{limited.length>3?' and '+(limited.length-3)+' more':''}. Which facts could these records leave unresolved?</small>}
+        {location&&<small>Separate the observed path or file change from its cause. Is a working replacement verified for this caller?</small>}
+    </div>
+}
+
 // Drafts live alongside the scoped reader state. Review never fetches,
 // publishes or automatically decides anything on behalf of the analyst.
 function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,pending,select}) {
-    const fields={finding:useRef(null),detail:useRef(null),next:useRef(null)}
+    const fields={finding:useRef(null),unknown:useRef(null),detail:useRef(null),next:useRef(null)}
     const section=useRef(null)
     const citationCaret=useRef(null)
     const [target,setTarget]=useState('finding')
     const focus=name=>fields[name].current?.focus()
     const draft=view.handoffs?.[stamp]||{}
-    const {expanded=false,decision='',finding='',detail='',next=''}=draft
+    const {expanded=false,decision='',finding='',unknown='',detail='',next=''}=draft
     const {text,records,roles,errors,signature,changed,pins}=readerHandoff(draft,sources,cutoff)
     const ready=!!text&&draft.reviewed===signature
     const inquiry=readerInquiry(items,more,opened,draft,cutoff,sources)
@@ -102,15 +118,16 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
         <button type="button" data-testid="handoff-toggle" aria-expanded={expanded}
             onClick={()=>save({expanded:!expanded})}>
             <span>Shift handoff</span>
-            <small>{changed||stale?'Review changes':ready?'Reviewed':finding||detail||decision||next?'Draft':'Start a draft'}</small>
+            <small>{changed||stale?'Review changes':ready?'Reviewed':finding||unknown||detail||decision||next?'Draft':'Start a draft'}</small>
             <I n={expanded?'up':'down'} size={15}/>
         </button>
         {prompt&&<div className="d4-first-finding" data-testid="initial-finding">
             <strong role="status">Suggested records opened</strong>
-            <p>Before opening more, draft an initial finding. Cite what supports the action and challenge the explanation. What unresolved fact could change it?</p>
+            <p>Cite what supports the action and test the explanation. Record what remains unknown in this scope and at this time.</p>
+            <FindingLimits {...{sources,items}}/>
             <button type="button" data-testid="start-finding" className="d4-pair-action"
                 onClick={start}>Draft initial finding</button>
-            <small>Use Next check to find a source for that fact. You can revise the draft.</small>
+            <small>Use Next check for evidence that could change the decision. You can revise the draft.</small>
         </div>}
         {expanded&&<div className="d4-handoff-body">
             <small>This run only · Private to this tab. Reloading or switching workspaces clears the draft.</small>
@@ -125,6 +142,12 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                     placeholder="Explain the action. Challenge the preliminary explanation and cite each claim."
                     onFocus={()=>setTarget('finding')} onChange={e=>edit({finding:e.target.value})}/>
             </label>
+            {!prompt&&!pending&&!changed&&!ready&&<FindingLimits {...{sources,items}}/>}
+            <label>Still unknown · optional
+                <textarea data-testid="handoff-unknown" rows={2} ref={fields.unknown} value={unknown}
+                    placeholder="What can’t the evidence establish? Cite the record showing the limit."
+                    onFocus={()=>setTarget('unknown')} onChange={e=>edit({unknown:e.target.value})}/>
+            </label>
             <label>Supporting detail · optional
                 <textarea data-testid="handoff-detail" rows={2} ref={fields.detail} value={detail}
                     placeholder="Add only useful context. Cite its source separately."
@@ -135,7 +158,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                     placeholder="Which fact could change your decision? Name the check or missing evidence."
                     onFocus={()=>setTarget('next')} onChange={e=>edit({next:e.target.value})}/>
             </label>
-            <small>{sources.size?'Insert a reference into '+({finding:'Finding',detail:'Supporting detail',next:'Next check'})[target]+' or type an ID in brackets.':'Open a record to cite it here.'}</small>
+            <small>{sources.size?'Insert a reference into '+({finding:'Finding',unknown:'Still unknown',detail:'Supporting detail',next:'Next check'})[target]+' or type an ID in brackets.':'Open a record to cite it here.'}</small>
             {!!sources.size&&<div className="d4-handoff-chips">
                 {[...sources.values()].map(({ref,file})=>
                     <button type="button" key={ref} data-testid="handoff-cite" data-name={file.name}

@@ -4178,12 +4178,12 @@
       return sources;
     }
     function readerHandoff(draft, sources, cutoff) {
-      const { decision = "", finding = "", detail = "", next = "", bindings = {} } = draft;
+      const { decision = "", finding = "", unknown = "", detail = "", next = "", bindings = {} } = draft;
       const errors = /* @__PURE__ */ new Set(), cited = /* @__PURE__ */ new Map(), pins = {};
       const moved = draft.cutoff != null && draft.cutoff !== cutoff;
       let changed = !!draft.invalidated || moved;
       if (!["Use", "Exclude", "Hold"].includes(decision)) errors.add("Choose an action.");
-      const roles = { decision: /* @__PURE__ */ new Set(), detail: /* @__PURE__ */ new Set(), next: /* @__PURE__ */ new Set() };
+      const roles = { decision: /* @__PURE__ */ new Set(), unknown: /* @__PURE__ */ new Set(), detail: /* @__PURE__ */ new Set(), next: /* @__PURE__ */ new Set() };
       const parse = (text2, role) => {
         const plain = text2.replace(/\[([^\[\]]*)\]/g, (_, list) => {
           for (const token of list.split(",")) {
@@ -4217,6 +4217,8 @@
       };
       if (!parse(finding, "decision")) errors.add("Explain what the evidence establishes in your own words.");
       if (!roles.decision.size) errors.add("Cite at least one opened record in the finding.");
+      if (unknown.trim() && (!parse(unknown, "unknown") || !roles.unknown.size))
+        errors.add("Describe what remains unknown and cite the record that shows the limit, or leave it out.");
       if (detail.trim() && (!parse(detail, "detail") || !roles.detail.size))
         errors.add("Explain the supporting detail and cite its opened record, or leave it out.");
       if (!parse(next, "next") && decision === "Hold") errors.add("Name the check that would resolve the hold.");
@@ -4225,11 +4227,12 @@
         cutoff,
         decision,
         finding,
+        unknown,
         detail,
         next,
         [...sources.values()].map((s) => [s.ref, s.revision, s.gaps, s.mark, s.coverage]).sort(([a], [b]) => a.localeCompare(b))
       ]);
-      const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (detail.trim() ? "\nSupporting detail — " + detail.trim() : "") + (next.trim() ? "\nNext check — " + next.trim() : "");
+      const text = errors.size || changed ? "" : decision + " — " + finding.trim() + (unknown.trim() ? "\nStill unknown — " + unknown.trim() : "") + (detail.trim() ? "\nSupporting detail — " + detail.trim() : "") + (next.trim() ? "\nNext check — " + next.trim() : "");
       return { changed, errors: [...errors], records, roles, pins, signature, text };
     }
     function readerShellCoverage(body) {
@@ -5949,10 +5952,11 @@
     function EvidenceCheckpoint({ section, roles, sources, cutoff, focus }) {
       const rows = [
         ["decision", "Decision-critical evidence", "finding", "Use these records to justify the action and test the explanation."],
+        ["unknown", "Still unknown", "unknown", roles.unknown.size ? "Check each limit against the scope of the cited record." : "Have you separated what you observed from what remains uncertain?"],
         ["detail", "Supporting detail", "detail", roles.detail.size ? "Would the decision stand without this context?" : "Optional. Leave out context that adds nothing to the handoff."],
         ["next", "Next check", "next", "Open another record if it could resolve a specific claim or change the decision."]
       ];
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), [.../* @__PURE__ */ new Set([...roles.decision, ...roles.detail, ...roles.next])].map((id) => {
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-checkpoint", "data-testid": "evidence-checkpoint", "aria-label": "Evidence review", ref: section, tabIndex: -1 }, /* @__PURE__ */ React.createElement("strong", null, "Evidence review"), /* @__PURE__ */ React.createElement("p", null, "Could a colleague defend the action and challenge the explanation using the finding alone?"), [...new Set(Object.values(roles).flatMap((ids) => [...ids]))].map((id) => {
         const { coverage } = sources.get(id);
         return coverage && /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: id, coverage, citation: id });
       }), rows.map(([role, title, field, hint]) => /* @__PURE__ */ React.createElement("div", { className: "d4-checkpoint-row", key: role, "data-testid": "checkpoint-" + role }, /* @__PURE__ */ React.createElement("b", null, title), /* @__PURE__ */ React.createElement(
@@ -5977,9 +5981,16 @@
         return /* @__PURE__ */ React.createElement("span", { className: risk ? "d4-checkpoint-risk" : "", key: id }, "[", id, "]", risk ? " " + risk : "");
       })), /* @__PURE__ */ React.createElement("small", null, hint))));
     }
+    function FindingLimits({ sources, items }) {
+      const coverage = [...sources.values()].filter((s) => s.coverage);
+      const location2 = items.some(({ q, assessment }) => q.id === "location" && assessment);
+      const limited = [...sources.values()].filter((s) => s.gaps || s.mark === "gap" || s.mark === "disputed");
+      if (!limited.length && !coverage.length && !location2) return null;
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-finding-limits", "data-testid": "finding-limits" }, coverage.slice(0, 2).map((s) => /* @__PURE__ */ React.createElement(DefinitionCoverage, { key: s.ref, coverage: s.coverage, citation: s.ref })), coverage.length > 2 && /* @__PURE__ */ React.createElement("small", null, coverage.length - 2, " more records have definition coverage. Review the cited records below."), !coverage.length && limited.length > 0 && /* @__PURE__ */ React.createElement("small", null, "Check the limits in ", limited.slice(0, 3).map((s) => "[" + s.ref + "]").join(", "), limited.length > 3 ? " and " + (limited.length - 3) + " more" : "", ". Which facts could these records leave unresolved?"), location2 && /* @__PURE__ */ React.createElement("small", null, "Separate the observed path or file change from its cause. Is a working replacement verified for this caller?"));
+    }
     function ReaderHandoff({ sources, opened, items, more, cutoff, stamp, view, update, open, pending, select }) {
       var _a;
-      const fields = { finding: useRef2(null), detail: useRef2(null), next: useRef2(null) };
+      const fields = { finding: useRef2(null), unknown: useRef2(null), detail: useRef2(null), next: useRef2(null) };
       const section = useRef2(null);
       const citationCaret = useRef2(null);
       const [target, setTarget] = useState2("finding");
@@ -5988,7 +5999,7 @@
         return (_a2 = fields[name].current) == null ? void 0 : _a2.focus();
       };
       const draft = ((_a = view.handoffs) == null ? void 0 : _a[stamp]) || {};
-      const { expanded = false, decision = "", finding = "", detail = "", next = "" } = draft;
+      const { expanded = false, decision = "", finding = "", unknown = "", detail = "", next = "" } = draft;
       const { text, records, roles, errors, signature, changed, pins } = readerHandoff(draft, sources, cutoff);
       const ready = !!text && draft.reviewed === signature;
       const inquiry = readerInquiry(items, more, opened, draft, cutoff, sources);
@@ -6039,9 +6050,9 @@
           onClick: () => save({ expanded: !expanded })
         },
         /* @__PURE__ */ React.createElement("span", null, "Shift handoff"),
-        /* @__PURE__ */ React.createElement("small", null, changed || stale ? "Review changes" : ready ? "Reviewed" : finding || detail || decision || next ? "Draft" : "Start a draft"),
+        /* @__PURE__ */ React.createElement("small", null, changed || stale ? "Review changes" : ready ? "Reviewed" : finding || unknown || detail || decision || next ? "Draft" : "Start a draft"),
         /* @__PURE__ */ React.createElement(I, { n: expanded ? "up" : "down", size: 15 })
-      ), prompt && /* @__PURE__ */ React.createElement("div", { className: "d4-first-finding", "data-testid": "initial-finding" }, /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Suggested records opened"), /* @__PURE__ */ React.createElement("p", null, "Before opening more, draft an initial finding. Cite what supports the action and challenge the explanation. What unresolved fact could change it?"), /* @__PURE__ */ React.createElement(
+      ), prompt && /* @__PURE__ */ React.createElement("div", { className: "d4-first-finding", "data-testid": "initial-finding" }, /* @__PURE__ */ React.createElement("strong", { role: "status" }, "Suggested records opened"), /* @__PURE__ */ React.createElement("p", null, "Cite what supports the action and test the explanation. Record what remains unknown in this scope and at this time."), /* @__PURE__ */ React.createElement(FindingLimits, { ...{ sources, items } }), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -6050,7 +6061,7 @@
           onClick: start
         },
         "Draft initial finding"
-      ), /* @__PURE__ */ React.createElement("small", null, "Use Next check to find a source for that fact. You can revise the draft.")), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("small", null, "Use Next check for evidence that could change the decision. You can revise the draft.")), expanded && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-body" }, /* @__PURE__ */ React.createElement("small", null, "This run only · Private to this tab. Reloading or switching workspaces clears the draft."), /* @__PURE__ */ React.createElement("label", null, "Decision", /* @__PURE__ */ React.createElement("select", { "data-testid": "handoff-decision", value: decision, onChange: (e) => edit({ decision: e.target.value }) }, /* @__PURE__ */ React.createElement("option", { value: "" }, "Choose an action"), ["Use", "Exclude", "Hold"].map((d) => /* @__PURE__ */ React.createElement("option", { key: d }, d)))), /* @__PURE__ */ React.createElement("label", null, "Finding · decision-critical evidence", /* @__PURE__ */ React.createElement(
         "textarea",
         {
           "data-testid": "handoff-finding",
@@ -6060,6 +6071,17 @@
           placeholder: "Explain the action. Challenge the preliminary explanation and cite each claim.",
           onFocus: () => setTarget("finding"),
           onChange: (e) => edit({ finding: e.target.value })
+        }
+      )), !prompt && !pending && !changed && !ready && /* @__PURE__ */ React.createElement(FindingLimits, { ...{ sources, items } }), /* @__PURE__ */ React.createElement("label", null, "Still unknown · optional", /* @__PURE__ */ React.createElement(
+        "textarea",
+        {
+          "data-testid": "handoff-unknown",
+          rows: 2,
+          ref: fields.unknown,
+          value: unknown,
+          placeholder: "What can’t the evidence establish? Cite the record showing the limit.",
+          onFocus: () => setTarget("unknown"),
+          onChange: (e) => edit({ unknown: e.target.value })
         }
       )), /* @__PURE__ */ React.createElement("label", null, "Supporting detail · optional", /* @__PURE__ */ React.createElement(
         "textarea",
@@ -6083,7 +6105,7 @@
           onFocus: () => setTarget("next"),
           onChange: (e) => edit({ next: e.target.value })
         }
-      )), /* @__PURE__ */ React.createElement("small", null, sources.size ? "Insert a reference into " + { finding: "Finding", detail: "Supporting detail", next: "Next check" }[target] + " or type an ID in brackets." : "Open a record to cite it here."), !!sources.size && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-chips" }, [...sources.values()].map(({ ref, file }) => /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement("small", null, sources.size ? "Insert a reference into " + { finding: "Finding", unknown: "Still unknown", detail: "Supporting detail", next: "Next check" }[target] + " or type an ID in brackets." : "Open a record to cite it here."), !!sources.size && /* @__PURE__ */ React.createElement("div", { className: "d4-handoff-chips" }, [...sources.values()].map(({ ref, file }) => /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",

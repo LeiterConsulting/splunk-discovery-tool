@@ -222,7 +222,7 @@ from incognito import (
     session_scope as incognito_session_scope,
 )
 from incognito.seeding import learn_summary_names, seed_from_outputs as seed_incognito_names
-from incognito.vault import write_private_file
+from incognito.vault import file_lock, write_private_file
 from security_manager import SecurityManager
 
 # Ensure console/log prints do not crash on Windows code pages (cp1252, etc.)
@@ -8403,17 +8403,20 @@ def _build_artifact_metadata(file_path: Path, *, session: Optional[Dict[str, Any
     return metadata
 
 
-def _iter_catalog_artifact_paths(scope_key: Optional[str] = None) -> List[Path]:
+def _iter_catalog_artifact_paths(scope_key: Optional[str] = None, *, timestamp: Optional[str] = None) -> List[Path]:
     output_dir = _discovery_scope_output_dir(scope_key, create=False)
     artifact_paths: List[Path] = []
+    if output_dir.is_symlink() or output_dir.parent.is_symlink():
+        return []
+    suffix = f"*{timestamp}*" if timestamp else "*"
     if output_dir.exists():
-        artifact_paths.extend(path for path in output_dir.glob("v2_*") if not path.is_symlink() and path.is_file())
+        artifact_paths.extend(path for path in output_dir.glob(f"v2_{suffix}") if not path.is_symlink() and path.is_file())
 
     infographic_dir = _summary_infographic_dir(scope_key)
-    if infographic_dir.exists():
+    if not infographic_dir.is_symlink() and infographic_dir.exists():
         artifact_paths.extend(
             path
-            for path in infographic_dir.glob(f"{SUMMARY_INFOGRAPHIC_PREFIX}*")
+            for path in infographic_dir.glob(f"{SUMMARY_INFOGRAPHIC_PREFIX}{suffix}")
             if not path.is_symlink() and path.is_file()
             and path.suffix.lower() in IMAGE_ARTIFACT_EXTENSIONS
             and _extract_session_timestamp_from_artifact_name(path.name)
@@ -8464,6 +8467,25 @@ def _find_existing_summary_infographic(timestamp: str, scope_key: Optional[str] 
     return None
 
 
+def _artifact_session(timestamp: str, scope_key: str, created_at: datetime) -> Dict[str, Any]:
+    return {
+        "timestamp": timestamp,
+        "scope_key": scope_key,
+        "scope_label": "Global" if scope_key == DISCOVERY_SCOPE_GLOBAL else scope_key,
+        "active_mcp_config_name": None,
+        "created_at": created_at.isoformat(),
+        "overview": {},
+        "report_paths": [],
+        "mcp_capabilities": {},
+        "stats": {
+            "discovery_steps": 0,
+            "classification_groups": 0,
+            "recommendation_count": 0,
+            "suggested_use_case_count": 0,
+        },
+    }
+
+
 def _ensure_session_artifact_registered(
     timestamp: str,
     artifact_name: str,
@@ -8478,45 +8500,21 @@ def _ensure_session_artifact_registered(
         return
 
     normalized_scope_key = _normalize_discovery_scope_key(scope_key)
-    sessions = load_discovery_sessions()
-    changed = False
-    session_record = next(
-        (
-            session
-            for session in sessions
-            if str(session.get("timestamp") or "") == safe_timestamp
+    with file_lock(_discovery_session_manifest_path().with_suffix(".lock")):
+        sessions = _read_discovery_session_manifest()
+        session_record = next((
+            session for session in sessions
+            if session.get("timestamp") == safe_timestamp
             and _get_discovery_session_scope_key(session) == normalized_scope_key
-        ),
-        None,
-    )
-    if session_record is None:
-        session_record = {
-            "timestamp": safe_timestamp,
-            "scope_key": normalized_scope_key,
-            "scope_label": "Global" if normalized_scope_key == DISCOVERY_SCOPE_GLOBAL else normalized_scope_key,
-            "active_mcp_config_name": None,
-            "created_at": datetime.now().isoformat(),
-            "overview": {},
-            "report_paths": [],
-            "mcp_capabilities": {},
-            "stats": {
-                "discovery_steps": 0,
-                "classification_groups": 0,
-                "recommendation_count": 0,
-                "suggested_use_case_count": 0,
-            },
-        }
-        sessions.append(session_record)
-        changed = True
-
-    report_paths = session_record.setdefault("report_paths", [])
-    if safe_artifact_name not in report_paths:
-        report_paths.append(safe_artifact_name)
-        changed = True
-
-    if changed:
-        sessions = sorted(sessions, key=lambda item: str(item.get("timestamp") or ""), reverse=True)
-        save_discovery_sessions(sessions[:100])
+        ), None)
+        if session_record is None:
+            session_record = _artifact_session(safe_timestamp, normalized_scope_key, datetime.now())
+            sessions.append(session_record)
+        if not isinstance(session_record.get("report_paths"), list):
+            session_record["report_paths"] = []
+        if safe_artifact_name not in session_record["report_paths"]:
+            session_record["report_paths"].append(safe_artifact_name)
+            save_discovery_sessions(sessions)
 
 
 def _session_has_meaningful_discovery_data(session: Dict[str, Any]) -> bool:
@@ -8598,8 +8596,9 @@ def _normalize_discovery_sessions(sessions: List[Dict[str, Any]]) -> Tuple[List[
             "Global" if scope_key == DISCOVERY_SCOPE_GLOBAL else scope_key,
         )
         normalized_session.setdefault("active_mcp_config_name", None)
-        if clean_report_paths != report_paths:
-            normalized_session["report_paths"] = clean_report_paths
+        # Augmentation must not change the snapshot used to detect concurrent registrations.
+        normalized_session["report_paths"] = clean_report_paths
+        if clean_report_paths != raw_report_paths:
             changed = True
 
         if not clean_report_paths and not _session_has_meaningful_discovery_data(normalized_session):
@@ -8609,12 +8608,13 @@ def _normalize_discovery_sessions(sessions: List[Dict[str, Any]]) -> Tuple[List[
         normalized_sessions.append(normalized_session)
 
     normalized_sessions.sort(key=lambda item: str(item.get("timestamp") or ""), reverse=True)
-    if len(normalized_sessions) > 100:
-        changed = True
-    return normalized_sessions[:100], changed
+    return normalized_sessions, changed
 
 
-def _augment_sessions_with_catalog_artifacts(sessions: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], bool]:
+def _augment_sessions_with_catalog_artifacts(
+    sessions: List[Dict[str, Any]], *, scope_key: Optional[str] = None,
+    selected_timestamp: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], bool]:
     sessions, changed = _normalize_discovery_sessions(sessions)
     sessions_by_identity: Dict[Tuple[str, str], Dict[str, Any]] = {
         (_get_discovery_session_scope_key(session), str(session.get("timestamp") or "")): session
@@ -8627,12 +8627,17 @@ def _augment_sessions_with_catalog_artifacts(sessions: List[Dict[str, Any]]) -> 
         for session in sessions
         if isinstance(session, dict)
     }
-    scopes_to_scan.add(DISCOVERY_SCOPE_GLOBAL)
+    if _normalize_discovery_scope_key(scope_key) == DISCOVERY_SCOPE_GLOBAL:
+        scopes_to_scan.add(DISCOVERY_SCOPE_GLOBAL)
 
     for current_scope_key in scopes_to_scan:
-        for artifact_path in _iter_catalog_artifact_paths(current_scope_key):
+        for artifact_path in _iter_catalog_artifact_paths(current_scope_key, timestamp=selected_timestamp):
             timestamp = _extract_session_timestamp_from_artifact_name(artifact_path.name)
-            if not timestamp:
+            if not timestamp or (selected_timestamp is not None and timestamp != selected_timestamp):
+                continue
+            try:
+                sanitize_filename(artifact_path.name)
+            except HTTPException:
                 continue
 
             session_identity = (current_scope_key, timestamp)
@@ -8640,22 +8645,9 @@ def _augment_sessions_with_catalog_artifacts(sessions: List[Dict[str, Any]]) -> 
             if session_entry is None:
                 if current_scope_key != DISCOVERY_SCOPE_GLOBAL:
                     continue
-                session_entry = {
-                    "timestamp": timestamp,
-                    "scope_key": current_scope_key,
-                    "scope_label": "Global",
-                    "active_mcp_config_name": None,
-                    "created_at": datetime.fromtimestamp(artifact_path.stat().st_mtime).isoformat(),
-                    "overview": {},
-                    "report_paths": [],
-                    "mcp_capabilities": {},
-                    "stats": {
-                        "discovery_steps": 0,
-                        "classification_groups": 0,
-                        "recommendation_count": 0,
-                        "suggested_use_case_count": 0,
-                    },
-                }
+                session_entry = _artifact_session(
+                    timestamp, current_scope_key, datetime.fromtimestamp(artifact_path.stat().st_mtime),
+                )
                 sessions.append(session_entry)
                 sessions_by_identity[session_identity] = session_entry
                 changed = True
@@ -8666,56 +8658,51 @@ def _augment_sessions_with_catalog_artifacts(sessions: List[Dict[str, Any]]) -> 
                 changed = True
 
     sessions.sort(key=lambda item: str(item.get("timestamp") or ""), reverse=True)
-    return sessions[:100], changed
+    return sessions, changed
 
 
-def load_discovery_sessions(scope_key: Optional[str] = None, *, read_only: bool = False) -> List[Dict[str, Any]]:
-    """Load the catalog. Read-only listings may discover artifacts but never persist repairs."""
-    manifest_path = _discovery_session_manifest_path()
-    if not manifest_path.exists():
-        # Backfill from existing report files for legacy runs
-        if not Path("output").exists():
-            return []
-
-        sessions_by_timestamp: Dict[str, Dict[str, Any]] = {}
-        for file_path in _iter_catalog_artifact_paths():
-            timestamp = _extract_session_timestamp_from_artifact_name(file_path.name)
-            if not timestamp:
-                continue
-            entry = sessions_by_timestamp.setdefault(timestamp, {
-                "timestamp": timestamp,
-                "created_at": datetime.fromtimestamp(file_path.stat().st_mtime).isoformat(),
-                "overview": {},
-                "report_paths": [],
-                "mcp_capabilities": {},
-                "stats": {
-                    "discovery_steps": 0,
-                    "classification_groups": 0,
-                    "recommendation_count": 0,
-                    "suggested_use_case_count": 0
-                }
-            })
-            entry["report_paths"].append(file_path.name)
-
-        reconstructed, changed = _augment_sessions_with_catalog_artifacts(
-            sorted(sessions_by_timestamp.values(), key=lambda x: x.get("timestamp", ""), reverse=True)
-        )
-        if reconstructed and not read_only:
-            save_discovery_sessions(reconstructed)
-        return _filter_discovery_sessions_by_scope(reconstructed, scope_key)
-
+def _read_discovery_session_manifest() -> List[Dict[str, Any]]:
+    """Read the complete registration list without traversing any report directories."""
+    path = _discovery_session_manifest_path()
+    if path.is_symlink():
+        raise ValueError("Cannot read a linked Report Library catalog.")
     try:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, list):
-            augmented_sessions, changed = _augment_sessions_with_catalog_artifacts(data)
-            if changed and not read_only:
-                save_discovery_sessions(augmented_sessions)
-            return _filter_discovery_sessions_by_scope(augmented_sessions, scope_key)
-    except Exception:
-        pass
+        with open(path, "r", encoding="utf-8") as handle:
+            records = json.load(handle)
+    except FileNotFoundError:
+        return []
+    if not isinstance(records, list):
+        raise ValueError("Cannot read the Report Library catalog.")
+    return [record for record in records if isinstance(record, dict)]
 
-    return []
+
+def load_discovery_sessions(
+    scope_key: Optional[str] = None, *, read_only: bool = False, timestamp: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Resolve only this workspace's artifacts. Single-run lookups never persist repairs."""
+    try:
+        selected = _filter_discovery_sessions_by_scope(_read_discovery_session_manifest(), scope_key)
+        if timestamp is not None:
+            if not re.fullmatch(r"\d{8}_\d{6}", timestamp):
+                return []
+            selected = [record for record in selected if record.get("timestamp") == timestamp]
+        sessions, changed = _augment_sessions_with_catalog_artifacts(
+            selected, scope_key=scope_key, selected_timestamp=timestamp,
+        )
+        if changed and not read_only and timestamp is None:
+            # Never replace the full manifest with a scoped result, or overwrite a run
+            # registered by a worker during the directory scan. Retry on the next load.
+            with file_lock(_discovery_session_manifest_path().with_suffix(".lock")):
+                current = _read_discovery_session_manifest()
+                if _filter_discovery_sessions_by_scope(current, scope_key) == selected:
+                    other = [] if scope_key is None else [
+                        row for row in current
+                        if _get_discovery_session_scope_key(row) != _normalize_discovery_scope_key(scope_key)
+                    ]
+                    save_discovery_sessions(sessions + other)
+        return sessions
+    except (OSError, ValueError, RecursionError):
+        return []
 
 
 # Never rewrite the original receipt on a restored installation. This process
@@ -8802,10 +8789,11 @@ def _public_discovery_sessions(scope_key: Optional[str]) -> List[Dict[str, Any]]
 
 
 def save_discovery_sessions(sessions: List[Dict[str, Any]]) -> None:
-    """Persist discovery session catalog."""
+    """Persist the entire catalog, newest first. Presentation limits never apply to storage."""
     manifest_path = _discovery_session_manifest_path()
     try:
-        write_private_file(manifest_path, json.dumps(sessions, indent=2).encode("utf-8"))
+        ordered = sorted(sessions, key=lambda row: str(row.get("timestamp") or ""), reverse=True)
+        write_private_file(manifest_path, json.dumps(ordered, indent=2).encode("utf-8"))
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         print(f"Could not update the Report Library catalog ({type(exc).__name__}).")
 
@@ -8826,7 +8814,6 @@ def register_discovery_session(
     collection_window: Optional[Tuple[str, str]] = None,
 ) -> Dict[str, Any]:
     """Register a discovery session in manifest for retrieval and UI history."""
-    sessions = load_discovery_sessions()
     normalized_scope = copy.deepcopy(discovery_scope) if isinstance(discovery_scope, dict) else {}
     if not normalized_scope:
         normalized_scope = {
@@ -8886,17 +8873,14 @@ def register_discovery_session(
         if records:
             session_record["report_observations"] = records
 
-    # Replace if same timestamp exists
-    sessions = [
-        s for s in sessions
-        if not (
-            s.get("timestamp") == timestamp
-            and _get_discovery_session_scope_key(s) == scope_key
-        )
-    ]
-    sessions.insert(0, session_record)
-    sessions = sorted(sessions, key=lambda x: x.get("timestamp", ""), reverse=True)
-    save_discovery_sessions(sessions[:100])
+    # Workers can finish concurrently. Update only this scope and timestamp,
+    # without rescanning or repairing unrelated workspaces on every registration.
+    with file_lock(_discovery_session_manifest_path().with_suffix(".lock")):
+        sessions = [
+            row for row in _read_discovery_session_manifest()
+            if row.get("timestamp") != timestamp or _get_discovery_session_scope_key(row) != scope_key
+        ]
+        save_discovery_sessions([session_record, *sessions])
     load_environment_record(_discovery_scope_output_dir(scope_key, create=False))
     return session_record
 
@@ -8940,7 +8924,9 @@ def _build_accessible_report_metadata(
 
 def _resolve_registered_report(filename: str, scope_key: Optional[str]) -> Tuple[Path, Dict[str, Any]]:
     safe_filename = sanitize_filename(filename)
-    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
+    sessions = load_discovery_sessions(
+        scope_key=scope_key, read_only=True, timestamp=_extract_session_timestamp_from_artifact_name(safe_filename),
+    )
     for session in sessions:
         report_paths = session.get("report_paths", []) if isinstance(session.get("report_paths", []), list) else []
         if safe_filename not in report_paths:
@@ -12234,7 +12220,7 @@ async def get_discovery_sessions(request: Request):
 async def get_discovery_session(timestamp: str, request: Request):
     """Return a specific discovery session and resolved report metadata."""
     scope_key = _build_discovery_scope_metadata(request=request).get("scope_key")
-    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True)
+    sessions = load_discovery_sessions(scope_key=scope_key, read_only=True, timestamp=timestamp)
     session = _require_accessible_discovery_session(timestamp, scope_key=scope_key, sessions=sessions)
     session_scope_key = _get_discovery_session_scope_key(session)
 
@@ -18022,7 +18008,7 @@ async def _save_summary_and_index(
         return warning
 
     # Include the catalog's new summary entry in the same index build.
-    load_discovery_sessions()
+    load_discovery_sessions(scope_key=scope_key)
     return await _refresh_discovery_knowledge_base(
         saved_label="The summary was saved",
         scope_key=scope_key,
