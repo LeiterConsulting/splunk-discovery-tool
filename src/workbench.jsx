@@ -246,7 +246,7 @@ function Workbench({draftSpace,onScope,integrated=false, startInModules=false, s
                 <p className={muted}>Saved discovery evidence{latest ? ' · ' + formatMissionDateTime(latest.at) : ''}</p></div>
             <div className="flex flex-wrap items-center gap-4">
                 {compareReports}
-                <ExampleLink step="investigate" />
+                {!integrated&&<ExampleLink step="investigate" />}
                 <button className={button} onClick={() => {setFilter(''); reload(n => n+1);}}>Reload evidence</button>
             </div>
         </header>

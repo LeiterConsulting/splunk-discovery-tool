@@ -89,6 +89,7 @@ async function walkthrough() {
   };
 
   await page.goto(guide.href);
+  assert.match(await text('.intro'), /developer examples.*signed-in Discovery workspace/);
   const ids = await page.locator('[id]').evaluateAll(nodes => nodes.map(node => node.id));
   assert.equal(new Set(ids).size, ids.length, 'All element IDs must be unique');
   await step('discover');
@@ -125,6 +126,8 @@ async function walkthrough() {
   await page.goBack();
   await page.locator('#examples [aria-current][href="#investigate/hidden-outage"]').waitFor();
   await page.reload();
+  assert.equal(await text('#examples [aria-current]'), 'Was the feed down?');
+  assert.match(await text('section:visible'), /simulation treats each batch as visible as soon as it is indexed/);
   assert.equal(await text('#claim'), '“We saw traffic today, so the feed ran all day.”');
   await click('#back');
   await page.locator('#examples [aria-current][href="#investigate/changing-count"]').waitFor();
@@ -187,6 +190,9 @@ async function walkthrough() {
         latest_time: String(+original.earliest_time + offset + duration), row_limit: limited ? 2 : 100,
       });
       const records = pair.response.result.structuredContent.results;
+      const grouping = await text('#grouping');
+      assert.match(grouping, /calculates each rate locally/);
+      assert.equal(grouping.includes('failure_pct'), mode === 'rate');
       assert.equal(Boolean(pair.response.result.structuredContent.truncated), limited);
       assert.equal(records.reduce((sum, r) => sum + r.requests, 0), total);
       assert.equal(records.reduce((sum, r) => sum + r.failures, 0), failures);
@@ -203,6 +209,10 @@ async function walkthrough() {
   // A dashboard always uses the original, complete hour. Back retains the experiment.
   await click('#next');
   await step('create');
+  assert.match(await text('section:visible'), /runs no panel searches/);
+  const authoring = await text('section:visible details');
+  assert.match(authoring, /optional Inspect tool/);
+  assert.match(authoring, /any available links/);
   await inspect('request', request);
   await click('#back');
   await page.locator('[data-workflow="investigate"]').waitFor();

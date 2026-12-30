@@ -1,7 +1,19 @@
 # Show How It Works
 
-Trace a dashboard to an index, check a sample Splunk MCP exchange against the underlying
-events and turn the measured results into four panels. All data is synthetic.
+Use this offline developer kit to trace a dashboard to an index, check a sample
+Splunk MCP exchange against synthetic events and calculate four panel values.
+The examples run independently of your signed-in Discovery workspace.
+
+In Discovery 4.0, open **How it works** or **Investigate → Try a sample investigation**.
+**Test the cause** compares event time and index time. **Share evidence** links each
+claim to a simulated exchange. The download contains the sample note and records.
+Your investigation, reports and Knowledge Base stay separate.
+
+The frontend build runs `python -m examples.challenges changing-count --json`
+and packages the verified batches and three exchanges in `src/discovery_four/sample.json`.
+Edit the [fixture](fixtures/changing-count/), then run `npm run build:frontend` and
+`python tools/check_frontend_sync.py`. The signed-in browser needs no live request
+to replay it. The full developer kit below also works outside Discovery.
 
 To build your own investigation, start with the [12 runnable recipes](recipes/README.md).
 See [where each example fits in Discovery](#from-examples-to-discovery) or
@@ -16,7 +28,7 @@ Python installation, sign-in, network connection or model is required.
 See the [two-lab qualification](../docs/QUALIFICATION_3_6.md) for the checks that keep
 the walkthrough separate from real reports, chat and Knowledge Base entries.
 
-In Discovery, **Show How It Works** opens a separate tab. Overview and Discovery
+In the classic layout, **Show How It Works** opens a separate tab. Overview and Discovery
 start at Discover. Investigate and the Chat search details open Investigate.
 Dashboard plans in Chat and Report open Create. The guide receives only a step name. Your connection,
 report, chat history and dashboard draft stay in Discovery.
@@ -30,8 +42,8 @@ report, chat history and dashboard draft stay in Discovery.
 2. **Investigate** · Select **checkout** to find six failures among 60 requests.
    Choose **All services** to see the overall rate. Compare the sample MCP request
    and response, or copy the SPL. Switch examples to [challenge a conclusion](#challenge-a-conclusion).
-3. **Create** · Select any panel for its calculation. The preview never sends a
-   request to Constellation. Panel JSON describes the preview values only.
+3. **Create** · Select any panel for its calculation. The preview runs no panel
+   searches and sends nothing to Constellation. Panel JSON describes the preview values only.
 
 For keyboard navigation, press **Tab** to reach the time window, then use the
 arrow keys to compare the first and last half hours. The sample contains five
@@ -105,6 +117,7 @@ including the request ID, success status and every row in service order.
 | checkout | 60 | 6 | 10% |
 | **All** | **120** | **9** | **7.5%** |
 
+The sample reply contains counts. The page calculates each rate locally.
 Three rows represent 120 requests. Divide the **nine total failures by 120 total
 requests** to get 7.5%. Averaging the three percentages would give each service
 equal weight despite their different volumes.
@@ -123,7 +136,7 @@ and failures respectively.
 | Variation | What to check |
 | --- | --- |
 | Group by service | Checkout accounts for half the traffic and two thirds of all failures in the full hour. |
-| Calculate failure rate | The response includes `failure_pct`. In the last half hour, catalog has the highest rate (10%) while checkout has the most failures (two). |
+| Calculate failure rate | Compare the locally calculated rates with `failure_pct` in this sample response. In the last half hour, catalog has the highest rate (10%) while checkout has the most failures (two). |
 | Group by 15 minutes | The four buckets contain 30 requests each and 4, 1, 1 and 3 failures in time order. |
 | Limit to two rows | The first two services in alphabetical order account for only 60 of the 120 requests. Their 5% subtotal misses checkout. |
 
@@ -162,7 +175,7 @@ search variation. The Create preview always uses the original web traffic data.
 | --- | --- |
 | [The missing index](fixtures/missing-index/) | Remove `head 2` to find 12 events in third-place `jobs_demo`. The example wildcard still excludes internal indexes. Name `_internal` directly to find 240 events. |
 | [The changing count](fixtures/changing-count/) | Compare the two identical search arguments. At 11:01 UTC the count is 118. At 11:06 it is 120. Check the two late arrivals against the excluded event at exactly 11:00. |
-| [The hidden outage](fixtures/hidden-outage/) | Start with 1,380 events in one day. Compare six returned rows with the complete 23 hourly groups. Check the missing 14:00–15:00 UTC hour directly. A measured zero leaves the cause open. |
+| [Was the feed down?](fixtures/hidden-outage/) | Start with 1,380 events in one day. Compare six returned rows with the complete 23 hourly groups. Check the missing 14:00–15:00 UTC hour directly. A measured zero leaves the cause open. |
 
 Select a check to see it alongside the first one. **Compare with** changes
 the baseline or turns comparison off. **Changed** marks differences in results,
@@ -181,15 +194,17 @@ the local file path stays private.
 | --- | --- |
 | [The missing index](../src/static/show-how-it-works.html#investigate/missing-index) | [Top two](../src/static/show-how-it-works.html#investigate/missing-index/rank) · [Remove head](../src/static/show-how-it-works.html#investigate/missing-index/scope) · [Name _internal](../src/static/show-how-it-works.html#investigate/missing-index/direct) |
 | [The changing count](../src/static/show-how-it-works.html#investigate/changing-count) | [First count](../src/static/show-how-it-works.html#investigate/changing-count/first) · [Repeat count](../src/static/show-how-it-works.html#investigate/changing-count/repeat) · [Check arrivals](../src/static/show-how-it-works.html#investigate/changing-count/arrivals) |
-| [The hidden outage](../src/static/show-how-it-works.html#investigate/hidden-outage) | [Daily total](../src/static/show-how-it-works.html#investigate/hidden-outage/day) · [First six rows](../src/static/show-how-it-works.html#investigate/hidden-outage/limited) · [All rows](../src/static/show-how-it-works.html#investigate/hidden-outage/hourly) · [Check 14:00](../src/static/show-how-it-works.html#investigate/hidden-outage/gap) |
+| [Was the feed down?](../src/static/show-how-it-works.html#investigate/hidden-outage) | [Daily total](../src/static/show-how-it-works.html#investigate/hidden-outage/day) · [First six rows](../src/static/show-how-it-works.html#investigate/hidden-outage/limited) · [All rows](../src/static/show-how-it-works.html#investigate/hidden-outage/hourly) · [Check 14:00](../src/static/show-how-it-works.html#investigate/hidden-outage/gap) |
 
 Try a [two-person shift handoff](../docs/SHIFT_CHANGE_EXERCISE.md).
 **Sample batches** shows the event time (`_time`) and index time
 (`_indextime`) in UTC, with the original Unix seconds below each value.
 Each row represents `events` events with the same index and timestamps.
 **Show original CSV** and **Copy CSV** use the unmodified `activity.csv`.
-Include events from the start up to but excluding the end, indexed by the
-observation time. The simulator records `observed_at` outside the MCP exchange.
+The simulator assumes a batch becomes visible at its index time. Count events
+whose `_time` falls within the window (start included, end excluded) and whose
+`_indextime` is at or before `observed_at`. That observation time belongs to
+the simulation and sits outside the MCP exchange. Live search visibility can lag.
 
 To reuse a case, open **Example files → Full example JSON** and copy it together
 with the MIT license. The same bundle is available from the standard-library
@@ -244,8 +259,15 @@ The preview uses the verified grouped rows as its only data source. Copy the
 | Failure rate (%) | One bar per service using 100 × failures ÷ requests |
 
 The [answer key](fixtures/web-traffic/expected-results.json) lists all four panel
-values or series. The preview describes the data for each panel. It never creates
-a Studio view or a Constellation draft.
+values or series. **Sample request** shows the shared query that groups events
+by service. **Panel JSON** contains calculated values. Neither file defines an
+individual panel search or a Dashboard Studio dashboard.
+
+In [signed-in Discovery](../docs/SPLUNK_DASHBOARDS.md), planning a dashboard
+requires Constellation authoring access on the selected connection. The Inspect
+tool is optional. Review the source, time range and panels before choosing
+**Create Dashboard**. Check the resulting status. Discovery shows links to the
+Studio dashboard or editable draft only when it can validate them.
 
 ## Compare two Splunk connections offline
 

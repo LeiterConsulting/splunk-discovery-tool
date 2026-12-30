@@ -136,6 +136,7 @@ function LiveCheck({context,claims,workspace,workspaceName,request,result,show})
             {result?.checks?.length<planned.length&&<p>The earlier window was not run.</p>}
         </div>
         <small>Retention, late arrivals and permissions can change the result. Live checks stay separate from your saved assessments.</small>
+        <ExampleLaunch>Why can a count change? Try a sample</ExampleLaunch>
     </section>
 }
 

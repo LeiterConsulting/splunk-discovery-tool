@@ -1,0 +1,123 @@
+{
+  "activity": [
+    {
+      "index": "edge_demo",
+      "_time": "1767261600",
+      "_indextime": "1767261620",
+      "events": "118"
+    },
+    {
+      "index": "edge_demo",
+      "_time": "1767265180",
+      "_indextime": "1767265440",
+      "events": "2"
+    },
+    {
+      "index": "edge_demo",
+      "_time": "1767265200",
+      "_indextime": "1767265210",
+      "events": "1"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "first",
+      "observed_at": 1767265260,
+      "request": {
+        "jsonrpc": "2.0",
+        "id": "changing-count-first",
+        "method": "tools/call",
+        "params": {
+          "name": "splunk_run_query",
+          "arguments": {
+            "query": "| tstats count as event_count where index=edge_demo",
+            "earliest_time": "1767261600",
+            "latest_time": "1767265200",
+            "row_limit": 100
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": "changing-count-first",
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "status_code": 200,
+            "results": [
+              {
+                "event_count": 118
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "repeat",
+      "observed_at": 1767265560,
+      "request": {
+        "jsonrpc": "2.0",
+        "id": "changing-count-repeat",
+        "method": "tools/call",
+        "params": {
+          "name": "splunk_run_query",
+          "arguments": {
+            "query": "| tstats count as event_count where index=edge_demo",
+            "earliest_time": "1767261600",
+            "latest_time": "1767265200",
+            "row_limit": 100
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": "changing-count-repeat",
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "status_code": 200,
+            "results": [
+              {
+                "event_count": 120
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "arrivals",
+      "observed_at": 1767265560,
+      "request": {
+        "jsonrpc": "2.0",
+        "id": "changing-count-arrivals",
+        "method": "tools/call",
+        "params": {
+          "name": "splunk_run_query",
+          "arguments": {
+            "query": "index=edge_demo | where _indextime > 1767265260 AND _indextime <= 1767265560 | stats count AS late_events",
+            "earliest_time": "1767261600",
+            "latest_time": "1767265200",
+            "row_limit": 100
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": "changing-count-arrivals",
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "status_code": 200,
+            "results": [
+              {
+                "late_events": 2
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

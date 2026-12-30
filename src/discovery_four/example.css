@@ -1,0 +1,49 @@
+/* An offline investigation shares the reading surface and color tokens. */
+.d4-app dialog.d4-example-dialog {
+    width:min(1000px,96vw);max-width:96vw;max-height:92dvh;padding:clamp(16px,3vw,32px);
+    overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);margin:auto;
+}
+.d4-example-dialog::backdrop{background:rgba(15,25,38,.52);backdrop-filter:blur(3px)}
+.d4-example{container-type:inline-size;max-width:1060px;min-width:0;color:var(--ink)}
+.d4-app .d4-example>h2{font-size:clamp(24px,3.3cqw,34px);margin:12px 0 4px}
+.d4-example>p,.d4-example details p{color:var(--muted)}
+.d4-sample-steps,.d4-example details{scroll-margin-block:18px}
+.d4-sample-steps>.d4-switchbar{max-width:575px;margin-block:22px 16px}
+.d4-sample-steps>.d4-card{padding:clamp(14px,2.6cqw,28px)}
+.d4-sample-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(16px,3cqw,36px)}
+.d4-example table{width:100%;margin:12px 0 8px;font-size:14px;border-collapse:collapse}
+.d4-example th,.d4-example td{border-bottom:1px solid var(--line);padding:10px 6px;text-align:left}
+.d4-example th{font-size:13px;font-weight:600;color:var(--muted)}
+.d4-example :is(td,th):last-child{text-align:right;font-weight:600}
+.d4-example tr[data-late=true]{color:var(--amber);background:var(--cream)}
+.d4-sample-grid aside{background:var(--well);padding:18px 20px;border-radius:12px;align-self:start}
+.d4-sample-grid aside>.d4-switchbar{background:var(--card);padding:4px}
+.d4-sample-grid aside [aria-pressed=true]{background:var(--solid);color:var(--on-solid)}
+.d4-sample-grid aside strong{font-size:34px;font-weight:670;letter-spacing:-.04em}
+.d4-sample-grid aside h3,.d4-sample-note h3{margin-top:7px}
+.d4-sample-grid aside p:last-child{margin-bottom:0}
+.d4-sample-note p{max-width:77ch}
+.d4-sample-note small{display:block;margin-top:9px}
+.d4-sample-actions{padding-top:17px;margin-top:22px;border-top:1px solid var(--line)}
+.d4-sample-actions small{max-width:62ch;flex:1 1 310px}
+.d4-app .d4-example .d4-sample-cite{
+    display:inline-block;background:var(--tint);color:var(--green);font-size:14px;font-weight:600;
+    border-radius:6px;padding:3px 7px;text-decoration:underline;text-underline-offset:3px;margin:1px 5px 1px 0
+}
+.d4-sample-cite:hover{box-shadow:0 0 0 1px var(--green)}
+.d4-example details{margin-top:14px;border:1px solid var(--line);padding:14px 18px;background:var(--card);border-radius:12px}
+.d4-example pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,Menlo,monospace;margin:12px 0;
+    padding:14px 16px;border-radius:8px;color:var(--ink);background:var(--well)}
+.d4-example select{color:var(--ink);background:var(--card);border:1px solid var(--muted);border-radius:8px;max-width:100%;padding:8px}
+.d4-example-links{display:flex;gap:10px 24px;flex-wrap:wrap}
+.d4-example-links a{display:inline-flex;align-items:center;gap:4px}
+@container (max-width:720px){
+    .d4-sample-grid{grid-template-columns:1fr}
+    .d4-sample-actions small{flex-basis:100%}
+}
+@container (max-width:460px){
+    .d4-example .d4-sample-steps>.d4-switchbar{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;padding:3px}
+    .d4-example .d4-sample-steps>.d4-switchbar button{padding:7px 3px;font-size:13px}
+    .d4-example :is(th,td){padding:8px 2px;font-size:12px}
+    .d4-example details{padding:12px}
+}

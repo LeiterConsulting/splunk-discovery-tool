@@ -37,6 +37,12 @@ chmod +x install.sh
 
 Open the URL printed by the installer. New installations prefer `http://127.0.0.1:8003/?ui=4` and leave a busy port alone. Sign-in starts **off**. Anyone who can reach the listener can use the workspace. Complete administrator setup locally and follow [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) before enabling network access.
 
+### Try an investigation offline
+
+Open **How it works** or choose **Try a sample investigation** in **Investigate**. Why did the same hour return 118 events and then 120? Compare the windows, replay the observations and follow the citations in the sample handoff. The download includes only synthetic records. You can leave the example and return to your filters without saving a decision or running a search.
+
+Open **Developer examples** for the standalone MIT [example kit](examples/README.md), including the original files, SPL and simulated MCP exchanges.
+
 ### Connect to Splunk
 
 On an empty 4.0 **Briefing**, choose **Trace a sample dashboard** to follow a dashboard through its saved search to an index. The sample works offline. An administrator can use **Set up connection** for the first live collection. Discovery reads what the Splunk token owner is permitted to see. An AI provider is optional for collection.

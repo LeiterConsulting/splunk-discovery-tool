@@ -121,7 +121,8 @@ function buildSearch() {
   text('#exchange', partial
     ? `The sample response marks truncated as true. Compare total_rows (${groups}) with the ${records.length} rows in result.structuredContent.results.`
     : `The sample response contains ${records.length} rows under result.structuredContent.results. We can check coverage because the original ${inScope.length} events in this window produce ${groups} groups.`);
-  text('#grouping', `One mark represents one request. ${mode === 'rate' ? 'The search calculates each row’s rate.' : 'Discovery calculates each rate from the counts.'} The ${partial ? 'subtotal' : 'total'} uses the sums of both columns.`);
+  const rateSource = mode === 'rate' ? ' The sample response also includes failure_pct.' : '';
+  text('#grouping', `One mark represents one request. This page calculates each rate locally from the counts.${rateSource} The ${partial ? 'subtotal' : 'total'} uses the sums of both columns.`);
   const top = records.reduce((a, b) => a.failures > b.failures ? a : b);
   const leaders = records.filter(row => row.failures === top.failures).map(label);
   text('#finding', partial

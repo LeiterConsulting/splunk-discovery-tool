@@ -82,9 +82,10 @@ function FirstReports({actions,stamps,selected,synthetic,retry}) {
         {single&&<Action primary onClick={()=>actions.report('v2_intelligence_blueprint_'+stamps[0]+'.json')}>Read the report</Action>}
         {stamps.length<2&&<div className="d4-columns">
             <article className="d4-card d4-section">
-                <h2>Which index feeds this dashboard?</h2>
-                <p>Follow the dashboard through a saved search to its index. The example uses synthetic data and needs no credentials.</p>
-                <a className="d4-button" href="/static/show-how-it-works.html#discover" target="_blank" rel="noreferrer">
+                <h2>Why did the event count change?</h2>
+                <p>Compare two observations, check the source records and share your finding. This offline sample needs no connection.</p>
+                <ExampleLaunch>Try a sample investigation</ExampleLaunch>
+                <a className="d4-link" href="/static/show-how-it-works.html#discover" target="_blank" rel="noreferrer">
                     Trace a sample dashboard <I n="out"/><span className="sr-only"> (opens in a new tab)</span>
                 </a>
             </article>
@@ -170,6 +171,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     const [screen,change]=useState(review?'records':'brief')
     const [menu,rail]=useState(false)
     const home=pageName==='Briefing'
+    const example=tools==='examples4'
     const [revision,reload]=useState(0)
     const [picker,toggle]=useState(false)
     const page=useRef(null)
@@ -371,14 +373,14 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                 <div className="d4-inline">
                     {synthetic&&<span className="d4-status"><I n="lock" size={15}/> Synthetic · saved only</span>}
                     {account}
-                    {chatMode!=='full'&&<button className="d4-link" aria-label="Open Chat" onClick={openChat}><I n="chat"/> Chat</button>}
-                    <Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
+                    {!example&&chatMode!=='full'&&<button className="d4-link" aria-label="Open Chat" onClick={openChat}><I n="chat"/> Chat</button>}
+                    {example?<span className="d4-tag">Offline sample</span>:<Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
                         aria-label={!home||needsChoice?'Hand off index':'Hand off'}>
                         <span>Hand off{(!home||needsChoice)&&' index'}</span>
-                    </Action>
+                    </Action>}
                 </div>
             </header>
-            {ready&&focus&&<div className="d4-case">
+            {!example&&ready&&focus&&<div className="d4-case">
                 {home&&screen==='records'?<div>
                     <I n="book"/><b>{focus.index}</b>{focus.question&&<span>{focus.question}</span>}
                 </div>:<button type="button" title="Return to the current investigation" onClick={()=>go(home?'records':screen)}>
@@ -421,7 +423,9 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             </main>
             </div>
             <div id="d4-panels" role="main" tabIndex={-1} aria-label={name} className="d4-panels" data-page={pageName} hidden={home||chatMode==='full'}>
-                {pageName!=='Summary'&&<PageHeading name={pageName} {...{workspaceName,synthetic}}>{actions.toolbar}</PageHeading>}
+                {pageName!=='Summary'&&<PageHeading name={pageName} workspaceName={example?'Offline practice':workspaceName} synthetic={synthetic&&!example}>
+                    {pageName==='Investigate'?<ExampleLaunch>Try a sample investigation</ExampleLaunch>:actions.toolbar}
+                </PageHeading>}
                 {tools==='decisions4'&&<Decisions {...{request,workspace,stamps}} open={target=>{
                     if(focus?.editing && !review && target.index===focus.index &&
                         target.earlier===pair[0] && target.later===pair[1]) {
@@ -448,11 +452,6 @@ function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic,reques
     const [term,filter]=useState('')
     const [page,turn]=useState(0)
     const runs=stamps.filter(s=>label(s).includes(term.trim())||s.includes(term.trim()))
-    const examples=[
-        ['Discover','Trace a dashboard through a saved search to its index. Check the relationship in the report JSON.'],
-        ['Investigate','Follow a suspected change back to the search window and test the explanation.'],
-        ['Create','Turn verified evidence into a dashboard outline and inspect the panel searches.'],
-    ]
     return <section className="d4-launch">
         {tools==='modules4'&&<>
             <div className="d4-spread"><p>Installed workspaces available to your account.</p>
@@ -496,13 +495,7 @@ function Destinations({tools,modules,summaryRuns,stamps,actions,synthetic,reques
                     <a href="/static/show-how-it-works.html#create" target="_blank" rel="noreferrer">View example ↗</a></div>
             </article>
         </>}
-        {tools==='examples4'&&<>
-            <p>Each example opens in its own tab with the original data and reusable files.</p>
-            {examples.map(([title,description],i)=><article className="d4-card d4-section" key={title}>
-                <div className="d4-label">Example 0{i+1}</div><h2>{title}</h2><p>{description}</p>
-                <a href={'/static/show-how-it-works.html#'+title.toLowerCase()} target="_blank" rel="noreferrer">Open {title} ↗</a>
-            </article>)}
-        </>}
+        {tools==='examples4'&&<InvestigationExample/>}
     </section>
 }
 

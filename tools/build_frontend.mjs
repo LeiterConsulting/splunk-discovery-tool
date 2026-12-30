@@ -148,6 +148,12 @@ async function buildStylesheet() {
 }
 
 async function main() {
+  // The shipped app and inline fallback share the verified example. The runtime
+  // needs neither a Python examples package nor a network request.
+  const sample = JSON.parse(execFileSync(getBuildPython(), ['-B', '-S', '-m', 'examples.challenges',
+    'changing-count', '--json'], { cwd: repoRoot, encoding: 'utf8' }))['changing-count'];
+  writeFileSync(join(repoRoot, 'src', 'discovery_four', 'sample.json'),
+    JSON.stringify({ activity: sample.inputs.activity, exchanges: sample.exchanges }, null, 2) + '\n');
   const html = renderLegacyHtml();
   const notices = [
     ['react', 'LICENSE'],

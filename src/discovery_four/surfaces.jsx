@@ -13,7 +13,7 @@ const destinations = {
     Modules: ['Tools', 'Open a focused workflow with the evidence and permissions available here.'],
     Capabilities: ['Tools', 'Choose which optional tools Discovery can use.'],
     Connections: ['Workspace', 'Review the current Splunk connection and the tools it offers.'],
-    'How it works': ['Tools', 'Explore synthetic data, inspect the MCP exchange and reuse the examples.'],
+    'How it works': ['Investigate', ''],
 }
 function PageHeading({name,workspaceName,synthetic,children}) {
     const [section,intro]=destinations[name]||['Modules','']

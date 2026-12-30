@@ -2,7 +2,7 @@
   "apiVersion": "discovery.example/v1",
   "id": "hidden-outage",
   "version": "1.0.0",
-  "title": "The hidden outage",
+  "title": "Was the feed down?",
   "mode": "offline",
   "synthetic": true,
   "workflows": {

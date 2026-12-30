@@ -321,6 +321,57 @@ try {
         data.indexes.push('alpha_more','Alpha','alpha');
         await route.fulfill({response,json:data});
     });
+    // The workspace has independent connection, discovery and privacy timers. The lesson itself is local.
+    const sampleOnly=async run=>{
+        const requests=[];
+        const http=/^https?:\/\//;
+        const polls=[url+'/connection-info',url+'/api/discovery/status',url+'/api/incognito/status'];
+        const guard=route=>{
+            const req=route.request();
+            if(req.method()==='GET'&&polls.includes(req.url())) return route.fallback();
+            requests.push(req.method()+' '+new URL(req.url()).pathname);
+            return route.abort();
+        };
+        await page.route(http,guard);
+        try {await run()} finally {await page.unroute(http,guard)}
+        assert.deepEqual(requests,[],'Sample investigation contacted a service');
+    };
+    const fixture=new URL('../examples/fixtures/changing-count/expected-results.json',import.meta.url);
+    const checks=JSON.parse(await readFile(fixture,'utf8')).investigate.checks;
+    const exerciseSample=async scope=>{
+        const lesson=scope.getByTestId('investigation-example');
+        const choose=name=>button(name,lesson).click();
+        const rows=lesson.locator('table:visible tbody tr');
+        await rows.first().waitFor();
+        assert.deepEqual(await rows.locator('td').allTextContents(),[
+            '11:01','10:00 – 11:00','118','11:06','10:00 – 11:00','120',
+        ]);
+        await choose('Test the cause');
+        assert.deepEqual(await rows.nth(1).locator('td').allTextContents(),['10:59:40','11:04:00','2','Second only']);
+        assert.deepEqual(await rows.last().locator('td').allTextContents(),['11:00:00','11:00:10','1','Outside hour']);
+        for(const [time,count] of [['11:06','120'],['11:01','118']]) {
+            await choose('At '+time);
+            assert.equal(await lesson.getByTestId('sample-count').innerText(),count);
+        }
+        await choose('Share evidence');
+        const record=lesson.getByTestId('sample-record');
+        const exchange=lesson.getByTestId('sample-exchange');
+        let original;
+        for(const [label,id] of [['First count','first'],['Repeat count','repeat'],['Arrivals','arrivals']]) {
+            await choose(label);
+            await record.and(page.locator(':focus')).waitFor();
+            assert.equal(await record.inputValue(),id);
+            await exchange.waitFor();
+            const {request,response}=JSON.parse(await exchange.innerText());
+            assert.equal(request.id,'changing-count-'+id);
+            assert.equal(response.id,request.id);
+            assert.deepEqual(response.result.structuredContent.results,checks[id].results);
+            if(id==='first') original=request.params.arguments;
+            if(id==='repeat') assert.deepEqual(request.params.arguments,original);
+        }
+        assert(await lesson.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Sample evidence overflows the lesson');
+        await choose('Compare runs');
+    };
     for(const action of ['Overview','Findings','Investigate','Decisions','SPL Library','Discovery','Report Library',
                          'Knowledge Base','Dashboards','Modules','Capabilities','How it works','Summaries']) {
         await nav(action);
@@ -341,11 +392,44 @@ try {
             await button('Use Alpha',work).click();
             await page.getByTestId('impact-review').waitFor();
             assert((await work.locator('.d4-scope-summary').innerText()).includes('Alpha'));
+            const scoped=page.waitForResponse(r=>r.url().endsWith('/api/modules/workbench/knowledge')
+                &&r.request().postDataJSON().topic==='edge_proxy');
             await work.getByLabel('Search environment indexes').fill('edge_proxy');
             await work.getByLabel('Search environment indexes').press('Enter');
+            await scoped;
             await page.getByTestId('impact-review').waitFor();
             // The same legacy report is untyped in Compare, so a quiet zero would be misleading.
             assert.equal(await work.locator('.d4-scope-totals b').last().innerText(),'unknown');
+            const filter=work.getByLabel('Object or source');
+            await filter.fill('Edge request rate');
+            const opener=button('Try a sample investigation');
+            const sample=page.getByTestId('investigation-example-dialog');
+            const resumed=async()=>{
+                await sample.waitFor({state:'hidden'});
+                await opener.and(page.locator(':focus')).waitFor();
+                assert.equal(await filter.inputValue(),'Edge request rate');
+                assert.match(await work.locator('.d4-scope-summary strong').innerText(),/edge_proxy/);
+            };
+            await sampleOnly(async()=>{
+                await opener.press('Enter');
+                await sample.waitFor();
+                assert(await sample.evaluate(el=>el.matches('dialog:modal')&&el.contains(document.activeElement)));
+                await exerciseSample(sample);
+                await button('Share evidence',sample).click();
+                const download=page.waitForEvent('download');
+                await button('Download sample handoff',sample).click();
+                const exported=await readFile(await (await download).path(),'utf8');
+                for(const fact of ['Synthetic','Offline simulation','edge_demo','changing-count-first','changing-count-repeat',
+                    'changing-count-arrivals','1767265180']) assert(exported.includes(fact),fact);
+                for(const privateText of ['edge_proxy','Edge request rate',...stamps]) assert(!exported.includes(privateText));
+                await button('Return to investigation',sample).click();
+                await resumed();
+                await opener.click();
+                await sample.waitFor();
+                await page.keyboard.press('Escape');
+                await resumed();
+            });
+            await filter.fill('');
             await button('Case notes',work).click();
             const note=work.getByPlaceholder('What should you check next?');
             await note.fill('Verify the edge path');
@@ -370,6 +454,20 @@ try {
             await button('Dependencies',work).click();
             await button('Clear filters',work).click();
             await work.getByText('Dependency evidence',{exact:true}).waitFor();
+        }
+        if(action==='How it works') {
+            assert.equal(await button('Hand off index').count(),0);
+            assert(!await page.getByTestId('investigation-example-dialog').isVisible());
+            const desktop=page.viewportSize();
+            await page.setViewportSize({width:375,height:812});
+            await sampleOnly(async()=>{
+                await exerciseSample(page);
+                await page.locator('summary',{hasText:'Developer examples'}).click();
+                await page.locator('details[open] a[href$="#investigate/changing-count"]').waitFor();
+                assert(await page.evaluate(()=>[document.documentElement,document.querySelector('#d4-panels')]
+                    .every(el=>el.scrollWidth<=el.clientWidth+1)),'Sample page overflows at 375px');
+            });
+            await page.setViewportSize(desktop);
         }
         if(action==='Report Library') {
             if(await page.getByTestId('report-viewer-title').isVisible()) await click('All saved runs');

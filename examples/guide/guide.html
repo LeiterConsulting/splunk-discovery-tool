@@ -44,6 +44,7 @@
       <div>
         <div class="eyebrow"><span id="topic">Web traffic</span> <span id="step"></span></div>
         <h1 tabindex="-1"></h1>
+        <p>These developer examples use synthetic files. Your signed-in Discovery workspace stays separate.</p>
       </div>
       <button id="browse" aria-haspopup="dialog"><svg class="icon"><use href="#files"/></svg>Example files</button>
     </div>
@@ -102,7 +103,7 @@
 
     <section data-workflow="investigate" aria-label="Investigate" hidden>
       <article>
-        <div class="row"><h2>Try a search</h2><button class="minimal" data-copy="spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button></div>
+        <div class="row"><h2>Sample search</h2><button class="minimal" data-copy="spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button></div>
         <div class="controls">
           <label>Search variation
             <select id="variation">
@@ -191,6 +192,7 @@
         </div>
         <div id="observation" aria-live="polite" aria-atomic="true"></div>
         <p id="case-note"></p>
+        <p>This simulation treats each batch as visible as soon as it is indexed. A live search may see it later.</p>
         <details id="raw-comparison">
           <summary>Compare raw MCP requests and responses</summary>
           <div id="exchanges"></div>
@@ -220,13 +222,16 @@
     <section data-workflow="create" aria-label="Create" hidden>
       <article>
         <div class="row"><h2>Web traffic</h2><span class="tag">Preview only</span></div>
-        <p>This preview always uses the full hour grouped by service. Choose a panel to trace its values.</p>
+        <p>All four panels use the same three service rows for the full hour. Choose a panel to see its
+          calculation. This preview runs no panel searches.</p>
         <div id="panels"></div>
         <details>
-          <summary>How would I build this in Splunk?</summary>
-          <p>With Constellation enabled, start in chat or a report. Inspect the source through MCP and
-            check that the grouped fields match the plan. Review the four panels before selecting
-            Create Dashboard. Follow the returned links to open the Studio dashboard and edit the draft in Constellation.</p>
+          <summary>How would I create a dashboard in signed-in Discovery?</summary>
+          <p>In Discovery, check whether your connection and Splunk user support Constellation authoring.
+            If available, start a plan in Chat or a report. Source inspection requires the optional Inspect tool.</p>
+          <p>Review the source, time range and panels. Choosing <b>Create Dashboard</b> sends the plan to
+            Constellation. Check the result and use any available links to open the Studio dashboard
+            or edit the Constellation draft.</p>
         </details>
       </article>
       <aside>
@@ -236,10 +241,11 @@
           <p id="panel-description"></p>
           <pre id="formula" class="snippet"></pre>
         </div>
-        <p>Panel JSON shows the values behind this preview. It is a teaching example, separate from a Dashboard Studio definition. Nothing is saved.</p>
+        <p>Panel JSON contains preview values. The sample request shows the shared source query.
+          This example saves no Dashboard Studio definition or Constellation draft.</p>
         <div class="actions">
           <button data-file="panels">Panel JSON</button>
-          <button data-file="request">Source query</button>
+          <button data-file="request">Sample request</button>
         </div>
       </aside>
     </section>
