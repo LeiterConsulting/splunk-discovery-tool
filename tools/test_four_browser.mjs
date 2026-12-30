@@ -922,9 +922,16 @@ try {
     assert.equal(await page.locator('.d4-pointer').innerText(),'/finding_ledger/0/data');
     await page.goBack();
     await savedProduct.waitFor();
+    const summaryEntry=await page.evaluate(()=>history.state.discovery);
     await nav('Overview');
+    // The workspace records a new entry in an effect after rendering.
+    // Wait for both before exercising a single Back from Overview.
+    await page.locator('#d4-panels[data-page="Overview"]').waitFor();
+    await page.waitForFunction(({id,n})=>history.state?.discovery?.id===id &&
+        history.state.discovery.n>n,summaryEntry);
     await page.goBack();
-    await page.locator('.d4-summary').waitFor();
+    await savedProduct.waitFor();
+    assert.deepEqual(await page.evaluate(()=>history.state.discovery),summaryEntry);
     assert(!page.url().includes('20261024'));
     // A separate owner-defined product from a run that already has a saved summary.
     const designer=page.locator('dialog.d4-designer');
