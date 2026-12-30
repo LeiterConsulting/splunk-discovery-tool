@@ -23,6 +23,20 @@ const readerTopics = [
         /\b(runbook|developer handoff|recommendations|suggested use cases|persona playbooks|implementation guide|mcp capabilities)\b/]
 ]
 const readerWords=file=>file.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')
+
+// These prompts describe common attribution errors. A filename suggests a
+// question. It cannot establish what the caller verified or how often.
+function readerScopePrompts(records) {
+    const names=records.map(({file})=>readerWords(file))
+    const prompts=[]
+    if(names.some(name=>/\b(inventory (comparison|delta|reconciliation)|native comparison|repeated inventory)\b/.test(name))) {
+        prompts.push('Which check was repeated? Separate the inventory run from the comparison with native Splunk. Give a count for each only if the record supplies it.')
+    }
+    if(names.some(name=>/\b(bookmarks?|view read|view response|endpoint response|link check|redirect|path check)\b/.test(name))) {
+        prompts.push('Which path was tested, by whom? A listing shows visibility. If a destination check is missing, say “no result recorded here” instead of assuming nobody tested it.')
+    }
+    return prompts
+}
 // A continuation can be paired with an unnumbered inventory. Only suggest
 // a unique candidate in the same scope, never infer its page number.
 function inventoryCompanion(files) {
@@ -510,4 +524,4 @@ function readerProvisional(draft,sources,cutoff,items) {
     return {...result,saved,recheck:saved&&draft.provisional!==result.signature}
 }
 
-if (typeof module !== 'undefined') module.exports = {readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}
+if (typeof module !== 'undefined') module.exports = {readerScopePrompts,readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerAssessment,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}

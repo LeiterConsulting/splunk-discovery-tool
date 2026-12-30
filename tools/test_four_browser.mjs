@@ -1835,7 +1835,10 @@ async function checkConflictingDates(browser) {
     assert(await review.isDisabled());
     await field('reconfirm').click();
     await unreviewed();
+    await page.getByTestId('finding-limits').getByText(/Which path was tested/).waitFor();
     await reviewed();
+    // Opening the bookmark alone should not attach a warning to unrelated citations.
+    assert.equal(await checkpoint.getByTestId('scope-prompt').count(),0);
     assert.equal(catalogReads,initialCatalogReads);
     assert.deepEqual(reads.slice(offset),[panel,search,bookmark]);
 

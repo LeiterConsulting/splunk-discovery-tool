@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
+const {readerScopePrompts,readerNeedsAttribution,readerQuestions,readerRevision,readerMatchesResponse,readerBundle,readerHistory,readerPairBaseline,readerCheck,readerProvenance,readerPurpose,readerCutoff,readerProgress,readerReferences,readerHandoff,readerProvisional,readerInquiry,readerClaimCheck,readerRemember,readerOpenedCheck}=require('../src/discovery_four/reader.js')
 
 test('only dated source observations permit a cutoff comparison',()=>{
     const file={name:'other_20261215_100000.txt',modified:'2026-12-15',workspace_label:'Team A',
@@ -737,4 +737,17 @@ test('ambiguous scope, invalid metadata and late collections remain manual choic
         assert.match(selected.context.purpose,reason)
         assert.equal(selected.lead,undefined)
     }
+})
+
+test('handoff prompts separate repeat counts and path tests without inferring results',()=>{
+    const file=name=>({file:{name,get content(){throw Error('No speculative read')}}})
+    const inventory=file('Service_inventory-delta.txt'),link=file('archive_link_check.csv')
+    assert.deepEqual(readerScopePrompts([]),[])
+    assert.deepEqual(readerScopePrompts([file('inventory.csv'),file('views.json')]),[])
+    const both=readerScopePrompts([link,inventory,file('Bookmarks.json')])
+    assert.equal(both.length,2)
+    assert.match(both[0],/Which check was repeated/)
+    assert.match(both[1],/Which path was tested/)
+    assert.deepEqual(readerScopePrompts([link]),[both[1]])
+    assert.deepEqual(readerScopePrompts([inventory]),[both[0]])
 })

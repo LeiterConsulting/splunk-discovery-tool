@@ -21,7 +21,11 @@ function ReaderFollowups({inquiry,cutoff,open,stale,ready}) {
     </div>
 }
 
-function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus}) {
+function ScopePrompts({prompts}) {
+    return prompts.map(prompt=><p className="d4-attribution" data-testid="scope-prompt" key={prompt}>{prompt}</p>)
+}
+
+function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus,records}) {
     const rows=[
         ['decision','Decision-critical evidence','finding','What links a cited revision to the author or the active definition?'],
         ['unknown','Still unknown','unknown',roles.unknown.size?'Check each limit against the scope of the cited record.':'Have you separated what you observed from what remains uncertain?'],
@@ -31,6 +35,7 @@ function EvidenceCheckpoint({section,roles,sources,assessments,cutoff,focus}) {
     return <section className="d4-checkpoint" data-testid="evidence-checkpoint" aria-label="Evidence review" ref={section} tabIndex={-1}>
         <strong>Evidence review</strong>
         <p>Could a colleague defend the action and challenge the explanation using the finding alone?</p>
+        <ScopePrompts prompts={readerScopePrompts(records)}/>
         {assessments.length>0&&<div className="d4-question-assessments" data-testid="question-assessments">
             <strong>Your question assessments</strong>
             {assessments.map(({id,title,value})=><div key={id}>
@@ -64,8 +69,10 @@ function FindingLimits({sources,items}) {
     const coverage=[...sources.values()].filter(s=>s.coverage)
     const location=items.some(({q,assessment})=>q.id==='location'&&assessment)
     const limited=[...sources.values()].filter(s=>s.gaps)
-    if(!limited.length&&!coverage.length&&!location) return null
+    const prompts=readerScopePrompts([...sources.values()])
+    if(!limited.length&&!coverage.length&&!location&&!prompts.length) return null
     return <div className="d4-finding-limits" data-testid="finding-limits">
+        <ScopePrompts prompts={prompts}/>
         {coverage.slice(0,2).map(s=><DefinitionCoverage key={s.ref} coverage={s.coverage} citation={s.ref}/>)}
         {coverage.length>2&&<small>{coverage.length-2} more records have definition coverage. Review the cited records below.</small>}
         {!coverage.length&&limited.length>0&&<small>Check the limits in {limited.slice(0,3).map(s=>'['+s.ref+']').join(', ')}{limited.length>3?' and '+(limited.length-3)+' more':''}. Which facts could these records leave unresolved?</small>}
@@ -251,7 +258,7 @@ function ReaderHandoff({sources,opened,items,more,cutoff,stamp,view,update,open,
                 <div data-testid="handoff-errors" role="alert" className="d4-handoff-alert">
                     {errors.map(error=><div key={error}>{error}</div>)}
                 </div>}
-            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus}}/>}
+            {ready&&<EvidenceCheckpoint {...{section,roles,sources,assessments,cutoff,focus,records}}/>}
             {showChecks&&<ReaderFollowups {...{inquiry,cutoff,open,stale,ready}}/>}
             {ready&&<div aria-live="polite">
                 <strong>Handoff preview</strong>
