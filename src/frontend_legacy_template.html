@@ -16900,14 +16900,17 @@
                 setWorkspaceTab('chat');
             };
 
-            const openScopedChat = () => {
-                if (sidebarVisible) chatInputRef.current?.focus();
-                else showChatPage();
-            };
-
+            // Only the navigation rail and Expand should take over the page in 4.0.
+            // Contextual links keep the originating reader, summary or investigation mounted.
             const openChatSurface = () => {
-                if (sidebarVisible) {
-                    chatInputRef.current?.focus();
+                if (fourActive) {
+                    if (!isChatTab && !isChatOpen) showChatSidebar();
+                    // A comparison or summary designer can still own focus until its dialog closes.
+                    requestAnimationFrame(() => {
+                        const active = document.activeElement;
+                        if (active?.closest('dialog[open],[aria-modal="true"]') && !active.closest('#d4-chat')) return;
+                        chatInputRef.current?.focus({preventScroll:true});
+                    });
                     return;
                 }
                 if (isChatFullscreen || loadChatLayoutPreference() === 'page') {
@@ -17814,7 +17817,8 @@
                 setChatInput('');
                 openChatSurface();
                 if (options?.closeSummary !== false) {
-                    closeSummaryModal();
+                    if (!fourActive) closeSummaryModal();
+                    else if (isSummaryModalOpen) setIsSummaryModalOpen(false);
                 }
 
                 await sendChatMessage(resolvedPrompt, {
@@ -20737,7 +20741,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
 
             const openRunChat = stamp => {
                 if (!chatReportOptions.includes(stamp) || isTyping) return;
-                selectChatReport(stamp);openScopedChat();
+                selectChatReport(stamp);
+                openChatSurface();
             };
             const tailorSummary = (stamp,design) => {
                 if(!fourActive || !chatReportOptions.includes(stamp)) return;
@@ -20923,8 +20928,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 <div className="flex flex-wrap items-center gap-3">
                                     {fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) &&
                                         <button className="d4-button" type="button" disabled={isTyping} onClick={()=>{
-                                            selectChatReport(sourceStamp);
-                                            openScopedChat();
+                                            openRunChat(sourceStamp);
                                         }}><DiscoveryFour.I n="chat" size={16}/> Ask about this run</button>}
                                     {reportContent.type === 'image' && (
                                         <button
@@ -21439,13 +21443,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 showChatPage();
                             },
                             ask: (pair, row, question) => {
-                                if (isTyping) {setChatWindow(!sidebarVisible);return false;}
+                                openChatSurface();
+                                if (isTyping) return false;
                                 const session = generateChatSessionId();
                                 selectChatReport(...pair);
                                 setChatSessionId(session);
                                 setChatFocus({pair, index:row.name, counts:row.v, known:row.known, points:row.points});
-                                setIsChatFullscreen(false);
-                                setChatWindow(!sidebarVisible);
                                 if (question) sendChatMessage('For index ' + row.name + ', ' + question,
                                     {reviewPair:pair, chatSessionIdOverride:session});
                                 return true;
@@ -21486,9 +21489,8 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                             draftDashboard: prompt => {
                                 if (isTyping) return;
                                 selectChatReport('');
-                                openScopedChat();
+                                openChatSurface();
                                 setChatInput(prompt);
-                                requestAnimationFrame(()=>chatInputRef.current?.focus());
                             },
                             canAuthor: offerDashboard,
                             dashboardDetails: () => {openCapabilitiesOverview(); openCapabilityDetail('splunk_dashboards');},

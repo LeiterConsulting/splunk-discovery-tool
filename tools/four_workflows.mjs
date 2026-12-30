@@ -35,8 +35,12 @@ export async function testDashboardEditor(browser,baseUrl,sendChat,source,report
         const nav=await start(page,baseUrl);
         const before=created();
         await nav('Dashboards');
+        const draftOrigin=await page.evaluate(()=>history.state.discovery);
         await button(page,'Plan in Chat').click();
         const input=page.getByLabel('Chat message input');
+        await page.locator('#d4-chat.d4-pinned').waitFor();
+        assert(await page.locator('#d4-panels[data-page="Dashboards"]').isVisible());
+        assert.deepEqual(await page.evaluate(()=>history.state.discovery),draftOrigin);
         await input.fill('Keep this unsent question');
         await nav('Dashboards');
         await button(page,'Plan in Chat').click();
@@ -72,6 +76,10 @@ export async function testDashboardEditor(browser,baseUrl,sendChat,source,report
         await button(plan,'Move panel 2 up on page 1').click();
         assert.equal(await plan.getByLabel('Panel 1 on page 1',{exact:true}).inputValue(),second);
         await nav('Overview');
+        // A pinned plan stays mounted across pages. Close it to exercise draft recall.
+        assert(await plan.isVisible());
+        await page.locator('#d4-chat-toggle').click();
+        await plan.waitFor({state:'detached'});
         await nav('Chat');
         await plan.getByLabel('Panel 4 on page 1',{exact:true}).waitFor();
         assert.equal(await plan.getByLabel('Panel 1 on page 1',{exact:true}).inputValue(),second);

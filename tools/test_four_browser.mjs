@@ -191,8 +191,11 @@ try {
         await page.setViewportSize(desktop);
     }
     await page.route('**/chat/stream',r=>r.abort('failed'),{times:1});
+    const fromRecords=await page.evaluate(()=>history.state.discovery);
     await click('Challenge in Chat');
     await see('Saved question interrupted');
+    assert(await page.locator('#d4-chat.d4-pinned').isVisible());
+    assert.deepEqual(await page.evaluate(()=>history.state.discovery),fromRecords);
     const retry=page.waitForRequest(r=>r.url().endsWith('/chat/stream'));
     await click('Retry question');
     const request=(await retry).postDataJSON();
@@ -553,6 +556,31 @@ try {
         if(action==='Report Library') {
             if(await page.getByTestId('report-viewer-title').isVisible()) await click('All saved runs');
             await page.locator('#report-library-heading').waitFor();
+            // Contextual links share a panel, even when classic Chat prefers its own page.
+            const panels=page.locator('#d4-panels');
+            const route=()=>page.evaluate(()=>history.state.discovery);
+            const libraryRoute=await route();
+            const opened=async (stamp,other='')=>{
+                await sidebar.waitFor();
+                await chatDraft.and(page.locator(':focus')).waitFor();
+                assert.equal(await sidebar.getByTestId('chat-report-source').inputValue(),stamp);
+                assert.equal(await sidebar.getByTestId('chat-report-compare').inputValue(),other);
+                assert(await panels.isVisible());
+            };
+            const find=page.getByLabel('Find saved discoveries');
+            await find.fill(stamps[0]);
+            const row=panels.locator('[data-run="'+stamps[0]+'"]');
+            await button('Ask Chat',row).click();
+            await opened(stamps[0]);
+            assert.deepEqual(await route(),libraryRoute);
+            assert.equal(await find.inputValue(),stamps[0]);
+            await chatDraft.fill('Keep my unsent question');
+            await button('Ask Chat',row).click();
+            await opened(stamps[0]);
+            assert.equal(await chatDraft.inputValue(),'Keep my unsent question');
+            await chatDraft.fill('');
+            await pin.click();
+            await find.fill('');
             // A successful aggregate comparison is not an inspection of its baseline.
             const pairDialog=page.getByTestId('activity-comparison');
             const notice=pairDialog.getByTestId('pair-baseline');
@@ -571,7 +599,11 @@ try {
             await compare.click();
             await button('Verify sources',pairDialog).waitFor();
             assert.equal(await notice.count(),0);
-            await button('Close',pairDialog).click();
+            const comparisonRoute=await route();
+            await button('Use both reports in Chat',pairDialog).click();
+            await opened(stamps[1],stamps[0]);
+            assert.deepEqual(await route(),comparisonRoute);
+            await pin.click();
             const reportRequest=page.waitForResponse(r=>r.url().endsWith('/reports/v2_intelligence_blueprint_20261024_090000.json'));
             await button('Read findings').first().click();
             const reportBody=(await (await reportRequest).json()).content;
@@ -580,6 +612,12 @@ try {
             await brief.getByText(/15 of 169 checked names/).waitFor();
             await button('Freshness',brief).click();
             await see('/discovery_metrics/freshness');
+            const readerRoute=await route();
+            await button('Ask about this run',panels).click();
+            await opened(stamps[1]);
+            assert.deepEqual(await route(),readerRoute);
+            assert.equal(await page.locator('.d4-pointer').innerText(),'/discovery_metrics/freshness');
+            await pin.click();
             await click('Browse archive');
             await page.locator('#report-library-heading').waitFor();
             await click('Hide archive');
@@ -864,6 +902,11 @@ try {
     await button('Inspect activity',designer).click();
     await see('/discovery_metrics/freshness');
     await nav('Chat');
+    // Reading other pages didn't change the single-run scope selected in the reader.
+    assert.equal(await page.getByTestId('chat-report-source').inputValue(),stamps[1]);
+    assert.equal(await page.getByTestId('chat-report-compare').inputValue(),'');
+    await page.getByTestId('chat-report-source').selectOption(stamps[0]);
+    await page.getByTestId('chat-report-compare').selectOption(stamps[1]);
     await click('Open chat settings');
     await click('Sources');
     await page.getByText('Search the Knowledge Base',{exact:true}).first().waitFor();

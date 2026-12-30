@@ -18431,15 +18431,15 @@ Open Troubleshoot to find out why it can't be saved?`)) {
       setIsChatFullscreen(true);
       setWorkspaceTab("chat");
     };
-    const openScopedChat = () => {
-      var _a2;
-      if (sidebarVisible) (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
-      else showChatPage();
-    };
     const openChatSurface = () => {
-      var _a2;
-      if (sidebarVisible) {
-        (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
+      if (fourActive) {
+        if (!isChatTab && !isChatOpen) showChatSidebar();
+        requestAnimationFrame(() => {
+          var _a2;
+          const active = document.activeElement;
+          if ((active == null ? void 0 : active.closest('dialog[open],[aria-modal="true"]')) && !active.closest("#d4-chat")) return;
+          (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus({ preventScroll: true });
+        });
         return;
       }
       if (isChatFullscreen || loadChatLayoutPreference() === "page") {
@@ -19249,7 +19249,8 @@ What should we check first? Run the first search that helps.`);
       setChatInput("");
       openChatSurface();
       if ((options == null ? void 0 : options.closeSummary) !== false) {
-        closeSummaryModal();
+        if (!fourActive) closeSummaryModal();
+        else if (isSummaryModalOpen) setIsSummaryModalOpen(false);
       }
       await sendChatMessage(resolvedPrompt, {
         freshContext,
@@ -21361,7 +21362,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
     const openRunChat = (stamp) => {
       if (!chatReportOptions.includes(stamp) || isTyping) return;
       selectChatReport(stamp);
-      openScopedChat();
+      openChatSurface();
     };
     const tailorSummary = (stamp, design) => {
       if (!fourActive || !chatReportOptions.includes(stamp)) return;
@@ -21536,8 +21537,7 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
       const reportDashboardEntry = reportDashboardPlans[selectedReport] || null;
       const sourceStamp = (_c2 = selectedReport.match(/^v2_intelligence_blueprint_(\d{8}_\d{6})\.json$/)) == null ? void 0 : _c2[1];
       return /* @__PURE__ */ React.createElement("div", { className: `rounded-lg shadow-sm border ${panelClass}` }, /* @__PURE__ */ React.createElement("div", { className: `p-6 border-b ${isDarkTheme ? "border-gray-700" : "border-gray-200"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, fourActive && /* @__PURE__ */ React.createElement("div", { className: "d4-inline mb-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: showSavedRuns, className: "d4-link" }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "left", size: 16 }), " All saved runs"), /* @__PURE__ */ React.createElement("button", { className: "d4-link", "aria-expanded": archiveOpen, onClick: () => setArchiveOpen(!archiveOpen) }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "book", size: 16 }), archiveOpen ? "Hide archive" : "Browse archive")), /* @__PURE__ */ React.createElement("h2", { tabIndex: fourActive ? -1 : void 0, "data-testid": "report-viewer-title", className: `text-lg font-semibold ${headingClass}` }, getReportDisplayName(selectedReport)), /* @__PURE__ */ React.createElement("div", { className: `mt-1 text-xs break-all ${mutedTextClass}` }, selectedReport), /* @__PURE__ */ React.createElement("div", { className: `mt-2 flex flex-wrap items-center gap-2 text-xs ${mutedTextClass}` }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center rounded-full px-2.5 py-1 border ${isDarkTheme ? "bg-gray-900 border-gray-700 text-gray-200" : "bg-gray-50 border-gray-200 text-gray-700"}` }, selectedReportType), selectedReportSize != null && /* @__PURE__ */ React.createElement("span", null, (selectedReportSize / 1024).toFixed(1), " KB"), selectedReportModifiedAt && /* @__PURE__ */ React.createElement("span", null, "File modified · ", formatMissionDateTime(selectedReportModifiedAt)))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-3" }, fourActive && sourceStamp && chatReportOptions.includes(sourceStamp) && /* @__PURE__ */ React.createElement("button", { className: "d4-button", type: "button", disabled: isTyping, onClick: () => {
-        selectChatReport(sourceStamp);
-        openScopedChat();
+        openRunChat(sourceStamp);
       } }, /* @__PURE__ */ React.createElement(DiscoveryFour.I, { n: "chat", size: 16 }), " Ask about this run"), reportContent.type === "image" && /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -21877,16 +21877,12 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
             showChatPage();
           },
           ask: (pair, row, question) => {
-            if (isTyping) {
-              setChatWindow(!sidebarVisible);
-              return false;
-            }
+            openChatSurface();
+            if (isTyping) return false;
             const session = generateChatSessionId();
             selectChatReport(...pair);
             setChatSessionId(session);
             setChatFocus({ pair, index: row.name, counts: row.v, known: row.known, points: row.points });
-            setIsChatFullscreen(false);
-            setChatWindow(!sidebarVisible);
             if (question) sendChatMessage(
               "For index " + row.name + ", " + question,
               { reviewPair: pair, chatSessionIdOverride: session }
@@ -21950,12 +21946,8 @@ Volume signal: ${formatVolumeCategory((_a4 = item.context) == null ? void 0 : _a
           draftDashboard: (prompt) => {
             if (isTyping) return;
             selectChatReport("");
-            openScopedChat();
+            openChatSurface();
             setChatInput(prompt);
-            requestAnimationFrame(() => {
-              var _a2;
-              return (_a2 = chatInputRef.current) == null ? void 0 : _a2.focus();
-            });
           },
           canAuthor: offerDashboard,
           dashboardDetails: () => {
