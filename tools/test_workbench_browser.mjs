@@ -171,7 +171,9 @@ try {
     };
     // The demo server has no user. Give this browser an isolated navigation key.
     const connection = '**/connection-info';
-    let storageKey = 'workbench-test-user';
+    const originalWorkspace = 'workbench-test-user';
+    const otherWorkspace = 'different-workspace';
+    let storageKey = originalWorkspace;
     const withKey = async route => {
         const response = await route.fetch();
         const json = await response.json();
@@ -227,8 +229,10 @@ try {
     await impact.getByText('Consumers · 3').waitFor();
     await shot('impact-review');
     assert.equal(await environmentSearch.inputValue(),'');
-    const resume = page.getByTestId('resume-work').getByRole('button',{name:'Resume investigation'});
-    const savedFiltersKey = 'dt-investigation:workbench-test-user';
+    const resumeWork = page.getByTestId('resume-work');
+    const resume = resumeWork.getByRole('button',{name:'Resume investigation'});
+    const resumeChat = resumeWork.getByRole('button',{name:'Resume chat',exact:true});
+    const savedFiltersKey = `dt-investigation:${originalWorkspace}`;
     const waitForFilters = (group,evidence) => page.waitForFunction(({key,group,evidence}) => {
         const saved = JSON.parse(sessionStorage.getItem(key));
         return saved?.index === 'billing' && saved.impact?.group === group && saved.impact.evidence === evidence;
@@ -238,11 +242,21 @@ try {
     await impactSelect('Available evidence','unknown');
     await waitForFilters('consumers','unknown');
     await checkStartup(resume);
-    storageKey = 'different-workspace';
-    await page.reload({waitUntil:'networkidle'});
+    // Both resume actions require completed account and privacy checks. Only
+    // the other workspace has a chat, so a loading screen cannot pass isolation.
+    await page.evaluate(scope => {
+        localStorage.setItem(`dt4sms_chat_state_v1:${scope}`,JSON.stringify({
+            chatMessages:[{type:'user',content:'Which indexes were checked?'}]
+        }));
+    },otherWorkspace);
+    storageKey = otherWorkspace;
+    await page.reload({waitUntil:'domcontentloaded'});
+    await resumeChat.waitFor();
     assert.equal(await resume.count(),0);
-    storageKey = 'workbench-test-user';
-    await page.reload();
+    storageKey = originalWorkspace;
+    await page.reload({waitUntil:'domcontentloaded'});
+    await resume.waitFor();
+    assert.equal(await resumeChat.count(),0);
     await resume.click();
     await work.getByText(/Restored filters in this tab/).waitFor();
     assert.equal(await work.getByLabel('Index',{exact:true}).inputValue(),'billing');
