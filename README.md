@@ -8,11 +8,34 @@ Splunk Discovery Tool is an MIT-licensed web app for investigating changes in a 
 
 **Current release [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)** · [Download 3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/splunk-discovery-tool-3.9.0.zip) · [Offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip) · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/SHA256SUMS) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
 
-**Local review build 4.0.0-p7** · The instructions below cover this unpublished checkout. The 4.0 feature set is frozen for [qualification](docs/QUALIFICATION_4_0.md#final-p7-build). See [what changed](CHANGELOG.md#400-p7---local-review) and [what remains to verify against 3.9](docs/P7_PARITY.md).
+**[Release candidate 4.0.0-RC1](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1)** · [Install and verify](docs/RELEASE_4_0_0_RC1.md) · [Changes in 4.0](CHANGELOG.md#400-rc1---release-candidate) · [Qualification results](docs/P7_PARITY.md)
+
+The instructions below cover RC1. Choose the **splunk-discovery-tool-4.0.0-RC1.zip** asset for the application. Leave your existing installation intact when evaluating it.
 
 > **Upgrading from 3.x to 4.x is not fully reversible.** Back up and verify the entire stopped 3.x installation, including its key and data, before upgrading. Make a separate stopped 4.x backup before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits all later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
 [Try it offline](#try-it-offline) · [Start 4.0](#start-40) · [Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Reuse the code](#reuse-the-code) · [Troubleshooting](#-troubleshooting)
+
+## Follow an investigation
+
+**Which indexes stopped reporting?** Compare the same set of indexes across two runs. In this example, both runs covered 62 common indexes. The count for `edge_proxy` is unknown in the later run, so the comparison cannot establish that it stopped sending events.
+
+![Briefing showing comparable index membership and the selected index’s missing count](docs/screenshots/discovery-4-rc1-briefing.png)
+
+<details>
+<summary>Inspect the supporting record and challenge the answer in Chat</summary>
+
+The evidence reader links the claim to the saved activity fields. Check the time window and collection gaps before drawing a conclusion.
+
+![Activity evidence and the limits of the saved observation](docs/screenshots/discovery-4-rc1-reader.png)
+
+Pin Chat to keep the records in view. Ask which report supports each claim and what the earlier snapshot can prove. Open the cited baseline before sharing a conclusion.
+
+![Pinned Chat comparing two synthetic reports beside their records](docs/screenshots/discovery-4-rc1-chat.png)
+
+</details>
+
+These screenshots use the 4.0 synthetic preview. They contain no customer data. The [handoff review](docs/P7_PARITY.md#handoff-exception) explains what the reader checks and what the analyst must verify.
 
 ## Try it offline
 
@@ -20,7 +43,7 @@ Open [show-how-it-works.html](src/static/show-how-it-works.html) from your local
 
 ## Start 4.0
 
-Use a separate folder for P7. Run the installer from this checkout with Python 3.11+, `venv` and pip. The frontend is already built. Windows also requires PowerShell 7+.
+Extract the application ZIP into a new folder. Run the installer there with Python 3.11+, `venv` and pip. The frontend is already built. Windows also requires PowerShell 7+.
 
 **Windows**
 
@@ -70,8 +93,8 @@ See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navig
 | Generate an interpretation or plan a Chat goal | **Settings → Connections → AI models → Add AI Model**. Choose an approved provider, test it, save the profile and select **Load**. Review [Incognito limits](docs/INCOGNITO_MODE.md) before sending evidence. |
 | Prepare a brief without a model | **Report Library → Tailor summary → Build from evidence**. [Choose an audience and inspect the cited records](docs/REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader). |
 | Search saved reports and reuse SPL | Enable **Knowledge Base** under **Capabilities** and open **SPL Library**. Online reference downloads are a separate opt-in. |
-| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. The 3.9 release includes 0.4.6. This checkout contains development version 0.5.0. |
-| Investigate M-26-14 evidence | In **Capabilities**, select **Install** and **Turn On** for the [Evidence Advisor](docs/M-26-14/README.md). Open it from **Investigate** or **Modules**. The eight checks describe scoped observations and cannot establish compliance. [Companion completion receipts](discovery-companion/README.md#development-build-for-discovery-4) require separate setup. |
+| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. Use Companion 0.5.0 for RC1. The 3.9 release includes 0.4.6. |
+| Investigate M-26-14 evidence | In **Capabilities**, select **Install** and **Turn On** for the [Evidence Advisor](docs/M-26-14/README.md). Open it from **Investigate** or **Modules**. The eight checks describe scoped observations and cannot establish compliance. [Companion completion receipts](discovery-companion/README.md#companion-for-discovery-4) require separate setup. |
 | Create an editable Splunk dashboard | [Constellation](docs/SPLUNK_DASHBOARDS.md) works independently of Companion. Review the source, time range and panels in Chat or Report before choosing **Create Dashboard**. |
 
 With sign-in enabled, administrators manage capabilities. See the [capability guide](docs/OPTIONAL_CAPABILITIES_ARCHITECTURE.md) for installation and removal. **Modules → Open module library** lets you run approved workflows on saved evidence.

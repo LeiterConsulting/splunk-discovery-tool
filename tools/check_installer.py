@@ -1,5 +1,6 @@
-"""Start and stop a clean, loopback-only installation of committed HEAD."""
+"""Test a disposable loopback installation from HEAD or its exact release ZIP."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -8,8 +9,6 @@ import subprocess
 import sys
 import tempfile
 import time
-
-import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,6 +62,8 @@ def check_foreign_pid(pid, env):
 
 
 def check():
+    import httpx
+
     from app_version import APP_VERSION
     from config_manager import ConfigManager
     from security_manager import SecurityManager
@@ -91,7 +92,7 @@ def check():
             raise RuntimeError("Installer misreported the explicitly configured loopback port")
         manifest = json.loads(Path(".install_manifest.json").read_text(encoding="utf-8-sig"))
         if manifest["version"] != APP_VERSION or not pid.is_file():
-            raise RuntimeError("Installation metadata does not match this checkout")
+            raise RuntimeError("Installation metadata does not match the application")
         # Simulate PID reuse even when the replacement has the same launch command.
         original = pid.stat()
         try:
@@ -120,7 +121,7 @@ def check():
                 response = client.get("/static/" + name)
                 response.raise_for_status()
                 if response.content != asset.read_bytes():
-                    raise RuntimeError(f"Served file differs from checkout: {name}")
+                    raise RuntimeError(f"Served file differs from installation: {name}")
     finally:
         if pid.is_file():
             installer("Stop", env)
@@ -152,10 +153,20 @@ def check():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, metavar="PATH",
+                        help="verify and install the ZIP for HEAD from a file or release directory")
+    args = parser.parse_args()
     original = Path.cwd()
     with tempfile.TemporaryDirectory(prefix="discovery-install-") as temp:
-        folder = Path(temp).resolve() / "Discovery app"
-        subprocess.run(["git", "clone", "-q", "--no-local", str(ROOT), str(folder)], check=True)
+        parent = Path(temp).resolve()
+        if args.archive is None:
+            folder = parent / "Discovery app"
+            subprocess.run(["git", "clone", "-q", "--no-local", str(ROOT), str(folder)], check=True)
+        else:
+            from check_release_archive import extract_archive
+
+            folder = extract_archive(args.archive, parent)
         try:
             os.chdir(folder)
             sys.path.insert(0, str(folder / "src"))

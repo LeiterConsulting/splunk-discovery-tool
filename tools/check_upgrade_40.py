@@ -1,10 +1,12 @@
 """Qualify committed HEAD against the original 3.9.0 tag using private synthetic data.
 
 Run python -B tools/check_upgrade_40.py with Discovery and Chroma installed.
-Every code switch uses a stopped runtime, a clean checkout and a fresh interpreter.
+Supply --archive and optionally --previous-archive to test verified ZIP contents.
+Every code switch uses a stopped runtime and a fresh interpreter.
 Neither the caller's Discovery directory nor any real MCP or model is used.
 """
 
+import argparse
 import hashlib
 import json
 import multiprocessing
@@ -275,14 +277,17 @@ def library(name, client, workspace, provider, directory, phase):
             "asset_metadata": {a["asset_id"]: a["attributes"] for a in assets}}
 
 
-def exercise(code, home, phase, revision, result):
+def exercise(code, home, phase, revision, result, packaged):
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(code / "src"))
     os.environ.update(ANONYMIZED_TELEMETRY="False", DO_NOT_TRACK="1")
-    assert git(code, "rev-parse", "HEAD") == revision
+    if not packaged:
+        assert git(code, "rev-parse", "HEAD") == revision
     if phase == "sidecopy":
         # The opt-in 8004 development launcher deliberately transfers less than a backup.
+        sys.path.insert(0, str(code / "tools"))
         from live_four import initialize
+        assert Path(sys.modules["live_four"].__file__).resolve() == code / "tools" / "live_four.py"
         initialize(home.parent / "launcher-source", home)
         assert not (home / "output/chat_data").exists()
     os.chdir(home)
@@ -354,17 +359,28 @@ def compare(before, after, phase):
                 assert (current[path] != inode) == (phase == "recover"), (phase, name, path)
 
 
-def run(root, head):
-    code, working = root / "code", root / "data"
+def run(root, head, archive=None, previous_archive=None):
+    from check_release_archive import extract_archive
+
+    checkout, working = root / "code", root / "data"
     working.mkdir()
-    git(ROOT, "clone", "-q", "--no-local", "--no-checkout", str(ROOT), str(code))
+    packages = {}
+    if archive:
+        packages[head] = extract_archive(archive, root, head)
+    if previous_archive:
+        packages[RELEASE] = extract_archive(previous_archive, root, RELEASE)
+    if len(packages) < 2:
+        git(ROOT, "clone", "-q", "--no-local", "--no-checkout", str(ROOT), str(checkout))
+    originals = {rev: manifest(path) for rev, path in packages.items()}
     context = multiprocessing.get_context("spawn")
-    print(f"3.9.0 {RELEASE} → development {head}", flush=True)
+    print(f"3.9.0 {RELEASE} → {head}", flush=True)
     snapshots, backups = {}, {}
     for phase in ("seed", "upgrade", "extend", "rollback", "reopen", "restore", "recover", "sidecopy"):
         revision = RELEASE if phase in OLD else head
-        git(code, "checkout", "--quiet", "--detach", revision)
-        assert not git(code, "status", "--porcelain", "--untracked-files=no")
+        code = packages.get(revision, checkout)
+        if code == checkout:
+            git(code, "checkout", "--quiet", "--detach", revision)
+            assert not git(code, "status", "--porcelain", "--untracked-files=no")
         source = "extend" if phase in EXTENDED and phase != "extend" else "seed"
         home = working
         if phase in ("restore", "recover"):
@@ -377,7 +393,7 @@ def run(root, head):
         elif phase != "seed":
             assert manifest(home)[".config.key"] == backups["seed"][".config.key"]
         result = root / f"{phase}.json"
-        worker = context.Process(target=exercise, args=(code, home, phase, revision, result))
+        worker = context.Process(target=exercise, args=(code, home, phase, revision, result, revision in packages))
         worker.start()
         worker.join(timeout=180)
         if worker.is_alive():
@@ -406,13 +422,19 @@ def run(root, head):
         print(f"PASS {phase} {revision[:12]}", flush=True)
     for name, hashes in backups.items():
         assert manifest(root / f"backup-{name}") == hashes
+    for revision, folder in packages.items():
+        assert manifest(folder) == originals[revision], f"Package changed during rehearsal: {revision}"
     print("Both full stopped backups remained intact. All readbacks matched.")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, help="application ZIP or directory of release files for HEAD")
+    parser.add_argument("--previous-archive", type=Path, help="original 3.9.0 ZIP or its release directory")
+    options = parser.parse_args()
     if not __debug__:
         raise SystemExit("This check needs Python assertions enabled.")
     if git(ROOT, "rev-parse", "v3.9.0^{commit}") != RELEASE:
         raise SystemExit("Expected the original v3.9.0 release.")
     with tempfile.TemporaryDirectory(prefix="discovery-40-") as folder:
-        run(Path(folder).resolve(), git(ROOT, "rev-parse", "HEAD"))
+        run(Path(folder).resolve(), git(ROOT, "rev-parse", "HEAD"), options.archive, options.previous_archive)

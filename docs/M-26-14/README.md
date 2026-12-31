@@ -28,7 +28,7 @@ No plugin Python or JavaScript executes. A package can only select supported mea
 
 ## Evidence contract
 
-Version 1.2.1 uses the separately enabled [Companion 0.5.0 evidence tool](../../discovery-companion/README.md#development-build-for-discovery-4) when available. The user confirms the check. Chat cannot invoke this tool directly. The server verifies the caller, package query digest, unique request, requested scope and typed proof before displaying a receipt. The request ID is available in the evidence details. Jobs and settings have different proofs.
+Version 1.2.1 uses the separately enabled [Companion 0.5.0 evidence tool](../../discovery-companion/README.md#companion-for-discovery-4) when available. The user confirms the check. Chat cannot invoke this tool directly. The server verifies the caller, package query digest, unique request, requested scope and typed proof before displaying a receipt. The request ID is available in the evidence details. Jobs and settings have different proofs.
 
 The optional `native_review` field carries a distinct, package-pinned read-only query with an appended numeric projection and a fresh correlation tag. The host offers it for complete, scoped measurements below the native settings cap. Opening the link sends the SPL to the selected Splunk Web destination. Pasted aggregates and record references stay in the current browser view. They are excluded from model requests, saved reports and the Knowledge Base. A clipboard export is an explicit user action. The interface keeps operator-supplied corroboration separate from the verified Companion receipt.
 

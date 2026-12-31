@@ -30,7 +30,7 @@ class VersionConsistencyTests(unittest.TestCase):
         self.assertRegex(APP_VERSION, rf"^{VERSION_PATTERN}$")
 
     def test_candidate_is_distinct_from_the_stable_release(self):
-        sample = "## [4.0.0-RC1] - Local review\n## [3.9.0] - 2026-12-20"
+        sample = "## [4.0.0-RC1] - Release candidate\n## [3.9.0] - 2026-12-20"
         self.assertEqual(_first_match(rf"^## \[({VERSION_PATTERN})\]", sample), "4.0.0-RC1")
         self.assertEqual(_first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-", sample), "3.9.0")
         for invalid in ("4.0.0-RC", "4.0.0-RC0", "4.0.0-p0"):
@@ -56,7 +56,13 @@ class VersionConsistencyTests(unittest.TestCase):
         released = _first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", changelog)
         self.assertTrue(released)
         if released != APP_VERSION:
-            self.assertIn(f"## [{APP_VERSION}] - Local review", changelog)
+            if "-RC" in APP_VERSION:
+                self.assertIn(f"## [{APP_VERSION}] - Release candidate", changelog)
+                self.assertIn(f"[Release candidate {APP_VERSION}]", _read("README.md"))
+                self.assertIn(f"[{APP_VERSION}]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v{APP_VERSION}", changelog)
+                self.assertTrue((ROOT / "docs" / f"RELEASE_{APP_VERSION.replace('.', '_').replace('-', '_')}.md").is_file())
+            else:
+                self.assertIn(f"## [{APP_VERSION}] - Local review", changelog)
             self.assertIn(f"Current release [{released}]", _read("README.md"))
         self.assertIn(f"[{released}]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v{released}", changelog)
 

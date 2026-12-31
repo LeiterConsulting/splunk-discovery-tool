@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Planned
 - Iterative summarization with quality checks.
 
-## [4.0.0-p7] - Local review
+## [4.0.0-RC1] - Release candidate
 
-This unpublished build is in [qualification](docs/QUALIFICATION_4_0.md#final-p7-build). [3.9.0] remains the public release. The [comparison with 3.9](docs/P7_PARITY.md) tracks the open checks.
+[3.9.0] remains the stable release. See the [RC1 installation guide](docs/RELEASE_4_0_RC1.md) and [qualification results](docs/P7_PARITY.md). The handoff reader checks citations. Analysts must verify that the cited records support their statements.
 
 ### Upgrading to 4.x
 - **The upgrade from 3.x is not fully reversible.** Back up the complete stopped 3.x installation before upgrading. Keep a separate 4.x backup, including the data and key, before any rollback. In the 3.9.0 rehearsal the decision journal survived, but 3.9 could neither display nor edit 4.x decisions. A pre-upgrade restore excludes later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
@@ -24,10 +24,11 @@ This unpublished build is in [qualification](docs/QUALIFICATION_4_0.md#final-p7-
 - [Tailor summary](docs/REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader) builds a brief locally from selected report fields. Model interpretation is optional. Viewing an existing summary starts no generation.
 
 ### Changed
+- Pin Chat beside the current page and follow evidence without losing your place. Browser Back and Forward preserve the saved summary entry. Report identity checks on Windows use consistent file metadata when reopening a saved report.
 - Standard launchers open the [4.0 layout](docs/DISCOVERY_4.md#using-the-40-layout). Appearance offers Light, Dark, Neo, System and a switch to the classic interface. Missing window bounds stay visible on narrow screens. Keyboard users can skip navigation and dismiss the mobile menu or report picker with Escape.
 - Briefing shows measured zeros and unknown counts separately. Compare the share of indexes reporting events with the selected index's event volume.
 - In **Dashboards**, check authoring for the active connection and review recent requests. Edit the brief, source and panels separately before submitting a plan to Constellation.
-- [M-26-14 Evidence Advisor](docs/M-26-14/README.md) is an optional, removable local plugin with eight investigations, exact-window rechecks and private worksheets. Upgrading a built-in Advisor requires explicit installation and activation. Verified plugin installations and worksheet identities are retained across a 3.9 rollback and re-upgrade. [Companion 0.5.0](discovery-companion/README.md#development-build-for-discovery-4) adds a separately enabled evidence tool.
+- [M-26-14 Evidence Advisor](docs/M-26-14/README.md) is an optional, removable local plugin with eight investigations, exact-window rechecks and private worksheets. Upgrading a built-in Advisor requires explicit installation and activation. Verified plugin installations and worksheet identities are retained across a 3.9 rollback and re-upgrade. [Companion 0.5.0](discovery-companion/README.md#companion-for-discovery-4) adds a separately enabled evidence tool.
 - [New installations](docs/DISCOVERY_4.md#startup-and-recovery) bind to loopback. Startup stops on an unreadable or incomplete configuration. Installers check that a saved process ID belongs to this installation before stopping it. Uninstall preserves private settings, keys, accounts, plugin data and reports.
 - The frontend check now covers local scripts, styles, fonts and third-party notices. A tab that closes during the initial status update releases its subscription. With sign-in enabled, the debug stream requires an administrator session.
 
@@ -863,7 +864,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
-[4.0.0-p7]: docs/QUALIFICATION_4_0.md
+[4.0.0-RC1]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1
 [3.9.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0
 [3.8.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.8.0
 [3.7.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.7.0

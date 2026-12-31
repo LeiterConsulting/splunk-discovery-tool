@@ -10,7 +10,7 @@ separate from the 4.0 release criteria.
 
 ## 4.0 feature freeze
 
-**P7 closed at `a068285` on `qualification/4.0-p7`.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. See the [P7 results and release decision](P7_PARITY.md).
+**[4.0.0-RC1](RELEASE_4_0_0_RC1.md) is the first release candidate. P7 closed at `a068285` on `qualification/4.0-p7`.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. See the [P7 results and release decision](P7_PARITY.md).
 
 ## Briefing cutoffs and evidence checks
 

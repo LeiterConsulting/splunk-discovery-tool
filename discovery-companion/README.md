@@ -1,10 +1,10 @@
 # Discovery Companion for Splunk
 
-## Development build for Discovery 4
+## Companion for Discovery 4
 
 **Companion 0.5.0, build 18** adds one optional [Evidence Advisor](../docs/M-26-14/README.md) tool. It ships disabled. The five Index Freshness registrations and the object dependency registration are independent. Published 3.x downloads below still refer to the earlier app.
 
-1. From this checkout run `python discovery-companion/package_lab.py build/companion`. Verify the files against the resulting `SHA256SUMS`. The packager checks the approved plugin digest before including the five fixed event searches and the identities of all eight checks. Rebuilding Companion requires the reviewed package source.
+1. Use the [RC1 assets](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1) or build locally. From the Discovery root run `python discovery-companion/package_lab.py build/companion`. Verify the files against the resulting `SHA256SUMS`. The packager checks the approved plugin digest before including the five fixed event searches and the identities of all eight checks. Rebuilding Companion requires the reviewed package source.
 2. Install or upgrade the archive in Splunk Web, keeping existing local configuration. Check the operator status and verify the local management TLS transport before enabling event checks. Preserve the existing pilot, dependencies and role assignments.
 3. Register only the definition from `discovery_companion_lab-0.5.0-evidence.json` in MCP Server. Confirm its schema and endpoint, then enable that tool. The standard setup commands for Index Freshness leave this registration alone. A check must return `evidence_disabled` while the evidence allowlist is empty.
 4. In the app's `local/discovery_companion_lab.conf`, set `allowed_users` under a separate `[evidence]` stanza to the approved comma-separated Splunk usernames. Wildcards provide no access. Verify through a TLS-checked connection with both `splunk_get_user_info` and `discovery_companion_lab_run_evidence_check`. The authenticated user needs the native search capability and permissions for the data being reviewed.
@@ -24,7 +24,7 @@ This optional app provides [dependency evidence](#optional-dependency-evidence) 
 
 For dependency evidence only, follow steps 1–2, then follow [Optional dependency evidence](#optional-dependency-evidence). Steps 3–5 enable Index Freshness separately.
 
-1. Download [the release files](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0). Verify `discovery_companion_lab-0.4.6.tgz` and the registration files against `SHA256SUMS`. The `-registration.json` file covers the five Index Freshness tools. The `-dependencies.json` file covers the optional read-only dependency tool. Retain the previous package, local configuration and ledger before upgrading. Pause new requests and finish pending runs first.
+1. Download [the RC1 release files](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1). Verify `discovery_companion_lab-0.5.0.tgz` and the registration files against `SHA256SUMS`. The `-registration.json` file covers the five Index Freshness tools. The `-dependencies.json` file covers the optional read-only dependency tool. The `-evidence.json` file is only for the separately administered Advisor tool. Retain the previous package, local configuration and ledger before upgrading. Pause new requests and finish pending runs first.
 2. Install the archive in Splunk Web under **Apps → Manage Apps → Install app from file**. Use the upgrade option if the app is already installed. Keep the pilot off during setup. The archive contains no credentials, site certificate or lab address.
 3. Configure native management TLS, register the tools, then enable their catalog entries. Run the commands below from `discovery-companion` in the matching Discovery checkout with the Discovery Python environment. Supply the actual management DNS name and port of this search head. The example assumes a single private CA in a PEM file. Omit `--ca` for system trust.
 4. Check **Discovery Companion Status** in Splunk as described below. Verify the installed build and handler build agree, native TLS is verified and all five tools are registered and enabled. If an old handler persists, stop setup and follow the site's app reload or restart procedure.
@@ -133,7 +133,7 @@ python3 package_lab.py /path/to/build-output
 (cd /path/to/build-output && shasum -a 256 -c SHA256SUMS)
 ```
 
-The packager includes the shared extractor from `../src/discovery_dependencies.py` and produces a reproducible archive, two separate catalog payloads and SHA-256 checksums. Local settings and certificates are excluded.
+The packager includes the shared extractor from `../src/discovery_dependencies.py` and produces a reproducible archive, three separate catalog payloads and SHA-256 checksums. Local settings and certificates are excluded.
 
 `tests/lab52.py` contains the parity, dropped-response, native job readback, and audit-count checks used to qualify the tools. The parity search uses a native credential for the same Splunk principal and the same index and absolute time window as the MCP call. The independent Splunk HTTP access and search audit logs verify one submit and execution after the lost-reply test.
 
