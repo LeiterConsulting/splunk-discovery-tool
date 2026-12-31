@@ -58,11 +58,13 @@ Skip this step if the old workspace did not use ChromaDB. The installer restores
 
 In the **new** application folder, create the environment and install the same supported version before the first start. These examples use the tested version, 1.5.9. If your version differs, substitute the recorded version and test on a separate copy first. Keep a matching dependency environment for rollback.
 
+The commands require a prebuilt `bcrypt` package. This avoids an unexpected Rust build on Intel macOS or under Rosetta. If your package source has no compatible wheel, check the Python version and architecture against the working installation before proceeding.
+
 **macOS or Linux**
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt "chromadb==1.5.9"
+.venv/bin/python -m pip install --only-binary=bcrypt -r requirements.txt "chromadb==1.5.9"
 .venv/bin/python -m pip check
 ```
 
@@ -70,7 +72,7 @@ python3 -m venv .venv
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt "chromadb==1.5.9"
+.\.venv\Scripts\python.exe -m pip install --only-binary=bcrypt -r requirements.txt "chromadb==1.5.9"
 .\.venv\Scripts\python.exe -m pip check
 ```
 
