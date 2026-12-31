@@ -39,11 +39,14 @@ async function checkStartup(resume) {
     const signOut = page.getByTestId('header-logout-button');
     const account = {auth_enabled:true,authenticated:true,user:{role:'analyst',username:'long-name-'.repeat(12)}};
     const position = async () => {
-        const box = await chat.boundingBox();
-        assert(box && box.width >= 32);
-        assert(await page.evaluate(({x,y,width,height}) =>
-            document.documentElement.scrollWidth <= innerWidth &&
-            document.elementFromPoint(x+width/2,y+height/2)?.closest('button')?.ariaLabel === 'Open chat', box));
+        const {box,viewport,content,hit} = await chat.evaluate(el => {
+            const {x,y,width,height} = el.getBoundingClientRect();
+            return {box:{x,y,width,height},viewport:innerWidth,content:document.documentElement.scrollWidth,
+                hit:document.elementFromPoint(x+width/2,y+height/2)?.closest('button') === el};
+        });
+        assert(box.width >= 32);
+        assert(content <= viewport, `Overview spans ${content}px at ${viewport}px`);
+        assert(hit, `Chat center is covered at ${viewport}px`);
         return box;
     };
     for (const [width,privacyFirst] of [[1280,false],[390,true],[1024,true],[320,false],[768,false],[1536,true]]) {
@@ -76,6 +79,15 @@ async function checkStartup(resume) {
             await resume.waitFor();
             await signOut.waitFor();
             assert.equal(await pending.count(),0);
+            assert.deepEqual(await position(),first);
+            // The partial report arrives independently of auth and privacy.
+            // Check its actual cards even when they render after the header.
+            const stats = page.getByTestId('overview-stats');
+            await stats.getByText('Unavailable',{exact:true}).first().waitFor();
+            const overflow = await stats.evaluate(grid => Array.from(grid.children)
+                .filter(card => card.scrollWidth > card.clientWidth)
+                .map(card => card.firstElementChild.textContent));
+            assert.deepEqual(overflow,[],`Overview card overflow at ${width}px: ${overflow.join(', ')}`);
             assert.deepEqual(await position(),first);
             assert(await page.getByTestId('active-mcp-workspace').evaluate(el=>el.clientWidth>0));
             await shot('ready-'+width);

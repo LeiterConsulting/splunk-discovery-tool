@@ -1,11 +1,11 @@
 {
   "source": {
-    "legacy_html_sha256": "b5f650b361dedfbb9f7befb56558487a9d0efb605bb60500c16ed2c9e7c052a6",
+    "legacy_html_sha256": "12864c9af1d31c8b6d90597af5792efcf6f82a4ec16415c52d8e108681ae59af",
     "app_source_sha256": "0e44273d0f59974c1baf2a6aed2592ee791900425d84d23d68aced92917e407f",
     "tailwind_config_sha256": "8a1ca99c29e667c16eb32952041f05f22ace4cd6caa118ce439342f8b174267c"
   },
   "artifacts": {
-    "index_html_sha256": "697399065334e93e1bdceb4d7cf473ed605b96c11c839b78d829a5429df393a3",
+    "index_html_sha256": "add9d9037a1c3ce61c9027a07ee76dca1f7de04eaf0019667189d516aaecebc9",
     "app_js_sha256": "ad86346d7bbc93ecffe945a2c49bdb60b6ca1ecf567101fd973879642421e0f6",
     "app_css_sha256": "ab83e67d066978f120476c51d9cde1a30f46d1189bcb5b75ea30d4e7faf0359a",
     "walkthrough_sha256": "f14275bf960d3e46dcfb41e6ccdbba03f97e49aa9e107e4b401e72b0a5f353df",

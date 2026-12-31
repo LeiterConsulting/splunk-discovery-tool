@@ -475,6 +475,15 @@
         .dt4sms-header-account [data-testid="header-logout-button"] { width: 6.25rem; }
         .dt4sms-shell-status-actions .dt4sms-shell-primary-action { width: 5.25rem; }
         .dt4sms-shell-status-actions .dt4sms-header-settings { width: 2.375rem; }
+        /* A partial report can fill every card with "Unavailable". Keep each
+           value inside its own card, including while the header is loading. */
+        .dt4sms-theme-scope:not(.d4-app) [data-testid="overview-stats"] {
+            overflow-wrap: anywhere;
+        }
+        .dt4sms-theme-scope:not(.d4-app) [data-testid="overview-stats"] [data-unavailable] {
+            font-size: 1rem;
+            line-height: 1.5rem;
+        }
         @media (min-width: 1536px) {
             .dt4sms-header-account { width: 25.5rem; }
         }
@@ -490,6 +499,9 @@
             .dt4sms-header-account [data-testid="header-logout-button"] { width: 2.375rem; }
         }
         @media (max-width: 639px) {
+            .dt4sms-theme-scope:not(.d4-app) [data-testid="overview-stats"] {
+                grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+            }
             .dt4sms-shell-status-actions { gap: .375rem; }
             .dt4sms-shell-status-actions button { padding-inline: .5rem; }
             .dt4sms-shell-status-actions [data-testid="active-mcp-workspace"] { max-width: 100%; }
