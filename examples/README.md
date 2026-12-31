@@ -4,7 +4,7 @@ Use this offline developer kit to trace a dashboard to an index, check a sample
 Splunk MCP exchange against synthetic events and calculate four panel values.
 The examples run independently of your signed-in Discovery workspace.
 
-In Discovery 4.0, open **How it works** or **Investigate → Try a sample investigation**.
+In Discovery 4.0.0, open **How it works** or **Investigate → Try a sample investigation**.
 **Test the cause** compares event time and index time. **Share evidence** links each
 claim to a simulated exchange. The download contains the sample note and records.
 Your investigation, reports and Knowledge Base stay separate.
@@ -277,15 +277,17 @@ The [standalone example](../src/connection_skills.py) is the same decision logic
 
 ## Export a portable kit
 
-[Download the 4.0.0-RC1 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0-RC1/discovery-examples-4.0.0-RC1.zip)
-or build it from the repository root with Python 3.11 or newer. Use a fresh destination.
+When available, download [discovery-examples-4.0.0.zip](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip)
+and compare its SHA-256 digest with the matching entry in the [4.0.0 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS).
+To build the kit locally, run both commands from the Discovery 4.0.0 repository
+root with Python 3.11 or newer. Use a fresh destination.
 
 ```sh
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-4.0.0-RC1.zip
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-4.0.0-RC1.zip --check
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-4.0.0.zip
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-4.0.0.zip --check
 ```
 
-The first command creates `dist/discovery-examples-4.0.0-RC1.zip` and prints its
+The first command creates `dist/discovery-examples-4.0.0.zip` and prints its
 SHA-256 digest. The second checks that the archive matches the same build on
 your machine. Use `--output path/to/new.zip` for a different destination.
 The [packager](../tools/package_examples.py) includes only the named sources,

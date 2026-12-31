@@ -2,7 +2,7 @@
 
 Start with one question. Did an index stop reporting, or did the second collection miss it? Compare the same indexes in **Briefing**, open the two records and inspect the scope of each search. Pin Chat to ask what would disprove the conclusion. Prepare a handoff that lets another analyst repeat the check.
 
-This is a release candidate for evaluation. [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0) remains the stable release. See the [screenshots](../README.md#follow-an-investigation) and [changelog](../CHANGELOG.md#400-rc1---release-candidate).
+This guide applies to the RC1 evaluation build. [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0) was its stable baseline. For the final packages, see the [4.0.0 guide](RELEASE_4_0_0.md). See the [screenshots](../README.md#follow-an-investigation) and [changelog](../CHANGELOG.md#400-rc1---release-candidate).
 
 ## Choose a download
 

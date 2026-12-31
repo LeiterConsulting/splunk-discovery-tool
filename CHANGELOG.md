@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Planned
 - Iterative summarization with quality checks.
 
-## [4.0.0-RC1] - Release candidate
+## [4.0.0] - 2026-12-31
 
-[3.9.0] remains the stable release. See the [RC1 installation guide](docs/RELEASE_4_0_0_RC1.md) and [qualification results](docs/P7_PARITY.md). The handoff reader checks citations. Analysts must verify that the cited records support their statements.
+Changes since [3.9.0]. See the [installation and recovery guide](docs/RELEASE_4_0_0.md) and [qualification results](docs/P7_PARITY.md). The handoff reader checks citations. Analysts must verify that the cited records support their statements.
 
 ### Upgrading to 4.x
 - **The upgrade from 3.x is not fully reversible.** Back up the complete stopped 3.x installation before upgrading. Keep a separate 4.x backup, including the data and key, before any rollback. In the 3.9.0 rehearsal the decision journal survived, but 3.9 could neither display nor edit 4.x decisions. A pre-upgrade restore excludes later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [M-26-14 Evidence Advisor](docs/M-26-14/README.md) is an optional, removable local plugin with eight investigations, exact-window rechecks and private worksheets. Upgrading a built-in Advisor requires explicit installation and activation. Verified plugin installations and worksheet identities are retained across a 3.9 rollback and re-upgrade. [Companion 0.5.0](discovery-companion/README.md#companion-for-discovery-4) adds a separately enabled evidence tool.
 - [New installations](docs/DISCOVERY_4.md#startup-and-recovery) bind to loopback. Startup stops on an unreadable or incomplete configuration. Installers check that a saved process ID belongs to this installation before stopping it. Uninstall preserves private settings, keys, accounts, plugin data and reports.
 - The frontend check now covers local scripts, styles, fonts and third-party notices. A tab that closes during the initial status update releases its subscription. With sign-in enabled, the debug stream requires an administrator session.
+
+## [4.0.0-RC1] - Release candidate
+
+The [evaluation build](docs/RELEASE_4_0_0_RC1.md) introduced the 4.0 workflows described above. The final build updates version labels and documentation. The browser test now waits for the selected workspace to finish loading.
 
 ## [3.9.0] - 2026-12-20
 
@@ -864,6 +868,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
+[4.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0
 [4.0.0-RC1]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1
 [3.9.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0
 [3.8.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.8.0

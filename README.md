@@ -2,15 +2,15 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Current release](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)
+[![Discovery version](https://img.shields.io/badge/version-4.0.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)
 
 Splunk Discovery Tool is an MIT-licensed web app for investigating changes in a Splunk environment. Collect an inventory through Splunk MCP Server, compare two saved reports and trace an index to searches, macros and dashboards that reference it. Check what the caller could actually inspect before deciding whether to escalate.
 
-**Current release [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0)** · [Download 3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/splunk-discovery-tool-3.9.0.zip) · [Offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/discovery-examples-3.9.0.zip) · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v3.9.0/SHA256SUMS) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
+**[Discovery 4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [Application ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/splunk-discovery-tool-4.0.0.zip) · [Offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip) · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS)
 
-**[Release candidate 4.0.0-RC1](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1)** · [Install and verify](docs/RELEASE_4_0_0_RC1.md) · [Changes in 4.0](CHANGELOG.md#400-rc1---release-candidate) · [Qualification results](docs/P7_PARITY.md)
+[Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md) · [Latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
 
-The instructions below cover RC1. Choose the **splunk-discovery-tool-4.0.0-RC1.zip** asset for the application. Leave your existing installation intact when evaluating it.
+Use **splunk-discovery-tool-4.0.0.zip** for the application. The examples ZIP runs independently. Versioned downloads appear when that version is published.
 
 > **Upgrading from 3.x to 4.x is not fully reversible.** Back up and verify the entire stopped 3.x installation, including its key and data, before upgrading. Make a separate stopped 4.x backup before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits all later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
@@ -93,7 +93,7 @@ See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navig
 | Generate an interpretation or plan a Chat goal | **Settings → Connections → AI models → Add AI Model**. Choose an approved provider, test it, save the profile and select **Load**. Review [Incognito limits](docs/INCOGNITO_MODE.md) before sending evidence. |
 | Prepare a brief without a model | **Report Library → Tailor summary → Build from evidence**. [Choose an audience and inspect the cited records](docs/REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader). |
 | Search saved reports and reuse SPL | Enable **Knowledge Base** under **Capabilities** and open **SPL Library**. Online reference downloads are a separate opt-in. |
-| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. Use Companion 0.5.0 for RC1. The 3.9 release includes 0.4.6. |
+| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. Use Companion 0.5.0 for Discovery 4.0. The 3.9 release includes 0.4.6. |
 | Investigate M-26-14 evidence | In **Capabilities**, select **Install** and **Turn On** for the [Evidence Advisor](docs/M-26-14/README.md). Open it from **Investigate** or **Modules**. The eight checks describe scoped observations and cannot establish compliance. [Companion completion receipts](discovery-companion/README.md#companion-for-discovery-4) require separate setup. |
 | Create an editable Splunk dashboard | [Constellation](docs/SPLUNK_DASHBOARDS.md) works independently of Companion. Review the source, time range and panels in Chat or Report before choosing **Create Dashboard**. |
 

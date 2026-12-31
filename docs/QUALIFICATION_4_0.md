@@ -18,7 +18,7 @@ Require 36 defensible decisions and 96 required records opened and cited. Indepe
 
 ### Follow-up checks on 30 December 2026
 
-The dated entries below preserve earlier decisions as they were made. For the final disposition, use the [sign-off register](P7_PARITY.md) and the [RC1 guide](RELEASE_4_0_0_RC1.md).
+The dated entries below preserve earlier decisions as they were made. See the [sign-off register](P7_PARITY.md) for the P7 decision. Use the [4.0.0 install and recovery guide](RELEASE_4_0_0.md) or the [archived RC1 instructions](RELEASE_4_0_0_RC1.md) for the package you have.
 
 Six fresh incoming analyst profiles reviewed synthetic handoffs on `a357a51`.
 All six chose the correct action and correctly retained or challenged the
