@@ -119,7 +119,7 @@ Under **Settings → Connections → AI models**, choose OpenAI, Azure OpenAI, A
 
 ### Updating an installation
 
-Stop writes and follow the [4.x backup procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime) before changing versions. Once the intended code is in place, run `./install.sh --restart` or `.\install.ps1 -Restart` from that installation to refresh dependencies and restart. If an existing workspace appears empty, stop and check the working directory, data and key before saving or reindexing.
+Stop writes and follow the [4.x upgrade and recovery procedure](docs/RELEASE_4_0_0.md#upgrade-and-recovery) before changing versions. If you use ChromaDB, [restore its Python package](docs/RELEASE_4_0_0.md#restore-chromadb) in the new environment. Run `./install.sh` or `.\install.ps1` from that installation. If an existing workspace appears empty, stop and check the working directory, dependencies, data and key before saving or reindexing.
 
 For earlier releases, see the [3.9 guide](docs/QUALIFICATION_3_9.md#upgrading-and-rolling-back) and the [SPL Library warning before downgrading to 3.5.0](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl).
 

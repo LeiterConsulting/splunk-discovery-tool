@@ -44,13 +44,37 @@ Select-String -Pattern '  splunk-discovery-tool-4\.0\.0\.zip$' .\SHA256SUMS
 1. Let collection and indexing finish. Stop the installation from its own folder with `./install.sh --stop` or `.\install.ps1 -Stop`. Confirm shutdown with `./install.sh --status` or `.\install.ps1 -Status`. Never run two writers against one runtime.
 2. Save the **complete stopped installation** outside the working folder. Record its code version, dependencies, paths and permissions. Include `.config.key`, `config.encrypted`, `security.db` and sidecars, `.discovery-plugins/` if present, all of `output/` including `.decisions/` and `.plugin-cases/`, and any external data, CA bundles or referenced files. Protect the backup and verify its inventory and hashes.
 3. Extract the verified 4.0.0 application into a clean folder. Keep the old installation intact. For a standard installation, copy the stopped data listed above into the new application root with its original layout and permissions. Check any absolute paths before starting. Keep external storage isolated when rehearsing. Leave the old virtual environment, PID file and installer manifest behind.
-4. Run `./install.sh` or `.\install.ps1` from the new folder to install dependencies and start 4.0.0. Check sign-in, profile assignments, scoped reports, Knowledge Base retrieval, saved SPL windows and private histories. If the key is missing or a workspace unexpectedly appears empty, stop and [check the runtime](QUALIFICATION_4_0.md#preserve-the-runtime) before saving or reindexing.
+4. If the old installation used ChromaDB, [restore the optional package](#restore-chromadb) first. Run `./install.sh` or `.\install.ps1` from the new folder to install core dependencies and start 4.0.0. Check sign-in, profile assignments, scoped reports, Knowledge Base retrieval, saved SPL windows and private histories. If the key is missing or a workspace unexpectedly appears empty, stop and [check the runtime](QUALIFICATION_4_0.md#preserve-the-runtime) before saving or reindexing.
 5. Before going back, repeat steps 1 and 2 for **4.x** in a separate backup location. Keep both backups intact. **Open classic · 3.9** changes the interface only.
 
 | Goal | Procedure and limits |
 | --- | --- |
 | Run [3.9.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0) on newer data | Use 3.9.0 code and dependencies on a separate copy of the stopped 4.x data. In the [synthetic rollback rehearsal](QUALIFICATION_4_0.md#what-survived-the-version-switch), the decision journal survived, but 3.9.0 could neither display nor edit it. Reopen it in 4.x. |
 | Restore a backup | Restore the complete matching installation, key and data into a separate empty folder. Verify hashes before startup and repeat the workspace checks. Restoring the 3.x backup excludes every later change. Retain the 4.x installation and backup to review and reconcile later work. |
+
+### Restore ChromaDB
+
+Skip this step if the old workspace did not use ChromaDB. The installer restores core dependencies. Copied settings can still show the Knowledge Base as installed while the new Python environment lacks its package. Record the old environment's ChromaDB version with `.venv/bin/python -m pip show chromadb` or `.\.venv\Scripts\python.exe -m pip show chromadb` in the old folder.
+
+In the **new** application folder, create the environment and install the same supported version before the first start. These examples use the tested version, 1.5.9. If your version differs, substitute the recorded version and test on a separate copy first. Keep a matching dependency environment for rollback.
+
+**macOS or Linux**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt "chromadb==1.5.9"
+.venv/bin/python -m pip check
+```
+
+**Windows PowerShell**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt "chromadb==1.5.9"
+.\.venv\Scripts\python.exe -m pip check
+```
+
+If a command fails, resolve the dependency issue before continuing. After startup, retrieve a known passage from an older report and a saved document on the expected connection. Check the installation path, package version and data location before attempting any reindex.
 
 ## Optional components and verification limits
 
