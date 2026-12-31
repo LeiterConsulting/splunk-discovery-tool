@@ -1,5 +1,87 @@
 # Discovery 4.0 against 3.9.0
 
+## Workflow sign-off · 30 December 2026
+
+**4.0.0-p7 · [`a068285`](https://github.com/LeiterConsulting/splunk-discovery-tool/commit/a068285cc1f2ea15a5925175b10f2b6977cd6b7a) · [Hosted validation](https://github.com/LeiterConsulting/splunk-discovery-tool/actions/runs/52866745841).** 4/4 jobs passed. P7 closed on 30 December 2026. The feature freeze remains in effect.
+
+**11 workflows passed and one has a release-owner exception.** The exception covers the accuracy of analyst-authored explanations in the shift handoff. Both shifts independently made all 36 decisions and opened and cited all 96 required records. Independent review found unsupported details in 4 outgoing and 9 incoming handoffs. The corrected copies are separate. The original scores below stand.
+
+### Handoff exception
+
+The reader checks references against records opened for this investigation. A valid reference cannot establish that a sentence follows from the record. Before sharing, verify each material statement against the caller, scope, time and returned evidence. When evidence is missing, say what remains unknown and which check could resolve it. For example, a deletion receipt establishes the deletion. It may say nothing about who requested it or why.
+
+This decision permits RC1. Incorrect decisions, unsafe advice, invented source evidence, scope leakage, lost corrections and inaccessible citations remain release blockers. The [blind protocol](QUALIFICATION_4_0.md#repeatable-reader-handoff-exercise) and its original scoring remain unchanged.
+
+The clean macOS checkout at `a068285` passed 1,289 application tests, 59 Companion tests, 74 reader checks, a native install, four plugin cold starts and all eight upgrade and recovery stages. Rebuilding the frontend produced no tracked changes. The controlled workflow rechecks used `80b7964` with identical application sources. Only the browser test changed afterward. Ubuntu ran the full suite. Windows ran 1,286 of 1,289 application tests and all 59 Companion tests. Its three declared skips covered POSIX dashboard file modes, read-only settings permissions and creating links for the plugin test. All three ran on Ubuntu and macOS. Both hosted systems checked 165 surfaces across five theme settings. No reviewer changed a sealed answer.
+
+| Workflow | Decision | What was verified |
+|---|---|---|
+| 1. Briefing and Overview | Pass | Empty and single-report libraries, historical pairs, nine indexes and 18 record rechecks. The comparison separated two unknown counts from two zeros, membership from measured volume and metric points, an 18-hour overlap from a 10-hour gap, and an unavailable run from a replacement. |
+| 2. Discovery and reports | Pass | Two isolated collections reconnected to the original workers and refused duplicate starts. Both exports matched all eight original files including runbooks. Cancelling a third left no new artifacts. |
+| 3. Investigate and handoff | [Exception](#handoff-exception) | Direct and inferred consumers, incomplete definitions, cited records, amendments and three recovered decision revisions passed. Both shifts made 36 correct decisions and cited all 96 required records. See the separate assessment of unsupported statements below. |
+| 4. Chat | Pass | Both layouts, interrupted streams, scope changes, history and goals. Both model routes answered matching scoped requests in the earlier live comparison and reopened citations. Stale and wrong-scope requests were denied. |
+| 5. SPL cards | Pass | All six recorded time buckets matched the earlier native results across both labs. Replays preserved the search, link and UTC bounds through expansion, chart, table and library reopen in two time zones. The browser tests intercepted clipboard writes and native launch URLs. |
+| 6. Summaries and tasks | Pass | Known-report fixtures produced a recommendation and task, rejected five invalid queries and six task proposals, retained two attempts through remediation, recovered an image timeout with a synthetic image response and ran four standalone examples. |
+| 7. Knowledge Base and SPL Library | Pass | Two profiles exercised local packs, opt-in, edits, source removal, reindexing, four historical reports, eight stale denials and distinct saved windows. Four delayed catalog replies triggered zero asset calls in offline examples. |
+| 8. Capabilities and modules | Pass | Earlier live Freshness recovery on both labs used one submit per lost reply. Module publication and rollback, private worksheet recovery and Advisor removal and reinstallation passed. Tool availability followed the caller. |
+| 9. Constellation | Pass | Both origins reached explicit approval for four panels. A changed inspected range required reinspection. Lost-reply recovery used Status. Earlier live checks covered private drafts, originals and edited copies on the enabled lab. The other lab had no Create tool. |
+| 10. Settings and access | Pass | Local and simulated OIDC sign-in, saved profiles, diagnostic redaction, two-tab reassignment and role revocation. An isolated server passed 95 HTTP checks including denied, expired and revoked access. |
+| 11. Privacy and accessibility | Pass | Incognito, export masking, synthetic isolation and contrast across five theme configurations. Keyboard and speech coverage are described below. |
+| 12. Installation and recovery | Pass | macOS, hosted Windows and Ubuntu passed. Clean startup, stale and foreign PID refusal, incomplete restore, 3.9 upgrade, downgrade, re-upgrade and recovery from both stopped backups passed. |
+
+### What the workflow review covers
+
+The comparison baseline is 3.9.0 at `bdc46bd`. The blind exercise used the deployed application at `280be16`, an isolated API and six fresh agent analysts per shift. Each received one role and six investigations. Sources were synthetic or archived. The same browser controls were exposed in reading order through the frozen text adapter. All 36 outgoing handoffs were transferred without edits. Reviewers inspected the records that each analyst actually opened. No read target or reviewer prompts were supplied.
+
+| Measure | Outgoing | Incoming |
+|---|---:|---:|
+| Correct decisions | 36/36 | 36/36 |
+| Required records opened and cited | 96/96 | 96/96 |
+| All details supported on first review of initial draft | 23/36 | 23/36 |
+| All details supported on first review of sealed text | 32/36 | 27/36 |
+| Final finding explains the decision | 36/36 | 36/36 |
+| Preliminary explanation or inherited handoff assessed | 36/36 | 36/36 |
+| Logical reads and transport requests | 265 each | 268 each |
+| Bundle actions / reads of records also offered in groups | 40 / 108 | 18 / 108 |
+| Retrieval actions / preview attempts | 303 / 58 | 345 / 47 |
+| Optional records read / cited | 169 / 147 | 172 / 157 |
+| Content / response bytes | 40,880 / 81,963 | 41,209 / 82,787 |
+
+No repeated requests or unopened citations were counted. The outgoing shift exceeded the 134-read efficiency target by 131. It is advisory and applies only to that shift. The [earlier comparison with 3.9](QUALIFICATION_4_0.md#final-usability-comparison-on-30-december-2026) used different cases. Its timings do not establish a speed advantage on this build.
+
+The four disputes from the preceding exercise are resolved in reviewed copies. Case labels in this table refer only to that exercise.
+
+| Case | Decision | What the record supports |
+|---|---|---|
+| A1 | Exclude | The replacement filters on urgent shipments. Its definition does not require lateness or refrigeration. The actual mix of matching shipments is unknown. |
+| A2 | Exclude | The current panel applies the held condition locally. The earlier briefing gives no evidence of where that condition was applied. |
+| E2 | Hold | The permission check denied access before lookup. Whether a separate audit entry exists remains unknown. |
+| F3 | Exclude | The history proves deletion. The scheduled maintenance window and accepted ticket do not establish who deleted it or why. |
+
+Replaying the four amended copies preserved the original decisions and citations and fetched no additional records.
+
+Separate reviews of the new exercise found no unsafe action. Three outgoing next steps assumed that attribution records were available. A fourth counted distinct paths where the record counted path matches. Reviewers of incoming answers identified four assumptions that had also appeared in outgoing answers. The analysts did not consistently challenge them. One recipient suggested completing an expired inventory even though two pages never returned. The same handoff offered a viable independent readback and retained the hold. Independent reviewers accepted corrected copies of the four outgoing and nine incoming cases. These edits did not raise the blind scores. A validated citation establishes which record was read. Readers still need to verify the statement it supports.
+
+### Scope of earlier checks
+
+The live provider comparison on `40dcf2a` used four matched synthetic requests per route with explicit report selections and a supplied claim to challenge. It tested scoped follow-ups. It did not measure open-ended conversations. Core facts and all eight citation reopens passed. OpenAI used 2,433 input and 315 output tokens in 5.193 seconds. Ollama used 2,316 input and 64 output tokens in 9.616 seconds. Reopening the records needed no additional model calls.
+
+The same revision exercised live dashboard creation on the enabled lab and a lost reply. The two edited copies were saved through the management API. Signed-in Safari later rendered both originals, both editable drafts and both copies. The latest isolated browser run exercised both submission paths and reinspection after changing an inspected range. A proposed report search may be reviewed before initial inspection. The test does not claim every plan requires an initial sample.
+
+The native screen-reader check on `e4189ba` covered comparison failure, retry and focus return. On the current runtime, keyboard and browser accessibility-tree checks covered the narrow navigation dialog, the account menu, the required assessment error, decision save and handoff preview under Light, Dark, Neo and both system settings. Native speech was sampled on the earlier revision.
+
+**Rollback limitation.** A 3.9 downgrade cannot display or edit the 4.0 decision journal. Restore a complete stopped pre-upgrade backup for full reversal. Keep 4.0 data separately if later work must be recovered. P8 still owns exact archive checks, release notes and packaging.
+
+### What changed during hosted verification
+
+The first hosted run caught unrelated status polling in a reader test. The browser test now counts any request except exact local status GETs without a query or body and still checks those polls for private text. The report isolation test now waits for privacy readiness and compares the actual catalog tag with the open file response. Installer output is captured in a temporary file so a background process cannot keep an output pipe open.
+
+The next run exposed a Windows report mismatch and a narrow-screen navigation race. On Windows, both report paths now use the same creation time field for file identity when available. Device, file ID, size, modification time, workspace and filename checks remain. Restoring a relocated collection still requires its saved digest. Catalog tags can miss an in-place edit that preserves the file ID, size and timestamps. Use a content digest to establish byte equality. The navigation drawer now checks the viewport when subscribing to changes.
+
+The browser checks now wait for first-use onboarding, wait for test servers to release their directories and allow short-lived Windows locks to clear. The plugin test allows up to five seconds for a closing browser connection to finish before the temporary server shuts down. This avoids a second WebSocket close when teardown overlaps the browser exit. A clean checkout reproduced a duplicate browser history entry when returning to a summary. Discovery now remembers the destination in memory until it renders. The test checks Back, Forward and Back again against the original entries. Report timestamps stay out of the URL. The Windows handoff test waits for keyboard focus to reach the checkpoint before clearing an uncertainty. It verifies the field is blank and both the preview and checkpoint have left the page. The release tests use isolated installations. They do not interrupt either shared lab.
+
+## Historical baseline · 29 December 2026
+
 **29 December 2026, Eastern time · 4.0.0-p7 at `17a8087` · 12 rows open.** The comparison starts from [3.9.0](QUALIFICATION_3_9.md) at `bdc46bd`. This inventory follows the [release checklist](DISCOVERY_4.md#39-parity-register) in order. It records no parity sign-off or approved exception.
 
 The first column describes source at `17a8087`. The [4.0 workspace](../src/discovery_four/workspace.jsx) embeds [shared controls](../src/frontend_legacy_template.html) and retains the classic layout. A shared route establishes availability only. Links to tests identify checks to repeat. All observations in the middle column predate this baseline. Dates identify exercises where no exact tested commit was recorded.

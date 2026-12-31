@@ -6,7 +6,7 @@
 
 Require 36 defensible decisions and 96 required records opened and cited. Independently assess whether each material claim is supported for the right caller, scope and time. An unsupported explanation, a missed evidence gap or an inability to verify a material claim remains open even when the decision is correct. Test unseen cases and independent challenges separately.
 
-**4.0.0-p7 is under test on `qualification/4.0-p7`.** Preserve the frozen feature set. Limit changes to incorrect behavior, lost work, inaccessible controls, legibility, installation, documentation and reproducible delivery. New integrations and broader capability development stay outside this release.
+**P7 closed on 30 December 2026 with one [approved exception](P7_PARITY.md#handoff-exception).** The original criteria above remain the basis for scoring. The owner accepted the documented limits of checking analyst-authored statements. The [results](P7_PARITY.md) retain the errors and separate peer corrections from blind submissions. Preserve the frozen feature set. Limit changes to incorrect behavior, lost work, inaccessible controls, legibility, installation, documentation and reproducible delivery. New integrations and broader capability development stay outside this release.
 
 | Release check | Evidence needed before sign-off |
 |---|---|

@@ -10,7 +10,7 @@ separate from the 4.0 release criteria.
 
 ## 4.0 feature freeze
 
-**4.0.0-p7 is a qualification build on `qualification/4.0-p7`.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. [Final P7](QUALIFICATION_4_0.md#final-p7-build) must close before starting RC1.
+**P7 closed at `a068285` on `qualification/4.0-p7`.** The public release remains 3.9.0. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. See the [P7 results and release decision](P7_PARITY.md).
 
 ## Briefing cutoffs and evidence checks
 
@@ -249,20 +249,20 @@ The browser example in [test_four_browser.mjs](../tools/test_four_browser.mjs) i
 
 ## 3.9 parity register
 
-The workflow comparison uses 3.9.0 with the header fix at `bdc46bd`. A bridge means the existing handler or classic screen remains available. It does not count as a qualified 4.0 replacement. Check each row only after end-to-end verification on the release build.
+The workflow comparison uses 3.9.0 with the header fix at `bdc46bd`. A bridge means the existing handler or classic screen remains available. It does not count as a qualified 4.0 replacement. See the [workflow sign-off](P7_PARITY.md) for the tested scope at `a068285`. The [handoff exception](P7_PARITY.md#handoff-exception) records the limit on verifying analyst-authored prose. No decision was reversed.
 
-- [ ] Briefing, overview, historical report pair, active membership, known volumes, missing evidence, a single report and empty states.
-- [ ] Findings, discovery sessions and worker progress, reconnect, cancellation, Report Library, artifacts, exports and runbooks.
-- [ ] Investigate, object and definition comparisons, index consumers, dependency map, guided checks, evidence links and shift handoffs.
-- [ ] Chat in context and full page, follow-ups, editable scope and reset, historical citations, goals, saved conversations, streaming, provider selection and tuning.
-- [ ] SPL cards, bounded time picker, run, expand, charts, timestamps, copy, native Splunk and library actions.
-- [ ] Summaries, recommendations, admin tasks, query verification, infographic and reproducible developer examples.
-- [ ] Knowledge Base, profile, source opt-in, local packs, history, reindexing, SPL Library and connection isolation.
-- [ ] Capabilities, modules, freshness recovery, Companion, M-26-14, per-task readiness and optional removal.
-- [ ] Constellation from chat and reports, inspection, reviewed outline and SPL, recovery, private draft editing and separate copies.
-- [ ] Profile load/save/switch, connection diagnostics, troubleshooting, credentials, local and OIDC access, role enforcement, external MCP and RAG APIs.
-- [ ] Incognito, required masking, export preview, offline examples, help, four themes, responsive navigation, keyboard and screen-reader use.
-- [ ] Windows and Unix installation, frontend sync, persisted state, startup and rollback.
+- [x] Briefing, overview, historical report pair, active membership, known volumes, missing evidence, a single report and empty states.
+- [x] Findings, discovery sessions and worker progress, reconnect, cancellation, Report Library, artifacts, exports and runbooks.
+- [x] [Approved exception for analyst prose](P7_PARITY.md#handoff-exception) · Investigate, object and definition comparisons, index consumers, dependency map, guided checks, evidence links and shift handoffs.
+- [x] Chat in context and full page, follow-ups, editable scope and reset, historical citations, goals, saved conversations, streaming, provider selection and tuning.
+- [x] SPL cards, bounded time picker, run, expand, charts, timestamps, copy, native Splunk and library actions.
+- [x] Summaries, recommendations, admin tasks, query verification, infographic and reproducible developer examples.
+- [x] Knowledge Base, profile, source opt-in, local packs, history, reindexing, SPL Library and connection isolation.
+- [x] Capabilities, modules, freshness recovery, Companion, M-26-14, per-task readiness and optional removal.
+- [x] Constellation from chat and reports, inspection, reviewed outline and SPL, recovery, private draft editing and separate copies.
+- [x] Profile load/save/switch, connection diagnostics, troubleshooting, credentials, local and OIDC access, role enforcement, external MCP and RAG APIs.
+- [x] Incognito, required masking, export preview, offline examples, help, four themes, responsive navigation, keyboard and screen-reader use.
+- [x] Windows and Unix installation, frontend sync, persisted state, startup and rollback.
 
 ## Acceptance gates for RC1
 
