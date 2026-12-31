@@ -1481,7 +1481,9 @@ async function checkConflictingDates(browser) {
     const reject=async invalid=>{
         await review.click();
         await field('errors').filter({hasText:/\S/}).waitFor();
-        if(invalid) await field(invalid).and(page.locator(':focus')).waitFor();
+        // The error renders before focus moves on the next animation frame.
+        // Wait for both so a pending focus change cannot redirect the next edit.
+        await field(invalid).and(page.locator(':focus')).waitFor();
         await unreviewed();
     };
     await listed.getByTestId('handoff-toggle').click();
@@ -1523,7 +1525,7 @@ async function checkConflictingDates(browser) {
     assert(!(await preview.innerText()).includes(history),'No source body in the handoff');
     await finding.fill(single+' [Unknown999]');
     assert.equal(await preview.count(),0);
-    await reject(); // A valid citation does not excuse a second, unknown one.
+    await reject('finding'); // A valid citation does not excuse a second, unknown one.
     await finding.fill(single);
     await decision.selectOption('Hold');
     await reject('next'); // A hold needs a resolving check even with a valid reference.
@@ -1655,7 +1657,7 @@ async function checkConflictingDates(browser) {
     assert.deepEqual(await offered(),[]);
     await decision.selectOption('Exclude');
     await finding.fill(both);
-    await reject(); // Previously valid references are unavailable in this unopened run.
+    await reject('finding'); // Previously valid references are unavailable in this unopened run.
     await button(listed,'7 files').click();
     assert.equal(await decision.inputValue(),'Hold');
     assert.equal((await finding.inputValue()).trim(),both);
@@ -1824,7 +1826,7 @@ async function checkConflictingDates(browser) {
     await unreviewed();
     await reject('detail');
     await detail.fill(explanation+' [Unknown999]');
-    await reject();
+    await reject('detail');
     await detail.fill(explanation);
     await chip(search).click();
     const support=await detail.inputValue();
@@ -1832,12 +1834,16 @@ async function checkConflictingDates(browser) {
     assert.equal(await finding.inputValue(),authored);
     assert.equal(await next.inputValue(),check);
     await finding.fill(statement);
-    await reject(); // Detail cannot provide the finding's citation.
-    await finding.fill('');
-    await reject(); // Nor can it replace the finding.
+    await reject('finding'); // Detail cannot provide the finding's citation.
+    await finding.clear();
+    assert.equal(await finding.inputValue(),'');
+    await reject('finding'); // Nor can it replace the finding.
     await finding.fill(authored);
-    await next.fill('');
-    await reject(); // A cited detail cannot resolve a Hold.
+    await next.clear();
+    assert.equal(await finding.inputValue(),authored);
+    assert.equal(await next.inputValue(),'');
+    await reject('next'); // A cited detail cannot resolve a Hold.
+    assert.equal(await field('errors').innerText(),'Name the check that would resolve the hold.');
     await next.fill(check);
     await chip(panel).click();
     const resolution=await next.inputValue();
@@ -2092,7 +2098,7 @@ async function checkConflictingDates(browser) {
     assert.equal((await finding.inputValue()).trim(),findingText);
     assert.equal((await unknown.inputValue()).trim(),gapText);
     assert.equal(await next.inputValue(),'');
-    await reject(); // Hold still needs a next check at handoff review.
+    await reject('next'); // Hold still needs a next check at handoff review.
     await field('toggle').click();
     await local('edit').click();
     await answer.and(page.locator(':focus')).waitFor();
