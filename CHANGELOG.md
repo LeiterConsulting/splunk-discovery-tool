@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [4.0.0-RC1] - Release candidate
 
-[3.9.0] remains the stable release. See the [RC1 installation guide](docs/RELEASE_4_0_RC1.md) and [qualification results](docs/P7_PARITY.md). The handoff reader checks citations. Analysts must verify that the cited records support their statements.
+[3.9.0] remains the stable release. See the [RC1 installation guide](docs/RELEASE_4_0_0_RC1.md) and [qualification results](docs/P7_PARITY.md). The handoff reader checks citations. Analysts must verify that the cited records support their statements.
 
 ### Upgrading to 4.x
 - **The upgrade from 3.x is not fully reversible.** Back up the complete stopped 3.x installation before upgrading. Keep a separate 4.x backup, including the data and key, before any rollback. In the 3.9.0 rehearsal the decision journal survived, but 3.9 could neither display nor edit 4.x decisions. A pre-upgrade restore excludes later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
