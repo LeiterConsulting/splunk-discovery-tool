@@ -8,7 +8,7 @@ Trace a dashboard back to its saved search. Find which service accounts for a sp
 
 **Current release [4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS) · [Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md)
 
-**Local review build 4.1.0-p3** adds [environment comparisons](docs/QUALIFICATION_4_1.md#compare-two-environments-over-time) on this branch. The downloads below are for the published 4.0.0 release.
+**Local review build 4.1.0-p4** adds [dependency paths](docs/QUALIFICATION_4_1.md#trace-dependencies) to the saved environment briefing on this branch. The downloads below are for the published 4.0.0 release.
 
 | Start here | First step |
 | --- | --- |
@@ -20,18 +20,20 @@ Trace a dashboard back to its saved search. Find which service accounts for a sp
 
 [Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Troubleshooting](#-troubleshooting) · [Latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
 
-## Inside the 4.1C preview
+## Inside the 4.1D preview
 
 **What did I inherit?** Open Briefing with one saved discovery. Check the platform, installed software, data, activity, knowledge objects, alerts and collection gaps. Expand a fact to jump to its field in the saved report.
 
 ![Synthetic environment Briefing with a dated platform profile, data inventory and suggested checks](docs/screenshots/discovery-41-environment.png)
 
-**What depends on this?** Find an app by name, label or version. Trace a view to the saved search it uses. Check which definitions are still unverified before proposing a change.
+**What depends on this?** Before editing a macro, find which searches reference it and which dashboards might be affected. Follow a path in either direction. Each step links to its original report record. Discovery distinguishes recorded search bindings, inferred names and the alert settings on a saved search.
+
+![Synthetic trace from a view and an alert candidate to the Order failures search and its inferred recent_orders macro](docs/screenshots/discovery-41-dependencies.png)
 
 <details>
 <summary>See the application investigation with synthetic records</summary>
 
-![Synthetic web store application with one of two views inspected, reference evidence and an app-scoped report link](docs/screenshots/discovery-41-applications.png)
+![Synthetic web store showing a dependency from the delivery app to a shared search](docs/screenshots/discovery-41-applications.png)
 
 </details>
 

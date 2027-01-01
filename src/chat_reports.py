@@ -14,10 +14,13 @@ from capabilities.tools.dashboard_service import dashboard_chat_intent
 from report_review import dependency_question, named_indexes, reference_summary, review
 from discovery import alerts, decision_review, summary_design
 from discovery.briefing_apps import application_investigation
+from discovery.briefing_dependencies import dependency_trace
+from discovery.companion_objects import application_name
 from discovery.report_brief import evidence_brief
 from discovery.index_activity import event_counts, event_window, legacy_untyped, metric_points
 from discovery.inventory_facts import inventory_evidence, recorded_total
 from knowledge_library.ranking import BM25, query_terms, tokenize
+from workbench.environment import MAX_OBJECTS
 
 STAMP = re.compile(r"[0-9]{8}_[0-9]{6}")
 ADVICE_VERB = re.compile(
@@ -451,6 +454,84 @@ def inventory_answer(snapshot: Snapshot, question: str) -> dict | None:
     return _answer(snapshot, body, inventory)
 
 
+def _briefing_label(value):
+    # Neither Markdown nor user-supplied citation numbers belong in an identifier.
+    if re.fullmatch(r"""[\w .,()'":/@+→-]{1,200}""", value) and "://" not in value:
+        return f"`{value}`"
+    return "(see name in Briefing)"
+
+
+_TRACE_LABELS = {"views": "view", "saved_searches": "saved search", "macros": "macro", "alerts": "alert candidate"}
+_QUOTED = r'("(?:[^"\\]|\\.)*")'
+_TRACE_QUESTION = re.compile(
+    r'What depends on (' + '|'.join(_TRACE_LABELS.values()) + ') ' + _QUOTED + ' in app ' + _QUOTED + r'\?',
+    re.I | re.ASCII,
+)
+
+
+def _trace_answer(snapshot: Snapshot, question: str) -> dict | None:
+    """Re-resolve the selected object in this snapshot. Never accept a row offset from Chat."""
+    match = _TRACE_QUESTION.fullmatch(question.strip())
+    if not match:
+        return None
+    try:
+        name, app = json.loads(match[2]), json.loads(match[3])
+    except ValueError:
+        return _answer(snapshot, "Choose an object in Briefing to use its exact saved name.", [])
+
+    graph = snapshot.blueprint.get("object_dependencies")
+    rows = graph.get("objects") if isinstance(graph, dict) else None
+    if not isinstance(rows, list) or len(rows) > MAX_OBJECTS:
+        return _answer(snapshot, "The dependency inventory is unavailable for this report. Check collection coverage.", [])
+    kind = next(key for key, label in _TRACE_LABELS.items() if label == match[1].lower())
+    matches = [i for i, row in enumerate(rows) if isinstance(row, dict) and row.get("kind") == kind
+               and row.get("name") == name and application_name(row) == app]
+    if len(matches) != 1:
+        reason = "Multiple objects match that name and app." if matches else "No exact match in this saved report."
+        return _answer(snapshot, reason + " Review the records in Briefing before inferring impact.", [])
+    root, = matches
+    try:
+        trace = dependency_trace(snapshot.blueprint, node=root)
+    except ValueError:
+        return _answer(snapshot, "This object could not be verified. Check the source record and collection coverage.", [])
+    nodes = {node["id"]: node for node in trace["nodes"]}
+    evidence = []
+    numbers = {}
+
+    def cite(pos):
+        row = nodes[pos]
+        title = f"{_TRACE_LABELS[row['kind']]} {_briefing_label(row['name'])} in {_briefing_label(row['app'])}"
+        if pos not in numbers:
+            evidence.append((row["path"], title))
+            numbers[pos] = len(evidence)
+        return f"{title} [{numbers[pos]}]"
+
+    lines = ["**Selected object** · " + cite(root)]
+    relations = {"binding": "is bound to", "name": "may reference (same-app name match)",
+                 "alert": "is configured on"}
+    cross_app = False
+    for direction, heading in (("incoming", "What depends on it"), ("outgoing", "What it depends on")):
+        paths = [p for p in trace["paths"] if p["direction"] == direction]
+        if not paths:
+            lines.append(f"**{heading}** · No path resolved in this report.")
+            continue
+        # Prefer paths with a verified binding, then include a longer chain where available.
+        path = max(paths, key=lambda p: ("binding" in p["relations"], len(p["relations"])))
+        cross_app |= any(nodes[pos]["app"] != app for pos in path["nodes"])
+        text = cite(path["nodes"][0])
+        for relation, pos in zip(path["relations"], path["nodes"][1:]):
+            text += f" → {relations[relation]} {cite(pos)}"
+        lines.append(f"**{heading}** · Example path\n\n{text}")
+    if cross_app:
+        lines.append("A cross-app binding verifies only the saved search target. Check its nested references in the calling app before combining paths.")
+    if any(nodes[pos]["kind"] == "alerts" for pos in numbers):
+        lines.append("An alert candidate describes settings on its saved search. It does not establish a separate consumer or a firing.")
+    if trace["limited"] or snapshot.partial or any(nodes[pos]["gaps"] for pos in numbers):
+        lines.append("Coverage is incomplete. Review unresolved references in Briefing.")
+    lines.append("Static paths cannot establish actual use or rule out other dependencies. Verify permissions and recent runs in Splunk.")
+    return _answer(snapshot, "\n\n".join(lines), evidence)
+
+
 def _application_answer(snapshot: Snapshot, question: str) -> dict | None:
     """Resolve the Briefing's quoted application handoff before matching words inside the name."""
     match = re.fullmatch(r'What depends on app ("(?:[^"\\]|\\.)*")\?', question.strip(), re.I)
@@ -466,12 +547,7 @@ def _application_answer(snapshot: Snapshot, question: str) -> dict | None:
         return _answer(snapshot, "No exact application match in this saved report. This does not prove absence. "
                        "Check the application name and collection coverage in Briefing.", [])
 
-    def label(value):
-        # Neither Markdown nor user-supplied citation numbers belong in an identifier.
-        if re.fullmatch(r"""[\w .,()'":/@+→-]{1,200}""", value) and "://" not in value:
-            return f"`{value}`"
-        return "(see name in Briefing)"
-
+    label = _briefing_label
     identity = "Object namespace only. Installation is unconfirmed."
     if app["installed"]:
         version = label(app["version"]) if app["version"] else "unknown"
@@ -534,6 +610,8 @@ def _application_answer(snapshot: Snapshot, question: str) -> dict | None:
 
 async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> dict:
     """Keep recorded numbers and standard lists exact. Use the model for interpretation only."""
+    if trace := _trace_answer(snapshot, question):
+        return trace
     if application := _application_answer(snapshot, question):
         return application
     if dashboard_chat_intent(question):

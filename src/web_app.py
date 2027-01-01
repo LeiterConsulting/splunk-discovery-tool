@@ -94,6 +94,7 @@ from discovery.report_brief import definition_coverage, evidence_brief, summary_
 from discovery.inventory_facts import inventory_question, platform_evidence, recorded_total
 from discovery.briefing_apps import application_investigation
 from discovery.briefing_changes import compare_environment
+from discovery.briefing_dependencies import dependency_trace
 from discovery.briefing_environment import environment_briefing
 from discovery import decision_review, summary_design
 from capabilities import companion_evidence, evidence, plugin_checks
@@ -12368,6 +12369,35 @@ def saved_briefing(request: Request, timestamp: str, app: Optional[str] = None, 
         "workspace": scope, "timestamp": timestamp, "revision": current,
         "applications": applications,
     }, headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/api/discovery/briefing/dependencies")
+def saved_dependencies(request: Request, timestamp: str, revision: str, app: Optional[str] = None,
+                       node: Optional[str] = None, check: bool = False):
+    """A node is an offset within a specific report. Never reuse it after the report changes."""
+    directory = request_discovery_dir(request)
+    scope = _discovery_scope_for_dir(directory)
+    if request.headers.get("X-Discovery-Workspace") != scope:
+        raise HTTPException(409, "Reopen the briefing on the original connection.")
+    if ((app is None) == (node is None) or (app is not None and (not app.strip() or len(app) > 160))
+            or (node is not None and not re.fullmatch(r"0|[1-9][0-9]{0,3}", node))
+            or any(len(request.query_params.getlist(k)) > 1 for k in ("app", "timestamp", "node", "revision", "check"))):
+        raise HTTPException(422, "Choose one application or object from this report.")
+    try:
+        snapshot, = _saved_snapshots(directory, timestamp)
+        current = decisions.version(snapshot)
+    except (ValueError, OSError, RecursionError):
+        raise HTTPException(404, "The saved report is unavailable on this connection.") from None
+    if current != revision:
+        raise HTTPException(409, "The report changed. Refresh the briefing before continuing.")
+    try:
+        trace = dependency_trace(snapshot.blueprint, app=app, node=int(node) if node is not None else None)
+    except ValueError:
+        raise HTTPException(404, "The selection is unavailable in this saved report.") from None
+    if check:
+        trace = dict(app=trace["app"], node=trace["node"])
+    return JSONResponse(dict(workspace=scope, timestamp=timestamp, revision=current, **trace),
+                        headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/discovery/compare/environment")

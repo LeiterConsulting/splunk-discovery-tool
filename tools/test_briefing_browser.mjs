@@ -11,24 +11,25 @@ const timestamp='20261126_103000';
 const filename='v2_intelligence_blueprint_'+timestamp+'.json';
 const fixture=JSON.parse(execFileSync(process.env.FRONTEND_BUILD_PYTHON||'python',['-B','-c',`
 from tests.test_briefing_environment import sample
-from tests.test_briefing_apps import obj, report, application_investigation
+from discovery.briefing_apps import application_investigation
+from tests.test_briefing_dependencies import example, dependency_trace
 from discovery.briefing_environment import environment_briefing
 import json
 source=sample()
-key="b"*64
-source.update(report([
-    obj("views","Order latency",refs=[["saved_searches","Orders by region"]],bindings={"Orders by region":key}),
-    obj("views","Checkout status",inspected=False,reason="shared_panel"),
-    obj("saved_searches","Orders by region",object_id=key,refs=[["index","orders"]]),
-    obj("macros","web_events",refs=[["index","web"]]),
-    obj("views","Delivery times",app="other",refs=[["saved_searches","Orders by region"]],bindings={"Orders by region":key}),
-]))
-source['environment_profile']['installed_apps']['items'][0].update(name='other',label='Delivery',version='2.1')
-source['overview'].update(server_roles=['search_head','indexer'], total_apps=2)
-source['overview']['knowledge_object_counts']={'views':3,'saved_searches':1,'macros':1,'lookups':0,'data_models':0}
-source['overview']['total_knowledge_objects']=5
-print(json.dumps(dict(environment=environment_briefing(source),apps={name:application_investigation(source,name,for_reader=True)
-    for name in ('shop','other')})))
+for section, data in example().items():
+    source.setdefault(section,{}).update(data)
+graph=source["object_dependencies"]
+for i in range(8):
+    graph["objects"].append(dict(graph["objects"][0],object_id=f"{i+10:064x}",name=f"Order volume {i+1}"))
+graph["sources"]["views"]["verified"]+=8
+apps=['web_store','delivery','platform_metrics','legacy_console']
+traces={a:dependency_trace(source,app=a) for a in apps}
+traces.update({str(i):dependency_trace(source,node=i) for i in range(len(graph['objects']))})
+source['overview'].update(server_roles=['search_head','indexer'])
+source['overview']['knowledge_object_counts']={'views':13,'saved_searches':1,'macros':1,'lookups':0,'data_models':0}
+source['overview']['total_knowledge_objects']=15
+print(json.dumps(dict(environment=environment_briefing(source),traces=traces,
+    apps={name:application_investigation(source,name,for_reader=True) for name in apps})))
 `],{cwd:fileURLToPath(new URL('../',import.meta.url)),encoding:'utf8'}));
 const browser=await chromium.launch({args:['--disable-background-networking']});
 try {
@@ -60,11 +61,17 @@ try {
                     return Response.json({reports:runs.map(t=>({name:filename.replace(timestamp,t),type:'json',size:128})),
                         sessions:runs.map(timestamp=>({timestamp}))});
                 }
+                if(path.startsWith('/api/discovery/briefing/dependencies?')){
+                    const q=new URL(path,location.origin).searchParams;
+                    if(q.get('revision')!=='r1'||opts.headers.get('X-Discovery-Workspace')!=='example')return Response.json({},{status:409});
+                    const trace=fixture.traces[q.get('app')||q.get('node')];
+                    return Response.json({...trace,timestamp:q.get('timestamp'),workspace:window.stale?'wrong':'example',revision:'r1'});
+                }
                 if(path.startsWith('/api/discovery/briefing?')){
                     const q=new URL(path,location.origin).searchParams;
                     window.calls.push([q.get('timestamp'),q.get('app'),q.get('revision'),opts.headers.get('X-Discovery-Workspace')]);
                     return Response.json({...fixture.environment,timestamp:q.get('timestamp'),workspace:window.invalid?'unrelated':'example',
-                        revision:'r1',applications:fixture.apps[q.get('app')||'shop']});
+                        revision:'r1',applications:fixture.apps[q.get('app')||'web_store']});
                 }
                 if(path.startsWith('/api/discovery/compare/')||path==='/chat'||path==='/chat/stream')window.calls.push('unexpected');
                 return Response.json({});
@@ -76,6 +83,10 @@ try {
         const layout=async screen=>{
             for(const width of [1450,768,375]) {
                 await page.setViewportSize({width,height:970});
+                if(screen==='dependencies'&&width===1450){
+                    await page.setViewportSize({width,height:1160});
+                    await page.evaluate(()=>document.activeElement.blur());
+                }
                 const result=await page.evaluate(auditContrast,'#d4-main');
                 assert(result.checked>0);
                 assert.deepEqual(result.failures,[]);
@@ -93,26 +104,78 @@ try {
         await main.getByText(/Save a second report/).waitFor();
         await button('What depends on this?').click();
         await main.locator('.d4-app-investigation').waitFor();
+        const trace=main.locator('.d4-trace');
+        const dir=name=>trace.locator('button[data-direction="'+name+'"]');
+        const hit=label=>trace.locator('.d4-trace-hits>button').filter({hasText:label}).first();
+        const find=trace.getByLabel('Find an object across apps');
+        const heading=name=>trace.getByRole('heading',{name,exact:true});
+        await heading('Dependency paths · web_store').waitFor();
         await layout('applications');
+        assert.match(await trace.innerText(),/Shipment delays/);
+        await dir('cross').click();
+        assert.equal(await trace.locator('.d4-trace-line').count(),1);
+        await dir('internal').click();
+        await trace.getByRole('button',{name:'Next',exact:true}).click();
+        const savedPage=await trace.locator('.d4-pages span').innerText();
+        assert.match(savedPage,/6–10/);
+        await trace.locator('.d4-trace-node>button').first().click();
+        await button('Back to trace').click();
+        assert.equal(await trace.locator('.d4-pages span').innerText(),savedPage);
+        await dir('gaps').click();
+        assert.match(await trace.innerText(),/Not visible to this caller/);
+        await find.fill('Shipment');
+        await hit('Shipment delays').click();
+        await heading('Shipment delays').waitFor();
+        assert.match(await trace.innerText(),/calling app/);
+        assert.doesNotMatch(await trace.innerText(),/recent_orders/);
+        await trace.locator('.d4-trace-node>button').first().click();
+        await heading('Order failures').waitFor();
+        await dir('outgoing').click();
+        assert.match(await trace.innerText(),/Inferred by name/);
+        await trace.locator('.d4-trace-node>button').first().click();
+        await heading('recent_orders').waitFor();
+        const filter=trace.getByLabel('Filter dependency paths');
+        await filter.fill('Order failures');
+        assert.equal(await trace.locator('.d4-trace-line').count(),3);
+        assert.equal(await trace.locator('[data-relation=alert]').count(),1);
+        assert.equal(await trace.locator('[data-relation=binding]').count(),1);
+        assert.equal(await trace.locator('[data-relation=name]').count(),3);
+        assert.doesNotMatch(await trace.innerText(),/Shipment delays/);
+        await main.evaluate(el=>el.scrollTop=0);
+        await layout('dependencies');
+        await button('Ask in Chat').click();
+        const traceDraft=page.getByLabel('Chat message input');
+        await traceDraft.waitFor();
+        assert.equal(await traceDraft.inputValue(),'What depends on macro "recent_orders" in app "web_store"?');
+        assert.equal(await page.getByTestId('chat-report-source').inputValue(),timestamp);
+        await traceDraft.fill('');
+        await page.locator('#d4-chat-toggle').click();
+        await trace.getByLabel('Object type').selectOption('alerts');
+        await hit('Order failures').focus();
+        await page.keyboard.press('Enter');
+        await heading('Order failures').waitFor();
+        assert.match(await trace.innerText(),/Settings on/);
+        await button('Return to web_store').click();
+        await heading('Dependency paths · web_store').waitFor();
         await main.getByText(/Views bound to saved searches/).click();
-        await main.getByRole('button',{name:'other · Delivery times'}).waitFor();
+        await main.getByRole('button',{name:'delivery · Shipment delays'}).waitFor();
         const select=main.getByLabel('Application',{exact:true});
-        await select.selectOption('other');
-        await main.getByRole('heading',{name:'Delivery · other'}).waitFor();
+        await select.selectOption('delivery');
+        await main.getByRole('heading',{name:'delivery',exact:true}).waitFor();
         await page.evaluate(()=>{window.invalid=true;});
-        await select.selectOption('shop');
+        await select.selectOption('web_store');
         await main.getByRole('alert').waitFor();
-        assert(!(await main.innerText()).includes('Order latency'));
+        assert(!(await main.innerText()).includes('Order health'));
         await page.evaluate(()=>{window.invalid=false;});
         await button('Retry selection').click();
-        await main.getByRole('heading',{name:'Web store · shop'}).waitFor();
-        assert.deepEqual(await page.evaluate(()=>window.calls),[null,'other','shop','shop'].map(app=>
+        await main.getByRole('heading',{name:'Web store · web_store',exact:true}).waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.calls),[null,'delivery','web_store','web_store'].map(app=>
             [timestamp,app,app?'r1':null,'example']));
         await page.setViewportSize({width:1450,height:960});
         await button('Ask in Chat').click();
         const draft=page.getByLabel('Chat message input');
         await draft.waitFor();
-        assert.equal(await draft.inputValue(),'What depends on app "shop"?');
+        assert.equal(await draft.inputValue(),'What depends on app "web_store"?');
         const followup='20261203_103000';
         await page.evaluate(stamp=>{window.newRun=stamp;},followup);
         await page.getByRole('button',{name:'Refresh evidence',exact:true}).click();
@@ -121,11 +184,17 @@ try {
         assert.equal(await picker.inputValue(),timestamp);
         await picker.selectOption(followup);
         await button('Review Chat draft').click();
-        assert.equal(await draft.inputValue(),'What depends on app "shop"?');
+        assert.equal(await draft.inputValue(),'What depends on app "web_store"?');
         assert.equal(await page.getByTestId('chat-report-source').inputValue(),timestamp);
         assert(!(await page.evaluate(()=>window.calls)).includes('unexpected'));
+        await page.locator('#d4-chat-toggle').click();
+        await trace.waitFor();
+        await page.evaluate(()=>{window.stale=true;});
+        await trace.locator('.d4-trace-node [title]').first().click();
+        await main.getByRole('alert').waitFor();
+        assert.equal(await trace.count(),0);
         assert.deepEqual(errors,[]);
         await context.close();
     }
-    console.log('One-report Briefing, app bindings, isolation, retry, contrast and responsive layouts passed.');
+    console.log('One-report Briefing, multi-hop paths, alerts, revision checks, app bindings, isolation, retry, contrast and responsive layouts passed.');
 } finally {await browser.close();}

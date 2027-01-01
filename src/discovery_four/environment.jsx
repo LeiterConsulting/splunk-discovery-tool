@@ -3,7 +3,7 @@ function BriefingQuestions({mode,choose,canCompare}) {
     return <div className="d4-questions" role="group" aria-label="Explore saved reports">
         {[
             ['environment','grid','What did I inherit?','Environment and coverage'],
-            ['applications','map','What depends on this?','Applications and references'],
+            ['applications','map','What depends on this?','Apps, searches and paths'],
             ['changes','clock','What changed?',canCompare?'Environment and activity':'Needs two reports']
         ].map(([key,icon,title,detail])=><button key={key} type="button" aria-label={title}
             aria-pressed={mode===key} onClick={()=>choose(key)}>
@@ -67,7 +67,7 @@ function EnvironmentOverview({data,open,explore}) {
     </div>
 }
 
-function ApplicationRecords({app,open}) {
+function ApplicationRecords({app,open,visit}) {
     const [filter,choose]=useState('')
     const [query,search]=useState('')
     const [page,turn]=useState(0)
@@ -109,6 +109,8 @@ function ApplicationRecords({app,open}) {
             <div><small>{objectNames[row.kind]}</small>
                 <button className="d4-link" type="button" onClick={()=>open(row.path)}>{row.name}<I n="right" size={14}/></button>
                 <small>{row.note||inspectionNames[row.inspection]}</small>
+                {traceKinds[row.kind]&&<button className="d4-link" type="button" aria-label={'Trace paths for '+row.name}
+                    onClick={()=>visit(Number(briefPath(row.path).pop()))}><I n="map" size={14}/>Trace paths</button>}
             </div>
             <div>
                 {row.direct.length>0&&<div>Direct index reference · <b>{row.direct.join(', ')}</b></div>}
@@ -121,16 +123,15 @@ function ApplicationRecords({app,open}) {
     </>
 }
 
-function ApplicationInvestigation({inventory,app,choose,pending,open}) {
+function ApplicationInvestigation({inventory,app,choose,pending,open,children,focused,visit}) {
     const [term,filter]=useState('')
     const [mixed,limit]=useState(false)
     const matches=inventory.apps.filter(a=>(!mixed||a.installed&&a.mixed)&&
         [a.name,a.label,a.version||''].some(v=>v.toLowerCase().includes(term.trim().toLowerCase())))
     return <section className="d4-app-investigation">
-        <p className="d4-intro">Match app names to saved objects. Static references suggest possible consumers. Check usage in Splunk before making changes.</p>
-        {inventory.apps.some(a=>a.installed)&&<p>Of the installed names recorded here, <strong>{number(inventory.versioned)}</strong> have a version
+        {!focused&&inventory.apps.some(a=>a.installed)&&<p>Of the installed names recorded here, <strong>{number(inventory.versioned)}</strong> have a version
             {' '}and <strong>{number(inventory.matched)}</strong> match an object namespace. A missing match cannot establish that an app is unused.</p>}
-        <div className="d4-app-filters">
+        <div className="d4-app-filters" hidden={focused}>
             <label>Find an application<input type="search" placeholder="Name, label or version" value={term}
                 onChange={e=>filter(e.target.value)}/></label>
             <label>Application<select value={app?.name||''} aria-label="Application" onChange={e=>choose(e.target.value)}>
@@ -141,17 +142,17 @@ function ApplicationInvestigation({inventory,app,choose,pending,open}) {
             <label className="d4-inline"><input type="checkbox" checked={mixed} onChange={e=>limit(e.target.checked)}/>
                 Mixed view coverage ({number(inventory.mixed_count)})</label>
         </div>
-        <small role="status">{matches.length} matching names · {inventory.unassigned} object rows without a usable app.
+        <small hidden={focused} role="status">{matches.length} matching names · {inventory.unassigned} object rows without a usable app.
             {inventory.truncated?' The list is capped.':''} {inventory.limited?'Coverage is incomplete or unverified.':''}</small>
         {pending?<p role="status">Opening application records…</p>:!app?<p>No usable app names were recorded. Check the installation and dependency listings in the report.</p>:
-        <article className="d4-card d4-section">
+        <>{children}{!focused&&<article className="d4-card d4-section">
             <div className="d4-spread"><h2>{app.label}{app.label!==app.name?' · '+app.name:''}</h2>
                 {app.path&&<button type="button" className="d4-link" onClick={()=>open(app.path)}>View source <I n="right" size={15}/></button>}</div>
             <p>{app.installed?'Installed app listing · '+(app.version?'Version '+app.version:'Version unknown'):'Object namespace only · installation unconfirmed'}
                 {app.mixed&&' · Some views have full inspection evidence and others do not.'}</p>
             {!app.consumers.length&&<small>No view binding to a saved search in this app was verified. Other dependencies may exist.</small>}
-            <ApplicationRecords key={app.name} {...{app,open}}/>
-        </article>}
+            <ApplicationRecords key={app.name} {...{app,open,visit}}/>
+        </article>}</>}
     </section>
 }
 
@@ -195,6 +196,7 @@ function EngineeringBrief({data,app,open,workspaceName}) {
 function SavedBriefing({mode,stamp,actions,workspace,workspaceName,request,explore,refresh}) {
     const [data,show]=useState(null)
     const [wanted,select]=useState('')
+    const [trail,setTrail]=useState([{id:null}])
     const [problem,fail]=useState('')
     const [attempt,retry]=useState(0)
     useEffect(()=>{
@@ -224,6 +226,8 @@ function SavedBriefing({mode,stamp,actions,workspace,workspaceName,request,explo
     if(!data) return <p role="status" className="d4-content">Reading saved evidence…</p>
     const investigating=mode==='applications'
     const app=investigating?data.applications.selected:null
+    const choose=name=>{setTrail([{id:null}]);select(name)}
+    const focused=investigating&&trail.length>1
     const pending=investigating&&!!wanted&&wanted!==app?.name
     return <div className="d4-content d4-single">
         <div className="d4-label">Saved report · {label(stamp)} · server time</div>
@@ -231,15 +235,18 @@ function SavedBriefing({mode,stamp,actions,workspace,workspaceName,request,explo
             <h1>{investigating?'Application dependencies':'Your Splunk environment'}</h1>
             <div className="d4-inline flex-wrap">
                 <Action icon="file" onClick={()=>open()}>Read the report</Action>
-                <Action icon="chat" disabled={actions.busy||pending}
+                {!focused&&<Action icon="chat" disabled={actions.busy||pending}
                     onClick={()=>actions.askReport(stamp,app?'What depends on app '+JSON.stringify(app.name)+'?':'Inventory')}>
-                    {actions.hasUnsentMessage?'Review Chat draft':'Ask in Chat'}</Action>
+                    {actions.hasUnsentMessage?'Review Chat draft':'Ask in Chat'}</Action>}
             </div>
         </div>
         {actions.hasUnsentMessage&&<small>Finish or clear your Chat draft before asking about this report. Its existing source stays selected.</small>}
         <div hidden={investigating}><EnvironmentOverview {...{data,open,explore}}/></div>
         <div hidden={!investigating}><ApplicationInvestigation inventory={data.applications}
-            app={data.applications.selected} pending={pending} choose={select} open={open}/></div>
-        {!pending&&<EngineeringBrief key={JSON.stringify([mode,app?.name])} {...{data,app,open,workspaceName}}/>}
+            app={data.applications.selected} pending={pending} visit={id=>setTrail([{id:null},{id,focus:true}])} {...{choose,open,focused}}>
+            {investigating&&app&&!pending&&<DependencyExplorer key={JSON.stringify([app.name,data.revision,trail.length,trail[trail.length-1].id])}
+                {...{data,workspace,request,actions,open,refresh,trail,setTrail}}/>}
+        </ApplicationInvestigation></div>
+        {!pending&&!focused&&<EngineeringBrief key={JSON.stringify([mode,app?.name])} {...{data,app,open,workspaceName}}/>}
     </div>
 }

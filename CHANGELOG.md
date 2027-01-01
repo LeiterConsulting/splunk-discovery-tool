@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Planned
 - Iterative summarization with quality checks.
 
+## [4.1.0-p4] - Local review
+
+- Follow dependencies in both directions from an app, dashboard or other view, saved search, macro or alert candidate. Inspect the original records and ask Chat about the selected object.
+- Separate saved bindings and alert settings from inferred local names. Stop at ambiguous targets, incomplete inventories and unverified cross-app execution contexts.
+
 ## [4.1.0-p3] - Local review
 
 - Compare installed apps, Splunk and app versions, dashboards and other views, saved searches, macros and alert candidates in **What changed?**. Switch to **Index activity** to continue an index investigation.
@@ -887,6 +892,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
+[4.1.0-p4]: docs/QUALIFICATION_4_1.md
 [4.1.0-p3]: docs/QUALIFICATION_4_1.md
 [4.1.0-p2]: docs/QUALIFICATION_4_1.md
 [4.1.0-p1]: docs/QUALIFICATION_4_1.md

@@ -1,0 +1,43 @@
+.d4-trace small{display:block}
+.d4-trace h2,.d4-trace button,.d4-trace-node{overflow-wrap:anywhere;min-width:0}
+.d4-trace h2:focus{outline-offset:3px}
+.d4-trace p{font-size:14px}
+.d4-trace-find{margin:14px 0}
+.d4-trace-find input{flex:1 1 240px}
+.d4-trace-find select{flex:0 1 260px}
+.d4-trace-hits{padding:12px 16px;background:var(--well);border-radius:10px;margin-top:8px}
+.d4-trace-hits>button,.d4-trace-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.d4-trace-hits>button{border-bottom:1px solid var(--line);font-size:14px;text-align:left;width:100%;padding:10px 0}
+.d4-trace-hits>button strong{color:var(--green)}
+.d4-trace-hits>button:hover strong{text-decoration:underline}
+.d4-trace-tools{margin:12px 0 4px}
+.d4-trace-tools input{width:min(100%,275px)}
+.d4-trace-line{border-top:1px solid var(--line);padding:14px 0}
+.d4-trace-chain{display:flex;align-items:stretch;gap:12px;min-width:0}
+.d4-trace-node{flex:1 1 0;background:var(--well);border-radius:9px;font-size:15px;line-height:1.4;padding:12px 16px}
+.d4-trace-node[data-selected=true]{background:var(--tint);box-shadow:inset 3px 0 var(--green)}
+.d4-trace-node>.d4-link{font-size:15px;padding:3px 0;max-width:100%}
+.d4-trace-node>strong{display:block;padding:3px 0}
+.d4-trace-node .d4-inline{gap:5px 12px}
+.d4-trace-node .d4-inline .d4-link{font-size:13px;gap:5px;padding:3px 0}
+.d4-trace-node svg{flex-shrink:0}
+.d4-trace-join{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;width:106px;flex-shrink:0;text-align:center}
+.d4-trace-join small{font-weight:600}
+.d4-trace-join:not([data-relation=name]),.d4-trace-join:not([data-relation=name]) small{color:var(--green)}
+.d4-trace .d4-trace-caution,.d4-trace-join[data-relation=name] small{color:var(--amber)}
+.d4-trace-line>.d4-trace-caution{margin-top:8px}
+.d4-trace-note{margin-top:14px}
+.d4-trace-chain:has(>:nth-child(6)){flex-direction:column;gap:5px}
+.d4-trace-chain:has(>:nth-child(6)) .d4-trace-join{flex-direction:row-reverse;width:auto;justify-content:flex-end;padding-left:15px}
+.d4-trace-chain:has(>:nth-child(6)) .d4-trace-join svg{transform:rotate(90deg)}
+@container(max-width:940px){
+    .d4-trace-chain:has(>:nth-child(4)){flex-direction:column;gap:5px}
+    .d4-trace-chain:has(>:nth-child(4)) .d4-trace-join{flex-direction:row-reverse;width:auto;justify-content:flex-end;padding-left:15px}
+    .d4-trace-chain:has(>:nth-child(4)) .d4-trace-join svg{transform:rotate(90deg)}
+}
+@container(max-width:685px){
+    .d4-trace-chain{flex-direction:column;gap:5px}
+    .d4-trace-join{flex-direction:row-reverse;width:auto;justify-content:flex-end;padding-left:15px}
+    .d4-trace-join svg{transform:rotate(90deg)}
+    .d4-trace-tools input,.d4-trace-find select{flex-basis:100%}
+}

@@ -3,18 +3,16 @@ from collections import Counter
 import re
 
 from discovery_dependencies import MAX_REFS, MAX_ROWS
-from workbench.environment import MAX_OBJECTS
 
-from . import alerts
 from .briefing_apps import _inspection, _obj, _text
-from .companion_objects import _digest, application_name, REF_TYPES
+from .companion_objects import application_name, REF_TYPES
+from .dependency_inventory import ID, inventory, valid_alerts
 from .inventory_facts import recorded_total
 
 
 LABELS = {"apps": "Apps & versions", "platform": "Splunk version", "views": "Dashboards & views",
           "saved_searches": "Saved searches", "macros": "Macros", "alerts": "Alert candidates"}
 STATES = ("changed", "earlier_only", "later_only", "coverage", "same")
-ID = re.compile("[a-f0-9]{64}")
 APP_PATH = "environment_profile.installed_apps"
 GRAPH = "object_dependencies"
 
@@ -163,43 +161,6 @@ def _apps(pair, reason):
     return _group("apps", paths, rows)
 
 
-def _inventory(graph, kind):
-    """A standard listing and a Companion receipt count different populations."""
-    source = _obj(_obj(graph.get("sources")).get(kind))
-    scope = source.get("identity_scope")
-    objects = graph.get("objects")
-    if (graph.get("limited") is not False or not isinstance(objects, list) or len(objects) > MAX_OBJECTS
-            or source.get("status") != "ok" or source.get("truncated", False) is not False
-            or source.get("partial", False) is not False or source.get("rows_confirmed", True) is not True
-            or not ID.fullmatch(_text(scope) or "") or type(source.get("verified")) is not int):
-        return None
-    rows = {}
-    for pos, obj in enumerate(objects):
-        if not isinstance(obj, dict) or not _text(obj.get("kind")):
-            return None
-        if obj["kind"] != kind:
-            continue
-        key = _text(obj.get("object_id"))
-        if (not key or not ID.fullmatch(key) or key in rows or not _text(obj.get("name"), 200)
-                or application_name(obj) in (None, "(unassigned)")):
-            return None
-        rows[key] = (obj, f"{GRAPH}.objects[{pos}]")
-    if len(rows) == source["verified"] <= MAX_ROWS:
-        return scope, rows
-    return None
-
-
-def _valid_alerts(graph, catalog, searches):
-    if not catalog or not searches or catalog[0] != searches[0] or alerts.summary(graph) is None:
-        return False
-    parents = {_digest([catalog[0], "alerts", key]): obj for key, (obj, _) in searches[1].items()}
-    for key, (obj, _) in catalog[1].items():
-        parent = parents.get(key)
-        if not parent or any(obj.get(k) != parent.get(k) for k in ("name", "app", "disabled")):
-            return False
-    return True
-
-
 def _refs(obj):
     refs = obj.get("refs")
     if _inspection(obj) != "full" or not isinstance(refs, list) or len(refs) > MAX_REFS:
@@ -266,7 +227,7 @@ def _objects(pair, inventories, kind, reason):
                           "overview") for bp in pair]
     catalogs = [inv[kind] for inv in inventories]
     searches = [inv["saved_searches"] for inv in inventories]
-    if kind == "alerts" and not all(_valid_alerts(bp.get(GRAPH), catalog, search)
+    if kind == "alerts" and not all(valid_alerts(bp.get(GRAPH), catalog, search)
                                     for bp, catalog, search in zip(pair, catalogs, searches)):
         reason = reason or "Alert rules or parent search coverage are unverified. Use two reports with the same normalized alert policy."
     if not all(catalogs):
@@ -307,6 +268,6 @@ def compare_environment(earlier: dict, later: dict) -> dict:
     graph_reason = "" if all(not {"authenticated_user", "authenticated_user_roles"}.intersection(
         _obj(bp.get("overview"))) for bp in pair) else reason
     kinds = ("views", "saved_searches", "macros", "alerts")
-    inventories = [{k: _inventory(_obj(bp.get(GRAPH)), k) for k in kinds} for bp in pair]
+    inventories = [{k: inventory(_obj(bp.get(GRAPH)), k) for k in kinds} for bp in pair]
     return dict(groups=[_apps(pair, reason), _platform(pair, reason),
                         *(_objects(pair, inventories, k, graph_reason) for k in kinds)])

@@ -5761,7 +5761,7 @@
     function BriefingQuestions({ mode, choose, canCompare }) {
       return /* @__PURE__ */ React.createElement("div", { className: "d4-questions", role: "group", "aria-label": "Explore saved reports" }, [
         ["environment", "grid", "What did I inherit?", "Environment and coverage"],
-        ["applications", "map", "What depends on this?", "Applications and references"],
+        ["applications", "map", "What depends on this?", "Apps, searches and paths"],
         ["changes", "clock", "What changed?", canCompare ? "Environment and activity" : "Needs two reports"]
       ].map(([key, icon, title, detail]) => /* @__PURE__ */ React.createElement(
         "button",
@@ -5794,7 +5794,7 @@
       };
       return /* @__PURE__ */ React.createElement("div", { className: "d4-environment" }, /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, "Select a fact to inspect its source. ", /* @__PURE__ */ React.createElement("strong", null, "≥"), " means at least that many. Unknown values and incomplete checks need verification."), /* @__PURE__ */ React.createElement("div", { className: "d4-fact-grid" }, data.sections.slice(0, 1).map((section) => /* @__PURE__ */ React.createElement(BriefingFacts, { key: section.id, ...{ section, open, explore } })), /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-facts d4-checks" }, /* @__PURE__ */ React.createElement("h2", { className: "d4-inline" }, /* @__PURE__ */ React.createElement(I, { n: "search" }), "What deserves attention?"), /* @__PURE__ */ React.createElement("small", null, "Suggested checks based on this report"), data.applications.mixed_count > 0 && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: explore }, /* @__PURE__ */ React.createElement("span", null, "Review ", number(data.applications.mixed_count), " installed ", data.applications.mixed_count === 1 ? "app" : "apps", " with a mix of inspected and unverified views."), /* @__PURE__ */ React.createElement(I, { n: "arrow", size: 16 })), data.attention.map((item) => /* @__PURE__ */ React.createElement("button", { key: item.section, onClick: () => focus(item.section), type: "button" }, /* @__PURE__ */ React.createElement("span", null, item.text), /* @__PURE__ */ React.createElement(I, { n: "arrow", size: 16 }))), !data.applications.mixed_count && !data.attention.length && /* @__PURE__ */ React.createElement("p", null, "Check collection coverage against the scope you need before relying on these figures.")), data.sections.slice(1).map((section) => /* @__PURE__ */ React.createElement(BriefingFacts, { key: section.id, ...{ section, open, explore } }))));
     }
-    function ApplicationRecords({ app, open }) {
+    function ApplicationRecords({ app, open, visit }) {
       const [filter, choose] = useState2("");
       const [query, search] = useState2("");
       const [page, turn] = useState2(0);
@@ -5814,13 +5814,23 @@
       ), /* @__PURE__ */ React.createElement("select", { "aria-label": "Filter application records", value: filter, onChange: (e) => {
         choose(e.target.value);
         turn(0);
-      } }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All records"), /* @__PURE__ */ React.createElement("option", { value: "gaps" }, "Check coverage"), Object.entries(objectNames).map(([k, v]) => /* @__PURE__ */ React.createElement("option", { key: k, value: k }, v))))), app.truncated && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Limited sample. Filters apply to the displayed records and references. Open the report for the full saved list."), !rows.length && /* @__PURE__ */ React.createElement("p", null, app.objects.length ? "No matches. Clear the filters or check the report." : "No matching objects were recorded. Check app visibility and collection scope before concluding this app has no consumers."), rows.slice(page * 8, page * 8 + 8).map((row) => /* @__PURE__ */ React.createElement("article", { key: row.path, className: "d4-application-record" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, objectNames[row.kind]), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(row.path) }, row.name, /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 })), /* @__PURE__ */ React.createElement("small", null, row.note || inspectionNames[row.inspection])), /* @__PURE__ */ React.createElement("div", null, row.direct.length > 0 && /* @__PURE__ */ React.createElement("div", null, "Direct index reference · ", /* @__PURE__ */ React.createElement("b", null, row.direct.join(", "))), Object.entries(row.via).map(([index, via]) => /* @__PURE__ */ React.createElement("div", { key: index }, "Inferred via ", via, " → ", /* @__PURE__ */ React.createElement("b", null, index))), !row.direct.length && !Object.keys(row.via).length && /* @__PURE__ */ React.createElement("span", null, "No index reference shown"), row.gaps === null ? /* @__PURE__ */ React.createElement("small", null, "Reference check unavailable") : row.gaps > 0 && /* @__PURE__ */ React.createElement("small", null, "Unresolved checks · ", row.gaps)))), /* @__PURE__ */ React.createElement(Pages, { total: rows.length, size: 8, ...{ page, turn } }));
+      } }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All records"), /* @__PURE__ */ React.createElement("option", { value: "gaps" }, "Check coverage"), Object.entries(objectNames).map(([k, v]) => /* @__PURE__ */ React.createElement("option", { key: k, value: k }, v))))), app.truncated && /* @__PURE__ */ React.createElement("p", { role: "status" }, "Limited sample. Filters apply to the displayed records and references. Open the report for the full saved list."), !rows.length && /* @__PURE__ */ React.createElement("p", null, app.objects.length ? "No matches. Clear the filters or check the report." : "No matching objects were recorded. Check app visibility and collection scope before concluding this app has no consumers."), rows.slice(page * 8, page * 8 + 8).map((row) => /* @__PURE__ */ React.createElement("article", { key: row.path, className: "d4-application-record" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("small", null, objectNames[row.kind]), /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => open(row.path) }, row.name, /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 })), /* @__PURE__ */ React.createElement("small", null, row.note || inspectionNames[row.inspection]), traceKinds[row.kind] && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          className: "d4-link",
+          type: "button",
+          "aria-label": "Trace paths for " + row.name,
+          onClick: () => visit(Number(briefPath(row.path).pop()))
+        },
+        /* @__PURE__ */ React.createElement(I, { n: "map", size: 14 }),
+        "Trace paths"
+      )), /* @__PURE__ */ React.createElement("div", null, row.direct.length > 0 && /* @__PURE__ */ React.createElement("div", null, "Direct index reference · ", /* @__PURE__ */ React.createElement("b", null, row.direct.join(", "))), Object.entries(row.via).map(([index, via]) => /* @__PURE__ */ React.createElement("div", { key: index }, "Inferred via ", via, " → ", /* @__PURE__ */ React.createElement("b", null, index))), !row.direct.length && !Object.keys(row.via).length && /* @__PURE__ */ React.createElement("span", null, "No index reference shown"), row.gaps === null ? /* @__PURE__ */ React.createElement("small", null, "Reference check unavailable") : row.gaps > 0 && /* @__PURE__ */ React.createElement("small", null, "Unresolved checks · ", row.gaps)))), /* @__PURE__ */ React.createElement(Pages, { total: rows.length, size: 8, ...{ page, turn } }));
     }
-    function ApplicationInvestigation({ inventory, app, choose, pending, open }) {
+    function ApplicationInvestigation({ inventory, app, choose, pending, open, children, focused, visit }) {
       const [term, filter] = useState2("");
       const [mixed, limit] = useState2(false);
       const matches = inventory.apps.filter((a) => (!mixed || a.installed && a.mixed) && [a.name, a.label, a.version || ""].some((v) => v.toLowerCase().includes(term.trim().toLowerCase())));
-      return /* @__PURE__ */ React.createElement("section", { className: "d4-app-investigation" }, /* @__PURE__ */ React.createElement("p", { className: "d4-intro" }, "Match app names to saved objects. Static references suggest possible consumers. Check usage in Splunk before making changes."), inventory.apps.some((a) => a.installed) && /* @__PURE__ */ React.createElement("p", null, "Of the installed names recorded here, ", /* @__PURE__ */ React.createElement("strong", null, number(inventory.versioned)), " have a version", " ", "and ", /* @__PURE__ */ React.createElement("strong", null, number(inventory.matched)), " match an object namespace. A missing match cannot establish that an app is unused."), /* @__PURE__ */ React.createElement("div", { className: "d4-app-filters" }, /* @__PURE__ */ React.createElement("label", null, "Find an application", /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-app-investigation" }, !focused && inventory.apps.some((a) => a.installed) && /* @__PURE__ */ React.createElement("p", null, "Of the installed names recorded here, ", /* @__PURE__ */ React.createElement("strong", null, number(inventory.versioned)), " have a version", " ", "and ", /* @__PURE__ */ React.createElement("strong", null, number(inventory.matched)), " match an object namespace. A missing match cannot establish that an app is unused."), /* @__PURE__ */ React.createElement("div", { className: "d4-app-filters", hidden: focused }, /* @__PURE__ */ React.createElement("label", null, "Find an application", /* @__PURE__ */ React.createElement(
         "input",
         {
           type: "search",
@@ -5828,7 +5838,7 @@
           value: term,
           onChange: (e) => filter(e.target.value)
         }
-      )), /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { value: (app == null ? void 0 : app.name) || "", "aria-label": "Application", onChange: (e) => choose(e.target.value) }, !app && /* @__PURE__ */ React.createElement("option", { disabled: true, value: "" }, "Choose an application"), app && !matches.some((a) => a.name === app.name) && /* @__PURE__ */ React.createElement("option", { value: app.name }, app.name, " · current selection"), matches.map((a) => /* @__PURE__ */ React.createElement("option", { key: a.name, value: a.name }, a.name, a.version ? " · " + a.version : "", !a.installed ? " · namespace only" : "")))), /* @__PURE__ */ React.createElement("label", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: mixed, onChange: (e) => limit(e.target.checked) }), "Mixed view coverage (", number(inventory.mixed_count), ")")), /* @__PURE__ */ React.createElement("small", { role: "status" }, matches.length, " matching names · ", inventory.unassigned, " object rows without a usable app.", inventory.truncated ? " The list is capped." : "", " ", inventory.limited ? "Coverage is incomplete or unverified." : ""), pending ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening application records…") : !app ? /* @__PURE__ */ React.createElement("p", null, "No usable app names were recorded. Check the installation and dependency listings in the report.") : /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, app.label, app.label !== app.name ? " · " + app.name : ""), app.path && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(app.path) }, "View source ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 15 }))), /* @__PURE__ */ React.createElement("p", null, app.installed ? "Installed app listing · " + (app.version ? "Version " + app.version : "Version unknown") : "Object namespace only · installation unconfirmed", app.mixed && " · Some views have full inspection evidence and others do not."), !app.consumers.length && /* @__PURE__ */ React.createElement("small", null, "No view binding to a saved search in this app was verified. Other dependencies may exist."), /* @__PURE__ */ React.createElement(ApplicationRecords, { key: app.name, ...{ app, open } })));
+      )), /* @__PURE__ */ React.createElement("label", null, "Application", /* @__PURE__ */ React.createElement("select", { value: (app == null ? void 0 : app.name) || "", "aria-label": "Application", onChange: (e) => choose(e.target.value) }, !app && /* @__PURE__ */ React.createElement("option", { disabled: true, value: "" }, "Choose an application"), app && !matches.some((a) => a.name === app.name) && /* @__PURE__ */ React.createElement("option", { value: app.name }, app.name, " · current selection"), matches.map((a) => /* @__PURE__ */ React.createElement("option", { key: a.name, value: a.name }, a.name, a.version ? " · " + a.version : "", !a.installed ? " · namespace only" : "")))), /* @__PURE__ */ React.createElement("label", { className: "d4-inline" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: mixed, onChange: (e) => limit(e.target.checked) }), "Mixed view coverage (", number(inventory.mixed_count), ")")), /* @__PURE__ */ React.createElement("small", { hidden: focused, role: "status" }, matches.length, " matching names · ", inventory.unassigned, " object rows without a usable app.", inventory.truncated ? " The list is capped." : "", " ", inventory.limited ? "Coverage is incomplete or unverified." : ""), pending ? /* @__PURE__ */ React.createElement("p", { role: "status" }, "Opening application records…") : !app ? /* @__PURE__ */ React.createElement("p", null, "No usable app names were recorded. Check the installation and dependency listings in the report.") : /* @__PURE__ */ React.createElement(React.Fragment, null, children, !focused && /* @__PURE__ */ React.createElement("article", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h2", null, app.label, app.label !== app.name ? " · " + app.name : ""), app.path && /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => open(app.path) }, "View source ", /* @__PURE__ */ React.createElement(I, { n: "right", size: 15 }))), /* @__PURE__ */ React.createElement("p", null, app.installed ? "Installed app listing · " + (app.version ? "Version " + app.version : "Version unknown") : "Object namespace only · installation unconfirmed", app.mixed && " · Some views have full inspection evidence and others do not."), !app.consumers.length && /* @__PURE__ */ React.createElement("small", null, "No view binding to a saved search in this app was verified. Other dependencies may exist."), /* @__PURE__ */ React.createElement(ApplicationRecords, { key: app.name, ...{ app, open, visit } }))));
     }
     function EngineeringBrief({ data, app, open, workspaceName }) {
       var _a;
@@ -5840,6 +5850,7 @@
     function SavedBriefing({ mode, stamp, actions: actions2, workspace, workspaceName, request, explore, refresh }) {
       const [data, show] = useState2(null);
       const [wanted, select] = useState2("");
+      const [trail, setTrail] = useState2([{ id: null }]);
       const [problem, fail] = useState2("");
       const [attempt, retry] = useState2(0);
       useEffect2(() => {
@@ -5869,8 +5880,13 @@
       if (!data) return /* @__PURE__ */ React.createElement("p", { role: "status", className: "d4-content" }, "Reading saved evidence…");
       const investigating = mode === "applications";
       const app = investigating ? data.applications.selected : null;
+      const choose = (name) => {
+        setTrail([{ id: null }]);
+        select(name);
+      };
+      const focused = investigating && trail.length > 1;
       const pending = investigating && !!wanted && wanted !== (app == null ? void 0 : app.name);
-      return /* @__PURE__ */ React.createElement("div", { className: "d4-content d4-single" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved report · ", label(stamp), " · server time"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, investigating ? "Application dependencies" : "Your Splunk environment"), /* @__PURE__ */ React.createElement("div", { className: "d4-inline flex-wrap" }, /* @__PURE__ */ React.createElement(Action, { icon: "file", onClick: () => open() }, "Read the report"), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-content d4-single" }, /* @__PURE__ */ React.createElement("div", { className: "d4-label" }, "Saved report · ", label(stamp), " · server time"), /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("h1", null, investigating ? "Application dependencies" : "Your Splunk environment"), /* @__PURE__ */ React.createElement("div", { className: "d4-inline flex-wrap" }, /* @__PURE__ */ React.createElement(Action, { icon: "file", onClick: () => open() }, "Read the report"), !focused && /* @__PURE__ */ React.createElement(
         Action,
         {
           icon: "chat",
@@ -5884,10 +5900,196 @@
           inventory: data.applications,
           app: data.applications.selected,
           pending,
-          choose: select,
-          open
+          visit: (id) => setTrail([{ id: null }, { id, focus: true }]),
+          ...{ choose, open, focused }
+        },
+        investigating && app && !pending && /* @__PURE__ */ React.createElement(
+          DependencyExplorer,
+          {
+            key: JSON.stringify([app.name, data.revision, trail.length, trail[trail.length - 1].id]),
+            ...{ data, workspace, request, actions: actions2, open, refresh, trail, setTrail }
+          }
+        )
+      )), !pending && !focused && /* @__PURE__ */ React.createElement(EngineeringBrief, { key: JSON.stringify([mode, app == null ? void 0 : app.name]), ...{ data, app, open, workspaceName } }));
+    }
+    const traceKinds = { views: "Dashboard or view", saved_searches: "Saved search", macros: "Macro", alerts: "Alert candidate" };
+    const traceLabels = { binding: "Saved binding", name: "Inferred by name", alert: "Settings on" };
+    const traceStops = {
+      scope: "Some paths stop at an app boundary. A saved search can resolve nested references differently in the calling app.",
+      depth: "The five-link limit was reached. Select an endpoint to inspect its own paths.",
+      cycle: "A circular reference was found. The trace stops before repeating a record.",
+      limit: "Only the first 1,200 paths are shown. Choose a single object to narrow the trace."
+    };
+    const traceQuestion = (o) => "What depends on " + (o.kind === "views" ? "view" : traceKinds[o.kind].toLowerCase()) + " " + JSON.stringify(o.name) + " in app " + JSON.stringify(o.app) + "?";
+    function TraceFind({ nodes, visit }) {
+      const [term, search] = useState2("");
+      const [kind, choose] = useState2("");
+      const [page, turn] = useState2(0);
+      const q = term.trim().toLowerCase();
+      const rows = q || kind ? nodes.filter((n) => (!kind || n.kind === kind) && [n.name, n.app].some((v) => v.toLowerCase().includes(q))) : [];
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-trace-find" }, /* @__PURE__ */ React.createElement("div", { className: "d4-inline flex-wrap" }, /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "search",
+          placeholder: "Find an object across apps",
+          "aria-label": "Find an object across apps",
+          value: term,
+          onChange: (e) => {
+            search(e.target.value);
+            turn(0);
+          }
         }
-      )), !pending && /* @__PURE__ */ React.createElement(EngineeringBrief, { key: JSON.stringify([mode, app == null ? void 0 : app.name]), ...{ data, app, open, workspaceName } }));
+      ), /* @__PURE__ */ React.createElement("select", { "aria-label": "Object type", value: kind, onChange: (e) => {
+        choose(e.target.value);
+        turn(0);
+      } }, /* @__PURE__ */ React.createElement("option", { value: "" }, "All object types"), Object.entries(traceKinds).map(([k, v]) => /* @__PURE__ */ React.createElement("option", { key: k, value: k }, v))), (q || kind) && /* @__PURE__ */ React.createElement("button", { className: "d4-link", type: "button", onClick: () => {
+        search("");
+        choose("");
+        turn(0);
+      } }, "Clear")), (q || kind) && /* @__PURE__ */ React.createElement("div", { className: "d4-trace-hits" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, number(rows.length), " matches across all apps in this report"), rows.slice(page * 6, page * 6 + 6).map((n) => /* @__PURE__ */ React.createElement("button", { type: "button", key: n.id, onClick: () => visit(n) }, /* @__PURE__ */ React.createElement("strong", null, n.name), /* @__PURE__ */ React.createElement("small", null, n.app, " · ", traceKinds[n.kind], " · Record ", n.id + 1))), /* @__PURE__ */ React.createElement(Pages, { total: rows.length, size: 6, ...{ page, turn } })));
+    }
+    function TraceCard({ item, focus, visit, inspect, busy }) {
+      return /* @__PURE__ */ React.createElement("div", { className: "d4-trace-node", "data-selected": focus === item.id, "data-kind": item.kind }, /* @__PURE__ */ React.createElement("small", null, traceKinds[item.kind], " · ", item.app), focus === item.id ? /* @__PURE__ */ React.createElement("strong", null, item.name) : /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          className: "d4-link",
+          "aria-label": "Trace " + item.name + " in " + item.app + " · record " + (item.id + 1),
+          onClick: () => visit(item)
+        },
+        item.name,
+        /* @__PURE__ */ React.createElement(I, { n: "right", size: 14 })
+      ), /* @__PURE__ */ React.createElement("div", { className: "d4-inline flex-wrap" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          className: "d4-link",
+          type: "button",
+          title: item.path,
+          disabled: busy,
+          "aria-label": "Open record " + (item.id + 1) + " for " + item.name,
+          onClick: () => inspect(item.path)
+        },
+        /* @__PURE__ */ React.createElement(I, { n: "file", size: 14 }),
+        "Record ",
+        item.id + 1
+      ), item.disabled === true && /* @__PURE__ */ React.createElement("small", null, "Disabled"), item.gaps.length > 0 && /* @__PURE__ */ React.createElement("small", { className: "d4-trace-caution" }, "Check coverage")));
+    }
+    function TraceResults({ trace, visit, inspect, busy, view, update }) {
+      const nodes = useMemo(() => new Map(trace.nodes.map((n) => [n.id, n])), [trace]);
+      const target = nodes.get(trace.node);
+      const { sets, options } = useMemo(() => {
+        const sets2 = { incoming: [], outgoing: [], internal: [], gaps: [], cross: [] };
+        const involved = new Set(target ? [target.id] : trace.nodes.filter((n) => n.app === trace.app).map((n) => n.id));
+        for (const p of trace.paths) {
+          sets2[p.direction].push(p);
+          p.nodes.forEach((id) => involved.add(id));
+        }
+        for (const id of involved) if (nodes.get(id).gaps.length) sets2.gaps.push({ nodes: [id], relations: [] });
+        if (!target) for (const edge of trace.edges) {
+          if (edge.relation === "binding" && nodes.get(edge.source).app !== nodes.get(edge.target).app)
+            sets2.cross.push({ nodes: [edge.source, edge.target], relations: ["binding"] });
+        }
+        const options2 = target ? { incoming: "Paths to this object", outgoing: "Paths from this object", gaps: "Check coverage" } : { incoming: "Used by other apps", outgoing: "Uses other apps", internal: "Within this app", gaps: "Check coverage" };
+        if (sets2.cross.length) options2.cross = "All cross-app bindings";
+        return { sets: sets2, options: options2 };
+      }, [trace, nodes, target]);
+      const active = view.tab || Object.keys(options).find((k) => k !== "cross" && sets[k].length) || "gaps";
+      const page = view.page || 0;
+      const term = view.query || "";
+      const q = term.trim().toLowerCase();
+      const matches = sets[active].filter((p) => !q || p.nodes.some((id) => {
+        const n = nodes.get(id);
+        return [n.app, n.name, traceKinds[n.kind], ...n.gaps].some((v) => v.toLowerCase().includes(q));
+      }));
+      const pages = matches.slice(page * 5, page * 5 + 5);
+      const label2 = active === "gaps" ? "record to check" : target ? "path" : "direct link";
+      const plural = active === "gaps" ? "records to check" : label2 + "s";
+      return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "d4-change-filters", role: "group", "aria-label": "Dependency direction" }, Object.entries(options).map(([k, label3]) => /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          key: k,
+          "data-direction": k,
+          "aria-pressed": active === k,
+          onClick: () => update({ tab: k, page: 0, query: "" })
+        },
+        label3,
+        " ",
+        /* @__PURE__ */ React.createElement("strong", null, number(sets[k].length))
+      ))), trace.unavailable.length > 0 && /* @__PURE__ */ React.createElement("p", { className: "d4-gap-note" }, "Could not verify the inventory for ", trace.unavailable.map((k) => traceKinds[k].toLowerCase()).join(", "), ". Check Companion coverage and caller access."), trace.stops.map((k) => /* @__PURE__ */ React.createElement("p", { className: "d4-gap-note", key: k }, traceStops[k])), trace.limited && !trace.stops.length && !trace.unavailable.length && /* @__PURE__ */ React.createElement("p", { className: "d4-gap-note" }, "Some objects or references could not be checked."), active === "cross" && /* @__PURE__ */ React.createElement("p", null, "All apps in this report. The saved binding verifies the search target. Check nested references in the calling app."), /* @__PURE__ */ React.createElement("div", { className: "d4-trace-tools" }, /* @__PURE__ */ React.createElement("small", { role: "status" }, number(matches.length), " ", matches.length === 1 ? label2 : plural, target && active !== "gaps" && " · Shortest per endpoint", " ", active !== "gaps" && "· Arrows point to the referenced object"), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "search",
+          value: term,
+          "aria-label": "Filter dependency paths",
+          placeholder: "Filter these results",
+          onChange: (e) => update({ query: e.target.value, page: 0 })
+        }
+      )), !matches.length && /* @__PURE__ */ React.createElement("p", null, q ? "No matches. Clear the filter to see all results." : active === "gaps" ? "No unresolved records flagged here. Uncollected objects may still depend on this selection." : "No path resolved in this direction. Check access and definition coverage before ruling out dependencies."), pages.map((p) => /* @__PURE__ */ React.createElement("article", { key: p.nodes.join("-"), className: "d4-trace-line", "data-direction": active }, /* @__PURE__ */ React.createElement("div", { className: "d4-trace-chain" }, p.nodes.map((id, i) => /* @__PURE__ */ React.createElement(React.Fragment, { key: id }, i > 0 && /* @__PURE__ */ React.createElement("div", { className: "d4-trace-join", "data-relation": p.relations[i - 1] }, /* @__PURE__ */ React.createElement("small", null, traceLabels[p.relations[i - 1]]), /* @__PURE__ */ React.createElement(I, { n: "arrow", size: 19 })), /* @__PURE__ */ React.createElement(TraceCard, { item: nodes.get(id), focus: trace.node, ...{ visit, inspect, busy } })))), active === "gaps" && nodes.get(p.nodes[0]).gaps.map((g, i) => /* @__PURE__ */ React.createElement("small", { key: i, className: "d4-trace-caution" }, g)))), /* @__PURE__ */ React.createElement(Pages, { total: matches.length, size: 5, page, turn: (page2) => update({ page: page2 }) }), /* @__PURE__ */ React.createElement("small", { className: "d4-trace-note" }, "A saved binding identifies a search. An inferred link uses a unique local name. Alert settings belong to the parent search. Verify execution and alert history in Splunk."));
+    }
+    function DependencyExplorer({ data, workspace, request, actions: actions2, open, refresh, trail, setTrail }) {
+      const [trace, show] = useState2(null);
+      const [error, fail] = useState2(false);
+      const [busy, checking] = useState2(false);
+      const heading = useRef2(null);
+      const check = useRef2(null);
+      const view = trail[trail.length - 1];
+      const app = data.applications.selected.name;
+      const stamp = data.timestamp;
+      const fetchTrace = async (signal, verify = false) => {
+        const q = new URLSearchParams({ timestamp: stamp, revision: data.revision });
+        if (view.id === null) q.set("app", app);
+        else q.set("node", view.id);
+        if (verify) q.set("check", "true");
+        const response = await request("/api/discovery/briefing/dependencies?" + q, { signal, cache: "no-store" });
+        if (!response.ok) throw Error();
+        const v = await response.json();
+        if (v.workspace !== workspace || v.timestamp !== stamp || v.revision !== data.revision || v.node !== view.id || v.app !== (view.id === null ? app : null)) throw Error();
+        if (!verify) {
+          const ids = new Set(v.nodes.map((n) => n.id));
+          if (ids.size !== v.nodes.length || view.id !== null && !ids.has(view.id) || !v.nodes.every((n) => Number.isSafeInteger(n.id) && n.id >= 0 && n.path === "object_dependencies.objects[" + n.id + "]" && traceKinds[n.kind] && Array.isArray(n.gaps)) || !v.paths.every((p) => p.nodes.every((id) => ids.has(id)) && p.nodes.length === p.relations.length + 1 && p.relations.every((k) => traceLabels[k]))) throw Error();
+        }
+        return v;
+      };
+      useEffect2(() => {
+        const controller = new AbortController();
+        fetchTrace(controller.signal).then((v) => {
+          if (!controller.signal.aborted) show(v);
+        }).catch(() => {
+          if (!controller.signal.aborted) fail(true);
+        });
+        return () => {
+          var _a;
+          controller.abort();
+          (_a = check.current) == null ? void 0 : _a.abort();
+        };
+      }, []);
+      useEffect2(() => {
+        var _a;
+        if (trace && view.focus) (_a = heading.current) == null ? void 0 : _a.focus();
+      }, [trace]);
+      const confirm2 = async (action) => {
+        if (busy) return;
+        const controller = new AbortController();
+        check.current = controller;
+        checking(true);
+        try {
+          await fetchTrace(controller.signal, true);
+          if (!controller.signal.aborted) await action();
+        } catch {
+          if (!controller.signal.aborted) fail(true);
+        } finally {
+          if (!controller.signal.aborted) checking(false);
+        }
+      };
+      if (error) return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section" }, /* @__PURE__ */ React.createElement("p", { role: "alert" }, "Could not confirm this report and selection. Refresh the briefing before using these records."), /* @__PURE__ */ React.createElement(Action, { onClick: refresh }, "Refresh briefing"));
+      if (!trace) return /* @__PURE__ */ React.createElement("p", { role: "status" }, "Tracing saved references…");
+      const target = trace.nodes.find((n) => n.id === view.id);
+      const visit = (n) => setTrail([trail[0], ...trail.slice(1).slice(-18), { id: n.id, focus: true }]);
+      const update = (patch) => setTrail([...trail.slice(0, -1), { ...view, ...patch }]);
+      const inspect = (path) => confirm2(() => open(path));
+      const back = () => setTrail([...trail.slice(0, -2), { ...trail[trail.length - 2], focus: true }]);
+      return /* @__PURE__ */ React.createElement("section", { className: "d4-card d4-section d4-trace", "aria-label": "Dependency paths" }, /* @__PURE__ */ React.createElement("div", { className: "d4-spread" }, /* @__PURE__ */ React.createElement("div", null, target && /* @__PURE__ */ React.createElement("small", null, traceKinds[target.kind], " · ", target.app, " · Record ", target.id + 1), /* @__PURE__ */ React.createElement("h2", { ref: heading, tabIndex: -1 }, target ? target.name : "Dependency paths · " + app)), target && /* @__PURE__ */ React.createElement("div", { className: "d4-inline flex-wrap" }, trail.length > 1 && /* @__PURE__ */ React.createElement(Action, { icon: "left", onClick: back }, "Back to trace"), /* @__PURE__ */ React.createElement(Action, { icon: "file", disabled: busy, onClick: () => inspect(target.path) }, "Open record"), /* @__PURE__ */ React.createElement(Action, { icon: "chat", disabled: busy || actions2.busy, onClick: () => confirm2(() => actions2.askReport(stamp, traceQuestion(target))) }, actions2.hasUnsentMessage ? "Review Chat draft" : "Ask in Chat"))), target ? /* @__PURE__ */ React.createElement("p", null, "Follow links between views, saved searches, macros and alert settings.", " ", /* @__PURE__ */ React.createElement("button", { type: "button", className: "d4-link", onClick: () => setTrail([{ id: null, focus: true }]) }, "Return to ", app)) : /* @__PURE__ */ React.createElement("p", null, "Select an object to follow its paths. Views include dashboards and other Splunk views."), /* @__PURE__ */ React.createElement(TraceFind, { nodes: trace.nodes, visit }), busy && /* @__PURE__ */ React.createElement("small", { role: "status" }, "Verifying report revision…"), /* @__PURE__ */ React.createElement(TraceResults, { ...{ trace, visit, inspect, busy, view, update } }));
     }
     const changeKinds = ["apps", "platform", "views", "saved_searches", "macros", "alerts"];
     const changeStates = { changed: "Changed", earlier_only: "Earlier only", later_only: "Later only", coverage: "Coverage gaps", same: "Fields match" };

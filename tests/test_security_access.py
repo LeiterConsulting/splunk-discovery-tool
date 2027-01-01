@@ -1619,6 +1619,48 @@ class WebAppLocalAuthTests(unittest.TestCase):
             tools.assert_not_called()
             model.assert_not_called()
 
+    def test_trace_pins_the_report_connection_and_object_offset(self):
+        from tests.test_briefing_dependencies import example
+
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        stamp = "20260102_010101"
+        url = "/api/discovery/briefing/dependencies"
+        scope = self._mcp_scope("tenant-a")
+        headers = {"X-Discovery-Workspace": scope}
+        self._register_discovery_session_fixture(stamp, scope, "tenant-a")
+        path = web_app._discovery_scope_output_dir(scope) / f"v2_intelligence_blueprint_{stamp}.json"
+        path.write_text(json.dumps(example()))
+        self.security_manager.create_user(username="trace-reader", password="AnalystPassword123!", role="analyst",
+                                          is_enabled=True, require_password_reset=False, mcp_config_name="tenant-a")
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get(url, headers=headers).status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/login", json={
+            "username": "trace-reader", "password": "AnalystPassword123!"}).status_code, 200)
+        with patch.object(web_app, "execute_mcp_tool_call") as tools, patch.object(web_app, "get_or_create_llm_client") as model:
+            rev = self.client.get("/api/discovery/briefing?timestamp="+stamp, headers=headers).json()["revision"]
+            query = f"?timestamp={stamp}&revision={rev}"
+            root = url+query+"&node=2"
+            result = self.client.get(root, headers=headers)
+            self.assertEqual(result.status_code, 200)
+            self.assertIn("no-store", result.headers["cache-control"])
+            self.assertEqual(result.json()["paths"][-1]["nodes"], [2, 3, 5])
+            self.assertNotIn("PRIVATE", result.text)
+            self.assertNotIn("nodes", self.client.get(root+"&check=true", headers=headers).json())
+            self.assertEqual(self.client.get(root).status_code, 409)
+            self.assertEqual(self.client.get(root, headers={"X-Discovery-Workspace": self._mcp_scope("tenant-b")}).status_code, 409)
+            for suffix in ("", "&node=-1", "&node=0&app=delivery", "&node=2&node=3", "&app=delivery&revision="+rev):
+                self.assertEqual(self.client.get(url+query+suffix, headers=headers).status_code, 422)
+            self.assertEqual(self.client.get(url+query+"&node=999", headers=headers).status_code, 404)
+            self.assertEqual(self.client.get(url+query+"&app=delivery", headers=headers).status_code, 200)
+            changed = example()
+            changed["object_dependencies"]["objects"].reverse()
+            path.write_text(json.dumps(changed))
+            self.assertEqual(self.client.get(root+"&check=true", headers=headers).status_code, 409)
+            self.assertEqual(self.client.get(root, headers=headers).status_code, 409)
+            tools.assert_not_called()
+            model.assert_not_called()
+
     def test_environment_comparison_pins_both_saved_snapshots_to_one_connection(self):
         from tests.test_briefing_changes import fixture
 
