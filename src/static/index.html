@@ -1831,6 +1831,45 @@
     .d4-facts details summary{gap:6px}
 }
 
+.d4-change-switch{display:flex;max-width:1260px;margin:16px auto 0;padding:0 clamp(16px,3.5cqw,48px)}
+.d4-change-switch button{padding:8px 14px;line-height:1.4;font-size:14px;font-weight:600;border-bottom:2px solid var(--line)}
+.d4-change-switch button[aria-pressed=true]{color:var(--green);border-color:var(--green)}
+.d4-changes .d4-change-row>div:first-child strong{display:block}
+.d4-change-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 14px}
+.d4-change-groups button{text-align:left;padding:13px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.d4-change-groups button:hover,.d4-change-switch button:hover{border-color:var(--green)}
+.d4-change-groups button[aria-pressed=true]{color:var(--green);background:var(--tint);border-color:var(--green);box-shadow:inset 3px 0 var(--green)}
+.d4-change-groups small,.d4-change-row small{display:block}
+.d4-change-filters,.d4-change-links{display:flex;flex-wrap:wrap;gap:6px}
+.d4-change-links{column-gap:12px}
+.d4-change-links .d4-link{gap:5px;font-size:13px;min-height:30px}
+.d4-change-filters button{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.d4-change-filters button[aria-pressed=true]{color:var(--green);background:var(--tint);border-color:var(--green)}
+.d4-change-filters button strong{margin-left:3px}
+.d4-change-find{margin:14px 0}
+.d4-change-find input{width:min(100%,335px);min-width:0;padding:8px 12px;color:var(--ink);border:1px solid var(--line);background:var(--paper);border-radius:8px;font-size:14px}
+.d4-change-row{display:grid;align-items:center;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) auto;border-top:1px solid var(--line);padding:16px 0;font-size:14px}
+.d4-change-state{display:inline-block;color:var(--amber);background:var(--cream);font-size:12px;font-weight:600;border-radius:5px;margin-top:5px;padding:2px 6px}
+.d4-change-row[data-state=changed] .d4-change-state{color:var(--green);background:var(--tint)}
+.d4-change-row[data-state=same] .d4-change-state{color:var(--muted);background:var(--well)}
+.d4-field-change{display:grid;grid-template-columns:fit-content(45%) auto minmax(0,1fr);gap:4px 10px;align-items:center}
+.d4-field-change small{grid-column:1/-1}
+.d4-field-change b{color:var(--green)}
+.d4-change-gap{margin-top:3px}
+.d4-gap-note{background:var(--cream);color:var(--amber);border-radius:10px;padding:12px}
+.d4-change-summary{border-top:1px solid var(--line);padding:15px 0}
+@container(max-width:800px){
+    .d4-change-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .d4-change-row{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:6px 12px}
+    .d4-change-links{grid-column:1/-1}
+}
+@container(max-width:520px){
+    .d4-change-row{grid-template-columns:minmax(0,1fr)}
+    .d4-change-groups button{font-size:14px;padding:10px}
+    .d4-change-switch button{padding:8px}
+    .d4-change-find input{width:100%}
+}
+
 /* An offline investigation shares the reading surface and color tokens. */
 .d4-app dialog.d4-example-dialog {
     width:min(1000px,96vw);max-width:96vw;max-height:92dvh;padding:clamp(16px,3vw,32px);

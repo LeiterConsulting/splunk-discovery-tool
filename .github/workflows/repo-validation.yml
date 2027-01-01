@@ -139,6 +139,9 @@ jobs:
       - name: Check the single-report Briefing and application evidence
         run: node tools/test_briefing_browser.mjs
 
+      - name: Check saved environment differences and coverage gaps
+        run: node tools/test_changes_browser.mjs
+
       - name: Run 4.0 browser and decision recovery on a private preview
         run: python -B tools/test_four_restart.py
 

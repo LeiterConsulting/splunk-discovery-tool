@@ -4,7 +4,7 @@ function BriefingQuestions({mode,choose,canCompare}) {
         {[
             ['environment','grid','What did I inherit?','Environment and coverage'],
             ['applications','map','What depends on this?','Applications and references'],
-            ['changes','clock','What changed?',canCompare?'Compare index activity':'Needs two reports']
+            ['changes','clock','What changed?',canCompare?'Environment and activity':'Needs two reports']
         ].map(([key,icon,title,detail])=><button key={key} type="button" aria-label={title}
             aria-pressed={mode===key} onClick={()=>choose(key)}>
             <I n={icon} size={21}/><span><b>{title}</b><small>{detail}</small></span>

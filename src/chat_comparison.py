@@ -12,6 +12,7 @@ from chat_reports import DASHBOARD_GUIDANCE, SECTIONS, TOTALS, Snapshot
 from workbench.comparison import compare_graphs
 from report_review import dependency_question, index_references as index_references, named_indexes, reference_summary
 from discovery import alerts
+from discovery.briefing_changes import compare_environment
 from discovery.index_activity import event_counts, event_window, inventory_untyped, metric_points, nonnegative_count as _count
 from discovery.inventory_facts import inventory_evidence, recorded_total
 
@@ -300,6 +301,128 @@ def _inventory(old, new, question):
     return lines
 
 
+_CHANGE_SUBJECTS = re.compile(
+    r"\b(?:(?P<apps>apps?|applications?)|(?P<views>dashboards?|views?)|(?P<saved_searches>saved search(?:es)?)"
+    r"|(?P<macros>macros?)|(?P<alerts>alerts?)|(?P<platform>splunk (?:platform )?versions?|platform)"
+    r"|(?P<versions>versions?)|(?P<environment>environment))\b"
+)
+_CHANGE_WORDS = set("""
+    a across added all an and any are between both can changed changes change compare contrast deleted did
+    differ different differences discovery do earlier for from has have how in installed later list many me my
+    of or our please removed report reports run runs saved selected show snapshot snapshots splunk the these
+    this to two updated were what which you
+""".split())
+
+
+def _change_topics(question):
+    """Do not substitute a whole-group comparison for a named, filtered or index question."""
+    q = " ".join(question.lower().split())
+    if re.fullmatch(r"what (?:has )?changed(?: (?:between|across|in) (?:the |these )?(?:last )?(?:two )?(?:runs|reports|snapshots))?[?.!]*", q):
+        return {"apps", "platform", "views", "saved_searches", "macros", "alerts", "activity"}
+    if not re.search(r"\b(?:change[ds]?|compare|contrast|differ|different|differences|added|removed|deleted|updated)\b", q):
+        return None
+    if re.search("[^a-z ,.?&!]", q) or set(re.findall("[a-z]+", _CHANGE_SUBJECTS.sub(" ", q))) - _CHANGE_WORDS:
+        return None
+    topics = {m.lastgroup for m in _CHANGE_SUBJECTS.finditer(q)}
+    if not topics or topics == {"platform"}:  # Scalar Splunk version questions have a dedicated inventory answer.
+        return None
+    if topics == {"environment"}:
+        return {"apps", "platform", "views", "saved_searches", "macros", "alerts"}
+    if "versions" in topics and not re.search(r"\b(?:apps?|applications?) versions?\b|\bversions? of (?:installed )?(?:apps?|applications?)\b", q):
+        topics.update(("platform", "apps"))
+        if topics.intersection({"alerts", "views", "macros", "saved_searches"}):
+            topics.remove("versions")  # A list of categories asks for all recorded fields, including version.
+    return topics
+
+
+def _identifier(text):
+    # Saved names and versions are data. Keep markup, links and forged citations out of Chat.
+    if isinstance(text, str) and re.fullmatch(r"""[\w .,()'":/@+→·-]{1,160}""", text) and "://" not in text:
+        return f"`{text}`"
+    return "(see Briefing)"
+
+
+def _record_label(row):
+    name = _identifier(row["name"])
+    if row["app"] and row["app"] != row["name"]:
+        return _identifier(row["app"]) + " / " + name
+    return name
+
+
+def _environment(old, new, topics):
+    """Summarize only the fields compared by Briefing, with independent pointers into both snapshots."""
+    groups = compare_environment(old.report.blueprint, new.report.blueprint)["groups"]
+    groups = [group for group in groups if group["kind"] in topics]
+    lines = ["**Environment changes [1] [2]**"]
+    for run in (old, new):
+        run.facts.clear()
+    for group in groups:
+        kind = group["kind"]
+        label, counts = group["label"], group["counts"]
+        for run, path in zip((old, new), group["paths"]):
+            if path:
+                run.sources.append(path)
+        if group["reason"]:
+            text = f"{label} · comparison unavailable. {group['reason']}"
+            lines.append("- " + text)
+            for run in (old, new):
+                run.facts.append(text)
+            continue
+        rows = group["rows"]
+        versions = kind in {"apps", "platform"} and "versions" in topics
+        changed = [(row, field) for row in rows if row["state"] == "changed" for field in row["changes"]
+                   if not versions or field["field"] == "Version"]
+        matched = counts["changed"] + counts["same"] + counts["coverage"]
+        delta = (f"Recorded version differences · {len(changed)}" if versions
+                 else f"Records with changes · {counts['changed']}")
+        text = f"{matched} paired. {delta}" if matched else "No paired records. Changes are unknown"
+        if matched and not changed and not counts["same"] and not counts["changed"]:
+            text = "No fully comparable records. Changes are unknown"
+        gaps = counts["coverage"] + sum(bool(r["gaps"]) for r in rows if r["state"] == "changed")
+        if gaps:
+            text += f". Pairs with coverage gaps · {gaps}"
+        if counts["earlier_only"] or counts["later_only"]:
+            text += f". Earlier only · {counts['earlier_only']}. Later only · {counts['later_only']}"
+        lines.append(f"- **{label}** · {text}.")
+        for run, key in ((old, "earlier_only"), (new, "later_only")):
+            run.facts.append(f"{label} · {matched} paired, {counts[key]} seen only here.")
+        # Keep examples short even when comparing many classes of objects.
+        for row, field in changed[:3 if len(groups) == 1 else 1]:
+            detail = f"{_record_label(row)} · {field['field']}"
+            before, after = _identifier(field["before"]), _identifier(field["after"])
+            lines.append(f"  - {detail} · {before} [1] → {after} [2].")
+            for run, path, value in zip((old, new), row["paths"], (before, after)):
+                run.facts.append(f"{detail} · {value}")
+                if path:
+                    run.sources.append(path)
+        if not changed or len(groups) == 1:
+            for i, (run, key) in enumerate(((old, "earlier_only"), (new, "later_only"))):
+                example = next((r for r in rows if r["state"] == key), None)
+                if example and example["paths"][i]:
+                    text = f"Listed only in [{i + 1}] · {_record_label(example)}"
+                    lines.append("  - " + text)
+                    run.facts.append(text)
+                    run.sources.append(example["paths"][i])
+    for run in (old, new):
+        run.sources = list(dict.fromkeys(run.sources)) or ["overview"]
+    limits = ["Records found in only one report can reflect visibility or coverage. They cannot prove creation or removal."]
+    if "views" in topics:
+        limits.append("Views include dashboards and other view types.")
+    if "alerts" in topics:
+        limits.append("Alert candidates overlap saved searches. Settings cannot establish whether an alert fired.")
+    if topics & {"views", "saved_searches", "macros"}:
+        limits.append("Matching visible fields cannot establish identical definitions.")
+    result = ["\n".join(lines), " ".join(limits) + " See **What changed?** in Briefing to inspect the records."]
+    if "activity" in topics:
+        result.extend(["**Index activity [1] [2]**", "\n".join(_matched(old, new, ""))])
+        for run in (old, new):
+            if run.counts is not None:
+                run.sources.extend(["discovery_metrics.freshness", "finding_ledger"])
+        if not old.window or not new.window:
+            result.append("At least one exact index measurement window is unavailable.")
+    return result
+
+
 def _named_object_request(question):
     # A whole-graph diff cannot answer questions about a single titled object.
     # Keep named index/dependency questions on the existing ledger route.
@@ -315,21 +438,15 @@ def _named_object_request(question):
 
 def _changed_definitions(old, new, subject):
     kind = subject.lower().replace(" ", "_")
-    graphs = [run.report.blueprint.get("object_dependencies") for run in (old, new)]
-    try:
-        diff = compare_graphs(*graphs)
-    except HTTPException:
-        diff = None
-    shared = set()
-    if diff and kind in diff["kinds"]:
-        earlier, later = [{row["object_id"] for row in graph["objects"] if row["kind"] == kind} for graph in graphs]
-        shared = earlier & later
-    if not shared:
-        text = f"Change count for {subject} unknown. Matching verified identities are unavailable."
+    groups = compare_environment(old.report.blueprint, new.report.blueprint)["groups"]
+    group = next(g for g in groups if g["kind"] == kind)
+    counts = group["counts"]
+    paired = sum(counts[k] for k in ("changed", "coverage", "same"))
+    if group["reason"] or not paired:
+        text = f"Change count for {subject} unknown. " + (group["reason"] or "No shared identities were verified.")
     else:
-        states = [row["state"] for row in diff["items"] if row["kind"] == kind]
-        text = (f"Among {len(shared)} verified matches for {subject}, {states.count('changed')} had different visible relationships "
-                f"or properties. Inspection coverage differed for {states.count('coverage')} others. "
+        text = (f"Among {paired} verified matches for {subject}, {counts['changed']} had different visible relationships "
+                f"or properties. Coverage gaps affected {counts['coverage']} others. "
                 "This comparison cannot establish edits to hidden definitions.")
     for run in (old, new):
         run.sources = ["object_dependencies" if "object_dependencies" in run.report.blueprint else "overview"]
@@ -340,16 +457,21 @@ def _changed_definitions(old, new, subject):
 def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
     """Both citations follow chronological order, regardless of picker order."""
     old, new = [Run(s) for s in sorted((primary, other), key=lambda s: s.timestamp)]
+    topic = {}
     lines = ["**Saved report comparison**",
              f"Earlier [1] · {old.report.label}  \nLater [2] · {new.report.label}"]
     if dashboard_chat_intent(question):
         lines.append(DASHBOARD_GUIDANCE)
     elif re.search(r"\b(?:live search|right now|run (?:a |the )?(?:search|query))\b", question, re.I):
         lines.append("These are saved observations. Choose **Latest + live** for current conditions or dashboard planning.")
+    elif changed := re.fullmatch(r"how many (views|saved searches|macros) (?:have )?changed[?.!]*", question.strip(), re.I):
+        topic = {"comparison_topic": "environment"}
+        lines.append(_changed_definitions(old, new, changed.group(1)))
+    elif topics := _change_topics(question):
+        topic = {"comparison_topic": "environment"}
+        lines.extend(_environment(old, new, topics))
     elif inventory := _inventory(old, new, question):
         lines.extend(inventory)
-    elif changed := re.fullmatch(r"how many (views|saved searches|macros) (?:have )?changed[?.!]*", question.strip(), re.I):
-        lines.append(_changed_definitions(old, new, changed.group(1)))
     elif _named_object_request(question):
         for run in (old, new):
             run.sources = ["object_dependencies" if "object_dependencies" in run.report.blueprint else "overview"]
@@ -396,6 +518,7 @@ def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
             lines.append("To investigate the cause, recheck the same index names over equal time windows with the same permissions.")
     return {
         "response": "\n\n".join(lines),
+        "report_route": "local", **topic,
         "report_timestamp": primary.timestamp, "compare_report_timestamp": other.timestamp,
         "report_source": primary.filename, "compare_report_source": other.filename,
         "capability_usage": [{"name": "discovery_report", "title": "Compared discovery reports", "category": "discovery",

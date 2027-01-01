@@ -2642,6 +2642,7 @@
                     scope_recorded: msg?.scope_recorded === true,
                     report_timestamp: reportStamp(msg?.report_timestamp) || undefined,
                     compare_report_timestamp: reportStamp(msg?.compare_report_timestamp) || undefined,
+                    comparison_topic: msg?.comparison_topic === "environment" ? "environment" : undefined,
                     timestamp: msg?.timestamp || new Date().toISOString(),
                     spl_query: typeof msg?.spl_query === 'string' ? msg.spl_query : undefined,
                     ...compactSearchEvidence(msg),
@@ -5665,6 +5666,7 @@
             const [chatSlot, setChatSlot] = useState(null);
             const [chatFocus, setChatFocus] = useState(null);
             const investigation = useRef(null);
+            const environmentPair = useRef(null);
             const [failedReportTurn, setFailedReportTurn] = useState(null);
             const mayConfigureConnections = authStatus?.auth_enabled === false || (headerAuthVisible && isCapabilityAdmin);
             const personalSettings = fourActive && !mayConfigureConnections;
@@ -17736,6 +17738,7 @@
                                             connection_guide: !!result.connection_guide,
                                             guide_workspace: result.connection_guide ? workspaceLabel : undefined,
                                             report_route: result.report_route,
+                                            comparison_topic: result.comparison_topic,
                                             report_has_claims: Array.isArray(result.summary_product?.claims) && result.summary_product.claims.length > 0,
                                             review_index: scopedReview?.index,
                                             review_revisions: scopedReview?.revisions,
@@ -21451,7 +21454,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                         privacy={!incognitoState || incognitoUnavailable ? 'Privacy unknown' : incognitoActive ? 'Incognito on' : 'Incognito off'}
                         request={fetch} stamps={chatReportOptions}
                         actions={{
-                            investigation,
+                            investigation, environmentPair,
                             appearance: () => openSettings('appearance'),
                             toolbar: isMissionTab || isIntelligenceTab ? <>
                                 {compareReportsButton()}
@@ -21477,6 +21480,14 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 showChatPage();
                             },
                             hasUnsentMessage: !!chatInput.trim(),
+                            askChanges: pair => {
+                                if (isTyping || !pair.every(t=>chatReportOptions.includes(t))) return;
+                                openChatSurface();
+                                if (chatInput.trim()) return;
+                                selectChatReport(...pair);
+                                setChatFocus(null);
+                                setChatInput('Compare environment changes between these reports');
+                            },
                             askReport: (stamp, question) => {
                                 if (!chatReportOptions.includes(stamp) || isTyping) return;
                                 if (chatInput.trim()) {
@@ -21720,6 +21731,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                     </header>
                     </>}
                     {comparisonDialog && <SavedActivityDialog integrated={fourActive} initial={comparisonDialog}
+                        environment={pair=>environmentPair.current?.(pair)}
                         reports={reports} opened={openedSources}
                         stamps={chatReportOptions} workspace={workspaceLabel} request={fetch}
                         button={secondaryButtonClass} muted={subtextClass} dark={isDarkTheme}
@@ -23671,7 +23683,12 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                                     : msg.report_route==='local' ? 'Discovery read the selected report locally. No model was used.'
                                                                     : 'Discovery used the selected report. The answering method was not recorded.'} No live search or Knowledge Base retrieval was used.</p>
                                                             </details>}
-                                                            {msg.compare_report_timestamp && (fourActive && msg.review_index ?
+                                                            {msg.compare_report_timestamp && (fourActive && msg.comparison_topic==='environment' ?
+                                                                <button type="button" className="ui-link underline" onClick={()=>{
+                                                                    if (!environmentPair.current?.([msg.report_timestamp,msg.compare_report_timestamp]))
+                                                                        addMessage('warning',{message:'Reopen the original connection and check both reports.'});
+                                                                }}>Verify environment changes</button>
+                                                                : fourActive && msg.review_index ?
                                                                 <button type="button" className="ui-link underline" onClick={()=>{
                                                                     const current=investigation.current;
                                                                     if (current?.workspace===workspaceKey && current.index===msg.review_index &&

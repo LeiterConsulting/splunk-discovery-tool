@@ -99,7 +99,7 @@ function FirstReports({actions,stamps,selected,synthetic,retry}) {
         <div className="d4-label">{synthetic?'Offline preview':'Saved discovery reports'}</div>
         <h1>{selected?'A selected report is unavailable':single?'Start with your first report':'Explore your Splunk environment'}</h1>
         {selected&&<p role="status">Your selection has not been replaced. {stamps.length>=2?'Choose another report pair.':'Refresh when the missing reports are available.'}</p>}
-        <p className="d4-intro"><strong>One saved run</strong> shows the platform, apps, data, saved objects and coverage gaps. <strong>Two runs on this connection</strong> let you compare index activity.</p>
+        <p className="d4-intro"><strong>One saved run</strong> shows the platform, apps, data, saved objects and coverage gaps. <strong>Two runs on this connection</strong> let you compare software, saved objects and index activity.</p>
         {single&&<Action primary onClick={()=>actions.report('v2_intelligence_blueprint_'+stamps[0]+'.json')}>Read the report</Action>}
         {stamps.length<2&&<div className="d4-columns">
             <article className="d4-card d4-section">
@@ -192,6 +192,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     const [screen,change]=useState(review?'records':'brief')
     // The dedicated offline comparison exercise still starts on its assigned pair.
     const [mode,setMode]=useState(synthetic?'changes':'environment')
+    const [indexes,showIndexes]=useState(synthetic)
     const [openedPair,keepPair]=useState(null)
     const [openedReport,keepReport]=useState(!synthetic)
     const [run,setRun]=useState(null)
@@ -217,16 +218,17 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     const stamp=run||pair.at(-1)
     const validRun=!!stamp&&stamps.includes(stamp)
     const comparing=mode==='changes'||screen!=='brief'
+    const activity=comparing&&(indexes||screen!=='brief')
     const pairKey=JSON.stringify([workspace,pair,revision])
     // Preserve a visited comparison draft. Never start a hidden comparison
     // just because the newly refreshed catalog now contains a second report.
-    useEffect(()=>{if(comparing&&ready) keepPair(pairKey)},[comparing,ready,pairKey])
+    useEffect(()=>{if(activity&&ready) keepPair(pairKey)},[activity,ready,pairKey])
     const showMode=next=>{
         if(next!=='changes') keepReport(true)
         setMode(next);toggle(false)
     }
     const go=to=>{
-        if(to!=='brief') showMode('changes')
+        if(to!=='brief') {showIndexes(true);showMode('changes')}
         const previous=page.current?.querySelector('#d4-main')
         if(previous && home) positions.current[screen]=previous.scrollTop
         rail(false);actions.brief();change(to)
@@ -244,6 +246,15 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
         if(focus?.editing) setReplacement({key:reviewKey,proceed})
         else proceed()
     }
+    React.useImperativeHandle(actions.environmentPair,()=>runs=>{
+        if(!runs.every(t=>stamps.includes(t))||runs.length!==2||runs[0]===runs[1]) return false
+        replaceReview(()=>{
+            actions.closeDock();setResume(null);link(null);prefer('');setRun(null)
+            showIndexes(false);showMode('changes');pick([...runs].sort());reload(n=>n+1);go('brief')
+            page.current.querySelector('#d4-main').scrollTop=0
+        })
+        return true
+    })
     const chooseReport=stamp=>replaceReview(()=>{
         // Prefer a preceding observation. For the oldest run, compare to the next.
         if(!stamps.includes(stamp)) return
@@ -445,13 +456,13 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                         aria-controls="d4-chat" aria-expanded={!!chatMode} aria-label={actions.openingSidebar?'Cancel opening Chat':chatMode?'Hide Chat panel':'Open Chat panel'}
                         title={actions.openingSidebar?'Checking access. Click to cancel.':chatMode?'Hide Chat and keep the conversation':'Open Chat beside this page'}
                         onClick={actions.toggleSidebar}><I n="sidebar"/> {actions.openingSidebar?'Opening…':chatMode?'Hide Chat':'Chat panel'}</button>}
-                    {example?<span className="d4-tag">Offline sample</span>:comparing&&<Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
+                    {example?<span className="d4-tag">Offline sample</span>:activity&&<Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
                         aria-label={!home||needsChoice?'Hand off index':'Hand off'}>
                         <span>Hand off{(!home||needsChoice)&&' index'}</span>
                     </Action>}
                 </div>
             </header>
-            {!example&&comparing&&ready&&focus&&<div className="d4-case">
+            {!example&&activity&&ready&&focus&&<div className="d4-case">
                 {home&&screen==='records'?<div>
                     <I n="book"/><b>{focus.index}</b>{focus.question&&<span>{focus.question}</span>}
                 </div>:<button type="button" title="Return to the current investigation" onClick={()=>go(home?'records':screen)}>
@@ -499,13 +510,18 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                     {...{mode,stamp,workspace,workspaceName,actions,request}} refresh={retry}
                     explore={()=>{showMode('applications');page.current.querySelector('#d4-main').scrollTop=0}}/>
             </div>}
-            {ready&&(comparing||openedPair===pairKey)&&<div hidden={!comparing}><Pair key={pairKey}
+            {ready&&comparing&&screen==='brief'&&<div className="d4-change-switch" role="group" aria-label="Compare saved reports">
+                <button type="button" aria-pressed={!indexes} onClick={()=>showIndexes(false)}>Environment changes</button>
+                <button type="button" aria-pressed={indexes} onClick={()=>showIndexes(true)}>Index activity</button>
+            </div>}
+            {ready&&comparing&&!activity&&<EnvironmentChanges key={pairKey} {...{pair,workspace,workspaceName,request,actions}} refresh={retry} active={home}/>}
+            {ready&&(activity||openedPair===pairKey)&&<div hidden={!activity}><Pair key={pairKey}
                 preferred={preferred} initialName={resume || (review && pair.join()===review.getAll('run').join() ? review.get('index') : '')}
                     {...{pair,workspace,request,actions,workspaceName,synthetic,screen,go,onFocus,replaceReview}}
                 independent={!!review && pair.join()===review.getAll('run').join()}/></div>}
             {comparing&&!ready&&stamps.length===1&&!selected&&stamp===stamps[0]?
                 <div className="d4-content"><h1>Compare two discovery runs</h1>
-                    <p>Save a second report on this connection to compare index activity. Your first report is ready to explore.</p>
+                    <p>Save a second report on this connection to compare the environment and index activity. Your first report is ready to explore.</p>
                     <Action onClick={()=>showMode('environment')}>Explore this report</Action>
                     {!synthetic&&actions.access&&<Action primary onClick={actions.discovery}>Open Discovery</Action>}
                 </div>:

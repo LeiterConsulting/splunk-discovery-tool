@@ -8,7 +8,7 @@ function replaySides(sources, row) {
 }
 
 // Read both registered snapshots again on every open. The dialog keeps no report contents in storage.
-function SavedActivityDialog({integrated=false, stamps, initial, request, workspace, close, openReport, ask, dark, button, muted, reports, opened}) {
+function SavedActivityDialog({integrated=false, stamps, initial, request, workspace, close, openReport, ask, dark, button, muted, reports, opened, environment}) {
     const dialog = React.useRef(null);
     const [pair, setPair] = React.useState(initial);
     const [view,switchView]=React.useState('overview');
@@ -75,6 +75,10 @@ function SavedActivityDialog({integrated=false, stamps, initial, request, worksp
                 {[a,b].sort().map((stamp,i)=><span key={stamp}>{i?'Later':'Earlier'} · {chatReportLabel(stamp)}</span>)}
                 <button className="d4-link" onClick={()=>changeView('overview')}>Change reports</button>
             </div>}
+            {integrated && valid && view==='overview' && environment &&
+                <button type="button" className={control} onClick={() => {close(pair);environment(pair);}}>
+                    Compare apps, versions and objects in Briefing
+                </button>}
             {integrated && valid && result && !error &&
                 <DiscoveryFour.PairNotice {...{pair,reports,opened}} open={file=>{close(pair);openReport(file);}}/>}
             {!valid ? <p className={muted}>Choose two different runs in either order. Compare 24-hour index activity using the same indexes in both reports.</p>

@@ -1619,6 +1619,57 @@ class WebAppLocalAuthTests(unittest.TestCase):
             tools.assert_not_called()
             model.assert_not_called()
 
+    def test_environment_comparison_pins_both_saved_snapshots_to_one_connection(self):
+        from tests.test_briefing_changes import fixture
+
+        self._enable_auth_and_complete_admin_reset()
+        self._save_tenant_mcp_fixtures()
+        self.security_manager.create_user(
+            username="pair-reader", password="AnalystPassword123!", role="analyst", is_enabled=True,
+            require_password_reset=False, mcp_config_name="tenant-a",
+        )
+        first, second = "20260101_010101", "20260102_010101"
+        url = f"/api/discovery/compare/environment?first={first}&second={second}"
+        scope = self._mcp_scope("tenant-a")
+        headers = {"X-Discovery-Workspace": scope}
+        for tenant in ("tenant-a", "tenant-b"):
+            key = self._mcp_scope(tenant)
+            for stamp in (first, second):
+                self._register_discovery_session_fixture(stamp, key, tenant)
+                bp = fixture(stamp == second)
+                bp["environment_profile"]["installed_apps"]["items"][0]["name"] = tenant
+                path = web_app._discovery_scope_output_dir(key) / f"v2_intelligence_blueprint_{stamp}.json"
+                path.write_text(json.dumps(bp))
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get(url, headers=headers).status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/login", json={
+            "username": "pair-reader", "password": "AnalystPassword123!"}).status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 409)
+        self.assertEqual(self.client.get(url, headers={"X-Discovery-Workspace": self._mcp_scope("tenant-b")}).status_code, 409)
+        with patch.object(web_app, "execute_mcp_tool_call") as tools, patch.object(web_app, "get_or_create_llm_client") as model:
+            response = self.client.get(url, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-store", response.headers["cache-control"])
+            self.assertIn("tenant-a", response.text)
+            self.assertNotIn("tenant-b", response.text)
+            result = response.json()
+            self.assertEqual((result["pair"],result["workspace"]), ([first,second],scope))
+            a, b = result["revisions"]
+            pinned = url + f"&earlier_revision={a}&later_revision={b}"
+            self.assertNotIn("groups", self.client.get(pinned,headers=headers).json())
+            self.assertEqual(self.client.get(url+"&first="+first, headers=headers).status_code, 422)
+            self.assertEqual(self.client.get(url.replace(first,second), headers=headers).status_code, 422)
+            self.assertEqual(self.client.get(url+"1", headers=headers).status_code, 404)
+            self.assertEqual(self.client.get(url+"&earlier_revision="+a, headers=headers).status_code, 409)
+            for stamp in (first,second):
+                path = web_app._discovery_scope_output_dir(scope) / f"v2_intelligence_blueprint_{stamp}.json"
+                original = path.read_bytes()
+                path.write_text(json.dumps(fixture()))
+                self.assertEqual(self.client.get(pinned, headers=headers).status_code, 409)
+                path.write_bytes(original)
+            model.assert_not_called()
+            tools.assert_not_called()
+
     def test_comparison_recheck_is_scoped_and_revalidates_saved_evidence(self):
         from tests.test_chat_comparison import snapshot
         self._enable_auth_and_complete_admin_reset()

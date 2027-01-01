@@ -93,6 +93,7 @@ from discovery.engine import DiscoveryEngine
 from discovery.report_brief import definition_coverage, evidence_brief, summary_instructions
 from discovery.inventory_facts import inventory_question, platform_evidence, recorded_total
 from discovery.briefing_apps import application_investigation
+from discovery.briefing_changes import compare_environment
 from discovery.briefing_environment import environment_briefing
 from discovery import decision_review, summary_design
 from capabilities import companion_evidence, evidence, plugin_checks
@@ -12367,6 +12368,31 @@ def saved_briefing(request: Request, timestamp: str, app: Optional[str] = None, 
         "workspace": scope, "timestamp": timestamp, "revision": current,
         "applications": applications,
     }, headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/api/discovery/compare/environment")
+def compare_saved_environment(request: Request, first: str, second: str,
+                              earlier_revision: Optional[str] = None, later_revision: Optional[str] = None):
+    """Read the selected pair only. Recheck both revisions before following a record offset."""
+    directory = request_discovery_dir(request)
+    scope = _discovery_scope_for_dir(directory)
+    if request.headers.get("X-Discovery-Workspace") != scope:
+        raise HTTPException(409, "Reopen the comparison on the original connection.")
+    keys = ("first", "second", "earlier_revision", "later_revision")
+    if first >= second or any(len(request.query_params.getlist(key)) > 1 for key in keys):
+        raise HTTPException(422, "Choose two distinct runs in chronological order.")
+    try:
+        snapshots = _saved_snapshots(directory, first, second)
+        revisions = [decisions.version(s) for s in snapshots]
+    except (ValueError, OSError, RecursionError):
+        raise HTTPException(404, chat_reports.UNAVAILABLE) from None
+    payload = dict(workspace=scope, pair=[first, second], revisions=revisions)
+    if earlier_revision is not None or later_revision is not None:
+        if [earlier_revision, later_revision] != revisions:
+            raise HTTPException(409, "The saved evidence changed. Refresh the comparison.")
+    else:
+        payload.update(compare_environment(*(s.blueprint for s in snapshots)))
+    return JSONResponse(payload, headers={"Cache-Control": "private, no-store"})
 
 
 def _comparison_data(directory, first, second, *, revisions=None):

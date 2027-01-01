@@ -295,3 +295,73 @@ class ChatComparisonTests(unittest.TestCase):
             }
         text = answer(self.new, self.old, "How many views changed?")["response"]
         self.assertIn("1 had different visible relationships", text)
+
+    def _apps(self, report, *items):
+        bp = report.blueprint
+        bp["overview"].update(authenticated_user="test", authenticated_user_roles=["one"],
+                              total_apps=len(items), splunk_version="10.0", splunk_build="abc")
+        listing = dict(status="ok", truncated=False, tool="splunk_get_knowledge_objects")
+        bp["environment_profile"] = {"installed_apps": dict(listing, items=[
+            dict(name=name, version=version, author="PRIVATE") for name, version in items
+        ])}
+        bp["discovery_step_status"].update(
+            installed_apps=dict(listing, rows=len(items)),
+            platform_info=dict(status="ok", truncated=False, rows=1, tool="splunk_get_info"),
+        )
+
+    def test_environment_handoff_cites_each_version_in_its_own_report(self):
+        self._apps(self.old, ("orders", "1.3"), ("legacy", "1.0"))
+        self._apps(self.new, ("store", "1.0"), ("orders", "2.8"))
+        question = "Compare environment changes between these reports"
+        self.assertTrue(requests_pair(question))
+        for prompt in (question, "Which apps changed?", "Compare app versions", "Which versions changed?",
+                       "What changed in the installed applications between these two runs?"):
+            with self.subTest(prompt=prompt):
+                reply = answer(self.new, self.old, prompt)
+                self.assertEqual(reply["report_route"], "local")
+                self.assertEqual(reply["comparison_topic"], "environment")
+                self.assertEqual(reply["report_timestamp"], self.new.timestamp)
+                self.assertEqual(reply["compare_report_timestamp"], self.old.timestamp)
+                self.assertEqual(reply["tool_calls"], [])
+                self.assertIn("`orders`", reply["response"])
+                self.assertIn("`1.3` [1] → `2.8` [2]", reply["response"])
+                self.assertIn("Earlier only · 1. Later only · 1", reply["response"])
+                self.assertIn("cannot prove creation or removal", reply["response"])
+                chunks = reply["capability_usage"][0]["chunks"]
+                self.assertEqual([chunk["source"] for chunk in chunks], [self.old.filename, self.new.filename])
+                for i, version in enumerate(("1.3", "2.8")):
+                    self.assertIn(f"environment_profile.installed_apps.items[{i}]", chunks[i]["why"][0])
+                    self.assertIn(version, chunks[i]["snippet"])
+                    self.assertNotIn(version, chunks[1-i]["snippet"])
+                for text in ("PRIVATE", "Readiness", "24-hour activity"):
+                    self.assertNotIn(text, str(reply))
+
+    def test_environment_coverage_never_infers_a_change_from_missing_definitions(self):
+        for subject in ("dashboards", "saved searches", "macros", "alerts"):
+            with self.subTest(subject=subject):
+                reply = answer(self.old, self.new, f"Which {subject} changed?")
+                self.assertIn("comparison unavailable", reply["response"])
+                self.assertNotIn("Readiness", str(reply))
+                self.assertNotIn("0 changed", reply["response"])
+                self.assertEqual(len(reply["capability_usage"][0]["chunks"]), 2)
+        result = answer(self.old, self.new, "Compare changes in dashboards, saved searches, macros and alerts")
+        self.assertIn("Views include dashboards", result["response"])
+        self.assertIn("Alert candidates overlap saved searches", result["response"])
+
+    def test_broad_question_keeps_index_context_and_compares_environment(self):
+        self._apps(self.old, ("shop", "1.2"))
+        self._apps(self.new, ("shop", "1.3"))
+        result = answer(self.new, self.old, "What changed?")
+        for phrase in ("Apps & versions", "1.2", "1.3", "Index activity", "Checked in both runs"):
+            self.assertIn(phrase, result["response"])
+
+    def test_environment_summary_screens_report_markup_and_does_not_swallow_other_requests(self):
+        for report, version in ((self.old, "1.0"), (self.new, "2.8")):
+            self._apps(report, ("`[99](https://example.test)`", version))
+        result = answer(self.old, self.new, "Which app versions changed?")
+        for text in ("[99]", "https:", "PRIVATE"):
+            self.assertNotIn(text, str(result))
+        for question in ("Which indexes changed?", "Compare installed app counts", "Did the Splunk version change?",
+                         "Which macros changed for app shop?", "Did dashboard Sales change?",
+                         "Compare view inspection coverage", "Compare my two historical reports"):
+            self.assertNotIn("comparison_topic", answer(self.old, self.new, question), question)
