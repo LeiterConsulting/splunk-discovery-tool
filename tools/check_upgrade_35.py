@@ -44,7 +44,7 @@ def exercise(install, phase, previous, target, extra_check=None, target_schema=3
     assert APP_VERSION == (previous if phase in ("seed", "rollback") else target)
     # Rollback reads the newer index in place. Only the initial seed uses
     # the baseline writer, so require its original schema before upgrading.
-    seed_schema = {"3.1.0": 2, "3.5.0": 3}[previous]
+    seed_schema = {"3.1.0": 2, "3.5.0": 3, "4.0.0": 3}[previous]
     expected_schema = seed_schema if phase == "seed" else target_schema
     config = app.config_manager
     if phase == "seed":

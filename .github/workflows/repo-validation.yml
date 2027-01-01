@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Disposable upgrade tests pin the original 3.5.0 and 3.9.0 releases.
+          # Upgrade tests pin the original 3.5.0, 3.9.0 and 4.0.0 releases.
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -47,6 +47,8 @@ jobs:
         run: python -B tools/check_installer.py --archive build/release
       - name: Check saved connections, reports and Knowledge Base across rollback
         run: python -B tools/check_upgrade_36.py
+      - name: Upgrade from 4.0.0, roll back and reopen both Knowledge Base workspaces
+        run: python -B tools/check_upgrade_36.py --from-release 4.0.0
       - name: Verify 3.9 upgrade, rollback, re-upgrade and both stopped backups with the ZIP
         run: python -B tools/check_upgrade_40.py --archive build/release
 

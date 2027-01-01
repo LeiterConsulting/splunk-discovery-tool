@@ -1,6 +1,6 @@
-# Rediscover Discovery · 4.1D local review
+# Rediscover Discovery · 4.1
 
-The published release remains [4.0.0](RELEASE_4_0_0.md). This branch previews evidence improvements and the public examples.
+Start with one saved report. Add a second report from the same connection to investigate change. See [installation and recovery](RELEASE_4_1_0.md) before upgrading.
 
 ## Explore a saved environment
 
@@ -63,7 +63,13 @@ For a reusable pair comparison, pass the earlier and later decoded blueprints to
 
 Back up the stopped runtime, including its key, configuration, reports, user database and scoped Knowledge Base folders. Follow the [4.x recovery procedure](QUALIFICATION_4_0.md#preserve-the-runtime). An upgrade from 3.x is not fully reversible. Keep the matching application and runtime together. Restoring the pre-upgrade backup omits subsequent work.
 
-Rebuild each connection’s Knowledge Base locally with its existing source settings. Index schema 4 reads bounded JSON reports and stores selected, labeled passages. Check both indexed files and passage content. Reject a rebuild that loses previously covered sources or skips a required report. Keep the prior index until the replacement has been opened and checked. Historical report files retain their original text and collection limits.
+The first search can replace an older ChromaDB index automatically. Work on a copy and preserve the stopped backup. Rebuild each connection’s Knowledge Base locally with its existing source settings. Index schema 4 reads bounded JSON reports and stores selected, labeled passages. Check both indexed files and passage content. Reject a rebuild that loses previously covered sources or skips a required report. Keep the prior index until the replacement has been opened and checked. Historical report files retain their original text and collection limits.
+
+In **Report Library at last index**, compare eligible and indexed files and review skip reasons. The structured reader skips JSON reports larger than 8 MiB and can exclude malformed reports, mismatched summaries or files with no supported fields. Open a known app version in a saved blueprint and confirm that a Knowledge Base query finds that same record. A rebuild can finish with gaps.
+
+### Rehearse the upgrade
+
+From a clean checkout with full Git history, the original `v4.0.0` tag, application dependencies and ChromaDB 1.5.9, run `python -B tools/check_upgrade_36.py --from-release 4.0.0`. The rehearsal uses synthetic data and a temporary clone. It checks two connections with matching report filenames, a later profile, saved SPL windows and index versions through upgrade, rollback and reopening. It exercises the committed revision. Separately test a copy of your own stopped workspace and confirm that its reports and settings survive.
 
 ## Checks for a reviewer
 

@@ -10,34 +10,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Planned
 - Iterative summarization with quality checks.
 
-## [4.1.0-p5] - Local review
+## [4.1.0] - 2027-01-01
 
-- Recognize the counted, untruncated metadata responses from Splunk MCP for installed applications and platform information. Keep incomplete observations separate from verified differences.
-- Explain when an unconfirmed report prevents comparison. Existing reports retain their original evidence.
+Changes since [4.0.0]. See [installation, upgrade and recovery](docs/RELEASE_4_1_0.md) and the [investigation guide](docs/QUALIFICATION_4_1.md).
 
-## [4.1.0-p4] - Local review
+### Added
+- Explore Splunk, installed software, activity, knowledge objects and alert candidates from a single saved report in **Briefing**. Open a supporting field, prepare an engineering brief or draft a question in Chat.
+- Trace dependencies in both directions across apps, dashboards and other views, saved searches, macros and alert candidates. Inspect saved bindings, inferred names and unresolved targets separately.
+- Compare apps, platform versions and knowledge objects in **What changed?**. Open both source records, review one-sided observations and coverage gaps, or switch to **Index activity**.
+- Try three offline examples covering dashboard dependencies, partial results and a four-panel handoff. Adapt the synthetic fixtures and MIT-licensed Python recipes in your own app.
 
-- Follow dependencies in both directions from an app, dashboard or other view, saved search, macro or alert candidate. Inspect the original records and ask Chat about the selected object.
-- Separate saved bindings and alert settings from inferred local names. Stop at ambiguous targets, incomplete inventories and unverified cross-app execution contexts.
+### Changed
+- Chat answers inventory questions against the selected reports and cites saved fields. Reports distinguish lower bounds, caller scope and definition coverage.
+- The first Knowledge Base query can rebuild each connection's index using schema 4. Back up the stopped installation first. After upgrading, verify indexed files and retrieve known passages. Keep separate backups before rollback.
 
-## [4.1.0-p3] - Local review
-
-- Compare installed apps, Splunk and app versions, dashboards and other views, saved searches, macros and alert candidates in **What changed?**. Switch to **Index activity** to continue an index investigation.
-- Read both source records for a changed field. Inspect coverage gaps, incomplete bindings and one-sided observations separately. A missing record alone cannot establish removal.
-- Ask Chat about the selected pair or open its engineering brief. The comparison uses saved evidence locally.
-
-## [4.1.0-p2] - Local review
-
-- Explore a saved Splunk environment from the first report. Expand facts to inspect the supporting fields and review collection gaps before acting.
-- Look up installed apps, versions and matching object namespaces. Verify view bindings, distinguish direct and inferred references and find definitions that need review.
-- Open a dated engineering brief or draft a question in Chat for that same report. Compare index activity under **What changed?** when a second report is available.
-
-## [4.1.0-p1] - Local review
-
-- Ask Chat about installed apps, versions and object counts. Check the saved fields and inspection limits behind each answer.
-- Read source counts, caller scope, lower bounds and definition coverage in the report. New inventories recognize KV Store collection names.
-- Rebuild the local Knowledge Base from structured report passages. See [review and recovery](docs/QUALIFICATION_4_1.md).
-- Try three offline examples covering dashboard dependencies, partial search results and a four-panel handoff. Each includes reusable Python.
+### Fixed
+- Verify app and platform comparisons using counted, untruncated Splunk MCP responses. Incomplete observations retain their limits and historical reports stay unchanged.
+- Recognize KV Store collection names in new inventories.
 
 ## [4.0.0] - 2026-12-31
 
@@ -896,12 +885,8 @@ Required configuration:
 
 ---
 
-[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
-[4.1.0-p5]: docs/QUALIFICATION_4_1.md
-[4.1.0-p4]: docs/QUALIFICATION_4_1.md
-[4.1.0-p3]: docs/QUALIFICATION_4_1.md
-[4.1.0-p2]: docs/QUALIFICATION_4_1.md
-[4.1.0-p1]: docs/QUALIFICATION_4_1.md
+[Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.1.0
 [4.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0
 [4.0.0-RC1]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1
 [3.9.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0

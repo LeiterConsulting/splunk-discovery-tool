@@ -4,11 +4,13 @@
 
 The [M-26-14 Evidence Advisor](M-26-14/README.md) now uses a pinned local plugin package. Its historical internal installer and scoring design below apply to earlier releases.
 
-## 4.1 roadmap
+## Future capabilities
+
+These proposals are outside 4.1.0. The current [offline examples](../examples/README.md) work independently.
 
 ### Guided demo for How It Works
 
-The proposed 4.1 tour follows a finding from discovery through a challenge
+The proposed tour follows a finding from discovery through a challenge
 in Chat to a handoff another person can check. Viewers practice reading a
 summary. Analysts inspect citations and try a counterexample. Operators check
 coverage, access and recovery. Developers trace an MCP request to the response
@@ -30,11 +32,10 @@ available independently of the tour.
 
 Before enabling this feature, test each audience path, cancellation and return
 to the original page, keyboard access, the settings overrides and isolation of
-sample data. These checks belong to 4.1.
+sample data.
 
 ### Teaching Library and additional MCP connections
 
-This is optional work after [4.0 qualification](DISCOVERY_4.md#acceptance-gates-for-rc1).
 Keep core Splunk investigations usable with every extra provider disabled.
 
 An administrator should be able to correct an interpretation in Chat, review

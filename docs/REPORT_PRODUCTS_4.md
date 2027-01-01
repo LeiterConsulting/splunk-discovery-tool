@@ -1,5 +1,7 @@
 # Discovery reports, from collection to a decision
 
+Start with [Briefing](QUALIFICATION_4_1.md#explore-a-saved-environment) to understand one environment. Before changing a saved search, check its [dependencies](QUALIFICATION_4_1.md#trace-dependencies). To explain a version change, [compare two reports](QUALIFICATION_4_1.md#compare-two-environments-over-time) and open both records. The same approach applies to activity.
+
 A colleague asks whether a fall in the share of active indexes means event volume dropped. Start in **Report Library**. Find the run, choose **Read findings** and read **Activity**. Open **Freshness** and inspect the counts and window. Use **Ask about this run** to challenge the interpretation. Under **Compare with**, choose an earlier run with comparable coverage. Check event counts for the same indexes before concluding that volume changed.
 
 An example with four indexes in the inventory, two checked and one reporting events gives **50% of checked indexes**. Seven events or seven million events on that one index produce the same percentage. A single measurement cannot prove a drop. Metric indexes require their own units and checks.

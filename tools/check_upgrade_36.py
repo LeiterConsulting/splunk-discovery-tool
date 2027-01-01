@@ -1,15 +1,18 @@
-"""Check v3.5.0 → committed release → v3.5.0 → committed release on synthetic, private data.
+"""Upgrade, roll back and reopen synthetic private data from 3.5.0 or 4.0.0.
 
-Run with python tools/check_upgrade_36.py from a clone with the original
-v3.5.0 tag, application requirements and chromadb installed.
+Use --from-release 4.0.0 for the 4.1 migration. The original baseline tag,
+application requirements and chromadb must be available.
 """
 
+import argparse
 import hashlib
 import json
 import runpy
 
 from check_upgrade_35 import RELEASE_35, ROOT, main
 from check_rollback_windows import inspect_manifest
+
+BASELINES = {"3.5.0": RELEASE_35, "4.0.0": "cbb50adfb51172ea9633cf8189bf04fd1ce56861"}
 
 
 def check_assets(install, phase, name, provider, directory):
@@ -58,5 +61,8 @@ def check_assets(install, phase, name, provider, directory):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--from-release", choices=BASELINES, default="3.5.0")
+    previous = parser.parse_args().from_release
     version = runpy.run_path(str(ROOT / "src" / "app_version.py"))["APP_VERSION"]
-    main("3.5.0", RELEASE_35, version, "HEAD", check_assets, target_schema=4)
+    main(previous, BASELINES[previous], version, "HEAD", check_assets, target_schema=4)

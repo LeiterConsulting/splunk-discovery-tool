@@ -10,11 +10,7 @@ Discovery workspace.
 | On-call analyst | **Investigate** · Did the result omit the busiest service? | Check the raw events against the bounded query with [EX-02](web_traffic.py). |
 | Shift lead | **Create** · Can I trace every panel to its source? | Reproduce the fixed preview with [create](web_traffic.py), then inspect a separate rolling-hour proposal with [EX-10](recipes/tools.py). |
 
-The instructions below cover the 4.1A development preview. The [published
-4.0.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip)
-contains an earlier walkthrough.
-
-In Discovery 4.0.0, open **How it works** or **Investigate → Try a sample investigation**.
+In Discovery 4.1.0, open **How it works** or **Investigate → Try a sample investigation**.
 **Test the cause** compares event time and index time. **Share evidence** links each
 claim to a simulated exchange. The download contains the sample note and records.
 Your investigation, reports and Knowledge Base stay separate.
@@ -297,9 +293,9 @@ The [standalone example](../src/connection_skills.py) is the same decision logic
 
 ## Export a portable kit
 
-For the published version, download [discovery-examples-4.0.0.zip](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip)
-and compare its SHA-256 digest with the matching entry in the [4.0.0 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS).
-To build the preview kit locally, run both commands from the repository
+For the published version, download [discovery-examples-4.1.0.zip](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.1.0/discovery-examples-4.1.0.zip)
+and compare its SHA-256 digest with the matching entry in the [4.1.0 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.1.0/SHA256SUMS).
+To build the kit locally, run both commands from the repository
 root with Python 3.11 or newer. Use a fresh destination.
 
 ```sh

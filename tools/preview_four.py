@@ -26,7 +26,7 @@ def blueprint(checked, edge, typed=False):
               "indexes_without_recent_events": silent, "stale_indexes": silent, **bounds}
     status = {"status": "ok", "truncated": False}
     return {
-        "overview": {"total_indexes": checked, "description": "Synthetic Discovery 4.0 preview"},
+        "overview": {"total_indexes": checked, "description": "Synthetic Discovery 4.1 preview"},
         "discovered_inventory": {"index_types": dict.fromkeys([*silent, *active], "event")} if typed else {},
         "discovery_metrics": {"freshness": freshness},
         "discovery_step_status": {"indexes": status, "analytics:recent_index_activity": status},
@@ -140,7 +140,7 @@ def serve(port, journal_dir):
                 return JSONResponse({"detail": "Choose a saved report in this preview. Live tools and providers are off."}, status_code=403)
         return await call_next(request)
 
-    print(f"Discovery 4.0 · synthetic reports · http://127.0.0.1:{port}/?ui=4", flush=True)
+    print(f"Discovery 4.1 · synthetic reports · http://127.0.0.1:{port}/?ui=4", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)
 
 

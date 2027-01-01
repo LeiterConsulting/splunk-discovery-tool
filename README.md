@@ -2,25 +2,27 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Discovery version](https://img.shields.io/badge/version-4.0.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)
+[![Discovery version](https://img.shields.io/badge/version-4.1.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.1.0)
 
 Trace a dashboard back to its saved search. Find which service accounts for a spike in failures. Turn the evidence into a shift handoff or a dashboard plan. **Discovery** is an MIT-licensed web app that reads the Splunk objects and events available to your account through Splunk MCP Server. You can collect and compare reports without an AI provider.
 
-**Current release [4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS) · [Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md)
+**Discovery 4.1.0** · [Install and verify](docs/RELEASE_4_1_0.md) · [Changes since 4.0](CHANGELOG.md#410---2027-01-01) · [Explore a saved environment](docs/QUALIFICATION_4_1.md#explore-a-saved-environment)
 
-**Local review build 4.1.0-p5** checks [app and platform collection receipts](docs/QUALIFICATION_4_1.md#compare-two-environments-over-time) before comparing reports. You can also [trace dependencies](docs/QUALIFICATION_4_1.md#trace-dependencies) from the saved environment briefing. The downloads below are for the published 4.0.0 release.
+The links below target [v4.1.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.1.0) and its [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.1.0/SHA256SUMS). If you're reading a branch before publication, use the [latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) with its matching instructions.
 
 | Start here | First step |
 | --- | --- |
-| [Run it today](#start-40) | Extract the [application ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/splunk-discovery-tool-4.0.0.zip). Run the installer, open the local workspace and try a sample before connecting to Splunk. |
-| [Give an offline demo](#try-it-offline) | Extract the [examples ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip) and open `show-how-it-works.html`. The examples use synthetic data and need only a browser. |
+| [Run it today](#start-41) | Extract the [application ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.1.0/splunk-discovery-tool-4.1.0.zip). Run the installer, open the local workspace and try a sample before connecting to Splunk. |
+| [Give an offline demo](#try-it-offline) | Extract the [examples ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.1.0/discovery-examples-4.1.0.zip) and open `show-how-it-works.html`. The examples use synthetic data and need only a browser. |
 | [Build your own Splunk MCP solution](#reuse-the-code) | Start with [12 MIT recipes](examples/recipes/README.md). Inspect a tool catalog, verify a bounded query or write a custom handler using standard-library Python. |
 
+> **Upgrading from 4.0?** Back up the entire stopped workspace first. The first Knowledge Base query can rebuild the index for that connection. [Check report coverage and plan recovery](docs/RELEASE_4_1_0.md#upgrade-and-recovery) before you switch versions.
+>
 > **Upgrading from 3.x to 4.x is not fully reversible.** Back up and verify the entire stopped 3.x installation, including its key and data, before upgrading. Make a separate stopped 4.x backup before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits all later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
 [Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Troubleshooting](#-troubleshooting) · [Latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
 
-## Inside the 4.1D preview
+## Explore Discovery 4.1
 
 **What did I inherit?** Open Briefing with one saved discovery. Check the platform, installed software, data, activity, knowledge objects, alerts and collection gaps. Expand a fact to jump to its field in the saved report.
 
@@ -43,7 +45,7 @@ Trace a dashboard back to its saved search. Find which service accounts for a sp
 
 ## Try it offline
 
-To follow these **Show How It Works** screenshots from the 4.1A preview, open [src/static/show-how-it-works.html](src/static/show-how-it-works.html) in a browser from a local copy of this branch. The published examples ZIP includes the earlier walkthrough. Both run offline without installation, sign-in, credentials or a model.
+Open `show-how-it-works.html` in the extracted examples kit or [src/static/show-how-it-works.html](src/static/show-how-it-works.html) in a local checkout. **Show How It Works** runs offline in your browser without installation, credentials or a model.
 
 ### Discover · What depends on this saved search?
 
@@ -65,7 +67,7 @@ Select each panel and check the calculation against the three original service r
 
 [Challenge a conclusion](examples/README.md#challenge-a-conclusion) about a missing index, a changing count or a possible outage. For a real dashboard, see [reviewed authoring with Constellation](docs/SPLUNK_DASHBOARDS.md).
 
-## Start 4.0
+## Start 4.1
 
 Extract the application ZIP into a new folder. Run the installer there with Python 3.11+, `venv` and pip. The frontend is already built. Windows also requires PowerShell 7+.
 
@@ -92,7 +94,7 @@ Open **Developer examples** for the standalone MIT [example kit](examples/README
 
 ### Connect to Splunk
 
-On an empty 4.0 **Briefing**, choose **Trace a sample dashboard** to follow a dashboard through its saved search to an index. The sample works offline. An administrator can use **Set up connection** for the first live collection. Discovery reads what the Splunk token owner is permitted to see. An AI provider is optional for collection.
+On an empty **Briefing**, choose **Trace a sample dashboard** to follow a dashboard through its saved search to an index. The sample works offline. An administrator can use **Set up connection** for the first live collection. Discovery reads what the Splunk token owner is permitted to see. An AI provider is optional for collection.
 
 Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/7931) endpoint and an authorized bearer token. With sign-in enabled, administrators manage connections and assign them to accounts. Analysts and administrators can check tools and collect evidence. If you already have an assigned connection, start at step 3.
 
@@ -104,11 +106,16 @@ Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/79
 
 1. In **Discovery**, choose **Collect without AI** and confirm **Collect evidence**. This runs read-only collection through MCP and uses local rules. **Run Discovery** can send evidence to a configured model.
 2. In **Report Library**, open the run and choose **Read findings**. Check the time window, caller and limits in the saved record. The [report guide](docs/REPORT_PRODUCTS_4.md) explains the findings, insights brief, operator runbook and developer handoff.
-3. With two runs on the same connection, open **Briefing** and choose the pair. Start with **Indexes checked both times**. A lower share of active indexes can result from a change in coverage. Check the actual event counts before inferring a drop in volume.
-4. Select an index and choose **Inspect saved records**. Recheck each saved record before rating its count as supported. A missing count stays unknown. **Recheck in Splunk** runs a separate live check where the original bounds and index type allow it. **Trace dependencies** shows possible consumers. A reference alone cannot establish execution.
-5. Rate both counts, choose an action, enter your reason and next check, then select **Save decision**. Reopen it in **Decisions** to amend it. A [shift handoff](docs/DISCOVERY_4.md#prepare-a-shift-handoff) drafted in the report reader stays in that tab and clears on reload. Use the protected report export for sharing. **Share summary** prepares a separate masked copy for review. Check for sensitive details before sharing it.
+3. In **Briefing**, choose **What did I inherit?**. Expand a fact and follow the link to its saved field. Choose **What depends on this?** to follow a dashboard binding or see which searches reference a macro. Use **Check coverage** to find definitions that still need inspection.
+4. With two runs on the same connection, choose **What changed?**. Pick a category and open the earlier and later records. A version change and a newly visible application call for different conclusions. Compare the caller and [collection evidence](docs/QUALIFICATION_4_1.md#compare-two-environments-over-time) before inferring an installation or removal.
+5. Select **Engineering brief** to review the evidence with a colleague, or **Ask in Chat** to draft a question about the same reports. Review names and sensitive details before sharing.
 
-See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. At the foot of the sidebar, select your name and role to open **Appearance** or **Sign out**. In a local workspace without sign-in, the button opens **Appearance** directly. This browser remembers your choice of **Light**, **Dark**, **Neo** or **System**. **Open classic · 3.9** changes the layout for this session. The 4.0 server and data stay in place. Choose **Back to briefing** to return.
+**For an index investigation**, switch to **Index activity** and start with **Indexes checked both times**. A lower share of active indexes can result from a change in coverage. Check event counts before inferring a drop in volume.
+
+1. Select an index and choose **Inspect saved records**. A missing count stays unknown. **Recheck in Splunk** runs a separate live check where the original bounds and index type allow it. **Trace dependencies** shows possible consumers. A reference alone cannot establish execution.
+2. Rate both counts, choose an action, enter your reason and next check, then select **Save decision**. Reopen it in **Decisions** to amend it. A [shift handoff](docs/DISCOVERY_4.md#prepare-a-shift-handoff) drafted in the report reader stays in that tab and clears on reload. Use the protected report export for sharing. **Share summary** prepares a separate masked copy for review. Check for sensitive details before sharing it.
+
+See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. At the foot of the sidebar, select your name and role to open **Appearance** or **Sign out**. In a local workspace without sign-in, the button opens **Appearance** directly. This browser remembers your choice of **Light**, **Dark**, **Neo** or **System**. **Open classic · 3.9** changes the layout for this session. The 4.1 server and data stay in place. Choose **Back to briefing** to return.
 
 ### Follow an investigation
 
@@ -136,7 +143,7 @@ These images use the 4.0 synthetic preview. The [handoff review](docs/P7_PARITY.
 | Generate an interpretation or plan a Chat goal | **Settings → Connections → AI models → Add AI Model**. Choose an approved provider, test it, save the profile and select **Load**. Review [Incognito limits](docs/INCOGNITO_MODE.md) before sending evidence. |
 | Prepare a brief without a model | **Report Library → Tailor summary → Build from evidence**. [Choose an audience and inspect the cited records](docs/REPORT_PRODUCTS_4.md#define-a-summary-for-a-reader). |
 | Search saved reports and reuse SPL | Enable **Knowledge Base** under **Capabilities** and open **SPL Library**. Online reference downloads are a separate opt-in. |
-| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. Use Companion 0.5.0 for Discovery 4.0. The 3.9 release includes 0.4.6. |
+| Check dependencies or [Index Freshness](docs/INDEX_FRESHNESS.md) | [Discovery Companion](discovery-companion/README.md) is a separate Splunk app. Discovery 4.1 uses the same Companion 0.5.0 as 4.0. The 3.9 release includes 0.4.6. |
 | Investigate M-26-14 evidence | In **Capabilities**, select **Install** and **Turn On** for the [Evidence Advisor](docs/M-26-14/README.md). Open it from **Investigate** or **Modules**. The eight checks describe scoped observations and cannot establish compliance. [Companion completion receipts](discovery-companion/README.md#companion-for-discovery-4) require separate setup. |
 | Create an editable Splunk dashboard | [Constellation](docs/SPLUNK_DASHBOARDS.md) works independently of Companion. Review the source, time range and panels in Chat or Report before choosing **Create Dashboard**. |
 
@@ -187,7 +194,7 @@ Under **Settings → Connections → AI models**, choose OpenAI, Azure OpenAI, A
 
 ### Updating an installation
 
-Stop writes and follow the [4.x upgrade and recovery procedure](docs/RELEASE_4_0_0.md#upgrade-and-recovery) before changing versions. If you use ChromaDB, [restore its Python package](docs/RELEASE_4_0_0.md#restore-chromadb) in the new environment. Run `./install.sh` or `.\install.ps1` from that installation. If an existing workspace appears empty, stop and check the working directory, dependencies, data and key before saving or reindexing.
+Stop writes and follow the [4.x upgrade and recovery procedure](docs/RELEASE_4_1_0.md#upgrade-and-recovery) before changing versions. If you use ChromaDB, [restore its Python package](docs/RELEASE_4_0_0.md#restore-chromadb) in the new environment. Run `./install.sh` or `.\install.ps1` from that installation. If an existing workspace appears empty, stop and check the working directory, dependencies, data and key before saving or reindexing.
 
 For earlier releases, see the [3.9 guide](docs/QUALIFICATION_3_9.md#upgrading-and-rolling-back) and the [SPL Library warning before downgrading to 3.5.0](docs/QUALIFICATION_3_6.md#before-downgrading-saved-spl).
 
@@ -321,7 +328,7 @@ These images show the earlier layout, available from **Appearance → Open class
 
 ## 🔐 Security
 
-- New 4.0 installations start on loopback with sign-in off. Enable sign-in before shared use. Follow [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) for network access.
+- New installations start on loopback with sign-in off. Enable sign-in before shared use. Follow [startup and recovery](docs/DISCOVERY_4.md#startup-and-recovery) for network access.
 - Optional local username/password sign-in with a password reset on first login
 - OIDC sign-in with provider metadata, claim mapping, and local-user linking support
 - Per-user MCP assignment plus admin-managed connection, user, and token controls
@@ -341,7 +348,7 @@ install.ps1 / install.sh        Installer + service control
 src/main.py                     Runtime entrypoint
 src/app_version.py              Release version
 src/web_app.py                  FastAPI API + frontend delivery/runtime orchestration
-src/discovery_four/             Briefing, evidence reader, decisions and 4.0 navigation
+src/discovery_four/             Briefing, evidence reader, decisions and navigation
 src/frontend_legacy_template.html Shared application controls and classic interface
 src/frontend_legacy.py          Frontend template loader for runtime and build tooling
 src/static/                     Shipped local frontend bundle (built, checked in)
@@ -358,7 +365,7 @@ src/troubleshooting.py          Settings > Troubleshoot checks
 src/config_manager.py           Encrypted config manager
 src/security_manager.py         Local auth, OIDC, sessions, roles, and token management
 src/runtime_job_worker.py       Detached worker entrypoint for durable discovery/summary jobs
-tools/build_frontend.mjs        Build the shared template and 4.0 components into src/static/
+tools/build_frontend.mjs        Build the shared template and workspace components into src/static/
 tools/check_frontend_sync.py    Validate frontend bundle sync before release
 tools/test_*_browser.mjs        Browser regression suites (Playwright)
 tools/run_account_function_tests.mjs Account/auth regression entrypoint
@@ -368,6 +375,7 @@ output/                         Discovery reports, summaries, chat data, the kno
 
 ## 📚 Documentation
 
+- [Discovery 4.1](docs/QUALIFICATION_4_1.md) covers environment investigations, comparison rules, evidence limits and reusable components
 - [Discovery 4.0](docs/DISCOVERY_4.md) covers the workspace, synthetic preview and release criteria
 - [Report guide](docs/REPORT_PRODUCTS_4.md) explains collection, evidence, summaries and handoffs
 - [CHANGELOG.md](CHANGELOG.md): release history, highlights, and upgrade notes
@@ -392,13 +400,15 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 npm ci
 npx playwright install chromium
 python tools/check_frontend_sync.py
-node --test tools/test_reader.cjs tools/test_reader_gaps.cjs
+node --test tools/test_reader.cjs tools/test_reader_gaps.cjs tools/test_four_evidence.cjs
+node tools/test_briefing_browser.mjs
+node tools/test_changes_browser.mjs
 python -B tools/test_four_restart.py
 node tools/test_four_privacy.mjs
 python -B tools/check_plugin.py
 ```
 
-For the full Windows and Ubuntu checks, follow [GitHub Actions](.github/workflows/repo-validation.yml), including the frontend rebuild, Companion tests and Chroma integration tests. The [upgrade rehearsal](docs/QUALIFICATION_4_0.md#repeat-locally) needs full Git history and the original 3.9.0 tag. See [P7 qualification](docs/QUALIFICATION_4_0.md#final-p7-build) for release criteria beyond automated tests.
+For the full Windows and Ubuntu checks, follow [GitHub Actions](.github/workflows/repo-validation.yml). The installer and rollback jobs require full Git history, the original 3.5.0, 3.9.0 and 4.0.0 tags, and ChromaDB. See the [4.1 verification guide](docs/QUALIFICATION_4_1.md#protect-the-original) for per-connection checks.
 
 ## 🛠️ Installer Commands
 
@@ -507,7 +517,7 @@ npm run build:frontend
 python tools/check_frontend_sync.py
 ```
 
-See [validation](#-validation) for the 4.0 browser tests.
+See [validation](#-validation) for the browser tests.
 
 ## 🤝 Contributing
 

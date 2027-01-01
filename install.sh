@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Universal Installer for Splunk Discovery Tool
 # Supports Windows (Git Bash/WSL), macOS, and Linux
-# Version: 4.1.0-p5
+# Version: 4.1.0
 
 set -e
 
@@ -13,7 +13,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Version and metadata
-VERSION="4.1.0-p5"
+VERSION="4.1.0"
 APP_NAME="Splunk Discovery Tool"
 APP_SHORT="Splunk Discovery Tool"
 LAUNCH_DIR="$(pwd)"

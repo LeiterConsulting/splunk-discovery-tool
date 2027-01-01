@@ -4,13 +4,11 @@ P4.18 closed exploratory research. Starting with P5, test the working applicatio
 
 **Discovery 4.x is an upgrade from 3.x and is not fully reversible.** The [isolated rehearsal](QUALIFICATION_4_0.md#what-survived-the-version-switch) started with 3.9.0 and synthetic data. The 4.0 decision journal survived the rollback, but 3.9 could neither display nor edit its history. Take a [full backup](QUALIFICATION_4_0.md#preserve-the-runtime) before upgrading and a separate one before rolling back. Restoring the first backup omits all changes made since then. Preserve the newer runtime and its key so you can recover those changes.
 
-The [4.1 roadmap](OPTIONAL_CAPABILITIES_ARCHITECTURE.md#41-roadmap)
-keeps the guided demo, Teaching Library, portable examples and additional MCP providers
-separate from the 4.0 release criteria.
+For 4.1, see [the environment briefing, dependency traces and comparisons](QUALIFICATION_4_1.md). The [guided demo, Teaching Library and additional MCP providers](OPTIONAL_CAPABILITIES_ARCHITECTURE.md#future-capabilities) remain proposals.
 
 ## 4.0 feature freeze
 
-**[Discovery 4.0.0](RELEASE_4_0_0.md) retains the feature set of [RC1](RELEASE_4_0_0_RC1.md).** P7 closed at `a068285` on `qualification/4.0-p7`. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Keep optional capability teaching, new providers and Upgrade Intelligence in 4.1 planning. See the [P7 results and release decision](P7_PARITY.md).
+**[Discovery 4.0.0](RELEASE_4_0_0.md) retains the feature set of [RC1](RELEASE_4_0_0_RC1.md).** P7 closed at `a068285` on `qualification/4.0-p7`. Only fixes to startup, recovery, evidence accuracy, parity, privacy, accessibility and reproducible delivery belong in this build. Record each fix against its failing check and repeat the affected qualification on the new commit. Optional capability teaching, new providers and Upgrade Intelligence remain future work. See the [P7 results and release decision](P7_PARITY.md).
 
 ## Briefing cutoffs and evidence checks
 
