@@ -89,10 +89,19 @@ async function walkthrough() {
   };
 
   await page.goto(guide.href);
-  assert.match(await text('.intro'), /developer examples.*signed-in Discovery workspace/);
+  assert.match(await text('#isolation'), /developer examples.*signed-in Discovery workspace/);
+  const inspectCode = async match => {
+    await click('#reuse');
+    assert.equal(await page.locator('dialog select').inputValue(), 'code');
+    assert.match(await text('#file'), match);
+    await page.keyboard.press('Escape');
+  };
   const ids = await page.locator('[id]').evaluateAll(nodes => nodes.map(node => node.id));
   assert.equal(new Set(ids).size, ids.length, 'All element IDs must be unique');
   await step('discover');
+  await inspectCode(/graph = recipe\(4\)/);
+  assert.equal(await text('#app'), 'App · demo');
+  assert.match(await text('#snapshot'), /2026-01-01 11:00 UTC/);
   assert.equal(await text('#index'), expected.discover.index);
   assert.equal(await text('#object-name'), 'Web health');
   assert.equal(await text('#object-code'), '<search ref="Error watch"/>');
@@ -122,6 +131,12 @@ async function walkthrough() {
 
   await click('#next');
   await step('investigate');
+  await inspectCode(/check = recipe\(2\)/);
+  await click('#compare-limit');
+  assert.match(await text('#coverage'), /Incomplete · 2 of 3/);
+  assert.match(await text('#finding'), /60 of 120/);
+  await click('#compare-limit');
+  assert.equal(await page.locator('#variation').inputValue(), 'service');
   await checkInvestigations(page, () => checkLayout(page));
   await page.goBack();
   await page.locator('#examples [aria-current][href="#investigate/hidden-outage"]').waitFor();
@@ -229,6 +244,9 @@ async function walkthrough() {
   await step('create');
   const panels = page.locator('#panels button');
   assert.equal(await panels.count(), 4);
+  await inspectCode(/run\(load_example\(BUNDLE\)\)/);
+  assert.match(await text('#preview-window'), /10:00 – 11:00 UTC · 3 service rows · web-traffic-1/);
+  assert.equal(await text('#progress'), '0 of 4 reviewed');
   await panels.first().press('ArrowRight');
   assert.equal(await text('#panel-title'), expected.create.panels[1].title);
   await page.keyboard.press('Home');
@@ -237,6 +255,9 @@ async function walkthrough() {
     const button = panels.nth(index);
     await button.click();
     assert.equal(await text('#panel-title'), panel.title);
+    assert(await page.locator('#read-brief').isHidden());
+    await click('#review-panel');
+    assert.equal(await text('#progress'), (index + 1) + ' of 4 reviewed');
     if (panel.type === 'single') {
       assert.equal(Number(await button.locator('strong').textContent()), panel.value);
       assert((await text('#formula')).endsWith('= ' + panel.value));
@@ -247,8 +268,22 @@ async function walkthrough() {
     }
   }
   assert.match(await text('#formula'), /checkout\s+6 ÷ 60 = 10%/);
+  await click('#read-brief');
+  assert.equal(await page.locator('dialog select').inputValue(), 'brief');
+  const brief = await text('#file');
+  assert(brief.includes(request.params.arguments.query));
+  assert.match(brief, /web-traffic-1.*10:00 – 11:00 UTC/);
+  assert.match(brief, /Overall failure rate · 7.5%/);
+  for (const panel of expected.create.panels) assert(brief.includes(panel.title));
+  await page.keyboard.press('Escape');
+  await click('#review-panel');
+  assert(await page.locator('#read-brief').isHidden());
+  await click('#browse');
+  assert.equal(await page.locator('dialog option[value="brief"]').count(), 0);
+  await page.keyboard.press('Escape');
   await inspect('panels', expected.create.panels);
   await inspect('request', request);
+  await inspect('response', JSON.parse(await read(manifest.inputs.response)));
   await click('#back');
   await step('investigate');
   await page.goBack();

@@ -51,8 +51,10 @@ class VersionConsistencyTests(unittest.TestCase):
         self.assertEqual(_first_match(rf"^## \[({VERSION_PATTERN})\]", changelog), APP_VERSION)
         if f"## [{APP_VERSION}] - Local review" in changelog:
             self.assertIn(f"Local review build {APP_VERSION}", _read("README.md"))
-            self.assertIn(f"[{APP_VERSION}]: docs/QUALIFICATION_4_0.md", changelog)
-            self.assertTrue((ROOT / "docs/QUALIFICATION_4_0.md").is_file())
+            series = "_".join(APP_VERSION.split(".")[:2])
+            qualification = f"docs/QUALIFICATION_{series}.md"
+            self.assertIn(f"[{APP_VERSION}]: {qualification}", changelog)
+            self.assertTrue((ROOT / qualification).is_file())
         released = _first_match(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", changelog)
         self.assertTrue(released)
         if released != APP_VERSION:

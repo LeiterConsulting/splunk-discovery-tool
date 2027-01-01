@@ -244,3 +244,54 @@ class ChatComparisonTests(unittest.TestCase):
         handoff = answer(self.old, self.new, "Run a live search")
         self.assertIn("Latest + live", handoff["response"])
         self.assertEqual(handoff["tool_calls"], [])
+
+    def test_requested_inventory_pair_has_two_ordered_field_citations_only(self):
+        for report, apps, version in ((self.old, 14, "9.4.1"), (self.new, 25, "10.4.2")):
+            report.blueprint["overview"].update(total_apps=apps, splunk_version=version, total_users=1)
+            report.blueprint["object_dependencies"] = {"objects": [
+                dict(kind="views", app="private", inspected=report is self.old),
+            ]}
+        self.new.blueprint["discovery_step_status"]["installed_apps"] = dict(status="ok", truncated=True)
+        for question, before, after, path in [
+            ("Compare installed app counts", "14 installed apps", "≥25 installed apps", "overview.total_apps"),
+            ("Did the Splunk version change?", "9.4.1", "10.4.2", "overview.splunk_version"),
+            ("Compare view inspection coverage", "1 of 1 listed view", "0 of 1 listed view", "object_dependencies.objects"),
+            ("How many users?", "users unknown", "users unknown", "overview.total_users"),
+        ]:
+            with self.subTest(question=question):
+                result = answer(self.new, self.old, question)
+                self.assertEqual(result["report_timestamp"], self.new.timestamp)
+                chunks = result["capability_usage"][0]["chunks"]
+                self.assertEqual([c["source"] for c in chunks], [self.old.filename, self.new.filename])
+                for i, (chunk, value) in enumerate(zip(chunks, (before, after)), 1):
+                    self.assertIn(f"[{i}]", chunk["why"][0])
+                    self.assertIn(path, chunk["why"][0])
+                    self.assertIn(value, chunk["snippet"])
+                    self.assertIn(value, result["response"])
+                for unrelated in ("private", "Readiness", "24-hour activity", "1 user", "Verified object matches"):
+                    self.assertNotIn(unrelated, str(result))
+
+    def test_comparing_one_named_definition_never_substitutes_global_counts(self):
+        for question in ("Did the dashboard Orders change?", "Compare saved search 'Orders'", "Compare app Payments",
+                         "Compare saved searches named Orders"):
+            reply = answer(self.new, self.old, question)
+            self.assertIn("verified identity", reply["response"])
+            self.assertNotIn("Readiness", str(reply))
+            self.assertNotIn("Verified object matches", str(reply))
+
+    def test_changed_views_are_not_global_inspection_counts(self):
+        self.old.blueprint["overview"]["knowledge_object_counts"] = {"views": 42}
+        result = answer(self.new, self.old, "How many views changed?")
+        self.assertIn("Change count for views unknown", result["response"])
+        self.assertNotIn("42 views", str(result))
+        self.assertNotIn("full inspection", str(result))
+        for report in (self.old, self.new):
+            kinds = ("views", "macros")
+            report.blueprint["object_dependencies"] = {
+                "limited": False,
+                "objects": [dict(kind=kind, name="example", object_id=str(i) * 64, app="sample",
+                                 refs=[], inspected=True, disabled=report is self.old) for i, kind in enumerate(kinds)],
+                "sources": {kind: dict(status="ok", verified=1, identity_scope="a" * 64) for kind in kinds},
+            }
+        text = answer(self.new, self.old, "How many views changed?")["response"]
+        self.assertIn("1 had different visible relationships", text)

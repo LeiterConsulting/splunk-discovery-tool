@@ -90,7 +90,8 @@ from workbench.environment import inventory_coverage, unresolved_views, view_bre
 from workbench import decisions
 from workbench.routes import Context as WorkbenchContext, routes as workbench_routes
 from discovery.engine import DiscoveryEngine
-from discovery.report_brief import evidence_brief, summary_instructions
+from discovery.report_brief import definition_coverage, evidence_brief, summary_instructions
+from discovery.inventory_facts import inventory_question, platform_evidence, recorded_total
 from discovery import decision_review, summary_design
 from capabilities import companion_evidence, evidence, plugin_checks
 from discovery.v2_pipeline import DiscoveryV2Pipeline
@@ -11127,6 +11128,8 @@ class WebSocketDisplayManager:
             "total_sourcetypes": overview.total_sourcetypes,
             "data_volume_24h": _format_data_volume(overview.data_volume_24h),
             "active_sources": overview.active_sources,
+            "total_sources": getattr(overview, "total_sources", None),
+            "count_display": getattr(overview, "count_display", {}),
             "estimated_time": overview.estimated_time,
             "notable_patterns": overview.notable_patterns
         }
@@ -12296,6 +12299,10 @@ async def get_v2_intelligence(request: Request):
         "has_data": True,
         "blueprint": payload,
         "artifact": payload.get("_artifact", {}),
+        "definition_coverage": definition_coverage(payload),
+        "recorded_inventory": {unit: recorded_total(payload, "total_" + unit)
+                               for unit in ("indexes", "sources", "sourcetypes", "hosts", "apps",
+                                            "knowledge_objects", "kv_collections")},
         "notable_patterns": _normalize_v2_notable_patterns_for_ui(overview.get("notable_patterns", []), limit=6),
     }
 
@@ -20550,10 +20557,10 @@ def _format_discovery_timestamp(value: Any) -> str:
         return text
 
 
-def _inventory_summary(overview: Dict[str, Any]) -> str:
+def _inventory_summary(overview: Dict[str, Any], blueprint=None) -> str:
     parts = []
-    for unit in ("indexes", "sourcetypes", "hosts", "sources"):
-        n = _recorded_count(overview, ["total_" + unit])
+    for unit in ("indexes", "sourcetypes", "hosts", "sources", "apps"):
+        n = recorded_total(blueprint or {"overview": overview}, "total_" + unit)
         parts.append(f"{n} {unit}" if n is not None else f"{unit} unknown")
     return ", ".join(parts)
 
@@ -20604,7 +20611,11 @@ def _build_report_knowledge(bundle: Dict[str, Any], viability: Dict[str, Any]) -
     _, dependency_warnings = inventory_coverage(blueprint.get("object_dependencies"))
     readiness = next((value for record in (blueprint, overview, ai_summary_payload)
                       if (value := _recorded_count(record, ["readiness_score"])) is not None), None)
-    surface = _inventory_summary(overview)
+    surface = _inventory_summary(overview, blueprint)
+    view_counts = definition_coverage(blueprint).get("views")
+    views = (f"{view_counts['inspected']} of {view_counts['listed']} listed views fully inspected"
+             if view_counts else "view inspection unknown")
+    saved = recorded_total(blueprint, "total_saved_searches")
     recorded_trends = ", ".join(
         f"{name}={value if (value := _recorded_count(trend_signals, [name])) is not None else 'unknown'}"
         for name in ("evidence_steps", "high_priority_recommendations", "coverage_gap_count")
@@ -20617,9 +20628,11 @@ def _build_report_knowledge(bundle: Dict[str, Any], viability: Dict[str, Any]) -
         f"- Report viability: {viability.get('status', 'unknown')} (score {viability.get('score', 0)}/100, {viability.get('age_days', 0)} days old)",
         f"- Readiness score: {_safe_int(readiness)}/100" if readiness is not None else "- Readiness score unavailable",
         f"- Surface area: {surface}; 24h ingest {_format_data_volume(overview.get('data_volume_24h'))}",
+        f"- {platform_evidence(blueprint)[1]} Standard listing · saved searches {saved if saved is not None else 'unknown'}. "
+        f"Dependency inventory · {views}. User evidence describes the caller only.",
         f"- Dominant indexes: {_format_ranked_entities(top_indexes[:4], include_size=True) or 'unknown'}",
         f"- Dominant sourcetypes: {_format_ranked_entities(top_sourcetypes[:4]) or 'unknown'}",
-        f"- Highest-priority gaps: {', '.join(top_gap_titles[:4]) or 'none recorded in supplied evidence'}",
+        f"- Suggested gaps (advisory, not collection failures): {', '.join(top_gap_titles[:4]) or 'none recorded in supplied evidence'}",
         f"- Highest-priority recommendations: {', '.join(top_recommendation_titles[:4]) or 'none identified'}",
     ]).strip()
 
@@ -21892,6 +21905,22 @@ async def chat_with_splunk_logic(
                     ])
         else:
             discovery_age_warning = "⚠️ No discovery data found. Run a discovery first to get environment context."
+
+        # Resolve simple counts against one authorized file, before retrieval or tool calls.
+        if (report_knowledge and turn_settings.get("enable_splunk_augmentation", True)
+                and not active_goal and not mission and inventory_question(safe_message)):
+            try:
+                snapshot, = _saved_snapshots(report_dir, report_knowledge.get("timestamp"))
+            except (ValueError, OSError, RecursionError):
+                return {"error": chat_reports.UNAVAILABLE}
+            answer = chat_reports.inventory_answer(snapshot, safe_message)
+            if answer:
+                memory = update_chat_memory(chat_session_id, user_message, assistant_response=answer["response"],
+                                            record_user_turn=False, owner=memory_owner)
+                return {**answer, "chat_session_id": chat_session_id, "initial_response": user_message,
+                        "chat_memory": memory, "discovery_age_warning": discovery_age_warning,
+                        "conversation_history": _build_follow_up_conversation_history(
+                            history, user_message, answer["response"])}
 
         dashboard_timeline: List[Dict[str, Any]] = []
         starters = _panel_starter_reply(user_message, history)

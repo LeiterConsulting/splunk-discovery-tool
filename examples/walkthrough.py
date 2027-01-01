@@ -13,6 +13,38 @@ from .web_traffic import BUNDLE, run
 
 GUIDE = Path(__file__).with_name("guide")
 
+# Each snippet runs beside the examples/ folder in either the checkout or the
+# portable kit. These are displayed as plain text, never evaluated by the page.
+SNIPPETS = {
+    "discover": """# EX-04 · Follow the references within this app.
+from examples.recipes.catalog import recipe
+
+graph = recipe(4)
+for dashboard in graph["inferred"]:
+    print(dashboard["name"], dashboard["via"], graph["index"], sep=" -> ")
+""",
+    "investigate": """# EX-02 · Recompute the original full hour and verify the MCP response.
+from examples.recipes.catalog import recipe
+
+check = recipe(2)
+print(check["request"]["id"], check["measurement"]["earliest"])
+for row in check["measurement"]["rows"]:
+    rate = row["failures"] / row["requests"]
+    print(row["service"], row["failures"], f"{rate:.1%}")
+""",
+    "create": """# Render the four preview values for the verified, fixed hour.
+from examples.fixture import load_example
+from examples.web_traffic import BUNDLE, run
+
+result = run(load_example(BUNDLE))
+for panel in result["create"]["panels"]:
+    print(panel["title"], panel.get("value", panel.get("values")))
+
+# EX-10 is a separate simulated inspection for a rolling hour.
+# Run python3 -B -S -m examples.recipes 10 to inspect that proposed brief.
+""",
+}
+
 
 def impact_example():
     """Verify the fixed one-app exercise, including its deliberately missing definition."""
@@ -59,7 +91,7 @@ def render() -> str:
     }
     sources = {key: (BUNDLE / name).read_text(encoding="utf-8") for key, name in files.items()}
     sources["license"] = (GUIDE.parents[1] / "LICENSE").read_text(encoding="utf-8")
-    data = {"sources": sources, "events": example.inputs["events"], "results": results,
+    data = {"sources": sources, "snippets": SNIPPETS, "events": example.inputs["events"], "results": results,
             "cases": investigations(example), "challenges": challenges(), "impact": impact_example()}
     # The report includes XML. Keep all fixture text inside the inert JSON element.
     encoded = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")

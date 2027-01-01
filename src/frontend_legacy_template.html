@@ -6389,7 +6389,10 @@
             })();
             const v2Blueprint = v2Intelligence?.blueprint || null;
             const v2Overview = v2Blueprint?.overview || {};
-            const v2CapabilityGraph = v2Blueprint?.capability_graph || {};
+            const savedInventoryValue = unit => formatMissionMetricValue(
+                v2Intelligence?.recorded_inventory ? v2Intelligence.recorded_inventory[unit]
+                    : v2Overview.count_display?.[unit] ?? v2Overview['total_' + unit], 'Unknown');
+            const inspectedViews = v2Intelligence?.definition_coverage?.views;
             const v2CoverageGaps = Array.isArray(v2Blueprint?.coverage_gaps) ? v2Blueprint.coverage_gaps : [];
             const v2FindingLedger = Array.isArray(v2Blueprint?.finding_ledger) ? v2Blueprint.finding_ledger : [];
             const v2UseCases = Array.isArray(v2Blueprint?.suggested_use_cases) ? v2Blueprint.suggested_use_cases : [];
@@ -6660,8 +6663,8 @@
                 },
                 {
                     label: 'Hosts',
-                    value: formatMissionMetricValue(v2Overview.total_hosts),
-                    detail: `${formatMissionMetricValue(v2Overview.total_indexes)} indexes, ${formatMissionMetricValue(v2Overview.total_sourcetypes)} sourcetypes, ${formatMissionMetricValue(v2Overview.total_sources)} sources.`,
+                    value: savedInventoryValue('hosts'),
+                    detail: `${savedInventoryValue('indexes')} indexes, ${savedInventoryValue('sourcetypes')} sourcetypes, ${savedInventoryValue('sources')} sources.`,
                     ...workspaceMetricTone,
                 },
             ];
@@ -12181,15 +12184,23 @@
                 const coverage = ragIndexSummary?.report_library;
                 if (!ragCapability?.installed || !coverage) return null;
                 const missing = coverage.eligible_files - coverage.indexed_files;
+                const sections = ragIndexSummary?.structured_coverage;
                 return (
                     <div data-testid="rag-report-coverage" className={`mt-3 text-sm ${subtextClass}`}>
                         <span className={`font-medium ${headingClass}`}>Report Library at last index</span>
                         {' · '}{coverage.indexed_files} of {coverage.eligible_files} eligible files indexed
                         {' · '}{countLabel(coverage.passages, 'passage')}
+                        {sections && <p className="mt-1">
+                            Searchable sections in {countLabel(sections.blueprints, 'blueprint')} ·
+                            {' '}app versions in {sections.app_versions} · dependency coverage in {sections.dependencies} · finding samples in {sections.ledger}.
+                            {' '}Indexed summaries · {sections.summaries}.
+                        </p>}
                         <p className={`mt-1 text-xs ${mutedTextClass}`}>{ragCapability.enabled ? 'Discovery automatically indexes new reports for this connection.' : 'Turn on the Knowledge Base to index new reports automatically.'} Each file contributes a limited selection of passages.</p>
                         {missing > 0 && (
                             <p role="status" className={`mt-1 ${isDarkTheme ? 'text-amber-200' : 'text-amber-800'}`}>
-                                {countLabel(missing, 'file')} yielded no searchable passages. Check for empty or very short content.
+                                {countLabel(missing, 'file')} yielded no searchable passages. Check for empty, oversized or invalid reports.
+                                {Object.entries(coverage.skipped_by_reason || {}).map(([reason, count]) =>
+                                    <span key={reason}> · {String(reason).replace(/_/g, ' ')} ({count})</span>)}
                             </p>
                         )}
                     </div>
@@ -19751,7 +19762,7 @@
                                     <div className={isDarkTheme ? 'bg-slate-700 rounded px-2 py-1' : ''}>Indexes: {data.total_indexes}</div>
                                     <div className={isDarkTheme ? 'bg-slate-700 rounded px-2 py-1' : ''}>Sourcetypes: {data.total_sourcetypes}</div>
                                     <div className={isDarkTheme ? 'bg-slate-700 rounded px-2 py-1' : ''}>Data Volume: {data.data_volume_24h}</div>
-                                    <div className={isDarkTheme ? 'bg-slate-700 rounded px-2 py-1' : ''}>Active Sources: {data.active_sources}</div>
+                                    <div className={isDarkTheme ? 'bg-slate-700 rounded px-2 py-1' : ''}>Sources (last 24h): {data.count_display?.sources ?? data.total_sources ?? 'Unknown'}</div>
                                 </div>
                             </div>
                         );
@@ -22106,7 +22117,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                         icon: 'fa-shield-alt',
                                                         iconClass: 'text-rose-600',
                                                         title: 'Coverage gaps',
-                                                        audience: 'For admins. Highest priority first.',
+                                                        audience: 'Suggested checks for admins, ordered by priority. See the report for collection limits.',
                                                         items: findingsAdminItems,
                                                         emptyText: intelligenceHasGaps ? 'No entries in this file.' : 'Assessment unavailable in this file.',
                                                     })}
@@ -22144,13 +22155,17 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                                             </div>
                                                             <div className={`${isDarkTheme ? 'bg-gray-900 border-gray-700' : 'bg-gray-50 border-gray-200'} border rounded-lg px-3 py-3`}>
                                                                 <div className={mutedTextClass}>Data</div>
-                                                                <div className={`mt-1 font-medium ${headingClass}`}>{formatMissionMetricValue(v2CapabilityGraph?.data_surface?.indexes || v2Overview.total_indexes)} indexes</div>
-                                                                <div className={`mt-1 ${subtextClass}`}>{formatMissionMetricValue(v2CapabilityGraph?.data_surface?.sourcetypes || v2Overview.total_sourcetypes)} sourcetypes • {formatMissionMetricValue(v2CapabilityGraph?.data_surface?.sources || v2Overview.total_sources)} sources</div>
+                                                                <div className={`mt-1 font-medium ${headingClass}`}>{savedInventoryValue('indexes')} indexes</div>
+                                                                <div className={`mt-1 ${subtextClass}`}>{savedInventoryValue('sourcetypes')} sourcetypes • {savedInventoryValue('sources')} sources</div>
                                                             </div>
                                                             <div className={`col-span-2 ${isDarkTheme ? 'bg-gray-900 border-gray-700' : 'bg-gray-50 border-gray-200'} border rounded-lg px-3 py-3`}>
-                                                                <div className={mutedTextClass}>Users and objects</div>
-                                                                <div className={`mt-1 font-medium ${headingClass}`}>{formatMissionMetricValue(v2CapabilityGraph?.operations_surface?.users || v2Overview.total_users)} users</div>
-                                                                <div className={`mt-1 ${subtextClass}`}>{formatMissionMetricValue(v2CapabilityGraph?.operations_surface?.knowledge_objects || v2Overview.total_knowledge_objects)} knowledge objects • {formatMissionMetricValue(v2CapabilityGraph?.operations_surface?.kv_collections || v2Overview.total_kv_collections)} KV collections</div>
+                                                                <div className={mutedTextClass}>Applications and objects</div>
+                                                                <div className={`mt-1 font-medium ${headingClass}`}>{savedInventoryValue('apps')} installed apps</div>
+                                                                <div className={`mt-1 ${subtextClass}`}>{savedInventoryValue('knowledge_objects')} knowledge objects • {savedInventoryValue('kv_collections')} KV collections</div>
+                                                                <div className={subtextClass}>User scope covers the signed-in account only.</div>
+                                                                <div className={subtextClass}>{inspectedViews
+                                                                    ? inspectedViews.scoped_inspected + ' of ' + inspectedViews.listed + ' listed views fully inspected with app scope.' + (inspectedViews.limited ? ' Coverage is limited.' : '')
+                                                                    : 'View inspection unavailable.'}</div>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -23292,7 +23307,7 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 chatReportOptions.slice(0,3).map(stamp=><button key={stamp} type="button"
                                     className="ui-link rounded-lg border px-3 py-2"
                                     onClick={()=>selectChatReport(stamp)}>Read {chatReportLabel(stamp)}</button>) :
-                                (comparingReports ? ['What changed between these reports?', 'Which indexes changed activity?', 'Compare object coverage'] : chatReport ? ['Give me an evidence brief', 'What was the readiness score?', 'What were the top risks?'] : ['Summarize the environment', 'What are the coverage gaps?']).map(question => (
+                                (comparingReports ? ['What changed between these reports?', 'Which indexes changed activity?', 'Compare object coverage'] : chatReport ? ['Give me an evidence brief', 'How many apps are installed?', 'How many views were inspected?', 'What was the readiness score?', 'What were the top risks?'] : ['Summarize the environment', 'How many apps are installed?', 'How many views were inspected?', 'What are the coverage gaps?']).map(question => (
                                 <button type="button" key={question} disabled={missingChatReport || isTyping}
                                     className={`rounded-full border px-3 py-1.5 text-xs ${secondaryButtonClass}`}
                                     onClick={() => { setChatInput(question); chatInputRef.current?.focus(); }}>{question}</button>

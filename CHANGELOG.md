@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Planned
 - Iterative summarization with quality checks.
 
+## [4.1.0-p1] - Local review
+
+- Ask Chat about installed apps, versions and object counts. Check the saved fields and inspection limits behind each answer.
+- Read source counts, caller scope, lower bounds and definition coverage in the report. New inventories recognize KV Store collection names.
+- Rebuild the local Knowledge Base from structured report passages. See [review and recovery](docs/QUALIFICATION_4_1.md).
+- Try three offline examples covering dashboard dependencies, partial search results and a four-panel handoff. Each includes reusable Python.
+
 ## [4.0.0] - 2026-12-31
 
 Changes since [3.9.0]. See the [installation and recovery guide](docs/RELEASE_4_0_0.md) and [qualification results](docs/P7_PARITY.md). The handoff reader checks citations. Analysts must verify that the cited records support their statements.
@@ -868,6 +875,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
+[4.1.0-p1]: docs/QUALIFICATION_4_1.md
 [4.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0
 [4.0.0-RC1]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1
 [3.9.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v3.9.0

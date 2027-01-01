@@ -15,6 +15,7 @@ from report_review import dependency_question, named_indexes, reference_summary,
 from discovery import alerts, decision_review, summary_design
 from discovery.report_brief import evidence_brief
 from discovery.index_activity import event_counts, event_window, legacy_untyped, metric_points
+from discovery.inventory_facts import inventory_evidence, recorded_total
 from knowledge_library.ranking import BM25, query_terms, tokenize
 
 STAMP = re.compile(r"[0-9]{8}_[0-9]{6}")
@@ -146,7 +147,7 @@ def _facts(blueprint: dict, question: str) -> tuple[str, str]:
     missing = []
     for key in TOTALS if full else asked:
         label = TOTALS[key]
-        count = _short(overview.get(key))
+        count = _short(recorded_total(blueprint, key))
         if count:
             if count == "1":
                 label = "index" if label == "indexes" else label[:-1]
@@ -160,7 +161,7 @@ def _facts(blueprint: dict, question: str) -> tuple[str, str]:
         lines.append("The report recorded " + ", ".join(recorded) + ".")
     if missing and not full:
         lines.append("No count was recorded for " + ", ".join(missing) + ".")
-    values = {key: overview[key] for key in TOTALS if _short(overview.get(key))}
+    values = {key: value for key in TOTALS if (value := recorded_total(blueprint, key)) is not None}
     snippet = json.dumps({"readiness_score": score, "overview": values}, ensure_ascii=False)
     return " ".join(lines), snippet[:700]
 
@@ -440,6 +441,15 @@ async def tailored_summary(snapshot, design, mode, question, claim, generate, *,
     return result
 
 
+def inventory_answer(snapshot: Snapshot, question: str) -> dict | None:
+    """Answer a narrow inventory question using only the resolved snapshot."""
+    inventory = inventory_evidence(snapshot.blueprint, question, partial=snapshot.partial)
+    if not inventory:
+        return None
+    body = "\n\n".join(f"{text} [{i}]" for i, (_, text) in enumerate(inventory, 1))
+    return _answer(snapshot, body, inventory)
+
+
 async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> dict:
     """Keep recorded numbers and standard lists exact. Use the model for interpretation only."""
     if dashboard_chat_intent(question):
@@ -448,6 +458,13 @@ async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> 
         return _answer(snapshot, "This chat is using a saved report. Choose **Latest + live** to check Splunk or plan a dashboard.", [])
 
     bp = snapshot.blueprint
+    if inventory := inventory_answer(snapshot, question):
+        return inventory
+    if re.fullmatch(r"how many (?:event )?indexes (?:were|are) checked[?.!]*", question.strip(), re.I):
+        sample = _freshness_evidence(bp)
+        if sample is None:
+            sample = ("discovery_metrics.freshness", "The number of indexes checked for event activity is unknown.")
+        return _answer(snapshot, sample[1] + " [1]", [sample])
     # Match a whole general request, preserving questions about a named index or section.
     if re.fullmatch(
         r"(?:please )?(?:(?:give me |show me |write |prepare )?(?:(?:a|an|the) )?(?:evidence|shift) brief"

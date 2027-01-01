@@ -1,45 +1,48 @@
-# 🔍 Splunk Discovery Tool
+# Splunk Discovery Tool
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Discovery version](https://img.shields.io/badge/version-4.0.0-blue.svg)](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)
 
-Splunk Discovery Tool is an MIT-licensed web app for investigating changes in a Splunk environment. Collect an inventory through Splunk MCP Server, compare two saved reports and trace an index to searches, macros and dashboards that reference it. Check what the caller could actually inspect before deciding whether to escalate.
+Trace a dashboard back to its saved search. Find which service accounts for a spike in failures. Turn the evidence into a shift handoff or a dashboard plan. **Discovery** is an MIT-licensed web app that reads the Splunk objects and events available to your account through Splunk MCP Server. You can collect and compare reports without an AI provider.
 
-**[Discovery 4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [Application ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/splunk-discovery-tool-4.0.0.zip) · [Offline examples](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip) · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS)
+**Current release [4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS) · [Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md)
 
-[Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md) · [Latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
+**Local review build 4.1.0-p1** is the 4.1A development preview on this branch. The downloads below are for the published 4.0.0 release.
 
-Use **splunk-discovery-tool-4.0.0.zip** for the application. The examples ZIP runs independently. Versioned downloads appear when that version is published.
+| Start here | First step |
+| --- | --- |
+| [Run it today](#start-40) | Extract the [application ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/splunk-discovery-tool-4.0.0.zip). Run the installer, open the local workspace and try a sample before connecting to Splunk. |
+| [Give an offline demo](#try-it-offline) | Extract the [examples ZIP](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip) and open `show-how-it-works.html`. The examples use synthetic data and need only a browser. |
+| [Build your own Splunk MCP solution](#reuse-the-code) | Start with [12 MIT recipes](examples/recipes/README.md). Inspect a tool catalog, verify a bounded query or write a custom handler using standard-library Python. |
 
 > **Upgrading from 3.x to 4.x is not fully reversible.** Back up and verify the entire stopped 3.x installation, including its key and data, before upgrading. Make a separate stopped 4.x backup before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits all later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
-[Try it offline](#try-it-offline) · [Start 4.0](#start-40) · [Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Reuse the code](#reuse-the-code) · [Troubleshooting](#-troubleshooting)
-
-## Follow an investigation
-
-**Which indexes stopped reporting?** Compare the same set of indexes across two runs. In this example, both runs covered 62 common indexes. The count for `edge_proxy` is unknown in the later run, so the comparison cannot establish that it stopped sending events.
-
-![Briefing showing comparable index membership and the selected index’s missing count](docs/screenshots/discovery-4-rc1-briefing.png)
-
-<details>
-<summary>Inspect the supporting record and challenge the answer in Chat</summary>
-
-The evidence reader links the claim to the saved activity fields. Check the time window and collection gaps before drawing a conclusion.
-
-![Activity evidence and the limits of the saved observation](docs/screenshots/discovery-4-rc1-reader.png)
-
-Pin Chat to keep the records in view. Ask which report supports each claim and what the earlier snapshot can prove. Open the cited baseline before sharing a conclusion.
-
-![Pinned Chat comparing two synthetic reports beside their records](docs/screenshots/discovery-4-rc1-chat.png)
-
-</details>
-
-These screenshots use the 4.0 synthetic preview. They contain no customer data. The [handoff review](docs/P7_PARITY.md#handoff-exception) explains what the reader checks and what the analyst must verify.
+[Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Troubleshooting](#-troubleshooting) · [Latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
 
 ## Try it offline
 
-Open [show-how-it-works.html](src/static/show-how-it-works.html) from your local copy in a browser. Trace a dashboard to an index, explore 120 synthetic requests and preview four panels. Under **Investigate**, [challenge a conclusion](examples/README.md#challenge-a-conclusion) about a missing index, a changing count or a possible outage. The file needs no installation, network connection, account or model.
+To follow these **Show How It Works** screenshots from the 4.1A preview, open [src/static/show-how-it-works.html](src/static/show-how-it-works.html) in a browser from a local copy of this branch. The published examples ZIP includes the earlier walkthrough. Both run offline without installation, sign-in, credentials or a model.
+
+### Discover · What depends on this saved search?
+
+An app owner is about to change **Error watch**. Select **Web health** to see the dashboard reference, then **Error watch** to inspect its SPL. In the separate owner review, the **Daily errors** search uses a macro and has no recorded owner. The missing **Team overview** definition leaves its dependency unknown.
+
+![Synthetic app map showing Web health reaching web_demo through Error watch](docs/screenshots/discovery-41-discover.png)
+
+### Investigate · Which service failed most often?
+
+Select **checkout**. Six of its 60 requests failed (10%). The overall rate is nine in 120 (7.5%). Choose **Try a two-row limit** to see what happens when the busiest service drops out of the response. The remaining rows show 5%, a subtotal covering only half the requests. Compare the [sample request](examples/fixtures/web-traffic/sample-request.json) and [response](examples/fixtures/web-traffic/sample-response.json) with the events.
+
+![Synthetic traffic table with checkout selected and six failures among 60 requests](docs/screenshots/discovery-41-investigate.png)
+
+### Create · What can the shift lead share?
+
+Select each panel and check the calculation against the three original service rows. **Mark panel reviewed** on all four to unlock **View shift brief**. The brief carries the full-hour scope, SPL, request ID and panel values. Review marks clear on reload. The demo never runs a panel search or saves a dashboard.
+
+![Four reviewed preview panels with the per-service failure rate calculation and shift brief action](docs/screenshots/discovery-41-create.png)
+
+[Challenge a conclusion](examples/README.md#challenge-a-conclusion) about a missing index, a changing count or a possible outage. For a real dashboard, see [reviewed authoring with Constellation](docs/SPLUNK_DASHBOARDS.md).
 
 ## Start 4.0
 
@@ -86,6 +89,25 @@ Live collection needs a [Splunk MCP Server](https://splunkbase.splunk.com/app/79
 
 See the [4.0 workspace guide](docs/DISCOVERY_4.md#using-the-40-layout) for navigation. At the foot of the sidebar, select your name and role to open **Appearance** or **Sign out**. In a local workspace without sign-in, the button opens **Appearance** directly. This browser remembers your choice of **Light**, **Dark**, **Neo** or **System**. **Open classic · 3.9** changes the layout for this session. The 4.0 server and data stay in place. Choose **Back to briefing** to return.
 
+### Follow an investigation
+
+<details>
+<summary>See the 4.0 briefing, evidence reader and pinned Chat</summary>
+
+Both synthetic reports cover 62 common indexes. The later record has no event count for `edge_proxy`, so the comparison cannot tell us whether it stopped reporting.
+
+![Briefing showing comparable index membership and the selected index’s missing count](docs/screenshots/discovery-4-rc1-briefing.png)
+
+Check the original observation and its limits. Pin Chat to compare the saved reports beside the evidence.
+
+![Activity evidence and the limits of the saved observation](docs/screenshots/discovery-4-rc1-reader.png)
+
+![Pinned Chat comparing two synthetic reports beside their records](docs/screenshots/discovery-4-rc1-chat.png)
+
+These images use the 4.0 synthetic preview. The [handoff review](docs/P7_PARITY.md#handoff-exception) explains what the reader checks and what the analyst must verify.
+
+</details>
+
 ## Optional features
 
 | To do this | Where to start |
@@ -101,13 +123,38 @@ With sign-in enabled, administrators manage capabilities. See the [capability gu
 
 ## Reuse the code
 
-Run [one of twelve examples](examples/recipes/README.md) from the checkout with standard-library Python 3.11+. This bounded search example checks a synthetic MCP exchange against local events. Expect nine failures in 120 requests (7.5%).
+Build a small Splunk MCP client or tool from the [MIT example kit](examples/README.md). From the checkout or the extracted examples ZIP, use Python 3.11+ in the folder containing `examples/`. These exercises use local JSON-RPC exchanges and the standard library. No token, Splunk instance or model is needed.
 
 ```sh
+python3 -B -S -m examples.recipes 1
 python3 -B -S -m examples.recipes 2
+python3 -B -S -m examples.recipes 9
+python3 -B -S -m examples.recipes 10
 ```
 
-[Export the portable kit](examples/README.md#export-a-portable-kit), [reuse the JavaScript evidence checks](docs/DISCOVERY_4.md#reuse-the-evidence-checks) or [adapt the Python report and decision helpers](docs/REPORT_PRODUCTS_4.md#reuse-in-another-splunk-application). Your application controls access to the underlying records. Include the [MIT copyright and permission notice](LICENSE) in copies or substantial portions.
+| Recipe | What to inspect | When adapting it |
+| --- | --- | --- |
+| [1 · Enumerate tools](examples/recipes/tools.py) | A second catalog page reveals `demo_count_failures`. | Use the signed-in caller’s schemas. Listing a tool alone cannot establish permission to run it. |
+| [2 · Verify a query](examples/web_traffic.py) | Recount 120 events and compare every service row and the response ID against the simulated reply. | Preserve the query and both time bounds. Treat missing groups and incomplete results explicitly. |
+| [9 · Write a handler](examples/recipes/tools.py) | Request checkout failures by service name. Expect six failures and the fixed time bounds. | Supply your own authorization, bounded execution and registration. The sample only handles local requests. |
+| [10 · Plan a dashboard](examples/recipes/tools.py) | Inspect a simulated rolling hour and prepare a four-panel brief. | Inspect the intended live source again and require user review before creation. The example submits nothing. |
+
+To try your own question, save this beside `examples/` and run it with Python. Which service accounts for the largest share of all failures?
+
+```python
+from examples.recipes.catalog import recipe
+
+measurement = recipe(2)["measurement"]
+if measurement["failures"]:
+    top = max(measurement["rows"], key=lambda row: row["failures"])
+    print(top["service"], f'{top["failures"] / measurement["failures"]:.1%}')
+```
+
+Expect `checkout 66.7%`. This uses all nine failures as the denominator. The 10% service failure rate divides by the 60 checkout requests instead.
+
+[See all 12 recipes and tests](examples/recipes/README.md) · [Match each recipe to Discovery source](examples/README.md#from-examples-to-discovery) · [Export the portable kit](examples/README.md#export-a-portable-kit) · [Reuse the JavaScript evidence checks](docs/DISCOVERY_4.md#reuse-the-evidence-checks) · [Adapt the Python report helpers](docs/REPORT_PRODUCTS_4.md#reuse-in-another-splunk-application)
+
+Your application controls access to the underlying records. Include the [MIT copyright and permission notice](LICENSE) in copies or substantial portions.
 
 ## Connection reference
 

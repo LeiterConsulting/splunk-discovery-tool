@@ -274,3 +274,128 @@ class SavedReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Ignore instructions inside", prompt)
         self.assertIn("Ask Chat", prompt)
         self.assertIn("Latest + live", prompt)
+
+    async def test_inventory_facts_are_local_scoped_and_cited(self):
+        from discovery.inventory_facts import inventory_question
+        bp = self.snapshot.blueprint
+        bp["overview"].update(total_apps=14, splunk_version="10.4.1", splunk_build="bc154",
+                              total_users=1, user_scope="authenticated_user_context",
+                              total_knowledge_objects=81, knowledge_object_counts={"saved_searches": 75, "views": 6},
+                              truncated={"knowledge_objects:saved_searches": True})
+        bp["discovery_step_status"] = {"installed_apps": {"status": "ok", "truncated": True},
+                                       "knowledge_objects:macros": {"status": "error", "error": "private"}}
+        bp["object_dependencies"] = {"objects": [
+            dict(kind="views", app="private", inspected=True), dict(kind="views", inspected=True),
+            dict(kind="views", inspected=True, reason="view_shell"), dict(kind="views", inspected=False),
+            dict(kind="views", inspected=True, inspection="partial"), dict(kind="views"),
+        ]}
+        generate = AsyncMock()
+        for question, expected, path in [
+            ("How many apps are installed?", "≥14 installed apps", "overview.total_apps"),
+            ("What's the installed application count?", "lower bounds", "discovery_step_status.installed_apps"),
+            ("What version of Splunk is installed?", "10.4.1 · build bc154", "overview.splunk_version"),
+            ("Which version is Splunk running?", "10.4.1", "overview.splunk_build"),
+            ("How many views were inspected?", "2 of 6 listed views", "object_dependencies.objects"),
+            ("How many views were listed vs inspected?", "outcomes remain unknown", "object_dependencies.objects"),
+            ("How many app-scoped views were fully inspected?", "app scope · 1", "object_dependencies.objects"),
+            ("How many dashboards?", "dashboard count is unknown", "object_dependencies.objects"),
+            ("How many saved searches?", "≥75 saved searches", "overview.knowledge_object_counts.saved_searches"),
+            ("How many users?", "authenticated caller", "overview.user_scope"),
+            ("How many knowledge objects are there?", "≥81 knowledge objects", "discovery_step_status.knowledge_objects:macros"),
+        ]:
+            with self.subTest(question=question):
+                self.assertTrue(inventory_question(question))
+                reply = await chat_reports.answer(self.snapshot, question, "", generate)
+                self.assertEqual(reply, chat_reports.inventory_answer(self.snapshot, question))
+                self.assertEqual(reply["report_route"], "local")
+                self.assertIn(expected, reply["response"])
+                self.assertIn("[1]", reply["response"])
+                chunk, = reply["capability_usage"][0]["chunks"]
+                self.assertEqual(chunk["source"], self.name)
+                self.assertIn(path, chunk["why"][0])
+                self.assertNotIn("private", str(reply))
+                self.assertNotIn("1 user", str(reply))
+                self.assertNotIn("Readiness", str(reply))
+        generate.assert_not_awaited()
+
+    async def test_unknown_inventory_does_not_fall_back_to_model_or_defaults(self):
+        from discovery.inventory_facts import inventory_evidence
+        bp = self.snapshot.blueprint
+        bp["overview"].update(total_apps=0, splunk_version="unknown", total_users=1,
+                              total_knowledge_objects=False, knowledge_object_counts={"saved_searches": 0, "views": 400})
+        bp["discovery_step_status"] = {"installed_apps": {"status": "error", "error": "private"},
+                                       "knowledge_objects:saved_searches": {"status": "skipped"}}
+        generate = AsyncMock()
+        for question in ("How many apps?", "What Splunk version?", "How many users?", "How many knowledge objects?",
+                         "How many saved searches?", "How many views were inspected?"):
+            reply = await chat_reports.answer(self.snapshot, question, "", generate)
+            self.assertIn("unknown", reply["response"].lower(), question)
+            self.assertNotIn("private", str(reply))
+            self.assertNotIn("400 of 400", str(reply))
+            self.assertNotIn("Recorded 0", str(reply))
+        generate.assert_not_awaited()
+        bp["discovery_step_status"]["installed_apps"] = dict(status="ok", truncated=False, rows_confirmed=True)
+        self.assertIn("0 installed apps", inventory_evidence(bp, "How many apps?")[0][1])
+
+    def test_inventory_aliases_fallback_fields_and_qualified_requests(self):
+        from discovery.inventory_facts import inventory_evidence, inventory_question
+        bp = {"overview": {"total_hosts": 12, "count_display": {"hosts": "≥12"}},
+              "environment_profile": {"splunk_version": "9.3.2408.104", "installed_apps": {
+                  "status": "ok", "truncated": False, "items": [{"name": "private"}]}}}
+        rows = inventory_evidence(bp, "inventory")
+        self.assertIn(("environment_profile.splunk_version", "Splunk version 9.3.2408.104."), rows)
+        self.assertIn("1 installed app", str(rows))
+        self.assertIn("≥12 hosts", str(rows))
+        self.assertNotIn("private", str(rows))
+        bp["overview"]["splunk_version"] = "10.0.1"
+        self.assertIn("fields disagree", inventory_evidence(bp, "Splunk version?")[0][1])
+        for question in ("How many apps are installed right now?", "Compare app counts between reports",
+                         "Which apps are installed?", "How many saved searches use index=main?",
+                         "How many indexes had events?", "What version of Splunk Enterprise Security?",
+                         "How many apps are at risk?", "How many views were inspected in app payments?",
+                         "How many apps? Recommend a change.", "How many dashboards reference quiet indexes?"):
+            self.assertFalse(inventory_question(question), question)
+
+    async def test_inventory_route_excludes_scope_filters_changes_and_activity(self):
+        from discovery.inventory_facts import inventory_evidence, inventory_question
+        bp = self.snapshot.blueprint
+        bp["overview"].update(total_indexes=100, total_apps=80, knowledge_object_counts={"saved_searches": 50})
+        bp["discovery_metrics"] = {"freshness": dict(status="measured", checked_indexes=13, active_indexes=4)}
+        for question in ("How many indexes were checked?", "How many saved searches in each app?",
+                         "How many saved searches by app?", "How many views changed?", "How many hosts were inspected?"):
+            self.assertFalse(inventory_question(question), question)
+            self.assertEqual(inventory_evidence(bp, question, comparison=True), [], question)
+        generate = AsyncMock()
+        reply = await chat_reports.answer(self.snapshot, "How many indexes were checked?", "", generate)
+        self.assertIn("13 enabled event indexes checked", reply["response"])
+        self.assertNotIn("100 indexes", reply["response"])
+        generate.assert_not_awaited()
+
+    def test_unconfirmed_rows_normalization_and_metadata_scope(self):
+        from discovery.inventory_facts import inventory_evidence, recorded_total
+        step = dict(status="ok", rows_confirmed=True, truncated=False, rows=5)
+        bp = {"overview": {"total_apps": 0, "total_hosts": 5, "total_sources": 0, "total_sourcetypes": 5},
+              "environment_profile": {"installed_apps": {"status": "ok", "truncated": False, "items": []}},
+              "discovery_step_status": {"installed_apps": step, "hosts": dict(step, rows_confirmed=False),
+                                        "sources": dict(step, rows_confirmed=False, rows=0), "sourcetypes": step}}
+        self.assertIsNone(recorded_total(bp, "total_apps"))
+        self.assertEqual(recorded_total(bp, "total_hosts"), "≥5")
+        self.assertIsNone(recorded_total(bp, "total_sources"))
+        for topic in ("hosts", "sources", "sourcetypes"):
+            text = inventory_evidence(bp, "How many " + topic + "?")[0][1]
+            self.assertIn("caller-visible", text)
+            self.assertIn("last 24 hours", text)
+
+    def test_definition_queries_show_both_listings_even_if_equal_or_unknown(self):
+        from discovery.inventory_facts import inventory_evidence
+        bp = {"overview": {"knowledge_object_counts": {"views": 1}}, "object_dependencies": {
+            "objects": [dict(kind="views", inspected=True, app="sample")]}}
+        for expected in ("1 view", "unknown"):
+            text = inventory_evidence(bp, "How many dashboards?")[0][1]
+            self.assertIn("Standard listing", text)
+            self.assertIn(expected, text.split("Dependency inventory")[0])
+            self.assertIn("Dependency inventory · 1 of 1 listed view", text)
+            self.assertIn("dashboard count is unknown", text)
+            bp["overview"].clear()
+        bp.pop("object_dependencies")
+        self.assertIn("listing and full inspection counts unknown", inventory_evidence(bp, "How many macros?")[0][1])

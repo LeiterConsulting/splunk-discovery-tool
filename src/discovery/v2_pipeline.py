@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from discovery import alerts as alert_evidence
+from discovery.inventory_facts import platform_evidence, recorded_total
+from discovery.report_brief import definition_coverage
 from workbench.environment import capture
 from discovery.local_analyzer import (
     KIND_HOST,
@@ -304,7 +306,7 @@ class DiscoveryV2Pipeline:
             KIND_SOURCETYPE: ("sourcetypes", ("sourcetype",)),
             KIND_HOST: ("hosts", ("host",)),
             KIND_SOURCE: ("sources", ("source",)),
-            KIND_KV_COLLECTION: ("kv_collections", ("name", "title")),
+            KIND_KV_COLLECTION: ("kv_collections", ("collection", "name", "title")),
         }
         names: Dict[str, List[str]] = {target: [] for target, _ in fields.values()}
         index_types = {}
@@ -579,15 +581,6 @@ class DiscoveryV2Pipeline:
 
         return {"timestamp": timestamp, "report_paths": report_paths}
 
-    @staticmethod
-    def _display_count(overview: Dict[str, Any], surface: str, total_key: str) -> str:
-        display = overview.get("count_display", {}) if isinstance(overview.get("count_display"), dict) else {}
-        if display.get(surface):
-            return str(display[surface])
-        count = safe_int(overview.get(total_key))
-        truncated = overview.get("truncated", {}) if isinstance(overview.get("truncated"), dict) else {}
-        return f"≥{count}" if truncated.get(surface) else str(count)
-
     def _build_insights_markdown(self, payload: Dict[str, Any]) -> str:
         overview = payload.get("overview", {}) if isinstance(payload.get("overview", {}), dict) else {}
         gaps = payload.get("coverage_gaps", []) if isinstance(payload.get("coverage_gaps", []), list) else []
@@ -599,7 +592,13 @@ class DiscoveryV2Pipeline:
         score_basis = payload.get("score_basis", {}) if isinstance(payload.get("score_basis"), dict) else {}
 
         ko_counts = overview.get("knowledge_object_counts", {}) if isinstance(overview.get("knowledge_object_counts"), dict) else {}
-        ko_text = ", ".join(f"{ko_type}={count}" for ko_type, count in ko_counts.items()) if ko_counts else str(overview.get("total_knowledge_objects", 0))
+        truncated = overview.get("truncated", {}) if isinstance(overview.get("truncated"), dict) else {}
+        def total(unit):
+            value = recorded_total(payload, "total_" + unit)
+            return "Unknown" if value is None else str(value)
+
+        # Alert candidates overlap the saved-search listing. Show the reconciled evidence below.
+        ko_text = ", ".join(f"{kind}={total(kind)}" for kind in ko_counts if kind != "alerts") or total("knowledge_objects")
 
         user = overview.get("authenticated_user") or "unknown"
         roles = overview.get("authenticated_user_roles") or []
@@ -613,8 +612,6 @@ class DiscoveryV2Pipeline:
         index_size = overview.get("total_index_size_mb")
         index_size_text = f"{float(index_size):,.1f} MB" if isinstance(index_size, (int, float)) else "unknown"
 
-        truncated = overview.get("truncated", {}) if isinstance(overview.get("truncated"), dict) else {}
-
         lines = [
             "# Intelligence Brief",
             "",
@@ -625,22 +622,23 @@ class DiscoveryV2Pipeline:
         lines.extend([
             "",
             "## Environment Snapshot",
-            f"- Indexes: {self._display_count(overview, 'indexes', 'total_indexes')}",
-            f"- Sourcetypes (last 24h): {self._display_count(overview, 'sourcetypes', 'total_sourcetypes')}",
-            f"- Hosts (last 24h): {self._display_count(overview, 'hosts', 'total_hosts')}",
-            f"- Sources (last 24h): {self._display_count(overview, 'sources', 'total_sources')}",
-            f"- Knowledge objects by type: {ko_text}",
-            f"- KV store collections: {self._display_count(overview, 'kv_collections', 'total_kv_collections')}",
+            f"- Indexes: {total('indexes')}",
+            f"- Sourcetypes (last 24h): {total('sourcetypes')}",
+            f"- Hosts (last 24h): {total('hosts')}",
+            f"- Sources (last 24h): {total('sources')}",
+            f"- Installed applications: {total('apps')}",
+            f"- Standard knowledge object listings by type: {ko_text}",
+            f"- KV store collections: {total('kv_collections')}",
             f"- Authenticated user context: {user} (roles: {roles_text}); user accounts are not enumerated",
             f"- 24h ingest volume: {volume_text}",
             f"- Total on-disk index size (all retained data): {index_size_text}",
-            f"- Version: {overview.get('splunk_version', 'unknown')}",
+            f"- {platform_evidence(payload)[1]}",
         ])
         if "alerts" in ko_counts or "knowledge_objects:alerts" in step_status:
             counts = alert_evidence.summary(payload.get("object_dependencies"))
             lines.append("- " + alert_evidence.describe(counts))
         if any(truncated.values()):
-            lines.append("- Counts marked ≥ reached the discovery row limit and are lower bounds.")
+            lines.append("- Counts marked ≥ are lower bounds. Check skipped families and row limits.")
         metrics = payload.get("discovery_metrics") or {}
         freshness = metrics.get("freshness") or {}
         if freshness.get("status") == "not_applicable":
@@ -673,23 +671,39 @@ class DiscoveryV2Pipeline:
 
         issues = [
             (name, status) for name, status in step_status.items()
-            if isinstance(status, dict) and status.get("status") in {"error", "skipped"}
+            if isinstance(status, dict) and (status.get("status") != "ok" or status.get("truncated")
+                                             or status.get("rows_confirmed") is False)
         ]
         lines.extend(["", "## Discovery Coverage"])
         if issues:
-            for name, status in issues[:20]:
-                lines.append(f"- {status.get('label') or name}: {status.get('status')} - {status.get('error', '')}")
+            for name, status in issues:
+                reason = status.get("status", "unknown")
+                if reason == "ok":
+                    reason = "row limit reached" if status.get("truncated") else "row coverage unconfirmed"
+                lines.append(f"- {status.get('label') or name} · {reason}")
+        elif step_status:
+            lines.append(f"- {len(step_status)} collection steps reported success. Definition inspection is checked separately.")
         else:
-            lines.append("- All discovery steps completed.")
+            lines.append("- Collection status unavailable.")
+        coverage = definition_coverage(payload)
+        if coverage:
+            for kind, counts in coverage.items():
+                qualifier = " · incomplete or unverified" if counts["limited"] else ""
+                lines.append(f"- Dependency records for {kind.replace('_', ' ')} · "
+                             f"{counts['scoped_inspected']} of {counts['listed']} fully inspected with app scope{qualifier}")
+            lines.append("- The dependency inventory can include additional namespaces. Do not add it to standard listings.")
+        else:
+            lines.append("- Definition inspection unavailable. A listing alone cannot verify a dependency.")
 
         lines.extend([
             "",
             "## Trend Signals",
             f"- Evidence steps captured: {trend_signals.get('evidence_steps', 0)}",
             f"- High-priority recommendations: {trend_signals.get('high_priority_recommendations', 0)}",
-            f"- Coverage gaps: {trend_signals.get('coverage_gap_count', 0)}",
+            f"- Suggested concerns: {trend_signals.get('coverage_gap_count', 0)}",
             "",
-            "## Highest Value Gaps",
+            "## Suggested coverage gaps",
+            "These are recommendations. Check the collection evidence above before acting.",
         ])
         if gaps:
             for gap in gaps[:8]:

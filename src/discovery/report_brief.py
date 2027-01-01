@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 from . import alerts
+from .inventory_facts import platform_evidence, recorded_total
 from .companion_objects import application_name
 from .index_activity import event_counts, event_window, inventory_untyped, nonnegative_count
 
@@ -141,18 +142,24 @@ def evidence_brief(report):
         rows.append(dict(title=title, text=text, paths=links, limited=limited))
 
     overview = _object(report.get("overview"))
-    n = nonnegative_count(overview.get("total_indexes"))
+    n = recorded_total(report, "total_indexes")
     score = nonnegative_count(report.get("readiness_score", overview.get("readiness_score")))
     known = score is not None and score <= 100
     inventory = f"Recorded index inventory size · {n}." if n is not None else "Index total unavailable."
+    apps = recorded_total(report, "total_apps")
+    sources = recorded_total(report, "total_sources")
+    inventory += (f" Installed apps · {apps if apps is not None else 'unknown'}."
+                  f" Sources · {sources if sources is not None else 'unknown'}. {platform_evidence(report)[1]}")
+    incomplete = any(v is None or isinstance(v, str) for v in (n, apps, sources))
     add("Inventory", inventory + (f" Readiness estimate · {score}/100." if known else " Readiness unavailable."),
-        [["overview"], ["readiness_score"], ["score_basis"]], n is None or not known)
+        [["overview"], ["readiness_score"], ["score_basis"], ["environment_profile"], ["discovery_step_status"]],
+        incomplete or not known)
     text, precise = _activity(report)
     add("Activity", text, [["discovery_metrics", "freshness"], ["finding_ledger"], ["discovery_step_status"],
                            ["discovered_inventory", "index_types"], ["discovered_inventory", "disabled_indexes"]], not precise)
     gaps = report.get("coverage_gaps")
     valid = isinstance(gaps, list) and all(isinstance(g, dict) and g.get("gap") for g in gaps)
-    assessment = (f"Coverage entries in this file · {len(gaps)}." if valid else "Coverage assessment unavailable in this file.")
+    assessment = (f"Suggested coverage checks in this file · {len(gaps)}." if valid else "Coverage assessment unavailable in this file.")
     steps = _object(report.get("discovery_step_status"))
     partial = sum(_object(step).get("status") != "ok" or _object(step).get("truncated") is not False
                   for step in steps.values())

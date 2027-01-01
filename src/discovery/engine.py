@@ -1198,9 +1198,13 @@ class DiscoveryEngine:
             "kv_collections": len(kv_list),
         }
         count_display = {
-            surface: (f"≥{count}" if truncated.get(surface) else str(count))
+            surface: ("Unknown" if by_name[SURFACE_STEPS[surface]].status != "ok"
+                      else f"≥{count}" if truncated.get(surface) else str(count))
             for surface, count in counts.items()
         }
+        truncated["apps"] = bool(apps_outcome.truncated)
+        count_display["apps"] = ("Unknown" if apps_outcome.status != "ok"
+                                 else ("≥" if apps_outcome.truncated else "") + str(len(self.installed_apps)))
 
         total_index_size_mb = round(sum(safe_float(idx.get("currentDBSizeMB")) for idx in indexes_list), 2)
         volume_mb, volume_source = self._license_volume(by_name["license_usage_24h"])
@@ -1232,7 +1236,7 @@ class DiscoveryEngine:
             total_users=len(user_list),
             total_kv_collections=counts["kv_collections"],
             data_volume_24h=_format_mb(volume_mb) if volume_mb is not None else None,
-            active_sources=counts["sourcetypes"],
+            active_sources=counts["sources"],
             estimated_discovery_steps=estimated_steps,
             estimated_time=self._estimate_time(estimated_steps),
             notable_patterns=notable_patterns,
@@ -1532,8 +1536,12 @@ class DiscoveryEngine:
             overview.truncated.get(f"knowledge_objects:{ko_type}") for ko_type in counts
             if ko_type not in KNOWLEDGE_OBJECT_TOTAL_EXCLUDES
         )
-        overview.truncated["knowledge_objects"] = bool(any_truncated or overview.truncated.get("knowledge_objects"))
-        overview.count_display["knowledge_objects"] = f"≥{total}" if overview.truncated["knowledge_objects"] else str(total)
+        # Unavailable families cannot be counted as zero.
+        incomplete = any(k not in counts for k in KNOWLEDGE_OBJECT_TYPES if k not in KNOWLEDGE_OBJECT_TOTAL_EXCLUDES)
+        overview.truncated["knowledge_objects"] = bool(any_truncated or incomplete)
+        overview.count_display["knowledge_objects"] = (
+            (f"≥{total}" if total else "Unknown") if overview.truncated["knowledge_objects"] else str(total)
+        )
 
     # ------------------------------------------------------------------
     # Classification and LLM enrichment

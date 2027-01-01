@@ -106,6 +106,28 @@ def _system_text(messages):
 
 
 class ChatAgentHelperTests(unittest.TestCase):
+    def test_latest_inventory_uses_scoped_snapshot_even_if_rag_is_enabled(self):
+        llm, mcp = ScriptedLLM([]), RecordingMCP(None)
+        stamp = "20261228_075500"
+        directory = Path("output/scopes/fixture")
+        snapshot = web_app.chat_reports.Snapshot(stamp, f"v2_intelligence_blueprint_{stamp}.json",
+                                                 {"overview": {"total_apps": 17}}, False)
+        with (chat_harness(llm, mcp) as ask,
+              patch.object(web_app, "load_latest_report_knowledge", return_value={"timestamp": stamp}),
+              patch.object(web_app, "_saved_snapshots", return_value=[snapshot]) as opened,
+              patch.dict(web_app.chat_session_settings, {"enable_rag_context": True}),
+              patch.object(web_app, "get_optional_rag_context") as rag):
+            answer = ask({"message": "How many apps are installed?"}, discovery_dir=directory)
+            self.assertIn("17 installed apps", answer["response"])
+            self.assertEqual(answer["report_timestamp"], stamp)
+            self.assertIn("overview.total_apps", answer["capability_usage"][0]["chunks"][0]["why"][0])
+            opened.assert_called_once_with(directory, stamp)
+            opened.side_effect = ValueError
+            self.assertEqual(ask({"message": "How many apps are installed?"}, discovery_dir=directory),
+                             {"error": web_app.chat_reports.UNAVAILABLE})
+            rag.assert_not_called()
+        self.assertFalse(llm.calls or mcp.calls)
+
     def test_small_talk_requires_the_whole_message_to_be_a_greeting(self):
         for message in ["hi", "Thanks!", "hello there", "good morning team", "how are you?"]:
             self.assertTrue(chat_agent.is_small_talk(message), message)

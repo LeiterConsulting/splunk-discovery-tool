@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from capabilities.models import CapabilityConfig, CapabilityDefinition
 from capabilities.rag.base import BaseRAGProvider, RetrievalChunk
+from capabilities.rag.report_passages import REPORT_PREFIXES, SkippedReport, read_passages
 
 
 def _is_subfolder(path: Path, root: Path) -> bool:
@@ -43,7 +44,8 @@ class LightweightRAGProvider(BaseRAGProvider):
         }
 
         candidate_files = sorted(
-            [path for path in source_dir.glob("*") if path.is_file() and (not allowed_extensions or path.suffix.lower() in allowed_extensions)],
+            [path for path in source_dir.glob("*") if not path.is_symlink()
+             and path.is_file() and (not allowed_extensions or path.suffix.lower() in allowed_extensions)],
             key=lambda path: path.stat().st_mtime,
             reverse=True,
         )[:max_files]
@@ -51,12 +53,17 @@ class LightweightRAGProvider(BaseRAGProvider):
         scored_chunks: List[RetrievalChunk] = []
         for file_path in candidate_files:
             try:
-                text = file_path.read_text(encoding="utf-8", errors="ignore")[:max_scan_chars]
-            except Exception:
+                if file_path.suffix.lower() == ".json" and file_path.name.lower().startswith(REPORT_PREFIXES):
+                    blocks = [(p.content, {**p.metadata, "section": p.section, "source_path": file_path.name})
+                              for p in read_passages(file_path, max_block_chars)]
+                else:
+                    with file_path.open(encoding="utf-8", errors="ignore") as handle:
+                        text = handle.read(max_scan_chars)
+                    blocks = [(block.strip(), {}) for block in re.split(r"\n\s*\n", text) if block.strip()]
+            except (OSError, SkippedReport):
                 continue
 
-            blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
-            for block in blocks:
+            for block, metadata in blocks:
                 lower_block = block.lower()
                 hits = sum(1 for term in query_terms if term in lower_block)
                 if hits <= 0:
@@ -66,6 +73,7 @@ class LightweightRAGProvider(BaseRAGProvider):
                         source=file_path.name,
                         score=hits,
                         snippet=block[:max_block_chars],
+                        metadata=metadata,
                     )
                 )
 

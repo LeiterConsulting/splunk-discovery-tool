@@ -13,6 +13,7 @@ from workbench.comparison import compare_graphs
 from report_review import dependency_question, index_references as index_references, named_indexes, reference_summary
 from discovery import alerts
 from discovery.index_activity import event_counts, event_window, inventory_untyped, metric_points, nonnegative_count as _count
+from discovery.inventory_facts import inventory_evidence, recorded_total
 
 
 def requests_pair(question: str) -> bool:
@@ -38,6 +39,7 @@ def _names(values):
 class Run:
     report: Snapshot
     facts: list[str] = field(default_factory=list, init=False)
+    sources: list[str] = field(default_factory=list, init=False)
     counts: dict[str, int | None] | None = field(default=None, init=False)
     records: dict = field(default_factory=dict, init=False)
     points: dict[str, int] = field(default_factory=dict, init=False)
@@ -51,7 +53,8 @@ class Run:
         score = bp.get("readiness_score")
         self.score = _count(score if score is not None else overview.get("readiness_score"))
         self.inventory = _count(overview.get("total_indexes"))
-        self.facts.append(f"Readiness {_display(self.score)} · indexes {_display(self.inventory)}")
+        self.inventory_label = _display(recorded_total(bp, "total_indexes"))
+        self.facts.append(f"Readiness {_display(self.score)} · indexes {self.inventory_label}")
         self.coverage = "activity measurement unavailable"
         steps = bp.get("discovery_step_status") or {}
         metrics = bp.get("discovery_metrics") or {}
@@ -90,7 +93,7 @@ class Run:
 
     def chunk(self, number):
         return {"source": self.report.filename, "source_type": "discovery_artifact",
-                "why": [f"[{number}] {self.report.label}"],
+                "why": [f"[{number}] {self.report.label}" + (" · " + " · ".join(self.sources) if self.sources else "")],
                 "snippet": "\n".join(self.facts)}
 
 
@@ -251,7 +254,7 @@ def _topics(old, new, question):
             continue
         values = []
         for run in (old, new):
-            value = _display(_count(run.report.blueprint["overview"].get(key)))
+            value = _display(recorded_total(run.report.blueprint, key))
             values.append(value)
             run.facts.append(f"{label} · {value}")
         lines.append(f"Recorded {label} · {' → '.join(values)}.")
@@ -281,6 +284,59 @@ def _topics(old, new, question):
     return lines
 
 
+def _inventory(old, new, question):
+    evidence = [inventory_evidence(run.report.blueprint, question, partial=run.report.partial, comparison=True)
+                for run in (old, new)]
+    if not all(evidence):
+        return []
+    lines = []
+    for i, (run, rows) in enumerate(zip((old, new), evidence), 1):
+        run.sources = [path for path, _ in rows]
+        run.facts = [text for _, text in rows]
+        label = "Earlier" if i == 1 else "Later"
+        lines.append(f"**{label} [{i}]**  \n" + "\n".join(f"- {text}" for text in run.facts))
+    if any("version" not in path for path, _ in evidence[0]):
+        lines.append("Counts describe each caller’s visible scope. A difference alone cannot establish an addition or removal.")
+    return lines
+
+
+def _named_object_request(question):
+    # A whole-graph diff cannot answer questions about a single titled object.
+    # Keep named index/dependency questions on the existing ledger route.
+    if re.search(r"\bindex(?:es)?\b", question, re.I):
+        return False
+    return bool(re.search(
+        r"\b(?:app|application|view|dashboard|saved search|macro|lookup|alert|object)\b"
+        r"(?! (?:coverage|definitions?|inventory|counts?|dependencies|relationships?)\b)"
+        r"|\b(?:views|dashboards|saved searches|macros|apps|objects) (?:named|called|titled)\b"
+        r"|\b(?:named|called|titled)\b.{1,80}\b(?:views|dashboards|saved searches|macros|apps|objects)\b",
+        question, re.I))
+
+
+def _changed_definitions(old, new, subject):
+    kind = subject.lower().replace(" ", "_")
+    graphs = [run.report.blueprint.get("object_dependencies") for run in (old, new)]
+    try:
+        diff = compare_graphs(*graphs)
+    except HTTPException:
+        diff = None
+    shared = set()
+    if diff and kind in diff["kinds"]:
+        earlier, later = [{row["object_id"] for row in graph["objects"] if row["kind"] == kind} for graph in graphs]
+        shared = earlier & later
+    if not shared:
+        text = f"Change count for {subject} unknown. Matching verified identities are unavailable."
+    else:
+        states = [row["state"] for row in diff["items"] if row["kind"] == kind]
+        text = (f"Among {len(shared)} verified matches for {subject}, {states.count('changed')} had different visible relationships "
+                f"or properties. Inspection coverage differed for {states.count('coverage')} others. "
+                "This comparison cannot establish edits to hidden definitions.")
+    for run in (old, new):
+        run.sources = ["object_dependencies" if "object_dependencies" in run.report.blueprint else "overview"]
+        run.facts = [text]
+    return text + " [1] [2]"
+
+
 def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
     """Both citations follow chronological order, regardless of picker order."""
     old, new = [Run(s) for s in sorted((primary, other), key=lambda s: s.timestamp)]
@@ -290,13 +346,23 @@ def answer(primary: Snapshot, other: Snapshot, question: str) -> dict:
         lines.append(DASHBOARD_GUIDANCE)
     elif re.search(r"\b(?:live search|right now|run (?:a |the )?(?:search|query))\b", question, re.I):
         lines.append("These are saved observations. Choose **Latest + live** for current conditions or dashboard planning.")
+    elif inventory := _inventory(old, new, question):
+        lines.extend(inventory)
+    elif changed := re.fullmatch(r"how many (views|saved searches|macros) (?:have )?changed[?.!]*", question.strip(), re.I):
+        lines.append(_changed_definitions(old, new, changed.group(1)))
+    elif _named_object_request(question):
+        for run in (old, new):
+            run.sources = ["object_dependencies" if "object_dependencies" in run.report.blueprint else "overview"]
+            run.facts = ["No individual object identity verified for this question."]
+        lines.append("Change to the requested object is unknown [1] [2]. A name alone cannot establish a match. "
+                     "Check its app, owner and verified identity in both saved reports before comparing definitions.")
     else:
         score = f"Readiness · {_display(old.score)} → {_display(new.score)}"
         if old.score is not None and new.score is not None:
             delta = new.score - old.score
             score += f" ({delta:+d} points)" if delta else " (unchanged)"
         lines.extend([f"**Recorded values [1] [2]**",
-                      f"- {score}.\n- Inventory · {_display(old.inventory)} → {_display(new.inventory)} indexes."
+                      f"- {score}.\n- Inventory · {old.inventory_label} → {new.inventory_label} indexes."
                       f"\n- 24-hour activity · {old.coverage} → {new.coverage}.",
                       "**Matched evidence [1] [2]**",
                       "\n".join(f"- {line}" for line in _matched(old, new, question) + _topics(old, new, question))])

@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from capabilities.models import CapabilityConfig, CapabilityDefinition
 from capabilities.rag.asset_manager import KnowledgeAssetManager, normalize_knowledge_asset_attributes
 from capabilities.rag.base import RetrievalChunk
+from capabilities.rag.report_passages import REPORT_PREFIXES, SkippedReport, read_passages
 from capabilities.rag.report_sources import CATALOG_FILENAME, ReportCatalog, SourcePlan
 from incognito.vault import file_lock, write_private_file
 from knowledge_library import LIBRARY_DIR_NAME
@@ -433,7 +434,7 @@ class ArtifactSourceIndexer:
 
     SUMMARY_FILENAME = "index_summary.json"
     ASSET_MANIFEST_FILENAME = "knowledge_assets_manifest.json"
-    INDEX_SCHEMA_VERSION = 3
+    INDEX_SCHEMA_VERSION = 4
     UPSERT_BATCH_SIZE = 64
 
     def __init__(self, config: CapabilityConfig, definition: CapabilityDefinition):
@@ -662,12 +663,12 @@ class ArtifactSourceIndexer:
             result.update(state="outdated", reason="report_library")
         return result
 
-    def _document_groups(self, plan: SourcePlan) -> Iterator[Tuple[bool, List[IndexedArtifactDocument]]]:
+    def _document_groups(self, plan: SourcePlan, skipped: Optional[Dict[str, int]] = None) -> Iterator[Tuple[bool, List[IndexedArtifactDocument]]]:
         """Keep a single file's passages in memory and never split a report across budgets."""
         source_dir = self.get_source_dir()
         self._invalidate_asset_caches()
         for path in plan.reports:
-            yield True, self._documents_from_path(path, source_dir, required=True)
+            yield True, self._documents_from_path(path, source_dir, required=True, skipped=skipped)
 
         remaining = _safe_positive_int(self.config.config.get("max_documents"), self.definition.default_config.get("max_documents", 80))
         for path in plan.other:
@@ -762,7 +763,11 @@ class ArtifactSourceIndexer:
             )
             batch.clear()
 
-        for report, group in self._document_groups(plan):
+        skipped: Dict[str, int] = {}
+        # File membership does not prove a particular field was made searchable.
+        # Count distinct contributing files, never the number of pages in one file.
+        structured = {"blueprints": 0, "summaries": 0, "app_versions": 0, "dependencies": 0, "ledger": 0}
+        for report, group in self._document_groups(plan, skipped):
             if not group:
                 continue
             files += 1
@@ -771,6 +776,14 @@ class ArtifactSourceIndexer:
             if report:
                 coverage["indexed_files"] += 1
                 coverage["passages"] += len(group)
+                kind = group[0].metadata.get("report_kind")
+                if kind == "blueprint":
+                    structured["blueprints"] += 1
+                    sections = {doc.metadata.get("passage_kind") for doc in group}
+                    for key in ("app_versions", "dependencies", "ledger"):
+                        structured[key] += int(key in sections)
+                elif kind == "summary":
+                    structured["summaries"] += 1
             for doc in group:
                 types[doc.source_type] = types.get(doc.source_type, 0) + 1
                 batch.append(doc)
@@ -778,6 +791,8 @@ class ArtifactSourceIndexer:
                     flush()
         if batch:
             flush()
+        if skipped:
+            coverage["skipped_by_reason"] = skipped
         if collection.count() != total:
             raise RuntimeError("Knowledge Base passage count mismatch. Retry reindexing.")
         if signature != self._source_plan().report_signature():
@@ -792,6 +807,7 @@ class ArtifactSourceIndexer:
             "source_type_counts": types,
             "sample_sources": samples,
             "report_library": coverage,
+            "structured_coverage": structured,
             "report_signature": signature,
             "last_indexed_at": started,
         }
@@ -1322,11 +1338,17 @@ class ArtifactSourceIndexer:
             result[key] = max(1, min(100, int(round(100 * fused.get(key, 0.0) / best * coverage_weight(coverage)))))
         return result
 
-    def _documents_from_path(self, file_path: Path, source_root: Path, *, required: bool = False) -> List[IndexedArtifactDocument]:
+    def _documents_from_path(
+        self, file_path: Path, source_root: Path, *, required: bool = False, skipped: Optional[Dict[str, int]] = None
+    ) -> List[IndexedArtifactDocument]:
         try:
             if file_path.suffix.lower() == ".json":
                 return self._documents_from_json(file_path, source_root)
             return self._documents_from_text(file_path, source_root)
+        except SkippedReport as error:
+            if skipped is not None:
+                skipped[str(error)] = skipped.get(str(error), 0) + 1
+            return []
         except OSError as error:
             if required:
                 raise OSError("A Report Library file could not be read. Check access and retry indexing.") from error
@@ -1376,6 +1398,20 @@ class ArtifactSourceIndexer:
         source_path = _safe_relative_path(file_path, source_root)
         source_type = _artifact_source_type(file_path)
 
+        if file_path.name.lower().startswith(REPORT_PREFIXES):
+            return [
+                IndexedArtifactDocument(
+                    document_id=self._document_id(source_path, f"report-{i}"),
+                    source_name=file_path.name,
+                    source_path=source_path,
+                    source_type=source_type,
+                    section=part.section,
+                    content=part.content,
+                    metadata={"file_type": ".json", **part.metadata},
+                )
+                for i, part in enumerate(read_passages(file_path, max_document_chars))
+            ]
+
         with file_path.open(encoding="utf-8", errors="ignore") as handle:
             raw_text = handle.read(max_scan_chars)
         try:
@@ -1385,51 +1421,6 @@ class ArtifactSourceIndexer:
 
         documents: List[IndexedArtifactDocument] = []
         lowered = file_path.name.lower()
-
-        if lowered.startswith("v2_intelligence_blueprint_") and isinstance(payload, dict):
-            overview = payload.get("overview", {}) if isinstance(payload.get("overview", {}), dict) else {}
-            overview_text = (
-                f"Splunk environment overview. Readiness score: {payload.get('readiness_score', 0)}. "
-                f"Indexes: {overview.get('total_indexes', 0)}. Sourcetypes: {overview.get('total_sourcetypes', 0)}. "
-                f"Hosts: {overview.get('total_hosts', 0)}. Sources: {overview.get('total_sources', 0)}. "
-                f"Data volume over 24h: {overview.get('data_volume_24h', 'unknown')}. "
-                f"Splunk version: {overview.get('splunk_version', 'unknown')}."
-            )
-            documents.append(
-                IndexedArtifactDocument(
-                    document_id=self._document_id(source_path, "overview"),
-                    source_name=file_path.name,
-                    source_path=source_path,
-                    source_type=source_type,
-                    section="Overview",
-                    content=overview_text[:max_document_chars],
-                    metadata={"file_type": ".json"},
-                )
-            )
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("recommendations", []), "Recommendation", ["title", "priority", "description"], max_document_chars, limit=6))
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("coverage_gaps", []), "Coverage Gap", ["gap", "priority", "why_it_matters"], max_document_chars, limit=6))
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("risk_register", []), "Risk", ["risk", "severity", "impact"], max_document_chars, limit=6))
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("suggested_use_cases", []), "Use Case", ["title", "description", "business_value"], max_document_chars, limit=5))
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("finding_ledger", []), "Finding", ["title", "findings"], max_document_chars, limit=8))
-            return documents
-
-        if lowered.startswith("v2_ai_summary_") and isinstance(payload, dict):
-            ai_summary = str(payload.get("ai_summary") or "").strip()
-            if ai_summary:
-                documents.append(
-                    IndexedArtifactDocument(
-                        document_id=self._document_id(source_path, "ai-summary"),
-                        source_name=file_path.name,
-                        source_path=source_path,
-                        source_type=source_type,
-                        section="AI Summary",
-                        content=ai_summary[:max_document_chars],
-                        metadata={"file_type": ".json"},
-                    )
-                )
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("risk_register", []), "Risk", ["risk", "severity", "impact"], max_document_chars, limit=5))
-            documents.extend(self._json_list_documents(source_path, file_path.name, source_type, payload.get("coverage_gaps", []), "Coverage Gap", ["gap", "priority", "why_it_matters"], max_document_chars, limit=5))
-            return documents
 
         if lowered.startswith("discovery_sessions") and isinstance(payload, list):
             for index, session in enumerate(payload[:4]):
@@ -1466,48 +1457,6 @@ class ArtifactSourceIndexer:
                 metadata={"file_type": ".json"},
             )
         )
-        return documents
-
-    def _json_list_documents(
-        self,
-        source_path: str,
-        source_name: str,
-        source_type: str,
-        items: Any,
-        label: str,
-        fields: List[str],
-        max_document_chars: int,
-        limit: int,
-    ) -> List[IndexedArtifactDocument]:
-        if not isinstance(items, list):
-            return []
-
-        documents: List[IndexedArtifactDocument] = []
-        for index, item in enumerate(items[:limit]):
-            if not isinstance(item, dict):
-                continue
-            lines = [f"{label} {index + 1}"]
-            for field in fields:
-                value = item.get(field)
-                if isinstance(value, list):
-                    joined = "; ".join(str(entry).strip() for entry in value[:4] if str(entry).strip())
-                    if joined:
-                        lines.append(f"{field}: {joined}")
-                elif value not in (None, ""):
-                    lines.append(f"{field}: {value}")
-            title = str(item.get(fields[0]) or f"{label} {index + 1}").strip()
-            content = ". ".join(lines)[:max_document_chars]
-            documents.append(
-                IndexedArtifactDocument(
-                    document_id=self._document_id(source_path, f"{label.lower()}-{index}"),
-                    source_name=source_name,
-                    source_path=source_path,
-                    source_type=source_type,
-                    section=title,
-                    content=content,
-                    metadata={"file_type": ".json"},
-                )
-            )
         return documents
 
     def _document_id(self, source_path: str, suffix: str) -> str:

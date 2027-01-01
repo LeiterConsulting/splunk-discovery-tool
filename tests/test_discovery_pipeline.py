@@ -503,6 +503,8 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(overview.total_sourcetypes, 4)
         self.assertEqual(overview.total_hosts, 3)
         self.assertEqual(overview.total_sources, 2)
+        self.assertEqual(overview.active_sources, 2)
+        self.assertNotEqual(overview.active_sources, overview.total_sourcetypes)
         self.assertEqual(overview.splunk_version, "9.3.1")
         self.assertEqual(overview.data_volume_24h, "2.50 GB")
         self.assertAlmostEqual(overview.data_volume_24h_mb, 2560.0)
@@ -681,6 +683,8 @@ class DiscoveryFindingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r.data["discovery_step"] for r in status_results], ["knowledge_objects:macros"])
         self.assertEqual(engine.get_step_status()["knowledge_objects:macros"]["status"], "error")
         self.assertNotIn("macros", engine.environment_overview.knowledge_object_counts)
+        self.assertTrue(engine.environment_overview.truncated["knowledge_objects"])
+        self.assertTrue(engine.environment_overview.count_display["knowledge_objects"].startswith("≥"))
         self.assertTrue(any(r.kind == KIND_INDEX_DETAIL for r in results))
 
         freshness = engine.get_discovery_metrics()["freshness"]
@@ -825,6 +829,26 @@ class LLMReplyParsingTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.IsolatedAsyncioTestCase):
+    def test_kv_inventory_preserves_unique_names_without_recounting_ledger_rows(self):
+        rows = [{"kind": "kv_collection", "data": data} for data in (
+            {"collection": "orders", "name": "ignore", "app": "one"},
+            {"collection": "orders", "app": "two"}, {"title": "legacy"}, {"name": "old"})]
+        inventory = DiscoveryV2Pipeline._build_inventory(rows)
+        self.assertEqual(inventory["kv_collections"], ["orders", "legacy", "old"])
+        self.assertEqual(len(rows), 4)
+
+    async def test_insights_distinguishes_successful_collection_from_definition_coverage(self):
+        _, report, _, _, _ = await self.run_pipeline(JsonLLM())
+        report["object_dependencies"] = {"limited": True, "objects": [
+            {"kind": "views", "app": "search", "inspected": True},
+            {"kind": "views", "app": "search", "inspected": False}]}
+        report["discovery_step_status"] = {"views": {"status": "ok", "truncated": False}}
+        text = DiscoveryV2Pipeline(make_engine(FakeSplunkMCP()))._build_insights_markdown(report)
+        self.assertIn("Installed applications: 3", text)
+        self.assertIn("1 of 2 fully inspected with app scope", text)
+        self.assertIn("incomplete or unverified", text)
+        self.assertNotIn("All discovery steps completed", text)
+
     async def test_evidence_only_preserves_reports_and_records_disabled_analysis(self):
         engine = make_engine(FakeSplunkMCP())
         engine.llm_client = None

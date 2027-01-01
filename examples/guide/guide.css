@@ -79,13 +79,18 @@ button:hover, .button:hover, select:hover { border-color: var(--accent); color: 
 #theme, #close { padding: 9px; }
 .minimal { padding: 6px; color: var(--accent); border-color: transparent; }
 :focus-visible { outline: 3px solid var(--secondary); outline-offset: 3px; }
-nav { gap: 32px; }
+nav { gap: 20px; }
 nav a { color: var(--muted); text-decoration: none; padding: 5px 4px 14px; margin-bottom: -1px; font-weight: 600; border-bottom: 3px solid transparent; gap: 9px; }
+nav a small { font-size: 13px; font-weight: 400; color: var(--muted); }
 nav a span { font-size: 12px; padding: 3px 7px; border-radius: 6px; background: var(--paper); font-variant-numeric: tabular-nums; }
 nav a[aria-current], nav a:hover { color: var(--accent); border-color: currentColor; }
 nav a[aria-current] span, .primary, .primary:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .primary:hover { box-shadow: 0 0 0 3px var(--line); }
-.intro { margin: 36px 0 24px; align-items: end; }
+.intro { margin: 28px 0 20px; }
+.resources { display: flex; gap: 8px; flex-shrink: 0; }
+#reuse { color: var(--accent); background: var(--tint); border-color: currentColor; }
+.follow { display: flex; gap: 6px; align-items: center; margin-top: 20px; color: var(--accent); font-size: 14px; font-weight: 600; text-underline-offset: 3px; }
+.follow svg { flex-shrink: 0; }
 .eyebrow { text-transform: uppercase; font-size: 12px; letter-spacing: .12em; color: var(--accent); font-weight: 750; }
 #step { color: var(--muted); margin-left: 9px; border-left: 1px solid var(--wire); padding-left: 12px; }
 h1 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.18; letter-spacing: -.037em; margin-top: 8px; outline: none; text-wrap: balance; }
@@ -160,7 +165,7 @@ details code { overflow-wrap: anywhere; }
 .legend span::before { display: inline-block; content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--chart); margin-right: 7px; }
 .legend #direct-count::before, .legend #inferred-count::before { width: 20px; height: 4px; border-top: 2px solid var(--chart); background: none; }
 .legend #inferred-count::before { border-top: 2px dashed var(--secondary); }
-#scope { font-size: 13px; }
+#scope, #snapshot, #preview-window, .local-note { font-size: 13px; }
 #impact { margin-top: 20px; scroll-margin-top: 14px; }
 #impact .row { flex-wrap: wrap; }
 #impact h2 { margin-top: 8px; }
@@ -276,6 +281,13 @@ tr:has([aria-pressed=true]) { background: var(--tint); }
 #panels span span:nth-child(2) { background: var(--line); border-radius: 4px; }
 #panels i { display: block; height: 12px; background: var(--chart); border-radius: 4px; }
 #panels button:last-child i { background: var(--secondary); }
+#panels .reviewed > b::after { content: " ✓"; color: var(--accent); }
+.review { margin-top: 18px; border-block: 1px solid var(--line); padding: 16px 0; }
+.review .row { flex-wrap: wrap; gap: 4px; }
+.review p { margin-top: 6px; font-size: 14px; }
+.review button { margin-top: 12px; }
+#progress { color: var(--accent); font-size: 14px; font-weight: 600; }
+#read-brief { margin-inline-start: 4px; }
 footer { margin: 22px 0; }
 #back .icon { transform: rotate(180deg); }
 #next { margin-left: auto; }
@@ -302,6 +314,8 @@ select { min-width: 0; }
 #toggle-csv { margin-top: 6px; }
 #feedback:not(:empty) { position: fixed; z-index: 1; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--on-accent); padding: 12px 18px; border-radius: 10px; }
 @media (max-width: 1080px) {
+  nav a small { display: none; }
+  .resources { flex-direction: column; }
   section { grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr); gap: 14px; }
   article, aside { padding: 18px; }
   .map { padding-inline: 12px; }
@@ -348,9 +362,10 @@ select { min-width: 0; }
   .tools { gap: 5px; }
   nav { gap: 8px; justify-content: space-between; }
   nav a { padding: 6px 4px 10px; font-size: 14px; }
-  .intro { display: block; position: relative; }
-  #browse { position: absolute; top: -10px; right: 0; font-size: 13px; background: transparent; border: none; color: var(--accent); padding: 6px 0; }
-  h1 { margin-top: 17px; font-size: 24px; }
+  .intro { display: block; }
+  .resources { flex-direction: row; flex-wrap: wrap; margin-top: 12px; }
+  h1 { margin-top: 8px; font-size: 24px; }
+  article .row { flex-wrap: wrap; }
   article, aside, dialog { padding: 15px; border-radius: 13px; }
   .map { grid-template-columns: 1fr 20px 1fr; grid-template-rows: 76px 28px 76px 28px 76px; gap: 0; padding: 12px; }
   .origin { grid-area: 1 / 1 / auto / 4; min-height: 76px; }

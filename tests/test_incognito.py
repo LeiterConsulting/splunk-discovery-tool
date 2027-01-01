@@ -267,6 +267,13 @@ class MaskerTests(_TempStore, unittest.TestCase):
         self.assertEqual(restored, data)
         self.assertEqual(unknown, [])
 
+    def test_inventory_lower_bounds_are_numbers_and_not_stand_ins(self):
+        masker = self.masker()
+        for field in ("index", "host", "object"):
+            self.assertEqual(masker.mask_value("≥1591", field), "≥1591")
+            self.assertIsNone(masker.vault.lookup(field, "≥1591"))
+        self.assertNotIn("private-orders", masker.mask_value("≥1private-orders", "index"))
+
     def test_json_text_keys_and_labels_are_not_taken_for_names(self):
         masker = self.masker()
         text = ('{"indexes": [{"name": "_internal"}, {"name": "contoso_prod", "size_mb": 5}], '

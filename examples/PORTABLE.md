@@ -1,8 +1,21 @@
 # Splunk Discovery Tool · Show How It Works
 
-Open [the walkthrough](show-how-it-works.html) in a browser, even offline. Follow a
-dashboard dependency, explain a changing count or review a four-panel dashboard.
-The sample data is synthetic. The HTML file contains its own copy of the MIT license.
+Open [the walkthrough](show-how-it-works.html) in a browser. Everything runs
+offline with synthetic data. No model, Splunk account or installation is required.
+
+1. **Discover** · Follow **Web health** to **Error watch**. Inspect its SPL
+   before changing the saved search. The second report includes a missing
+   dashboard definition and an enabled search with an unknown owner.
+2. **Investigate** · Select **checkout** to see six failures among 60 requests.
+   **Try a two-row limit** omits checkout. Compare the partial result with the
+   original nine failures in 120 requests.
+3. **Create** · Check the four calculations against the original hour.
+   Choose **Mark panel reviewed** for each, then **View shift brief**.
+   Nothing is sent or saved. Reloading clears the reviews.
+
+**Use the Python code** opens a working snippet for each step. Save it in this
+folder beside `examples/`. The HTML file can travel separately for a demo.
+It includes the MIT license and all data needed to explore the examples.
 
 ## Build something of your own
 

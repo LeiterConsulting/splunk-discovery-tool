@@ -33,20 +33,23 @@
       </div>
     </div>
     <nav class="wrap" aria-label="Walkthrough">
-      <a href="#discover"><span>01</span> Discover</a>
-      <a href="#investigate"><span>02</span> Investigate</a>
-      <a href="#create"><span>03</span> Create</a>
+      <a href="#discover"><span>01</span> Discover <small>Trace a dashboard</small></a>
+      <a href="#investigate"><span>02</span> Investigate <small>Compare service failures</small></a>
+      <a href="#create"><span>03</span> Create <small>Review four panels</small></a>
     </nav>
   </header>
   <noscript>Enable JavaScript to explore this offline example.</noscript>
   <main class="wrap">
     <div class="intro">
       <div>
-        <div class="eyebrow"><span id="topic">Web traffic</span> <span id="step"></span></div>
+        <div class="eyebrow"><span id="topic"></span> <span id="step"></span></div>
         <h1 tabindex="-1"></h1>
-        <p>These developer examples use synthetic files. Your signed-in Discovery workspace stays separate.</p>
+        <p id="task"></p>
       </div>
-      <button id="browse" aria-haspopup="dialog"><svg class="icon"><use href="#files"/></svg>Example files</button>
+      <div class="resources">
+        <button data-file="code" id="reuse">Use the Python code</button>
+        <button id="browse" aria-haspopup="dialog"><svg class="icon"><use href="#files"/></svg>Example files</button>
+      </div>
     </div>
     <div id="examples" role="group" aria-label="Investigation examples" hidden>
       <a class="button" href="#investigate">Web traffic</a>
@@ -54,8 +57,8 @@
 
     <section data-workflow="discover" aria-label="Discover" hidden>
       <article>
-        <h2>Index dependencies</h2>
-        <p>Choose a search or dashboard to trace its source.</p>
+        <div class="row"><h2>Dashboard dependencies</h2><span class="tag" id="app"></span></div>
+        <p id="snapshot"></p>
         <div class="map">
           <div class="node origin"><svg class="icon"><use href="#database"/></svg><small>Event index</small><b id="index"></b></div>
           <div class="wire branch" aria-hidden="true"></div>
@@ -81,6 +84,7 @@
         </div>
         <p>A definition shows a dependency. It cannot tell you who used the object or when it last ran.</p>
         <button data-file="report">View report JSON</button>
+        <a class="follow" href="#discover/impact">Check owners and missing definitions <svg class="icon"><use href="#arrow"/></svg></a>
       </aside>
     </section>
 
@@ -103,7 +107,7 @@
 
     <section data-workflow="investigate" aria-label="Investigate" hidden>
       <article>
-        <div class="row"><h2>Sample search</h2><button class="minimal" data-copy="spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button></div>
+        <div class="row"><h2>Service traffic</h2><button class="minimal" data-copy="spl"><svg class="icon"><use href="#copy"/></svg>Copy SPL</button></div>
         <div class="controls">
           <label>Search variation
             <select id="variation">
@@ -168,6 +172,7 @@
           <p id="finding"></p>
           <p id="next-check"></p>
         </details>
+        <button id="compare-limit"></button>
       </aside>
     </section>
 
@@ -222,9 +227,10 @@
 
     <section data-workflow="create" aria-label="Create" hidden>
       <article>
-        <div class="row"><h2>Web traffic</h2><span class="tag">Preview only</span></div>
-        <p>All four panels use the same three service rows for the full hour. Choose a panel to see its
-          calculation. This preview runs no panel searches.</p>
+        <div class="row"><h2>Web service health</h2><span class="tag">Preview only</span></div>
+        <p id="preview-window"></p>
+        <p>All four panels use the original full hour, even if you tried a shorter or limited search.
+          This preview runs no panel searches.</p>
         <div id="panels"></div>
         <details>
           <summary>How would I create a dashboard in signed-in Discovery?</summary>
@@ -242,19 +248,26 @@
           <p id="panel-description"></p>
           <pre id="formula" class="snippet"></pre>
         </div>
-        <p>Panel JSON contains preview values. The sample request shows the shared source query.
-          This example saves no Dashboard Studio definition or Constellation draft.</p>
+        <div class="review">
+          <div class="row"><b>Panel review</b><span id="progress" role="status"></span></div>
+          <p id="review-hint">Check the calculation against the source, then mark this panel reviewed.</p>
+          <button id="review-panel" aria-pressed="false"></button>
+          <button class="primary" data-file="brief" id="read-brief" hidden>View shift brief</button>
+        </div>
         <div class="actions">
           <button data-file="panels">Panel JSON</button>
           <button data-file="request">Sample request</button>
+          <button data-file="response">Source rows</button>
         </div>
+        <p class="local-note">Review marks clear on reload. No dashboard or draft is saved.</p>
       </aside>
     </section>
     <footer>
       <a class="button" id="back"><svg class="icon"><use href="#arrow"/></svg><span></span></a>
       <a class="button primary" id="next"><span></span><svg class="icon"><use href="#arrow"/></svg></a>
     </footer>
-    <p class="note">This walkthrough uses local files only. It never connects to Splunk, MCP or an AI provider.</p>
+    <p class="note" id="isolation">These developer examples run separately from your signed-in Discovery workspace.
+      The walkthrough never connects to Splunk, MCP or an AI provider.</p>
   </main>
   <dialog aria-labelledby="files-title">
     <div class="row"><h2 id="files-title">Example files</h2>

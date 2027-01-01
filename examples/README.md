@@ -1,8 +1,18 @@
 # Show How It Works
 
-Use this offline developer kit to trace a dashboard to an index, check a sample
-Splunk MCP exchange against synthetic events and calculate four panel values.
-The examples run independently of your signed-in Discovery workspace.
+Choose a question to demonstrate, then inspect the code that answers it.
+This MIT kit uses synthetic files and runs independently of your signed-in
+Discovery workspace.
+
+| Audience | Start in the offline guide | Reuse the code |
+| --- | --- | --- |
+| App owner | **Discover** · Which dashboard calls the search I plan to change? | Follow the saved definitions with [EX-04](web_traffic.py). |
+| On-call analyst | **Investigate** · Did the result omit the busiest service? | Check the raw events against the bounded query with [EX-02](web_traffic.py). |
+| Shift lead | **Create** · Can I trace every panel to its source? | Reproduce the fixed preview with [create](web_traffic.py), then inspect a separate rolling-hour proposal with [EX-10](recipes/tools.py). |
+
+The instructions below cover the 4.1A development preview. The [published
+4.0.0 kit](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip)
+contains an earlier walkthrough.
 
 In Discovery 4.0.0, open **How it works** or **Investigate → Try a sample investigation**.
 **Test the cause** compares event time and index time. **Share evidence** links each
@@ -40,10 +50,20 @@ report, chat history and dashboard draft stay in Discovery.
    dated run. Expand the answer to compare your reasoning and read the unsent note.
    Use `#discover/impact` to open this exercise directly.
 2. **Investigate** · Select **checkout** to find six failures among 60 requests.
-   Choose **All services** to see the overall rate. Compare the sample MCP request
-   and response, or copy the SPL. Switch examples to [challenge a conclusion](#challenge-a-conclusion).
-3. **Create** · Select any panel for its calculation. The preview runs no panel
-   searches and sends nothing to Constellation. Panel JSON describes the preview values only.
+   Choose **Try a two-row limit**. Checkout disappears and the subtotal covers
+   only half the traffic. Inspect **MCP response** for the truncation flag, then
+   **Restore all service rows**. Switch examples to [challenge a conclusion](#challenge-a-conclusion).
+3. **Create** · Check each panel against the original full-hour rows and choose
+   **Mark panel reviewed**. After four reviews, **View shift brief** shows a
+   copyable summary with the query and its bounds. **Undo panel review** hides
+   the brief again. Reloading clears all marks. No panel searches run and
+   nothing goes to Constellation.
+
+For these three steps, **Use the Python code** opens a runnable example.
+Copy it to a Python file beside the `examples/` directory and run it with
+Python 3.11+. The investigation snippet reproduces the original full hour
+regardless of the variation on screen. The HTML file alone suffices for the
+demo. Running the code requires the kit or checkout.
 
 For keyboard navigation, press **Tab** to reach the time window, then use the
 arrow keys to compare the first and last half hours. The sample contains five
@@ -74,7 +94,7 @@ The [runner](web_traffic.py) reads local files only. It has no server address, c
 model, clock dependency or save step. The JSON-RPC messages are teaching examples.
 Python reproduces one specific aggregation without dispatching SPL or contacting MCP.
 
-## 1. Discover · What references the index?
+## 1. Discover · What does the dashboard depend on?
 
 Start with the [synthetic report](fixtures/web-traffic/report.json).
 Its `finding_ledger` contains the definitions and `object_dependencies` records the
@@ -277,17 +297,17 @@ The [standalone example](../src/connection_skills.py) is the same decision logic
 
 ## Export a portable kit
 
-When available, download [discovery-examples-4.0.0.zip](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip)
+For the published version, download [discovery-examples-4.0.0.zip](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/discovery-examples-4.0.0.zip)
 and compare its SHA-256 digest with the matching entry in the [4.0.0 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS).
-To build the kit locally, run both commands from the Discovery 4.0.0 repository
+To build the preview kit locally, run both commands from the repository
 root with Python 3.11 or newer. Use a fresh destination.
 
 ```sh
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-4.0.0.zip
-python3 -B -S -m tools.package_examples --output dist/discovery-examples-4.0.0.zip --check
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-dev.zip
+python3 -B -S -m tools.package_examples --output dist/discovery-examples-dev.zip --check
 ```
 
-The first command creates `dist/discovery-examples-4.0.0.zip` and prints its
+The first command creates `dist/discovery-examples-dev.zip` and prints its
 SHA-256 digest. The second checks that the archive matches the same build on
 your machine. Use `--output path/to/new.zip` for a different destination.
 The [packager](../tools/package_examples.py) includes only the named sources,

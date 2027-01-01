@@ -1,7 +1,7 @@
 // The walkthrough reads verified examples. No application state or network client.
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
-const {sources, events, results, cases, challenges, impact} = JSON.parse($('#example').textContent);
+const {sources, snippets, events, results, cases, challenges, impact} = JSON.parse($('#example').textContent);
 const manifest = JSON.parse(sources.manifest);
 const report = JSON.parse(sources.report);
 const {discover, investigate, create} = results;
@@ -30,6 +30,8 @@ function buildMap() {
     dashboard: dashboard.name,
   };
   text('#index', discover.index);
+  text('#app', 'App · ' + report.finding_ledger[0].data.app);
+  text('#snapshot', 'Report from ' + stamp(Date.parse(report.generated_at) / 1000) + ' UTC · Select a definition to inspect it.');
   text('#direct-count', `${discover.direct.length} direct references`);
   text('#inferred-count', `${discover.inferred.length} inferred reference`);
   for (const button of all('button.node')) {
@@ -132,6 +134,12 @@ function buildSearch() {
     ? 'Choose Group by service to recover the full result for this window.'
     : timed ? 'Compare the same window by service. These buckets show when failures occurred, but cannot establish a cause.'
       : 'Compare the two half hours. A busy service can have more failures even when its failure rate is lower.');
+  text('#compare-limit', partial ? 'Restore all service rows' : 'Try a two-row limit');
+  $('#compare-limit').onclick = () => {
+    $('#variation').value = partial ? 'service' : 'limited';
+    buildSearch();
+    $('#coverage').scrollIntoView({block: 'nearest'});
+  };
   $('tbody').replaceChildren();
   $('tfoot').replaceChildren();
   for (const row of [...records, total]) {
@@ -164,7 +172,35 @@ function buildSearch() {
   updateQuestion();
 }
 
+const reviewed = new Set();
+const sourceRequest = JSON.parse(sources.request);
+function shiftBrief() {
+  const args = sourceRequest.params.arguments;
+  return [
+    'Web service health · Synthetic shift brief · Preview only',
+    'Source · ' + sourceRequest.id + ' · ' + windowText(args) + ' (end excluded)',
+    'SPL · ' + args.query,
+    rows.length + ' service rows · ' + args.row_limit + ' row limit',
+    ...create.panels.map(panel => panel.title + ' · ' + (panel.value ??
+      Object.entries(panel.values).map(([key, value]) => key + ' ' + value).join(', '))),
+    'Overall failure rate · ' + pct(investigate) + ' across all requests',
+    'Next check · Compare both half hours before drawing conclusions about timing.',
+    'This sample cannot establish a cause. No search was dispatched or dashboard saved.',
+  ].join('\n');
+}
+
 function buildDashboard() {
+  text('#preview-window', windowText(sourceRequest.params.arguments) + ' · ' + rows.length + ' service rows · ' + sourceRequest.id);
+  const control = $('#review-panel');
+  function showReview(index) {
+    const done = reviewed.size === create.panels.length;
+    text('#progress', reviewed.size + ' of ' + create.panels.length + ' reviewed');
+    text('#review-hint', done ? 'All four calculations marked. Read the brief before copying it.'
+      : 'Check the calculation against the source, then mark this panel reviewed.');
+    control.setAttribute('aria-pressed', reviewed.has(index));
+    control.textContent = reviewed.has(index) ? 'Undo panel review' : 'Mark panel reviewed';
+    $('#read-brief').hidden = !done;
+  }
   const explanations = [
     'Sum the request counts. Counting the grouped rows would count services instead.',
     'Add the per-service failure counts to get the total number of failed requests.',
@@ -201,6 +237,15 @@ function buildDashboard() {
       text('#panel-title', panel.title);
       text('#panel-description', explanations[index]);
       text('#formula', formula);
+      showReview(index);
+      control.onclick = () => {
+        if (reviewed.has(index)) reviewed.delete(index);
+        else reviewed.add(index);
+        button.classList.toggle('reviewed', reviewed.has(index));
+        if (reviewed.has(index)) button.setAttribute('aria-description', 'Reviewed');
+        else button.removeAttribute('aria-description');
+        showReview(index);
+      };
     };
     $('#panels').append(button);
   }
@@ -515,6 +560,16 @@ function buildInspector() {
       text('#file', JSON.stringify(impact.report, null, 2));
       return;
     }
+    if (picker.value === 'code') {
+      text('#source', 'Python 3.11+ · Save beside examples/ in the checkout or matching MIT kit. Run with Python using only the standard library.');
+      text('#file', snippets[current()]);
+      return;
+    }
+    if (picker.value === 'brief') {
+      text('#source', 'Four panels marked reviewed in this tab · Synthetic preview · Nothing sent');
+      text('#file', shiftBrief());
+      return;
+    }
     const selected = picker.value.startsWith('selected-');
     const generated = selected ? cases[caseKey()][picker.value.slice(9)] : create.panels;
     text('#source', selected ? 'Generated example · ' + $('#scope').textContent : source);
@@ -528,6 +583,10 @@ function buildInspector() {
       for (const [key, name] of Object.entries(item ? caseFiles : files)) picker.add(new Option(name, key));
       if (!item) {
         for (const file of ['request', 'response']) picker.add(new Option('Selected example · ' + file, 'selected-' + file));
+        picker.add(new Option('Python · ' + current(), 'code'));
+        if (current() === 'create' && reviewed.size === create.panels.length) {
+          picker.add(new Option('Shift brief · Preview', 'brief'));
+        }
       }
       const key = button.dataset.file || (location.hash === '#discover/impact' ? 'impact'
         : {discover: 'report', investigate: 'request', create: 'panels'}[current()]);
@@ -585,9 +644,23 @@ function buildInspector() {
 const steps = all('nav a').map(link => link.hash.slice(1));
 const current = () => challenge() ? 'investigate' : steps.find(id => location.hash === '#' + id) || steps[0];
 function updateQuestion() {
-  if (challenge()) return text('h1', challenge().manifest.workflows.investigate);
-  let question = manifest.workflows[current()];
-  if (current() === 'investigate' && caseKey() !== 'service-hour') {
+  const item = challenge();
+  const step = current();
+  const [role, task] = item ? ['Analyst', 'Compare the checks before deciding what the evidence supports.'] : {
+    discover: ['App owner', 'Before changing Error watch, trace its source and find the dashboard that calls it.'],
+    investigate: ['On call', {
+      service: 'Select checkout to compare its failure rate with the other services. Then try a two-row limit.',
+      limited: 'Compare the subtotal with the full service list. Which service is missing?',
+      rate: 'Compare failures and failure rates. Does the busiest service always have the highest rate?',
+      time: 'Select an interval and compare its failures with the other 15-minute groups.',
+    }[variation()]],
+    create: ['Shift lead', 'Select each panel, check its calculation and mark it reviewed to prepare a shift brief.'],
+  }[step];
+  text('#topic', role);
+  text('#task', task);
+  if (item) return text('h1', item.manifest.workflows.investigate);
+  let question = manifest.workflows[step];
+  if (step === 'investigate' && caseKey() !== 'service-hour') {
     question = {
       service: 'Which services returned errors in this window?',
       rate: 'How often did each service fail?',
@@ -618,7 +691,7 @@ function showStep() {
     else link.removeAttribute('aria-current');
   }
   for (const section of all('section')) section.hidden = section.dataset.workflow !== (item ? 'challenge' : step);
-  text('#topic', item ? 'Index checks' : 'Web traffic');
+  $('#reuse').hidden = Boolean(item);
   if (item) buildChallenge();
   text('#step', `${position + 1} of ${steps.length}`);
   updateQuestion();

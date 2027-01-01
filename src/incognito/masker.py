@@ -129,7 +129,9 @@ _PY_ITEM_RE = re.compile(r"'(?P<val>(?:[^'\\]|\\.)*)'")
 _JSON_STRING_LIST = re.compile(r"\s*(?:\"(?:[^\"\\]|\\.)*\"\s*,?\s*)*")
 _PY_STRING_LIST = re.compile(r"\s*(?:'(?:[^'\\]|\\.)*'\s*,?\s*)*")
 
-_NUMERIC_LIKE = re.compile(r"[\d\s.,:/+%-]+")
+# Discovery renders a confirmed lower bound with a leading ≥. Keep the
+# integer qualifier without exempting names containing the same symbol.
+_NUMERIC_LIKE = re.compile(r"[\d\s.,:/+%-]+|≥[0-9]{1,20}")
 # Punctuation that ends a sentence after an unquoted value, as in "is index=web_prod healthy?".
 _SENTENCE_END = ".?!:"
 _BOOLEAN_WORDS = frozenset({"true", "false", "yes", "no", "on", "off", "enabled", "disabled"})
