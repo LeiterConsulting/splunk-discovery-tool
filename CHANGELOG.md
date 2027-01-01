@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Planned
 - Iterative summarization with quality checks.
 
+## [4.1.0-p2] - Local review
+
+- Explore a saved Splunk environment from the first report. Expand facts to inspect the supporting fields and review collection gaps before acting.
+- Look up installed apps, versions and matching object namespaces. Verify view bindings, distinguish direct and inferred references and find definitions that need review.
+- Open a dated engineering brief or draft a question in Chat for that same report. Compare index activity under **What changed?** when a second report is available.
+
 ## [4.1.0-p1] - Local review
 
 - Ask Chat about installed apps, versions and object counts. Check the saved fields and inspection limits behind each answer.
@@ -875,6 +881,7 @@ Required configuration:
 ---
 
 [Unreleased]: https://github.com/LeiterConsulting/splunk-discovery-tool/compare/v3.9.0...HEAD
+[4.1.0-p2]: docs/QUALIFICATION_4_1.md
 [4.1.0-p1]: docs/QUALIFICATION_4_1.md
 [4.0.0]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0
 [4.0.0-RC1]: https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0-RC1

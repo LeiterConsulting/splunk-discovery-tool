@@ -13,6 +13,7 @@ from chat_agent import CHAT_PURPOSE
 from capabilities.tools.dashboard_service import dashboard_chat_intent
 from report_review import dependency_question, named_indexes, reference_summary, review
 from discovery import alerts, decision_review, summary_design
+from discovery.briefing_apps import application_investigation
 from discovery.report_brief import evidence_brief
 from discovery.index_activity import event_counts, event_window, legacy_untyped, metric_points
 from discovery.inventory_facts import inventory_evidence, recorded_total
@@ -450,8 +451,91 @@ def inventory_answer(snapshot: Snapshot, question: str) -> dict | None:
     return _answer(snapshot, body, inventory)
 
 
+def _application_answer(snapshot: Snapshot, question: str) -> dict | None:
+    """Resolve the Briefing's quoted application handoff before matching words inside the name."""
+    match = re.fullmatch(r'What depends on app ("(?:[^"\\]|\\.)*")\?', question.strip(), re.I)
+    if not match:
+        return None
+    try:
+        name = json.loads(match[1])
+    except ValueError:
+        return _answer(snapshot, "Choose an application in Briefing to use its exact saved name.", [])
+    findings = application_investigation(snapshot.blueprint, name)
+    app = findings["selected"]
+    if app is None:
+        return _answer(snapshot, "No exact application match in this saved report. This does not prove absence. "
+                       "Check the application name and collection coverage in Briefing.", [])
+
+    def label(value):
+        # Neither Markdown nor user-supplied citation numbers belong in an identifier.
+        if re.fullmatch(r"""[\w .,()'":/@+→-]{1,200}""", value) and "://" not in value:
+            return f"`{value}`"
+        return "(see name in Briefing)"
+
+    identity = "Object namespace only. Installation is unconfirmed."
+    if app["installed"]:
+        version = label(app["version"]) if app["version"] else "unknown"
+        identity = f"Listed as installed, version {version}."
+    evidence = [(app["path"] or "environment_profile.installed_apps.items",
+                 f"**Application evidence** · {label(name)} · {identity}")]
+    objects = app["objects"]
+    if objects:
+        counts = ", ".join(f"{kind.replace('_', ' ')} {n['inspected']} of {n['listed']}"
+                           for kind, n in app["counts"].items() if n["listed"] and "inspected" in n)
+        text = ("Full inspection in this namespace · " + counts + "." if counts
+                else "Only metadata listings were recorded for this namespace.")
+        if snapshot.partial or findings["limited"]:
+            text += " Report coverage is incomplete or unverified."
+        if app["truncated"]:
+            text += " Briefing shows a sample of the records or references."
+        evidence.append(("object_dependencies.objects", text))
+        # Prefer distinct examples of a direct link, an inferred path and a gap.
+        examples = {}
+        for row in objects:
+            if row["direct"]:
+                examples.setdefault("direct", row)
+            if row["via"]:
+                examples.setdefault("via", row)
+            if row["inspection"] in ("partial", "unknown") or row["gaps"]:
+                examples.setdefault("gap", row)
+        kinds = {"views": "View", "macros": "Macro", "saved_searches": "Saved search",
+                 "lookups": "Lookup", "data_models": "Data model"}
+        for row in {r["path"]: r for r in examples.values() or objects[:1]}.values():
+            state = {"full": "fully inspected", "partial": "partial inspection",
+                     "unknown": "full inspection unconfirmed", "metadata": "metadata only"}[row["inspection"]]
+            text = f"{kinds[row['kind']]} · {label(row['name'])} · {state}."
+            path = row["path"]
+            if row["direct"]:
+                text += f" Direct index reference to {label(row['direct'][0])}."
+            if row["via"]:
+                index, via = next(iter(row["via"].items()))
+                text += f" Inferred index reference to {label(index)} via {label(via)}."
+                path += " · object_dependencies.objects"
+            if row["note"]:
+                text += f" {row['note']}."
+            elif row["gaps"]:
+                text += " Some links or inspection details remain unresolved."
+            evidence.append((path, text))
+    consumer = next((link for link in app["consumers"] if link["app"] != name),
+                    next(iter(app["consumers"]), None))
+    if consumer:
+        owner = label(consumer["app"]) if consumer["app"] else "unknown"
+        evidence.append((consumer["view_path"] + " · " + consumer["search_path"],
+                         f"Recorded binding · view {label(consumer['view'])} in {owner} "
+                         f"references saved search {label(consumer['search'])} in {label(name)}."))
+    body = "\n\n".join(f"{text} [{i}]" for i, (_, text) in enumerate(evidence, 1))
+    body += ("\n\nThese records describe objects in the app and their static references." if objects else
+             "\n\nNo attributable object records are available for this app.")
+    body += (" A saved binding cannot establish execution or the full impact of a change." if consumer else
+             " The report cannot establish which other apps depend on it or whether searches ran.")
+    body += " Check shared objects, permissions and recent executions in Splunk before changing the app."
+    return _answer(snapshot, body, evidence)
+
+
 async def answer(snapshot: Snapshot, question: str, previous: str, generate) -> dict:
     """Keep recorded numbers and standard lists exact. Use the model for interpretation only."""
+    if application := _application_answer(snapshot, question):
+        return application
     if dashboard_chat_intent(question):
         return _answer(snapshot, DASHBOARD_GUIDANCE, [])
     if re.search(r"\b(?:right now|live (?:data|query|splunk|search)|run (?:a |the )?(?:search|query))\b", question, re.I):

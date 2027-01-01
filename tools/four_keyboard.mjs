@@ -25,6 +25,10 @@ export async function testFourKeyboard(page) {
     await press('Enter');
     await main('Briefing');
     assert.equal(page.url(),initial,'Skipping navigation must preserve the review URL');
+    for(const name of ['What did I inherit?','What depends on this?','What changed?']) {
+        await press('Tab');
+        await focused(button(name));
+    }
     await press('Tab');
     await focused(button('Trace dependencies'));
 

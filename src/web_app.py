@@ -92,6 +92,8 @@ from workbench.routes import Context as WorkbenchContext, routes as workbench_ro
 from discovery.engine import DiscoveryEngine
 from discovery.report_brief import definition_coverage, evidence_brief, summary_instructions
 from discovery.inventory_facts import inventory_question, platform_evidence, recorded_total
+from discovery.briefing_apps import application_investigation
+from discovery.briefing_environment import environment_briefing
 from discovery import decision_review, summary_design
 from capabilities import companion_evidence, evidence, plugin_checks
 from discovery.v2_pipeline import DiscoveryV2Pipeline
@@ -12336,6 +12338,35 @@ def _saved_snapshots(directory: Path, *stamps: str):
             raise ValueError
         results.append(chat_reports.read_snapshot(directory, matches[0], stamp))
     return results
+
+
+@app.get("/api/discovery/briefing")
+def saved_briefing(request: Request, timestamp: str, app: Optional[str] = None, revision: Optional[str] = None):
+    """Project one registered snapshot. A drill-down must stay on the same evidence revision."""
+    directory = request_discovery_dir(request)
+    scope = _discovery_scope_for_dir(directory)
+    if request.headers.get("X-Discovery-Workspace") != scope:
+        raise HTTPException(409, "Reopen the briefing on the original connection.")
+    if any(len(request.query_params.getlist(key)) > 1 for key in ("timestamp", "app", "revision")):
+        raise HTTPException(422, "Choose a single report and application.")
+    if app is not None and (not app.strip() or len(app) > 256):
+        raise HTTPException(422, "Choose an application from the report.")
+    try:
+        snapshot, = _saved_snapshots(directory, timestamp)
+        current = decisions.version(snapshot)
+    except (ValueError, OSError, RecursionError):
+        raise HTTPException(404, "This saved report is unavailable on this connection.") from None
+    if revision is not None and current != revision:
+        raise HTTPException(409, "The report changed. Refresh the briefing before continuing.")
+    bp = snapshot.blueprint
+    applications = application_investigation(bp, app, for_reader=True)
+    if app is not None and not applications["selected"]:
+        raise HTTPException(404, "This application is unavailable in the selected report.")
+    return JSONResponse({
+        **environment_briefing(bp, partial=snapshot.partial),
+        "workspace": scope, "timestamp": timestamp, "revision": current,
+        "applications": applications,
+    }, headers={"Cache-Control": "private, no-store"})
 
 
 def _comparison_data(directory, first, second, *, revisions=None):

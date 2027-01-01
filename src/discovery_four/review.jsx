@@ -63,7 +63,7 @@ function handoffPreview({claims, audit, workspaceName, synthetic, row, decision,
                 'Recheck · '+outcomes[check?.state||'waiting']+' · '+attemptSummary(check),
                 'Analyst assessment · '+(check?.rating||'Unassessed'), '']
         })].join('\n')
-    const text=['Discovery 4.0 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
+    const text=['Discovery 4.1 · '+(synthetic?'Synthetic example':'Saved reports')+' · '+workspaceName,
         finding,explanation,...results,timing,'Next check · '+next,
         'Decision · '+(decision||'Unassessed'),'Journal · '+decisionState,'Analyst note · '+(note||'None'),'',details,
         ...(link ? ['Reopen independently on this computer while the local preview is running', link] : [])].join('\n')

@@ -21476,6 +21476,16 @@ Volume signal: ${formatVolumeCategory(item.context?.volume_category)}${item.cont
                                 }
                                 showChatPage();
                             },
+                            hasUnsentMessage: !!chatInput.trim(),
+                            askReport: (stamp, question) => {
+                                if (!chatReportOptions.includes(stamp) || isTyping) return;
+                                if (chatInput.trim()) {
+                                    openChatSurface();
+                                    return;
+                                }
+                                openRunChat(stamp);
+                                setChatInput(question);
+                            },
                             ask: (pair, row, question) => {
                                 openChatSurface();
                                 if (isTyping) return false;

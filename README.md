@@ -8,7 +8,7 @@ Trace a dashboard back to its saved search. Find which service accounts for a sp
 
 **Current release [4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS) · [Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md)
 
-**Local review build 4.1.0-p1** is the 4.1A development preview on this branch. The downloads below are for the published 4.0.0 release.
+**Local review build 4.1.0-p2** adds the [4.1B environment Briefing](docs/QUALIFICATION_4_1.md#explore-a-saved-environment) on this branch. The downloads below are for the published 4.0.0 release.
 
 | Start here | First step |
 | --- | --- |
@@ -19,6 +19,23 @@ Trace a dashboard back to its saved search. Find which service accounts for a sp
 > **Upgrading from 3.x to 4.x is not fully reversible.** Back up and verify the entire stopped 3.x installation, including its key and data, before upgrading. Make a separate stopped 4.x backup before attempting a rollback. Discovery 3.9 cannot display or edit 4.x investigation decisions. Restoring the original backup omits all later work. Follow the [backup and recovery procedure](docs/QUALIFICATION_4_0.md#preserve-the-runtime).
 
 [Investigate a change](#investigate-a-change) · [Optional features](#optional-features) · [Troubleshooting](#-troubleshooting) · [Latest published release](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/latest) · [3.9 setup](https://github.com/LeiterConsulting/splunk-discovery-tool/tree/v3.9.0#-quick-start)
+
+## Inside the 4.1B preview
+
+**What did I inherit?** Open Briefing with one saved discovery. Check the platform, installed software, data, activity, knowledge objects, alerts and collection gaps. Expand a fact to jump to its field in the saved report.
+
+![Synthetic environment Briefing with a dated platform profile, data inventory and suggested checks](docs/screenshots/discovery-41-environment.png)
+
+**What depends on this?** Find an app by name, label or version. Trace a view to the saved search it uses. Check which definitions are still unverified before proposing a change.
+
+<details>
+<summary>See the application investigation with synthetic records</summary>
+
+![Synthetic web store application with one of two views inspected, reference evidence and an app-scoped report link](docs/screenshots/discovery-41-applications.png)
+
+</details>
+
+**What changed?** Choose two runs to compare index activity. Check the shared population, time windows and individual counts before interpreting a change. [Walk through the three questions](docs/QUALIFICATION_4_1.md#explore-a-saved-environment).
 
 ## Try it offline
 

@@ -136,6 +136,9 @@ jobs:
       - name: Check 4.0 source grouping and coverage warnings
         run: node --test tools/test_reader.cjs tools/test_reader_gaps.cjs tools/test_four_evidence.cjs
 
+      - name: Check the single-report Briefing and application evidence
+        run: node tools/test_briefing_browser.mjs
+
       - name: Run 4.0 browser and decision recovery on a private preview
         run: python -B tools/test_four_restart.py
 

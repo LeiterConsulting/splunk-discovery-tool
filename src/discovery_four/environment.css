@@ -1,0 +1,61 @@
+.d4-brief-scope,.d4-brief-scope label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+.d4-brief-scope{justify-content:space-between;font-size:14px;color:var(--muted)}
+.d4-brief-scope label{min-width:0}
+.d4-brief-scope select,.d4-app-investigation select,.d4-app-investigation input[type=search]{
+    min-width:0;max-width:100%;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+.d4-questions{margin:0 auto;max-width:1260px;padding:22px clamp(16px,3.5cqw,48px) 0;display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.d4-questions button{display:flex;align-items:center;gap:14px;padding:14px 18px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px}
+.d4-questions button:hover{border-color:var(--green)}
+.d4-questions button[aria-pressed=true]{color:var(--green);border-color:var(--green);background:var(--tint);box-shadow:inset 0 -2px var(--green)}
+.d4-questions small,.d4-facts small,.d4-application-record small{display:block}
+.d4-single .d4-intro{font-size:15px;margin-bottom:18px}
+.d4-fact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.d4-facts{padding:clamp(16px,1.9cqw,24px);align-self:stretch}
+.d4-facts h2{margin-bottom:12px}
+.d4-facts h2 svg{color:var(--green)}
+.d4-facts details{border-top:1px solid var(--line)}
+.d4-facts details summary{display:grid;grid-template-columns:minmax(35%,1fr) minmax(0,1.3fr) 14px;list-style:none;align-items:center;gap:10px;line-height:1.4;color:var(--ink);padding:9px 0;font-size:14px}
+.d4-facts summary::-webkit-details-marker{display:none}
+.d4-facts summary b{text-align:right;font-weight:600}
+.d4-facts summary span{color:var(--muted);font-weight:500}
+.d4-facts details summary small{color:var(--amber);font-weight:500}
+.d4-facts details[open] svg:first-of-type:last-child{transform:rotate(180deg)}
+.d4-facts>small{margin-top:10px}
+.d4-facts>.d4-link{margin-top:14px}
+.d4-fact-links{background:var(--well);padding:9px 12px;border-radius:8px;margin-bottom:10px}
+.d4-fact-links button.d4-link{font-size:13px;padding:5px 0;max-width:100%;overflow-wrap:anywhere}
+.d4-checks{background:var(--card);border-top:3px solid var(--green)}
+.d4-checks button{display:flex;justify-content:space-between;align-items:center;text-align:left;width:100%;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.d4-checks>small{margin-bottom:12px}
+.d4-checks button:hover,.d4-checks button svg{color:var(--green)}
+.d4-app-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) auto;gap:12px;align-items:end;margin:18px 0 8px}
+.d4-app-filters label{font-size:14px;font-weight:600;min-width:0}
+.d4-app-filters select,.d4-app-filters input[type=search]{display:block;width:100%;margin-top:4px}
+.d4-app-filters label.d4-inline{display:flex;align-items:center;min-height:40px;cursor:pointer}
+.d4-app-filters [type=checkbox]{accent-color:var(--green);width:17px;height:17px}
+.d4-app-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr));gap:8px;margin-bottom:8px}
+.d4-app-counts>div{padding:12px 14px;background:var(--well);border-radius:8px;font-size:14px}
+.d4-app-counts strong{display:block;color:var(--muted);font-size:13px;margin-bottom:3px}
+.d4-record-filter{margin:22px 0 12px}
+.d4-application-record{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:center;border-top:1px solid var(--line);padding:12px 0;font-size:14px}
+.d4-application-record .d4-link{padding:4px 0;max-width:100%}
+.d4-engineering{margin-top:20px}
+.d4-engineering>summary{padding:12px 0}
+@container (max-width:860px){
+    .d4-app-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .d4-app-filters .d4-inline{grid-column:1/-1}
+    .d4-questions button{padding:12px;gap:8px;font-size:14px}
+    .d4-questions svg{display:none}
+}
+@container (max-width:730px){
+    .d4-fact-grid{grid-template-columns:minmax(0,1fr)}
+    .d4-questions{gap:6px;padding-top:12px}
+    .d4-questions button{text-align:center;justify-content:center;font-size:13px;line-height:1.35;padding:10px 4px}
+    .d4-questions small{display:none}
+    .d4-single .d4-spread{margin-bottom:10px}
+}
+@container (max-width:520px){
+    .d4-app-filters,.d4-application-record{grid-template-columns:minmax(0,1fr);gap:6px}
+    .d4-record-filter input,.d4-record-filter select{width:100%}
+    .d4-facts details summary{gap:6px}
+}

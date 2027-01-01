@@ -99,7 +99,7 @@ function FirstReports({actions,stamps,selected,synthetic,retry}) {
         <div className="d4-label">{synthetic?'Offline preview':'Saved discovery reports'}</div>
         <h1>{selected?'A selected report is unavailable':single?'Start with your first report':'Explore your Splunk environment'}</h1>
         {selected&&<p role="status">Your selection has not been replaced. {stamps.length>=2?'Choose another report pair.':'Refresh when the missing reports are available.'}</p>}
-        <p className="d4-intro"><strong>One saved run</strong> shows the indexes checked, activity and gaps in coverage. <strong>Two runs on the same connection</strong> let you compare what changed.</p>
+        <p className="d4-intro"><strong>One saved run</strong> shows the platform, apps, data, saved objects and coverage gaps. <strong>Two runs on this connection</strong> let you compare index activity.</p>
         {single&&<Action primary onClick={()=>actions.report('v2_intelligence_blueprint_'+stamps[0]+'.json')}>Read the report</Action>}
         {stamps.length<2&&<div className="d4-columns">
             <article className="d4-card d4-section">
@@ -190,6 +190,11 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     const [preferred,prefer]=useState('')
     const [selected,pick]=useState(()=>review?review.getAll('run'):null)
     const [screen,change]=useState(review?'records':'brief')
+    // The dedicated offline comparison exercise still starts on its assigned pair.
+    const [mode,setMode]=useState(synthetic?'changes':'environment')
+    const [openedPair,keepPair]=useState(null)
+    const [openedReport,keepReport]=useState(!synthetic)
+    const [run,setRun]=useState(null)
     const [menu,rail]=useState(false)
     const home=pageName==='Briefing'
     const example=tools==='examples4'
@@ -202,9 +207,26 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     const pickerButton=useRef(null)
     const [focus,onFocus]=useState(null)
     const positions=useRef({})
-    const pair=selected||stamps.slice(0,2).reverse()
+    const alongside=timestamp=>{
+        const at=stamps.indexOf(timestamp)
+        const adjacent=at<0?null:stamps[at+1]||stamps[at-1]
+        return adjacent?[timestamp,adjacent].sort():[timestamp]
+    }
+    const pair=selected||(run?alongside(run):stamps.slice(0,2).reverse())
     const ready=pair.length===2 && pair[0]<pair[1] && pair.every(t=>stamps.includes(t))
+    const stamp=run||pair.at(-1)
+    const validRun=!!stamp&&stamps.includes(stamp)
+    const comparing=mode==='changes'||screen!=='brief'
+    const pairKey=JSON.stringify([workspace,pair,revision])
+    // Preserve a visited comparison draft. Never start a hidden comparison
+    // just because the newly refreshed catalog now contains a second report.
+    useEffect(()=>{if(comparing&&ready) keepPair(pairKey)},[comparing,ready,pairKey])
+    const showMode=next=>{
+        if(next!=='changes') keepReport(true)
+        setMode(next);toggle(false)
+    }
     const go=to=>{
+        if(to!=='brief') showMode('changes')
         const previous=page.current?.querySelector('#d4-main')
         if(previous && home) positions.current[screen]=previous.scrollTop
         rail(false);actions.brief();change(to)
@@ -222,6 +244,14 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
         if(focus?.editing) setReplacement({key:reviewKey,proceed})
         else proceed()
     }
+    const chooseReport=stamp=>replaceReview(()=>{
+        // Prefer a preceding observation. For the oldest run, compare to the next.
+        if(!stamps.includes(stamp)) return
+        setRun(stamp);pick(stamps.length>1?alongside(stamp):null)
+        prefer('');link(null);setResume(null)
+        keepPair(null)
+        page.current.querySelector('#d4-main').scrollTop=0
+    })
     useEffect(()=>{setReplacement(null)},[reviewKey,active])
     const retry=()=>replaceReview(()=>{actions.refresh();reload(n=>n+1);go('brief')})
     useEffect(()=>{
@@ -256,7 +286,10 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
         menuButton.current?.focus({preventScroll:true})
     }
     // Pin the first selection even if a later discovery arrives.
-    useEffect(()=>{if(!selected&&ready) pick(pair)},[ready,selected])
+    useEffect(()=>{
+        if(!selected&&ready) pick(pair)
+        else if(!selected&&!run&&stamps.length===1) setRun(stamps[0])
+    },[ready,selected,run,stamps])
     React.useLayoutEffect(()=>{
         if(!menu) return
         const narrow=window.matchMedia('(max-width:1020px)')
@@ -295,7 +328,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
     ]
     // Browser entries contain an opaque ordinal only. Never replay forms, actions or requests.
     const visits=useRef({id:null,routes:new Map(),next:0,back:false})
-    const route=home?'brief/'+screen:reading?'reader':name
+    const route=home?'brief/'+(screen==='brief'?mode:screen):reading?'reader':name
     const routeTo=useRef(null)
     routeTo.current=({route:dest,file,stamp})=>{
         if(dest==='Summary'){actions.resumeSummary(stamp);return}
@@ -307,7 +340,12 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             else actions.listRuns()
             return
         }
-        if(dest.startsWith('brief/')) {go(dest.slice(6));return}
+        if(dest.startsWith('brief/')) {
+            const target=dest.slice(6)
+            if(['environment','applications','changes'].includes(target)){showMode(target);go('brief')}
+            else go(target)
+            return
+        }
         const action=sections.flatMap(([,items])=>items).find(([,text])=>text===dest)?.[2]
         if(action && dest!=='Settings'){actions.closeDock();action()}
         else go('brief')
@@ -368,7 +406,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                 if(menu&&e.key==='Escape'){e.preventDefault();dismissMenu()}
             }}>
             {menu&&<ModalFocus/>}
-            <div className="d4-brand"><Mark/>Discovery <small>4.0</small>
+            <div className="d4-brand"><Mark/>Discovery <small>4.1</small>
                 {menu&&<button type="button" aria-label="Dismiss navigation" onClick={dismissMenu}><I n="exit"/></button>}
             </div>
             <button className="d4-workspace" onClick={()=>{
@@ -407,13 +445,13 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                         aria-controls="d4-chat" aria-expanded={!!chatMode} aria-label={actions.openingSidebar?'Cancel opening Chat':chatMode?'Hide Chat panel':'Open Chat panel'}
                         title={actions.openingSidebar?'Checking access. Click to cancel.':chatMode?'Hide Chat and keep the conversation':'Open Chat beside this page'}
                         onClick={actions.toggleSidebar}><I n="sidebar"/> {actions.openingSidebar?'Opening…':chatMode?'Hide Chat':'Chat panel'}</button>}
-                    {example?<span className="d4-tag">Offline sample</span>:<Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
+                    {example?<span className="d4-tag">Offline sample</span>:comparing&&<Action icon="share" disabled={!ready||!focus} onClick={()=>needsChoice?chooseTarget(handoffIdentity):go('handoff')}
                         aria-label={!home||needsChoice?'Hand off index':'Hand off'}>
                         <span>Hand off{(!home||needsChoice)&&' index'}</span>
                     </Action>}
                 </div>
             </header>
-            {!example&&ready&&focus&&<div className="d4-case">
+            {!example&&comparing&&ready&&focus&&<div className="d4-case">
                 {home&&screen==='records'?<div>
                     <I n="book"/><b>{focus.index}</b>{focus.question&&<span>{focus.question}</span>}
                 </div>:<button type="button" title="Return to the current investigation" onClick={()=>go(home?'records':screen)}>
@@ -426,17 +464,24 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                 if(picker&&e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();toggle(false);pickerButton.current?.focus()}
             }}>
                 <small className="d4-mobile-scope">{workspaceName} · {synthetic?'Synthetic · saved only':privacy}</small>
-                {stamps.length>=2&&<button ref={pickerButton} aria-expanded={picker} onClick={()=>toggle(!picker)}><I n="book" size={16}/>
+                {!comparing&&!!stamp&&<div className="d4-brief-scope">
+                    <label>Briefing report <select value={stamp} onChange={e=>chooseReport(e.target.value)}>
+                        {!validRun&&<option disabled value={stamp}>Unavailable</option>}
+                        {stamps.map((s,i)=><option key={s} value={s}>{label(s)}{i===0?' · latest saved':''}</option>)}
+                    </select></label>
+                    <button type="button" className="d4-link" onClick={retry}>Refresh evidence</button>
+                </div>}
+                {comparing&&stamps.length>=2&&<button ref={pickerButton} aria-expanded={picker} onClick={()=>toggle(!picker)}><I n="book" size={16}/>
                     {ready?<span className="d4-pair-dates">{pair.map((stamp,i)=><React.Fragment key={stamp}>
                         {i===1&&' → '}<time title={label(stamp)}>{date(stamp)}<span className={date(pair[0])===date(pair[1])?'':'d4-clock'}>{label(stamp).slice(10)}</span></time>
                     </React.Fragment>)}</span>:'Choose reports'} <I n="down" size={15}/></button>}
-                {stamps.length>=2&&picker&&<div className="d4-pick">
+                {comparing&&stamps.length>=2&&picker&&<div className="d4-pick">
                     {when.map((t,i)=><label key={t}>{t} report<select value={pair[i]||''} onChange={e=>{
                         const next=pair.slice()
                         next[i]=e.target.value
                         replaceReview(()=>{
                             prefer(focus?.selected?focus.index:'')
-                            setResume(null);link(null);pick(next.sort());go('brief')
+                            setResume(null);link(null);setRun(null);pick(next.sort());go('brief')
                         })
                     }}><option value="" disabled>Choose…</option>
                     {pair[i]&&!stamps.includes(pair[i])&&<option disabled value={pair[i]}>Unavailable</option>}
@@ -448,11 +493,23 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
             <div className="d4-body">
             <div className="d4-investigation" hidden={!home}>
             <main id="d4-main" tabIndex={-1} aria-label={name}>
-            {ready?<Pair key={JSON.stringify([workspace,pair,revision])}
+            {screen==='brief'&&!!stamp&&<BriefingQuestions mode={mode} canCompare={stamps.length>=2} choose={showMode}/>}
+            {openedReport&&validRun&&<div hidden={comparing}>
+                <SavedBriefing key={JSON.stringify([workspace,stamp,revision])}
+                    {...{mode,stamp,workspace,workspaceName,actions,request}} refresh={retry}
+                    explore={()=>{showMode('applications');page.current.querySelector('#d4-main').scrollTop=0}}/>
+            </div>}
+            {ready&&(comparing||openedPair===pairKey)&&<div hidden={!comparing}><Pair key={pairKey}
                 preferred={preferred} initialName={resume || (review && pair.join()===review.getAll('run').join() ? review.get('index') : '')}
                     {...{pair,workspace,request,actions,workspaceName,synthetic,screen,go,onFocus,replaceReview}}
-                independent={!!review && pair.join()===review.getAll('run').join()}/>:
-            <FirstReports {...{actions,stamps,selected,synthetic,retry}}/>}
+                independent={!!review && pair.join()===review.getAll('run').join()}/></div>}
+            {comparing&&!ready&&stamps.length===1&&!selected&&stamp===stamps[0]?
+                <div className="d4-content"><h1>Compare two discovery runs</h1>
+                    <p>Save a second report on this connection to compare index activity. Your first report is ready to explore.</p>
+                    <Action onClick={()=>showMode('environment')}>Explore this report</Action>
+                    {!synthetic&&actions.access&&<Action primary onClick={actions.discovery}>Open Discovery</Action>}
+                </div>:
+                (comparing?!ready:!validRun)&&<FirstReports {...{actions,stamps,selected:selected||run,synthetic,retry}}/>}
             </main>
             </div>
             <div id="d4-panels" role="main" tabIndex={-1} aria-label={name} className="d4-panels" data-page={pageName} hidden={home||chatMode==='full'}>
@@ -466,7 +523,7 @@ function Workspace({session,selection,modulePage,reading,openingReport,actions,s
                         return
                     }
                     replaceReview(()=>{
-                        link(null);prefer('');setResume(target.index);pick([target.earlier,target.later])
+                        link(null);prefer('');setRun(null);setResume(target.index);pick([target.earlier,target.later])
                         reload(n=>n+1);go('records')
                     })
                 }}/>}
