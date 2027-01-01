@@ -8,7 +8,7 @@ Trace a dashboard back to its saved search. Find which service accounts for a sp
 
 **Current release [4.0.0](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/tag/v4.0.0)** · [SHA-256 checksums](https://github.com/LeiterConsulting/splunk-discovery-tool/releases/download/v4.0.0/SHA256SUMS) · [Install and verify](docs/RELEASE_4_0_0.md) · [Changes in 4.0](CHANGELOG.md#400---2026-12-31) · [Qualification results](docs/P7_PARITY.md)
 
-**Local review build 4.1.0-p4** adds [dependency paths](docs/QUALIFICATION_4_1.md#trace-dependencies) to the saved environment briefing on this branch. The downloads below are for the published 4.0.0 release.
+**Local review build 4.1.0-p5** checks [app and platform collection receipts](docs/QUALIFICATION_4_1.md#compare-two-environments-over-time) before comparing reports. You can also [trace dependencies](docs/QUALIFICATION_4_1.md#trace-dependencies) from the saved environment briefing. The downloads below are for the published 4.0.0 release.
 
 | Start here | First step |
 | --- | --- |

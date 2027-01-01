@@ -73,6 +73,10 @@ def _scope(pair):
 
 
 def _complete(receipt):
+    if receipt.get("confirmation") == "total_rows_and_truncated":
+        if (receipt.get("rows_confirmed") is not True or type(receipt.get("total_rows")) is not int
+                or receipt["total_rows"] != receipt.get("rows")):
+            return False
     return (receipt.get("status") == "ok" and receipt.get("truncated") is False
             and receipt.get("partial", False) is False and receipt.get("rows_confirmed", True) is True
             and not receipt.get("error"))
@@ -82,6 +86,8 @@ def _platform(pair, reason):
     paths = [_source_path(bp, "overview.splunk_version", "environment_profile.splunk_version",
                           "discovery_step_status.platform_info", "overview") for bp in pair]
     steps = [_obj(_obj(bp.get("discovery_step_status")).get("platform_info")) for bp in pair]
+    if any(s.get("rows_confirmed") is False for s in steps):
+        reason = reason or "Platform row coverage is unconfirmed. Choose two reports with verified server information."
     if not all(_complete(s) and type(s.get("rows")) is int and s["rows"] == 1 for s in steps):
         reason = reason or "Platform collection was incomplete. Verify both server information records."
     if not steps[0].get("tool") or steps[0].get("tool") != steps[1].get("tool"):
@@ -123,6 +129,9 @@ def _apps(pair, reason):
         source = _obj(_obj(bp.get("environment_profile")).get("installed_apps"))
         step = _obj(_obj(bp.get("discovery_step_status")).get("installed_apps"))
         items = source.get("items")
+        if step.get("rows_confirmed") is False or source.get("rows_confirmed") is False:
+            return _group("apps", paths, reason=reason or
+                          "App row coverage is unconfirmed. Choose two reports with verified app listings.")
         if (not _complete(source) or not _complete(step) or not isinstance(items, list) or len(items) > MAX_ROWS
                 or type(step.get("rows")) is not int or step["rows"] != len(items)
                 or recorded_total(bp, "total_apps") != len(items)):

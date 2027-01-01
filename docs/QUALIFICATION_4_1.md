@@ -43,6 +43,12 @@ Use two saved observations on **one connection**. Choose a category, filter by o
 
 App matching uses exact installed names and comparable inventory methods. App visibility is separate from enablement. Older inventories defaulted missing disabled flags to false, so the app comparison leaves enablement out. Platform checks compare Splunk version and build. Object matching requires unique caller-scoped identifiers and verified counts. A legacy graph can establish its own caller scope even when both reports lack overview identities.
 
+For **Apps & versions** and **Splunk version**, open the saved blueprint and check `discovery_step_status.installed_apps` and `discovery_step_status.platform_info`. A counted receipt records `confirmation: total_rows_and_truncated`. The MCP response must give the exact integer row count and an explicit false truncation flag. Text and structured copies must agree. App listings must stay below the requested limit and keep every distinct app identity. Server information must contain one row with a version and build.
+
+An explicit `rows_confirmed: false` still blocks that category. Select a different baseline or collect two fresh reports. Discovery leaves saved reports intact. Older reports without this flag still use their recorded step, count and scope checks. A one-sided listing alone cannot establish an install or uninstall.
+
+The [metadata validator](../src/discovery/metadata_receipt.py) accepts this receipt only for the app listing and platform information tools. It does not grant completion to searches, other knowledge object listings or plugin checks. Run `python -m unittest tests.test_metadata_receipt tests.test_briefing_changes` to exercise both valid and contradictory responses.
+
 **Dashboards & views** includes other Splunk views. The reports store extracted references, not complete source code or a dependable dashboard subtype. A changed reference describes what the collector observed. Check native history for the edit itself. Alert candidates overlap saved searches and require the same normalized selection policy. A scheduled alert need not have fired. Never add the category counts together.
 
 ### Reuse and verify

@@ -23,6 +23,7 @@ from mcp_tool_args import adapt_tool_arguments
 from mcp_receipt import rows_confirmed
 from discovery import alerts, companion_objects
 from discovery.environment_profile import detect_deployment_type, normalize_installed_app_rows
+from discovery.metadata_receipt import MetadataResult, metadata_result
 from discovery.local_analyzer import (
     KIND_ANALYTICS,
     KIND_HOST,
@@ -567,7 +568,8 @@ class DiscoveryEngine:
             {"name": resolved_tool_name, "arguments": normalized_params},
             self.request_timeout_seconds,
         )
-        return self._parse_tool_response(body)
+        parsed = self._parse_tool_response(body)
+        return metadata_result(resolved_tool_name, params, normalized_params, body, parsed)
 
     # ------------------------------------------------------------------
     # Response parsing
@@ -867,17 +869,27 @@ class DiscoveryEngine:
         existing = self._step_status.get(outcome.name)
         if existing and existing.get("status") == "ok" and outcome.status == "ok":
             return
+        response = outcome.response
+        confirmed = False
+        receipt = {}
+        if outcome.status == "ok" and not outcome.truncated and isinstance(response, dict):
+            rows = response.get("results")
+            if isinstance(response, MetadataResult):
+                confirmed = (response.step == outcome.name and bool(response.confirmation)
+                             and isinstance(rows, list) and rows == outcome.rows)
+                if confirmed:
+                    receipt["confirmation"] = response.confirmation
+                    if response.confirmation == "total_rows_and_truncated":
+                        receipt["total_rows"] = response["total_rows"]
+            else:
+                confirmed = rows_confirmed(rows, response) and len(rows) == len(outcome.rows)
         self._step_status[outcome.name] = {
             "status": outcome.status,
             "label": self._step_label(outcome.name),
             "tool": tool,
             "rows": len(outcome.rows),
-            "rows_confirmed": (
-                outcome.status == "ok" and not outcome.truncated
-                and isinstance(outcome.response, dict)
-                and rows_confirmed(outcome.response.get("results"), outcome.response)
-                and len(outcome.response["results"]) == len(outcome.rows)
-            ),
+            "rows_confirmed": confirmed,
+            **receipt,
             "row_limit": outcome.row_limit,
             "truncated": bool(outcome.truncated),
             "error": outcome.error,
@@ -1162,6 +1174,7 @@ class DiscoveryEngine:
         self._installed_apps_status = {
             "status": apps_outcome.status,
             "tool": apps_status.get("tool", ""),
+            "rows_confirmed": apps_status.get("rows_confirmed") is True,
             "fallback": apps_status.get("fallback", ""),
             "error": apps_outcome.error[:300],
             "truncated": bool(apps_outcome.truncated),

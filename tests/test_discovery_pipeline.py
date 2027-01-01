@@ -139,7 +139,8 @@ class FakeSplunkMCP:
                     {"name": "Errors by host", "search": "index=main error | stats count by host", "is_scheduled": "1"},
                 ]})
             if ko_type == "apps":
-                return text_content({"results": [dict(row) for row in self.apps]})
+                return text_content({"results": [dict(row) for row in self.apps],
+                                     "total_rows": len(self.apps), "truncated": False})
             return text_content({"results": []})
         if name == "splunk_get_user_info":
             return text_content({"name": "svc_discovery", "roles": ["power", "user"]})
