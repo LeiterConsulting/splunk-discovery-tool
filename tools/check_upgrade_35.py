@@ -31,7 +31,7 @@ def add_evidence(app, workspace, directory, provider, name, generation):
     provider.reindex()
 
 
-def exercise(install, phase, previous, target, extra_check=None):
+def exercise(install, phase, previous, target, extra_check=None, target_schema=3):
     # A fresh interpreter prevents cached modules or Chroma clients crossing versions.
     os.chdir(install)
     sys.dont_write_bytecode = True
@@ -42,6 +42,10 @@ def exercise(install, phase, previous, target, extra_check=None):
     from app_version import APP_VERSION
 
     assert APP_VERSION == (previous if phase in ("seed", "rollback") else target)
+    # Rollback reads the newer index in place. Only the initial seed uses
+    # the baseline writer, so require its original schema before upgrading.
+    seed_schema = {"3.1.0": 2, "3.5.0": 3}[previous]
+    expected_schema = seed_schema if phase == "seed" else target_schema
     config = app.config_manager
     if phase == "seed":
         assert config.update_security(auth_enabled=True)
@@ -94,12 +98,12 @@ def exercise(install, phase, previous, target, extra_check=None):
                 for marker in (report, f"{name}asset{generation}"):
                     result = provider.get_context(marker, 6, directory)
                     assert marker in result["context_text"] and other not in result["context_text"]
-                    old_index = phase == "seed" and previous == "3.1.0"
-                    assert result["index_summary"]["index_schema_version"] == (2 if old_index else 3)
+                    actual_schema = result["index_summary"]["index_schema_version"]
+                    assert actual_schema == expected_schema, (phase, name, actual_schema, expected_schema)
     print(f"{phase} ({APP_VERSION}) passed", flush=True)
 
 
-def main(previous="3.1.0", baseline=BASELINE, target="3.5.0", revision=RELEASE_35, extra_check=None):
+def main(previous="3.1.0", baseline=BASELINE, target="3.5.0", revision=RELEASE_35, extra_check=None, *, target_schema=3):
     if not __debug__:
         raise SystemExit("This check needs Python assertions enabled.")
     head = subprocess.check_output(["git", "rev-parse", revision], cwd=ROOT, text=True).strip()
@@ -113,7 +117,7 @@ def main(previous="3.1.0", baseline=BASELINE, target="3.5.0", revision=RELEASE_3
         for phase in ("seed", "upgrade", "extend", "rollback", "reopen"):
             revision = tag if phase in ("seed", "rollback") else head
             subprocess.run(["git", "checkout", "-q", "--detach", revision], cwd=install, check=True)
-            worker = context.Process(target=exercise, args=(install, phase, previous, target, extra_check))
+            worker = context.Process(target=exercise, args=(install, phase, previous, target, extra_check, target_schema))
             worker.start()
             worker.join()
             if worker.exitcode:

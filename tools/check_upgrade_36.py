@@ -59,4 +59,4 @@ def check_assets(install, phase, name, provider, directory):
 
 if __name__ == "__main__":
     version = runpy.run_path(str(ROOT / "src" / "app_version.py"))["APP_VERSION"]
-    main("3.5.0", RELEASE_35, version, "HEAD", check_assets)
+    main("3.5.0", RELEASE_35, version, "HEAD", check_assets, target_schema=4)
